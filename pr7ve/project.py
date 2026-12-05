@@ -621,7 +621,10 @@ class Project:
         before = {c.id: (copy.deepcopy(c.props), c.src_in, c.src_out) for _t, c in group}
         grew = 0
         for _t, c in group:
-            out = fn(c, frame - c.start, *args)
+            try:
+                out = fn(c, frame - c.start, *args)
+            except ValueError as e:                 # a speed out of timewarp's range
+                raise EditError(str(e)) from None
             if op in ("segment", "remove_point"):
                 grew = out
         if op == "move_point":
@@ -644,7 +647,10 @@ class Project:
             if freeze_frame is not None:                    # a held frame (its sound: silence, build.py)
                 retiming.set_clip(c, 100, False, m.frames, freeze_rel=freeze_frame - c.start)
             else:
-                grew = retiming.set_clip(c, pct, reverse, m.frames)
+                try:
+                    grew = retiming.set_clip(c, pct, reverse, m.frames)
+                except ValueError as e:
+                    raise EditError(str(e)) from None
             if pitch is not None:
                 c.props["pitch"] = bool(pitch)
         return self._settle(group, before, grew, ripple)

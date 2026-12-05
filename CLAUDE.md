@@ -81,6 +81,17 @@ writes Python; explain the why.
   (`_ask("key_menu")`), `Viewer.set_path` (the motion path), `TimelineView.keys_open` (the KEYFRAMES lane under the
   clip's track: `lane_top` / `lane_index` account for it, `lane_h` shrinks to LANE_MIN so every track fits; key drags
   -> `move_key`).
+- **Speed**: `pr7ve/speed.py` (no Qt): `props["retime"]` = ((w0, pct, s0), ...), pieces in **retimed frames**, source(w)
+  = s0 + (w - w0) * pct / 100 (negative = backwards, 0 = a freeze). A clip's src_in / src_out count retimed frames, so
+  trim, blade, glue, dissolve handles and keys work unchanged; `Project.span` = `speed.total`. Edits return how much the
+  clip grew; `Project.retime(op)` / `change_speed` do the linked clips alike, `_settle` ripples or limits it (ValueError
+  from `speed.check` -> EditError). build.py: 100 % = the source, other speeds MLT's `timewarp` (pitch kept by
+  rubberband: `warp_pitch`, the `rubberband` module staged on Windows), a freeze = one frame repeated (silence); never
+  ask timewarp for a frame past the source's last (wrong picture): clamp. Window: `TimelineView.retime_ids` (Ctrl+R:
+  speed bar, ▾ -> `speed_menu`, point drags -> "move_point"), `MainWindow.speed_menu` (`_ask("speed_menu")`), R =
+  `speed_dialog.SpeedDialog` (`_ask("change_speed")`), `Inspector.speed` (`SpeedPanel`, `_speed_info`); Ripple
+  Sequence remembered as the `speed_ripple` setting. The inspector sits in a QScrollArea (its sections never squeeze
+  the timeline).
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

@@ -23,6 +23,10 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a key at the playhead, a change between keys makes a key there, right-click ◆ for linear / ease in / ease out /
   ease in and out. The viewer draws the clip's motion path; the ◆ on a clip opens its KEYFRAMES lane on the timeline
   (click a key to go to it, drag it to move it); [ / ] go to the previous / next keyframe.
+- **SPEED**: Change Clip Speed (R) as a speed, frames per second or a duration, reversed or a freeze frame, with
+  Ripple Sequence and Pitch Correction; retime controls (Ctrl+R): speed points on the clip, each segment's own speed
+  from its ▾ menu (presets 10 % to 400 %, reverse, freeze frame), drag a point to move it; the inspector's SPEED
+  section for the segment under the playhead.
 
 Its engine is MLT with FFmpeg (unmodified), as in Shotcut and Kdenlive. Install with `PR7-VE-Setup-<version>.exe`
 from the releases (per user, no administrator rights), or with PR7-U together with the rest of the family.

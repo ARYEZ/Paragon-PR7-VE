@@ -14,9 +14,9 @@ from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
-                               QPushButton, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
+                               QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import __version__, audio, build, finish, mlt, settings, theme, titles, widgets
+from . import __version__, audio, build, finish, mlt, settings, speed, theme, titles, widgets
 from . import keys as keyframes
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -113,6 +113,7 @@ class MainWindow(QMainWindow):
         self.analyser = Analyser(p.width, p.height, p.fps)
         self.analyser.changed = lambda _id: (self.pool.view.viewport().update(), self.tl.update())
         self._dragging_knob = False
+        self.ripple_speed = settings.get_bool("speed_ripple", True)     # Resolve's Ripple Sequence for speed changes
         self.resize(1640, 1000)
         self._build()
         self._menus()
@@ -288,7 +289,17 @@ class MainWindow(QMainWindow):
         self.inspector.title.begin.connect(self._knob_begin)
         self.inspector.title.change.connect(self._title_change)
         self.inspector.title.pick.connect(self._pick_colour)
-        v.addWidget(self.inspector, 1)
+        self.inspector.speed.speed.connect(lambda pct: self.retime("segment", None, pct))
+        self.inspector.speed.reverse.connect(lambda _on: self.retime("reverse", None))
+        self.inspector.speed.pitch.connect(self.set_pitch)
+        self.inspector.speed.ripple.connect(self.set_ripple)
+        scroll = QScrollArea()                  # Resolve's inspector scrolls: its sections never squeeze the timeline
+        scroll.setObjectName("inspscroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(self.inspector)
+        v.addWidget(scroll, 1)
         self._knob_timer = QTimer(self, singleShot=True, interval=40)
         self._knob_timer.timeout.connect(self._rebuild)
         return f
@@ -340,6 +351,7 @@ class MainWindow(QMainWindow):
         self.tl.selection_changed.connect(self._selection_changed)
         self.tl.edit_title.connect(self.edit_title)
         self.tl.key_menu.connect(lambda cid, ps, rel, where: self.ease_menu(cid, ps, rel, where))
+        self.tl.speed_menu.connect(self.speed_menu)
         v.addWidget(self.tl, 1)
         self.hbar = QScrollBar(Qt.Orientation.Horizontal)
         self.hbar.valueChanged.connect(self._scrolled)
@@ -414,6 +426,8 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         self._act(m, "Split Clip", self.split, ["Ctrl+B", "Ctrl+\\"], "split")
         self._act(m, "Add Transition", self.add_transition, "Ctrl+T", "transition")
+        self._act(m, "Change Clip Speed…", self.change_speed, "R", "speed")
+        self._act(m, "Retime Controls", self.toggle_retime, "Ctrl+R", "retime")
         self._act(m, "Append to End of Timeline", self.append_selected, "Shift+F12", "append")
         m.addSeparator()
         self._act(m, "Snapping", lambda: self.set_snapping(self.acts["snap"].isChecked()), "N", "snap", True)
@@ -505,6 +519,7 @@ QPushButton#tab, QPushButton#split {{ background: transparent; color: {theme.TEX
     padding: 2px 6px; font-size: 11px; font-weight: 600; }}
 QPushButton#tab:checked, QPushButton#split:checked {{ color: {theme.TEXT}; border-bottom: 2px solid {theme.ACCENT}; }}
 QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transparent; }}
+QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background: transparent; }}
 """
 
     def restyle(self):
@@ -808,6 +823,7 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         clip = video or audio
         self.insp_name.setText(self.clip_name(clip) if clip else "")
         self._title_box()
+        self._speed_info()
         if hasattr(self, "audio"):
             self.audio.refresh()
         self._sync()
@@ -962,6 +978,155 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
             self.edit(lambda p: [p.set_key_ease(clip_id, x, rel, choice) for x in params],
                       keyframes.EASE_NAMES[choice])
 
+    # ================================================================ speed
+    def speed_clip(self):
+        """The selected clip whose speed the controls change: the video one, else the sound (never a still or title)."""
+        for clip in self._selected_pair():
+            if clip is not None and not self.project.media[clip.media].still:
+                return clip
+        return None
+
+    def toggle_retime(self):
+        """Ctrl+R: the retime controls (speed bar, points, chevrons) on the selected clips and their linked ones."""
+        clip = self.speed_clip()
+        if clip is None:
+            self._say("warning", "Select a video or sound clip first.")
+            return
+        ids = set(self.project.linked([clip.id]))
+        if ids <= self.tl.retime_ids:
+            self.tl.retime_ids -= ids
+        else:
+            self.tl.retime_ids |= ids
+        self.tl.update()
+        self._sync()
+
+    def change_speed(self):
+        """R: Change Clip Speed for the whole selected clip."""
+        clip = self.speed_clip()
+        if clip is None:
+            self._say("warning", "Select a video or sound clip first.")
+            return
+        at = self.player.position
+        rel = max(0, min(clip.frames - 1, at - clip.start))
+        segs = speed.clip_segments(clip)
+        pct = speed.speed_at(clip, rel)
+        m = self.project.media[clip.media]
+        lo, hi = speed.source_at(clip, clip.src_in), speed.source_at(clip, clip.src_out)
+        info = {"name": self.clip_name(clip), "pct": pct if len(segs) == 1 else 100.0,
+                "source_frames": int(round(abs(hi - lo))) + 1 if pct else m.frames, "rate": self.project.rate,
+                "reverse": pct < 0, "ripple": self.ripple_speed, "pitch": bool(clip.get("pitch")),
+                "segments": len(segs)}
+        got = self._ask("change_speed", info)
+        if not got:
+            return
+        self.ripple_speed = bool(got["ripple"])
+        settings.set("speed_ripple", self.ripple_speed)
+        freeze = (at if clip.start <= at < clip.end else clip.start) if got["freeze"] else None
+        self.edit(lambda p: p.change_speed(clip.id, got["pct"], got["reverse"], freeze, got["ripple"],
+                                           got["pitch"]), "Change clip speed")
+
+    def retime(self, op: str, frame=None, *args):
+        """A retime control on the selected clip at `frame` (the playhead by default). The SPEED knob with the
+        playhead off the clip changes the whole clip (Change Clip Speed, its direction kept)."""
+        clip = self.speed_clip()
+        if clip is None:
+            return
+        at = self.player.position if frame is None else frame
+        if not clip.start <= at < clip.end:
+            if op != "segment":
+                self._say("warning", "Move the playhead onto the clip first.")
+                return
+            reverse = speed.speed_at(clip, 0) < 0
+            self.edit(lambda p: p.change_speed(clip.id, args[0], reverse, ripple=self.ripple_speed),
+                      "Change clip speed")
+            return
+        self._retime(clip.id, op, at, *args)
+
+    RETIME_LABELS = {"segment": "Change speed", "reverse": "Reverse segment", "freeze": "Freeze frame",
+                     "add_point": "Add speed point", "remove_point": "Remove speed point"}
+
+    def _retime(self, clip_id: str, op: str, at: int, *args):
+        ripple = self.ripple_speed
+        self.edit(lambda p: p.retime(clip_id, op, at, *args, ripple=ripple), self.RETIME_LABELS.get(op, "Retime"))
+
+    def set_pitch(self, on: bool):
+        """PITCH CORRECTION: the selected clip's sound keeps its pitch at other speeds (rubberband)."""
+        clip = self.speed_clip()
+        if clip is not None:
+            ids = self.project.linked([clip.id])
+            self.edit(lambda p: p.set_props(ids, pitch=bool(on)), "Pitch correction")
+
+    def set_ripple(self, on: bool):
+        self.ripple_speed = bool(on)
+        settings.set("speed_ripple", self.ripple_speed)
+        self._speed_info()
+
+    def speed_menu(self, clip_id: str, frame: int, where):
+        """A click on a speed segment's ▾ (or a right-click on a speed point): Resolve's retime menu."""
+        c = self.project.find(clip_id)[1]
+        rel = frame - c.start
+        start = max([0] + [x for x in speed.points(c) if x <= rel])      # the segment's own speed point
+        here = self.player.position - c.start
+        info = {"pct": speed.speed_at(c, rel), "point": start or None, "ripple": self.ripple_speed,
+                "pitch": bool(c.get("pitch")),
+                "add": 0 < here < c.frames and here not in speed.points(c), "where": where}
+        choice = self._ask("speed_menu", info)
+        if not choice:
+            return
+        if isinstance(choice, tuple) and choice[0] == "speed":
+            pct = choice[1]
+            if pct is None:
+                pct = self._ask("speed_value", abs(info["pct"]) or 100.0)
+                if not pct:
+                    return
+            self._retime(clip_id, "segment", frame, float(pct))
+        elif choice == "reset":
+            self._retime(clip_id, "segment", frame, 100.0)
+            if speed.speed_at(self.project.find(clip_id)[1], rel) < 0:
+                self._retime(clip_id, "reverse", frame)
+        elif choice in ("reverse", "freeze"):
+            self._retime(clip_id, choice, frame)
+        elif choice == "add_point":
+            self._retime(clip_id, "add_point", self.player.position)
+        elif choice == "remove_point" and start:
+            self._retime(clip_id, "remove_point", c.start + start)
+        elif choice == "ripple":
+            self.set_ripple(not self.ripple_speed)
+        elif choice == "pitch":
+            ids = self.project.linked([clip_id])
+            self.edit(lambda p: p.set_props(ids, pitch=not info["pitch"]), "Pitch correction")
+
+    def _speed_info(self):
+        """The inspector's SPEED section for the selected clip: the segment under the playhead (else the first)."""
+        clip = self.speed_clip()
+        panel = self.inspector.speed
+        panel.setVisible(clip is not None)
+        if clip is None:
+            return
+        rel = max(0, min(clip.frames - 1, self.player.position - clip.start))
+        pct = speed.speed_at(clip, rel)
+        panel.show_info({"pct": pct, "fps": self.project.rate * abs(pct) / 100,
+                         "duration": timecode(clip.frames, self.project.rate),
+                         "segments": len(speed.clip_segments(clip)), "retimed": speed.retimed(clip),
+                         "pitch": bool(clip.get("pitch")), "ripple": self.ripple_speed})
+
+    def speed_status(self):
+        """(left, right, viewer) status texts while the selected clip is retimed or shows its controls, else None."""
+        clip = self.speed_clip()
+        if clip is None or not (speed.retimed(clip) or clip.id in self.tl.retime_ids):
+            return None
+        segs = speed.clip_segments(clip)
+        name = self.clip_name(clip)
+        left = (f"{name} AT {speed.label(segs[0][2])}" if len(segs) == 1
+                else f"{name} RETIMED · {len(segs)} SEGMENTS")
+        at = self.player.position
+        viewer = ""
+        if clip.start <= at < clip.end:
+            pct = speed.speed_at(clip, at - clip.start)
+            viewer = f"{name} · {speed.label(pct)}" + (f" · {self.project.rate * abs(pct) / 100:.3g} FPS" if pct
+                                                       else "")
+        return left, "R CHANGE CLIP SPEED · CTRL+R RETIME CONTROLS", viewer
+
     def key_count(self, clip) -> int:
         return sum(len(keyframes.of(clip, p)) for kind in keyframes.PARAMS for p in keyframes.PARAMS[kind]
                    if p != "volume" or self.project.find(clip.id)[0].kind == "audio")
@@ -994,6 +1159,7 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         if self.tl.selected and not self.player.playing:
             self.inspector.update_values(position)
             self._motion_path()
+            self._speed_info()
         elif self.tl.selected:
             self.inspector.update_values(position)
         if self.page == "COLOR":
@@ -1148,7 +1314,13 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
                                      "{} × {}".format(*deliver_size(self.deliver.settings, p)))
         else:
             title = self.selected_title()
-            if title is not None and not self.player.playing:
+            retimed = None if self.player.playing else self.speed_status()
+            if retimed is not None:
+                left, right, viewer = retimed
+                self.status_left.setText(rendering or f"{count} · {left}")
+                self.status_right.setText(right)
+                self.viewer_info.setText(viewer)
+            elif title is not None and not self.player.playing:
                 self.status_right.setText("DOUBLE-CLICK A TITLE TO EDIT ITS TEXT")
                 self.viewer_info.setText(self.clip_name(title) + " · FIT")
             elif any(c is not None and keyframes.any_keys(c) for c in self._selected_pair()) and not self.player.playing:
@@ -1192,6 +1364,44 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
             menu.addSeparator()
             acts[menu.addAction("DELETE KEYFRAME")] = "delete"
             return acts.get(menu.exec(where))
+        if kind == "speed_menu":                     # Resolve's retime menu on a segment
+            from PySide6.QtWidgets import QMenu
+            menu = QMenu(self)
+            acts = {}
+            sub = menu.addMenu("CHANGE SPEED")
+            for pct in speed.PRESETS:
+                a = sub.addAction(f"{pct} %")
+                a.setCheckable(True)
+                a.setChecked(abs(payload["pct"]) == pct)
+                acts[a] = ("speed", float(pct))
+            acts[sub.addAction("OTHER…")] = ("speed", None)
+            acts[menu.addAction("REVERSE SEGMENT")] = "reverse"
+            acts[menu.addAction("FREEZE FRAME")] = "freeze"
+            acts[menu.addAction("RESET TO 100 %")] = "reset"
+            menu.addSeparator()
+            a = menu.addAction("ADD SPEED POINT")
+            a.setEnabled(payload["add"])
+            acts[a] = "add_point"
+            a = menu.addAction("REMOVE SPEED POINT")
+            a.setEnabled(payload["point"] is not None)
+            acts[a] = "remove_point"
+            menu.addSeparator()
+            for key, label in (("ripple", "RIPPLE SEQUENCE"), ("pitch", "PITCH CORRECTION")):
+                a = menu.addAction(label)
+                a.setCheckable(True)
+                a.setChecked(payload[key])
+                acts[a] = key
+            return acts.get(menu.exec(payload["where"]))
+        if kind == "speed_value":
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getDouble(self, "Change speed", "SPEED %", float(payload), speed.MIN,
+                                               speed.MAX, 1)
+            return value if ok else None
+        if kind == "change_speed":
+            from .speed_dialog import SpeedDialog
+            d = SpeedDialog(self, payload["name"], payload["pct"], payload["source_frames"], payload["rate"],
+                            payload["reverse"], payload["ripple"], payload["pitch"], payload["segments"])
+            return d.values() if d.exec() else None
         if kind == "colour":
             c = QColorDialog.getColor(QColor(payload or "#FFFFFF"), self, "Title colour")
             return c.name() if c.isValid() else None

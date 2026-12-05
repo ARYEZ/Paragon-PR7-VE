@@ -3,7 +3,10 @@ sliders. Drag one (the picture follows as you drag), double-click it to put it b
 double-click on the number. A drag is one Undo step: `begin` is sent when it starts, `change` while it moves.
 
 Keyframes (Resolve's): each row ends in ◀ ◆ ▶. ◆ adds or removes a key at the playhead (filled = a key here, hollow
-orange = keys elsewhere), ◀ / ▶ go to the previous / next key, a right-click on ◆ opens the easing menu."""
+orange = keys elsewhere), ◀ / ▶ go to the previous / next key, a right-click on ◆ opens the easing menu.
+
+SPEED (Resolve's): the speed of the segment under the playhead (a drag shows the new speed, letting go applies it), its
+frames per second, the clip's duration, and switches for Reverse (that segment), Pitch Correction and Ripple Sequence."""
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
@@ -44,12 +47,16 @@ class Knob(QWidget):
     key = Signal()                   # ◆ clicked
     step = Signal(int)               # ◀ (-1) / ▶ (1)
     key_menu = Signal(object)        # right-click on ◆: the global QPoint
+    done = Signal()                  # a drag let go, or a value typed / put back
 
     KEYS_W = 62                      # room for ◀ ◆ ▶ at the right
 
-    def __init__(self, label, low, high, default, fmt):
+    def __init__(self, label, low, high, default, fmt, keys=True):
         super().__init__()
         self.label, self.low, self.high, self.default, self.fmt = label.upper(), low, high, default, fmt
+        self.keys = keys
+        if not keys:
+            self.KEYS_W = 0
         self.value = default
         self.state, self.prev, self.next = "off", False, False     # the diamond, and whether ◀ / ▶ lead anywhere
         self.setFixedHeight(24)
@@ -60,7 +67,7 @@ class Knob(QWidget):
 
     def key_x(self, which: str) -> float:
         """The centre of ◀ ("prev"), ◆ ("key") or ▶ ("next")."""
-        return self.width() - {"prev": 54, "key": 31, "next": 8}[which]
+        return self.width() - {"prev": 54, "key": 31, "next": 8}[which] if self.keys else -100.0
 
     def set_keys(self, state: str, prev: bool, nxt: bool):
         if (state, prev, nxt) != (self.state, self.prev, self.next):
@@ -111,6 +118,10 @@ class Knob(QWidget):
             self.set_value(self._at(e.position().x()))
             self.change.emit(self.value)
 
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and self._key_hit(e.position().x()) is None:
+            self.done.emit()
+
     def mouseDoubleClickEvent(self, e):
         if self._key_hit(e.position().x()) is not None:
             return self.mousePressEvent(e)          # quick clicks on the keys are clicks
@@ -123,6 +134,7 @@ class Knob(QWidget):
         else:
             self.set_value(self.default)
         self.change.emit(self.value)
+        self.done.emit()
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -145,6 +157,8 @@ class Knob(QWidget):
         p.drawText(QRectF(t.right() + 8, 0, 72, self.height()),
                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, self.fmt(self.value))
         cy = self.height() / 2
+        if not self.keys:
+            return
         for which, lit in (("prev", self.prev), ("next", self.next)):
             x = self.key_x(which)
             d = -1 if which == "prev" else 1
@@ -158,6 +172,73 @@ class Knob(QWidget):
         p.setBrush(QColor(ORANGE) if self.state == "on" else Qt.BrushStyle.NoBrush)
         p.setPen(QPen(QColor(ORANGE if self.state != "off" else theme.TEXT_DIM), 1.4))
         p.drawPath(diamond)
+
+
+class SpeedPanel(QWidget):
+    """The SPEED section. The window fills it (`show`) and acts on its signals."""
+
+    speed = Signal(float)            # the segment under the playhead to this speed (on letting go)
+    reverse = Signal(bool)
+    pitch = Signal(bool)
+    ripple = Signal(bool)
+
+    def __init__(self):
+        super().__init__()
+        from .title_panel import Switch
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(4)
+        h = QHBoxLayout()
+        lab = QLabel("SPEED")
+        lab.setProperty("role", "field")
+        h.addWidget(lab)
+        h.addStretch(1)
+        self.tag = QLabel("")
+        self.tag.setStyleSheet(f"color: {ORANGE}; font-weight: 600;")
+        h.addWidget(self.tag)
+        v.addLayout(h)
+        self.knob = Knob("Speed", 10.0, 400.0, 100.0, lambda x: f"{x:.1f} %", keys=False)
+        self.knob.change.connect(lambda _v: None)
+        self.knob.done.connect(lambda: self.speed.emit(self.knob.value))
+        v.addWidget(self.knob)
+        self.values = {}
+        for key, label in (("fps", "FRAMES PER SECOND"), ("duration", "CLIP DURATION")):
+            row = QHBoxLayout()
+            lab = QLabel(label)
+            lab.setProperty("role", "field")
+            row.addWidget(lab)
+            row.addStretch(1)
+            val = QLabel("")
+            row.addWidget(val)
+            v.addLayout(row)
+            self.values[key] = val
+        self.switches = {}
+        for key, label in (("reverse", "REVERSE"), ("pitch", "PITCH CORRECTION"), ("ripple", "RIPPLE SEQUENCE")):
+            row = QHBoxLayout()
+            lab = QLabel(label)
+            lab.setProperty("role", "field")
+            row.addWidget(lab)
+            row.addStretch(1)
+            sw = Switch()
+            sw.toggled.connect(getattr(self, key).emit)
+            row.addWidget(sw)
+            v.addLayout(row)
+            self.switches[key] = sw
+
+    def show_info(self, info: dict):
+        """info: pct (the segment under the playhead), fps, duration (text), segments, pitch, ripple."""
+        pct = info["pct"]
+        self.knob.set_value(abs(pct) if pct else 100.0)
+        self.knob.default = 100.0 if pct >= 0 else -100.0
+        self.knob.setEnabled(pct != 0)
+        self.values["fps"].setText("FREEZE" if pct == 0 else f"{info['fps']:.3g}")
+        self.values["duration"].setText(info["duration"])
+        n = info["segments"]
+        self.tag.setText("" if not info["retimed"] else f"RETIMED · {n} SEGMENT{'S' if n != 1 else ''}" if n > 1
+                         else "RETIMED")
+        self.switches["reverse"].set_on(pct < 0)
+        self.switches["pitch"].set_on(info["pitch"])
+        self.switches["ripple"].set_on(info["ripple"])
 
 
 class Inspector(QWidget):
@@ -243,6 +324,9 @@ class Inspector(QWidget):
                 bl.addLayout(sec)
             v.addWidget(box)
             self.groups[kind] = box
+        self.speed = SpeedPanel()
+        self.speed.setVisible(False)
+        v.addWidget(self.speed)
         v.addWidget(self.hint)
         self.stretch = QWidget()
         v.addWidget(self.stretch, 1)

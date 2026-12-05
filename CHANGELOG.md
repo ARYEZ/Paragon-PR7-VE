@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.0
+
+Speed, as Resolve's Change Clip Speed and retime controls.
+
+- **Change Clip Speed (R)**: the whole clip at one speed, typed as a speed %, frames per second or a duration (each
+  follows the others), **reversed** or a **freeze frame** (the frame at the playhead for the clip's length).
+  **Ripple Sequence** moves the clips after it with its new end (off: a longer clip only grows up to the next one);
+  **Pitch Correction** keeps voices and music at their pitch at other speeds (on by default). 1 % to 2000 %.
+- **Retime controls (Ctrl+R)**: a speed bar on the clip with each segment's speed and ▾. Its menu: CHANGE SPEED
+  (10 % to 400 %, or OTHER…), REVERSE SEGMENT, FREEZE FRAME, RESET TO 100 %, ADD / REMOVE SPEED POINT, and the
+  Ripple / Pitch switches. Drag a speed point to move it (the clip keeps its length). Chevrons over the picture show
+  each segment's speed (closer = faster, reversed point back, two bars = a freeze).
+- The **inspector's SPEED** section: the segment under the playhead (or the whole clip with the playhead off it),
+  its frames per second, the clip's duration, Reverse, Pitch Correction and Ripple Sequence.
+- A retimed clip's name says its speed (or RETIMED); the status line and the viewer say the speed under the playhead.
+- Linked sound changes with its picture; a freeze is silent. Trims, blade, glue, dissolves, keyframes, Undo and
+  saving all work on retimed clips, and renders play exactly what the viewer shows.
+- The inspector scrolls when its sections are taller than the panel, so it never squeezes the timeline.
+
 ## 0.5.0
 
 Keyframes, as Resolve's inspector keyframes.

@@ -9,6 +9,11 @@ Keyframes (Resolve's): a clip with keys shows a ◆ key at the right of its name
 lane under the clip's track (`keys_open`): a row per animated value with its curve and keys. Click a key to go to it,
 drag it to move it, right-click it for its easing (`key_menu`).
 
+Speed (Resolve's retime controls, Ctrl+R): the clips in `retime_ids` show a speed bar under their name: a segment per
+speed (its speed and ▾: a click opens the segment's menu, `speed_menu`), white handles at the speed points (drag one to
+move it), chevrons over the picture (closer together = faster, two bars = a freeze). A retimed clip's name says its
+speed (or RETIMED for several).
+
 Every change goes through `edit(fn, label)`, which the window gives: it takes an Undo snapshot, calls fn(project),
 rebuilds the timeline. The view itself never changes the project.
 """
@@ -21,7 +26,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
 from . import keys as keyframes
-from . import theme, widgets
+from . import speed, theme, widgets
 from .project import Clip, Project, Track
 
 MEDIA_MIME = "application/x-pr7ve-media"
@@ -30,6 +35,7 @@ ORANGE, PEACH, PINK = "#FF7A1A", "#F4B49A", "#F06292"
 HEAD, RULER, LANE, EDGE, SNAP_PX = 118, 26, 58, 6, 8
 LANE_MIN = 34
 KEY_ROW, KEY_PAD, KEY_TOP = 26, 6, 18          # the KEYFRAMES lane: its heading, a row per animated value
+NAME_H, SPEED_H = 16, 18                       # a clip's name bar, the retime controls' speed bar under it
 KEY_ROWS = {"video": [("ZOOM", ("zoom",)), ("POSITION", ("x", "y")), ("ROTATION", ("rotation",)),
                       ("OPACITY", ("opacity",))],
             "audio": [("VOLUME", ("volume",)), ("PAN", ("pan",))]}
@@ -56,6 +62,7 @@ class TimelineView(QWidget):
     seek = Signal(int)
     edit_title = Signal(str)                 # a title clip double-clicked: edit its text
     key_menu = Signal(str, object, int, object)   # right-click on a key: clip id, its params, frame in the clip, QPoint
+    speed_menu = Signal(str, int, object)    # a click on a speed segment: clip id, a timeline frame in it, global QPoint
     HEAD = HEAD                              # the track heads' width (the AUDIO page's are wider)
 
     def lane_h(self) -> float:
@@ -85,6 +92,7 @@ class TimelineView(QWidget):
         self._drop = None                    # (track id, frame, frames) while media is dragged over
         self.keys_open: str | None = None    # the clip whose KEYFRAMES lane is open
         self.key_sel: tuple | None = None    # the chosen key there: (clip id, row label, frame in the clip)
+        self.retime_ids: set[str] = set()    # clips showing the retime controls (Ctrl+R)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -192,6 +200,33 @@ class TimelineView(QWidget):
                 return label, ps, f
         return None
 
+    # the retime controls
+    def speed_bar(self, r: QRectF) -> QRectF:
+        return QRectF(r.left(), r.top() + NAME_H, r.width(), SPEED_H)
+
+    def speed_parts(self, c, r: QRectF) -> list:
+        """The speed bar's segments: (their rect, first clip frame, frames, speed %)."""
+        bar = self.speed_bar(r)
+        return [(QRectF(self.x_of(c.start + a), bar.top(), n * self.ppf, bar.height()), a, n, pct)
+                for a, n, pct in speed.clip_segments(c)]
+
+    def speed_hit(self, pos: QPointF):
+        """On a clip's speed bar: (clip, "point", clip frame) near a speed point's handle, else (clip, "segment", a
+        timeline frame in it); None elsewhere."""
+        for i, t in enumerate(self.lanes()):
+            for c in t.clips:
+                if c.id not in self.retime_ids:
+                    continue
+                r = self.clip_rect(i, c)
+                bar = self.speed_bar(r)
+                if not bar.adjusted(0, -2, 0, 0).contains(pos):
+                    continue
+                for rel in speed.points(c):
+                    if abs(self.x_of(c.start + rel) - pos.x()) <= 5:
+                        return c, "point", rel
+                return c, "segment", self.frame_at(pos.x())
+        return None
+
     def x_of(self, frame: float) -> float:
         return self.HEAD + (frame - self.first) * self.ppf
 
@@ -291,6 +326,17 @@ class TimelineView(QWidget):
                     self.selection_changed.emit()
                     self.update()
                     return
+        if self.tool == "select" and self.retime_ids:
+            hit = self.speed_hit(pos)
+            if hit is not None:
+                c, part, at = hit
+                if part == "point" and e.button() == Qt.MouseButton.LeftButton:
+                    self._drag = {"kind": "speedpoint", "clip": c.id, "rel": at, "to": at, "x": pos.x(),
+                                  "moved": False}
+                else:                                    # a point's own menu: the frame it starts
+                    frame = c.start + at if part == "point" else at
+                    self.speed_menu.emit(c.id, min(c.end - 1, max(c.start, frame)), self.mapToGlobal(pos.toPoint()))
+                return
         if self.tool == "range":                         # a new range from here (a click alone clears it)
             lane = self.lane_at(pos.y())
             self.range = None
@@ -356,6 +402,13 @@ class TimelineView(QWidget):
         if d["kind"] == "range":
             self._range_drag(d, pos)
             return
+        if d["kind"] == "speedpoint":
+            c = self.project.find(d["clip"])[1]
+            to = max(1, min(c.frames - 1, d["rel"] + int(round((pos.x() - d["x"]) / self.ppf))))
+            if to != d["to"]:
+                d["to"], d["moved"] = to, True
+            self.update()
+            return
         raw = int(round((pos.x() - d["x"]) / self.ppf))
         if abs(pos.x() - d["x"]) > 3:
             d["moved"] = True
@@ -394,6 +447,12 @@ class TimelineView(QWidget):
                             p.move_key(clip, x, a, b)
                 self.key_sel = (clip, d["label"], b)
                 self.edit(move, "Move keyframe")
+            self.update()
+            return
+        if d["kind"] == "speedpoint":
+            if d["to"] != d["rel"]:
+                clip, rel, to = d["clip"], d["rel"], d["to"]
+                self.edit(lambda p: p.retime(clip, "move_point", p.find(clip)[1].start + rel, to), "Move speed point")
             self.update()
             return
         if d["kind"] == "move" and (d["delta"] or d["tracks"]):
@@ -774,10 +833,16 @@ class TimelineView(QWidget):
         else:
             p.fillRect(r, QColor("#2E1A1C"))
             self._wave(p, c, r)
-        p.fillRect(QRectF(r.left(), r.top(), r.width(), 16), QColor(20, 12, 16, 220))
+        p.fillRect(QRectF(r.left(), r.top(), r.width(), NAME_H), QColor(20, 12, 16, 220))
         p.setPen(QColor("#FFFFFF"))
         p.setFont(font(10, True))
-        p.drawText(QRectF(r.left() + 6, r.top(), r.width() - 8, 16), Qt.AlignmentFlag.AlignVCenter, m.name)
+        name = m.name
+        if speed.retimed(c):
+            segs = speed.clip_segments(c)
+            name += "  ·  " + (speed.label(segs[0][2]) if len(segs) == 1 else "RETIMED")
+        p.drawText(QRectF(r.left() + 6, r.top(), r.width() - 8, NAME_H), Qt.AlignmentFlag.AlignVCenter, name)
+        if c.id in self.retime_ids:
+            self._speed_bar(p, t, c, r)
         p.restore()
         if keyframes.any_keys(c) and r.width() > 40:
             self._key_toggle(p, c, r)
@@ -785,6 +850,48 @@ class TimelineView(QWidget):
             p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2.5))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(r, 4, 4)
+
+    def _speed_bar(self, p, t, c, r):
+        """The retime controls (the mock-up's): the speed bar with each segment's speed and ▾, chevrons over the
+        picture for each segment (closer together = faster), handles at the speed points."""
+        bar = self.speed_bar(r)
+        p.fillRect(bar, QColor(theme.TAB_FRAME))
+        drag = self._drag if self._drag and self._drag.get("kind") == "speedpoint" and \
+            self._drag["clip"] == c.id else None
+        for seg, a, _n, pct in self.speed_parts(c, r):
+            p.setPen(QColor(PINK if pct == 0 else (ORANGE if pct != 100 else theme.TEXT)))
+            p.setFont(font(10, True))
+            pad = 12 if a else 6                         # past the speed point's handle
+            if seg.width() > 28 + pad:
+                p.drawText(seg.adjusted(pad, 0, -14, 0), Qt.AlignmentFlag.AlignVCenter, speed.label(pct))
+            p.setPen(QColor(theme.TEXT_DIM))
+            if seg.width() > 14:
+                p.drawText(seg.adjusted(0, 0, -4, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, "▾")
+            if t.kind != "video" or r.height() < NAME_H + SPEED_H + 14:
+                continue
+            band = QRectF(seg.left(), r.bottom() - 14, seg.width(), 11)
+            p.fillRect(band, QColor(20, 12, 16, 150))
+            p.setPen(QPen(QColor(PINK if pct == 0 else ORANGE), 1.3))
+            if pct == 0:
+                cx = band.center().x()
+                for dx in (-3, 3):
+                    p.drawLine(QPointF(cx + dx, band.top() + 2), QPointF(cx + dx, band.bottom() - 2))
+                continue
+            step = max(6.0, 28 * 100 / abs(pct))
+            d = 1 if pct > 0 else -1
+            cx = band.left() + step / 2
+            while cx < band.right() - 3:
+                p.drawPolyline([QPointF(cx - 2.5 * d, band.top() + 2), QPointF(cx + 2.5 * d, band.center().y()),
+                                QPointF(cx - 2.5 * d, band.bottom() - 2)])
+                cx += step
+        for rel in speed.points(c):
+            x = self.x_of(c.start + (drag["to"] if drag and drag["rel"] == rel else rel))
+            ink = QColor(theme.TEXT)                     # light on OBSIDIAN, dark on AURORA's pale bar
+            p.setPen(QPen(ink, 1.2))
+            p.drawLine(QPointF(x, bar.top()), QPointF(x, r.bottom()))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(ink)
+            p.drawPolygon([QPointF(x - 5, bar.top()), QPointF(x + 5, bar.top()), QPointF(x, bar.top() + 6)])
 
     def _key_toggle(self, p, c, r):
         """The ◆ key on the name bar: lit while the clip's KEYFRAMES lane is open."""
@@ -808,6 +915,8 @@ class TimelineView(QWidget):
         n = max(2, int(r.width() / 2))
         for k in range(n + 1):
             f = c.src_in + int(c.frames * k / n)
+            if speed.retimed(c):                          # the sound the retimed frame plays
+                f = int(round(speed.source_at(c, f)))
             v = peaks[min(len(peaks) - 1, f)] if f < len(peaks) else 0.0
             x = r.left() + r.width() * k / n
             h = max(0.5, half * v)

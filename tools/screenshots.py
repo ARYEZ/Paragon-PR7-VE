@@ -198,6 +198,32 @@ theme.set_finish("obsidian")
 w.restyle()
 w.tl.keys_open = None
 
+# SPEED: the mock-up's state: a clip with its retime controls open, 100 % then a slow 50 % stretch, a freeze and a fast
+# 200 % end; the inspector's SPEED section on the slow stretch
+c = next(c for t in w.project.video_tracks() for c in t.clips if not w.project.media[c.media].still)
+w.tl.selected = {c.id}
+w._selection_changed()
+n = c.frames
+for rel in (n // 4, n // 2, 3 * n // 4):
+    w.edit(lambda p, f=c.start + rel: p.retime(c.id, "add_point", f), "Add speed point")
+w.edit(lambda p: p.retime(c.id, "segment", c.start + n // 4, 50.0), "Change speed")
+c = w.project.find(c.id)[1]
+pts = __import__("pr7ve.speed", fromlist=["points"]).points(c)
+w.edit(lambda p: p.retime(c.id, "freeze", c.start + pts[1]), "Freeze frame")
+w.edit(lambda p: p.retime(c.id, "segment", c.start + pts[2], 200.0), "Change speed")
+w.toggle_retime()
+w.seek(c.start + pts[0] + 6)
+app.processEvents()
+w._selection_changed()
+w.grab().save(str(out / "7_speed.png"))
+theme.set_finish("aurora")
+w.restyle()
+app.processEvents()
+w.grab().save(str(out / "7_speed_aurora.png"))
+theme.set_finish("obsidian")
+w.restyle()
+w.tl.retime_ids.clear()
+
 # DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
 d = w.deliver
