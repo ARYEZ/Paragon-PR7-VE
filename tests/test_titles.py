@@ -167,7 +167,8 @@ def test_ffmpeg_picture_holds_past_its_first_frame(eng, tmp_path, qapp):
     assert p.source["mlt_service"] == "avformat" and p.length == build.STILL_FRAMES
     for n in (40, 3, 0, 500, build.STILL_FRAMES - 1):
         assert close_to(p.picture(n).pixel(10, 10), (0xCD, 0x66, 0x19), 6), n
-        assert close_to(p.picture(n, W * 3, H * 3).pixel(30, 30), (0xCD, 0x66, 0x19), 6), n
+        # scaled, Windows' FFmpeg 9.1 rounds the colour a little (196, 97, 30): the bug was white / empty pictures
+        assert close_to(p.picture(n, W * 3, H * 3).pixel(30, 30), (0xCD, 0x66, 0x19), 12), n
 
 
 def test_still_only_ever_reads_frame_0(eng, media):
