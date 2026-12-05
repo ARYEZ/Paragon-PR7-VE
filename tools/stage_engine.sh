@@ -35,3 +35,18 @@ for f in "$OUT"/bin/*.dll "$OUT"/lib/mlt-7/*.dll; do
 done
 if [ -n "$missing" ]; then echo "missing DLLs:"; printf "%s" "$missing" | sort -u; exit 1; fi
 echo "engine: $(ls "$OUT/bin" | wc -l) DLLs, $(du -sh "$OUT" | cut -f1)"
+# what's in it and under which licences: the MSYS2 package (and version) of every file, and those packages' licence
+# files (MLT is LGPL with GPL modules; MSYS2's FFmpeg is built with x264 / x265, so GPL: their sources are MSYS2's,
+# https://packages.msys2.org, at the versions listed)
+mkdir -p "$OUT/licenses"
+for f in "$OUT"/bin/* "$OUT"/lib/mlt-7/*; do
+  pacman -Qqo "$P/bin/$(basename "$f")" 2>/dev/null || pacman -Qqo "$(dirname "$CORE")/$(basename "$f")" 2>/dev/null || true
+done | sort -u > "$OUT/packages.lst"
+{ echo "The engine folder: unmodified MSYS2 (UCRT64) builds. Package, version (source: https://packages.msys2.org):"
+  xargs -a "$OUT/packages.lst" pacman -Q; } > "$OUT/PACKAGES.txt"
+while read -r pkg; do
+  short=${pkg#mingw-w64-ucrt-x86_64-}
+  [ -d "$P/share/licenses/$short" ] && cp -r "$P/share/licenses/$short" "$OUT/licenses/" || true
+done < "$OUT/packages.lst"
+rm "$OUT/packages.lst"
+echo "packages: $(($(wc -l < "$OUT/PACKAGES.txt") - 1)), licence folders: $(ls "$OUT/licenses" | wc -l)"

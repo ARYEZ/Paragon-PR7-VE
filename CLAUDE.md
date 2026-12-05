@@ -1,0 +1,61 @@
+# Paragon PR7-VE: notes for Claude
+
+**Paragon PR7-VE** is the owner's personal video editor: Python (**PySide6** + **MLT 7** through ctypes) that **works the
+way DaVinci Resolve works** (EDIT, COLOR, AUDIO and DELIVER pages; 0.1.0 has EDIT and DELIVER), in the Paragon family look
+(PR7-Z ... PR7-BK, PR7-TM `ARYEZ/Paragon-PR7-TM`). Windows 10/11 x64 is the target; it runs on Linux for tests. The owner
+writes Python; explain the why.
+
+## How it's built
+
+- **No video code of our own** (PR7-Z's rule): decoding, compositing, dissolves, filters and encoding are MLT + FFmpeg,
+  unmodified. Windows: MSYS2 UCRT64's `mingw-w64-ucrt-x86_64-mlt` / `-ffmpeg`, copied by `tools/stage_engine.sh` into
+  `engine/` (bin, lib/mlt-7 modules, share/mlt-7, every DLL they need found with ntldd; `PACKAGES.txt` + `licenses/`);
+  the spec bundles it as `_internal/engine`. Linux tests: Ubuntu's libmlt7 7.22. `mlt.engine_dir`: PR7VE_MLT, frozen
+  `sys._MEIPASS/engine`, else the system's.
+- `pr7ve/mlt.py` (no Qt): the C API through ctypes (`Engine` = repository + profile, `Producer`, `Playlist`, filters,
+  transitions, tractor); `Producer.render(path, progress, stop, **props)` (avformat consumer; None-valued props skipped;
+  False when stopped), `set_range` / `playtime`. MLT is used from **one thread at a time** per Engine.
+- `pr7ve/project.py` (no Qt, no MLT): `Project` (media, tracks, clips in frames; overwrite edits, trims, split,
+  ripple delete, linked video + sound, dissolves needing handles), `to_dict` is both the Undo snapshot and the .pr7ve file.
+- `pr7ve/build.py` (no Qt): a Project -> MLT tractor (black under everything, `affine` per video track, `mix` per audio
+  track; each clip wrapped in its own playlist so its filters survive `mlt_playlist_mix`). Transforms are scaled to the
+  engine's size, so a render at another size keeps positions.
+- `pr7ve/player.py`: playback on a thread (frames dropped, never slowed), sound to a QAudioSink; J / K / L.
+- `pr7ve/pool.py` (media pool, thumbnails / peaks on a worker with its own Engine), `timeline_view.py` (painted timeline;
+  every change through `edit(fn, label)`), `inspector.py`, `widgets.py` (keys, knobs, the mark).
+- `pr7ve/deliver.py` (no Qt): render settings (`Settings`, FORMATS / VIDEO / AUDIO / SIZES, PRESETS), `consumer_props`
+  (FFmpeg options per encoder, colour tags BT.709 / BT.601 so players read colours right), `problem` (checks before
+  queueing), `Job` (a snapshot of the project: later edits don't change a queued render), `Queue` (one job at a time on a
+  thread, its own Engine; writes `name.part.ext` then os.replace; stopped / failed jobs delete the part file).
+  **NVENC is tested in a separate process** (`hardware_works` -> `PR7-VE.exe --probe-encoder ENC` / `python -m
+  pr7ve.deliver ENC`): without an NVIDIA card MLT can crash. `try_encoder` gives each encoder its own preset names.
+- `pr7ve/deliver_page.py`: the DELIVER page (presets, settings remembered in the `deliver` setting, queue rows painted,
+  render thread news through a queued `_Bridge` signal carrying the state). Open when done: PR7-M via `family.launch`.
+- `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
+  moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
+- `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an
+  error escape; `--probe-encoder NAME`, `--selftest OUT.json` (a clip written by the engine, imported, cut, dissolved,
+  rendered through the DELIVER queue, read back frame by frame; CI runs it on the installed exe).
+- `pr7ve/sample.py`: test media written with MLT itself (colour bands, a new colour every 10 frames, a tone).
+- Installer `installer/pr7ve.iss` (per user, AppId {81B0A48F-F199-4B8E-879D-41691F6BD453} permanent; the .pr7ve file
+  type in HKCU; desktopicon); CI installs it, `tools/verify_install.py installed|uninstalled`. Spec: file details, no
+  UPX, PyInstaller's bootloader built in CI, Defender scan. CI's Windows tests run with the staged engine and MSYS2
+  removed from PATH (so the bundle is complete); `tools/engine_check.py` explains a failure.
+- Updates: `pr7ve/updates.py` / `update_ui.py` (the family's files, keep them in step); `family.py`: the family's AppIds.
+  `pr7ve/finish.py`: the family's finish, the same file in every app.
+
+## The look (family rules)
+
+- Theme is PR7-TM's (OBSIDIAN + AURORA). Colours: the family's only (clips, waveforms, markers, queue rows; the
+  colour wheels stay grey, the owner's choice); Inter; labels UPPER CASE; file names keep their case.
+- The PR7-VE mark: PR7 `Logo.cpp` geometry plus V and E; icon "7VE" by `tools/make_icon.py`, wizard art by
+  `tools/make_installer_art.py`. Mock-up: `tools/mockup.py`. Check visuals with
+  `QT_SCALE_FACTOR=2 python tools/screenshots.py OUT`.
+
+## Rules
+
+- Behaviour questions: do what DaVinci Resolve does (pages, keys, edits, render settings).
+- Tests: `python -m pytest` (offscreen) with the real MLT on generated media; every render is read back and its frames
+  checked. Never the real settings (conftest).
+- Releases: bump `__version__` in `pr7ve/__init__.py` and add a `## x.y.z` section to CHANGELOG.md, then push: CI
+  publishes that version by itself once every check has passed. 0.0.x versions never publish.

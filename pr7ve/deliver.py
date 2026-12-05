@@ -203,7 +203,8 @@ def try_encoder(encoder: str) -> bool:
     try:
         c = eng.colour("#808080", 2)
         c["out"] = 1
-        c.render(out, vcodec=encoder, an=1, f="mp4", pix_fmt="yuv420p", preset="p4", crf=None)
+        c.render(out, vcodec=encoder, an=1, f="mp4", pix_fmt="yuv420p", crf=None,
+                 preset="p4" if encoder.endswith("_nvenc") else "veryfast")       # each encoder's own preset names
         c.close()
         if not os.path.exists(out) or os.path.getsize(out) == 0:
             return False

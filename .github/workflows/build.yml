@@ -2,7 +2,15 @@ name: build
 
 on:
   push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish a release (tag v<version>) from this commit"
+        type: boolean
+        default: false
 
 jobs:
   linux:
@@ -15,10 +23,16 @@ jobs:
       - name: MLT and FFmpeg (Ubuntu's)
         run: sudo apt-get update && sudo apt-get install -y libmlt7 melt ffmpeg libegl1 libxkbcommon0 libpulse0
       - run: python -m pip install -r requirements.txt -r requirements-dev.txt
-      - run: python -m pytest -v
+      - run: python -m pytest -v --timeout=600
+      - name: The self-test (what CI runs on the installed exe, here from source)
+        run: python -m pr7ve.app --selftest selftest.json; status=$?; cat selftest.json; exit $status
 
-  windows-engine:
+  windows:
+    needs: linux                  # a release only once every check here and there has passed
     runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -35,20 +49,34 @@ jobs:
             mingw-w64-ucrt-x86_64-libsamplerate
             mingw-w64-ucrt-x86_64-libebur128
             mingw-w64-ucrt-x86_64-fftw
-      - name: Which MLT
+      - name: Which MLT and FFmpeg
         shell: msys2 {0}
         run: pacman -Q mingw-w64-ucrt-x86_64-mlt mingw-w64-ucrt-x86_64-ffmpeg
-      - name: Stage the engine folder
+      - name: Stage the engine folder (MLT, its modules, FFmpeg and every DLL they need)
         shell: msys2 {0}
         run: tools/stage_engine.sh engine
-      - run: python -m pip install -r requirements.txt -r requirements-dev.txt
-      - name: Engine tests with python.org's Python (no MSYS2 on PATH)
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+      - name: PyInstaller with a starter built here (not the shared prebuilt one Defender distrusts)
         shell: pwsh
         env:
+          PYINSTALLER_COMPILE_BOOTLOADER: "1"
+        run: |
+          $v = python -c "import PyInstaller; print(PyInstaller.__version__)"
+          pip install --force-reinstall --no-deps --no-cache-dir --no-binary pyinstaller "pyinstaller==$v"
+          if ($LASTEXITCODE -ne 0) { throw "building PyInstaller's bootloader failed" }
+      - name: Tests with the staged engine (python.org's Python, no MSYS2 on PATH)
+        shell: pwsh
+        timeout-minutes: 30
+        env:
           PR7VE_MLT: ${{ github.workspace }}\engine
+          QT_QPA_PLATFORM: offscreen
+          PYTHONFAULTHANDLER: "1"
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'msys' }) -join ';'
-          python -m pytest -v -rs
+          python -m pytest -v -rs --timeout=600
       - name: Engine check (why, when the tests fail)
         if: failure()
         shell: pwsh
@@ -56,16 +84,110 @@ jobs:
           PR7VE_MLT: ${{ github.workspace }}\engine
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'msys' }) -join ';'
-          Get-ChildItem engine\lib -Recurse | Select-Object -First 20 | ForEach-Object { $_.FullName }
           python tools/engine_check.py
-      - name: Read back with ffprobe too
+      - name: Build PR7-VE.exe
         shell: pwsh
-        env:
-          PR7VE_MLT: ${{ github.workspace }}\engine
         run: |
-          $env:PATH = "${{ github.workspace }}\engine\bin;" + $env:PATH
-          python -m pytest -v -k render
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'msys' }) -join ';'
+          pyinstaller --noconfirm pr7ve.spec
+      - name: Check the build
+        shell: pwsh
+        run: |
+          foreach ($f in "dist/PR7-VE/PR7-VE.exe", "dist/PR7-VE/_internal/pr7ve/fonts/Inter-Regular.ttf",
+                         "dist/PR7-VE/_internal/pr7ve/icons/app.ico", "dist/PR7-VE/_internal/engine/bin/libmlt-7.dll",
+                         "dist/PR7-VE/_internal/engine/lib/mlt-7/libmltavformat.dll") {
+            if (-not (Test-Path $f)) { throw "missing $f" }
+          }
+          foreach ($f in "Qt6Network.dll", "Qt6Multimedia.dll", "qwindows.dll") {
+            if (-not (Get-ChildItem -Recurse dist/PR7-VE/_internal -Filter $f)) { throw "$f is missing" }
+          }
+          $vi = (Get-Item dist/PR7-VE/PR7-VE.exe).VersionInfo
+          "File details: $($vi.ProductName) $($vi.ProductVersion), $($vi.CompanyName), $($vi.FileDescription)"
+          if ($vi.ProductName -ne "Paragon PR7-VE" -or -not $vi.ProductVersion) { throw "the .exe has no file details" }
+          $size = (Get-ChildItem -Recurse dist/PR7-VE | Measure-Object Length -Sum).Sum / 1MB
+          $eng = (Get-ChildItem -Recurse dist/PR7-VE/_internal/engine | Measure-Object Length -Sum).Sum / 1MB
+          "Build: {0:N0} MB, of which the engine {1:N0} MB" -f $size, $eng
+          Copy-Item README.md, NOTICE.md dist/PR7-VE/
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/PR7-VE -DestinationPath "PR7-VE-${{ github.ref_name }}-windows-x64.zip".Replace('/', '-')
+      - name: Build the installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path pr7ve/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /DAppVersion=$v installer/pr7ve.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          "PR7VE_VERSION=$v" >> $env:GITHUB_ENV
+          "Installer: {0:N0} MB" -f ((Get-Item dist/PR7-VE-Setup-*.exe).Length / 1MB)
+      - name: Scan the build with Microsoft Defender
+        shell: pwsh
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          if (-not (Test-Path $mp)) { Write-Warning "Defender isn't on this runner: no scan"; exit 0 }
+          & $mp -SignatureUpdate | Out-Host
+          foreach ($t in (Resolve-Path dist\PR7-VE).Path, (Get-Item dist\PR7-VE-Setup-*.exe).FullName) {
+            & $mp -Scan -ScanType 3 -File $t -DisableRemediation | Out-Host
+            if ($LASTEXITCODE -eq 2) { throw "Defender flags $t" }
+            if ($LASTEXITCODE -ne 0) { Write-Warning "Defender scan of $t ended with $LASTEXITCODE" }
+          }
+          exit 0
+      - name: Test the installer (silent install, check, uninstall, check)
+        shell: pwsh
+        timeout-minutes: 30
+        run: |
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'msys' }) -join ';'
+          $p = Start-Process "dist/PR7-VE-Setup-$env:PR7VE_VERSION.exe" -Wait -PassThru `
+               -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=install.log"
+          if ($p.ExitCode -ne 0) { Get-Content install.log; throw "install failed: $($p.ExitCode)" }
+          python tools/verify_install.py installed
+          if ($LASTEXITCODE -ne 0) { throw "install check failed (its list above says which part)" }
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\PR7-VE\unins000.exe" -Wait -PassThru `
+               -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          if ($p.ExitCode -ne 0) { throw "uninstall failed: $($p.ExitCode)" }
+          python tools/verify_install.py uninstalled
+          if ($LASTEXITCODE -ne 0) { throw "uninstall check failed" }
       - uses: actions/upload-artifact@v4
         with:
-          name: engine-windows
-          path: engine
+          name: PR7-VE-Setup
+          path: dist/PR7-VE-Setup-*.exe
+      - name: Is this version released yet? (pushing a new version publishes it)
+        # Runs after every check above has passed. A push whose __version__ has no release yet publishes it with the
+        # steps below; any other push publishes nothing. 0.0.x versions are never published. Run workflow with
+        # "Publish a release" and v* tags still work.
+        if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:PR7VE_VERSION"
+          if ($env:PR7VE_VERSION.StartsWith("0.0.")) { "$tag is a work-in-progress version: nothing to publish."; exit 0 }
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) { "$tag is already released: nothing to publish." }
+          else { "$tag has no release yet: publishing it."; "AUTO_RELEASE=1" >> $env:GITHUB_ENV }
+          exit 0
+      - name: Release notes (this version's CHANGELOG section)
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release) || env.AUTO_RELEASE == '1'
+        shell: python
+        run: |
+          import os, re
+          v = os.environ["PR7VE_VERSION"]
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(r"^## " + re.escape(v) + r"\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+          open("release-notes.md", "w", encoding="utf-8").write((m.group(1).strip() if m else "Paragon PR7-VE " + v) + "\n")
+      - name: Name the zip by version
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release) || env.AUTO_RELEASE == '1'
+        shell: pwsh
+        run: Get-Item PR7-VE-*.zip | Rename-Item -NewName "PR7-VE-v$env:PR7VE_VERSION-windows-x64.zip"
+      - name: Release (a new version pushed, a v* tag, or Run workflow with "Publish a release" ticked)
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release) || env.AUTO_RELEASE == '1'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}', env.PR7VE_VERSION) }}
+          target_commitish: ${{ github.sha }}
+          body_path: release-notes.md
+          files: |
+            dist/PR7-VE-Setup-*.exe
+            PR7-VE-v*-windows-x64.zip
+          name: Paragon PR7-VE v${{ env.PR7VE_VERSION }}
