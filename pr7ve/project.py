@@ -1,0 +1,426 @@
+"""The project: media, tracks and clips, and every edit made to them, no Qt and no MLT.
+
+Positions are frames. A clip shows its source from `src_in` to `src_out` (both included) starting at timeline frame
+`start`. Clips on a track never overlap: placing or moving a clip overwrites whatever lies under it (Resolve's
+overwrite edit), trimming or splitting the clips it lands on. A video clip and its own sound are two clips with the
+same `link`, so selecting, moving, splitting or deleting one does the same to the other (linked selection).
+
+A dissolve belongs to the clip that comes in (`dissolve` frames, centred on the cut). It needs half its length of
+spare source ("handles") past each side of the cut, as in Resolve; `dissolve()` shortens it to what's there.
+
+The window snapshots `to_dict()` before every edit for Undo, and saves the same dict as the .pr7ve file.
+"""
+from __future__ import annotations
+
+import copy
+import itertools
+import json
+import os
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+VERSION = 1
+SUFFIX = ".pr7ve"
+
+TRANSFORM = {"zoom": 1.0, "x": 0.0, "y": 0.0, "rotation": 0.0, "crop_l": 0.0, "crop_r": 0.0, "crop_t": 0.0,
+             "crop_b": 0.0, "opacity": 100.0}
+SOUND = {"volume": 0.0, "pan": 0.0}                    # dB; -1 left .. 1 right
+GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1.0), "offset": (0.0, 0.0, 0.0),
+         "saturation": 1.0, "contrast": 1.0, "temperature": 0.0, "tint": 0.0, "lut": ""}
+
+
+@dataclass
+class Media:
+    id: str
+    path: str
+    name: str
+    frames: int                    # length at the project's frame rate
+    width: int = 0
+    height: int = 0
+    video: bool = True
+    audio: bool = True
+    still: bool = False            # a picture: any length
+    bin: str = "MASTER"
+
+
+@dataclass
+class Clip:
+    id: str
+    media: str
+    start: int
+    src_in: int
+    src_out: int
+    link: str | None = None
+    dissolve: int = 0              # frames of cross dissolve from the clip before (video tracks)
+    props: dict = field(default_factory=dict)
+
+    @property
+    def frames(self) -> int:
+        return self.src_out - self.src_in + 1
+
+    @property
+    def end(self) -> int:          # the first frame after the clip
+        return self.start + self.frames
+
+    def get(self, key):
+        for table in (TRANSFORM, SOUND, GRADE):
+            if key in table:
+                return self.props.get(key, table[key])
+        return self.props.get(key)
+
+
+@dataclass
+class Track:
+    id: str
+    kind: str                      # "video" | "audio"
+    name: str
+    clips: list[Clip] = field(default_factory=list)
+    hidden: bool = False           # video: eye off; audio: muted
+    locked: bool = False
+
+    def at(self, frame: int) -> Clip | None:
+        for c in self.clips:
+            if c.start <= frame < c.end:
+                return c
+        return None
+
+    def sort(self):
+        self.clips.sort(key=lambda c: c.start)
+
+    @property
+    def end(self) -> int:
+        return max((c.end for c in self.clips), default=0)
+
+
+class EditError(ValueError):
+    """An edit that can't be made (a locked track, nothing there): the window says why."""
+
+
+class Project:
+    def __init__(self, width=1920, height=1080, fps=(25, 1), name="Untitled"):
+        self.width, self.height, self.fps = width, height, tuple(fps)
+        self.name = name
+        self.media: dict[str, Media] = {}
+        self.bins = ["MASTER"]
+        self.tracks: list[Track] = [Track("v1", "video", "V1"), Track("a1", "audio", "A1")]
+        self.markers: dict[int, str] = {}
+        self._ids = itertools.count(1)
+
+    # ------------------------------------------------------------------ ids, lookup
+    def new_id(self, prefix: str) -> str:
+        while True:
+            i = f"{prefix}{next(self._ids)}"
+            if i not in self.media and not any(i == c.id for t in self.tracks for c in t.clips) \
+                    and not any(i == t.id for t in self.tracks):
+                return i
+
+    @property
+    def rate(self) -> float:
+        return self.fps[0] / self.fps[1]
+
+    @property
+    def length(self) -> int:
+        return max((t.end for t in self.tracks), default=0)
+
+    def track(self, track_id: str) -> Track:
+        for t in self.tracks:
+            if t.id == track_id:
+                return t
+        raise KeyError(track_id)
+
+    def video_tracks(self) -> list[Track]:
+        return [t for t in self.tracks if t.kind == "video"]
+
+    def audio_tracks(self) -> list[Track]:
+        return [t for t in self.tracks if t.kind == "audio"]
+
+    def find(self, clip_id: str) -> tuple[Track, Clip]:
+        for t in self.tracks:
+            for c in t.clips:
+                if c.id == clip_id:
+                    return t, c
+        raise KeyError(clip_id)
+
+    def linked(self, clip_ids) -> list[str]:
+        """The clips and everything linked to them (linked selection)."""
+        ids = set(clip_ids)
+        links = {self.find(i)[1].link for i in ids} - {None}
+        for t in self.tracks:
+            for c in t.clips:
+                if c.link in links:
+                    ids.add(c.id)
+        return sorted(ids)
+
+    def add_track(self, kind: str) -> Track:
+        n = len([t for t in self.tracks if t.kind == kind]) + 1
+        t = Track(self.new_id("v" if kind == "video" else "a"), kind, f"{'V' if kind == 'video' else 'A'}{n}")
+        self.tracks.append(t)
+        return t
+
+    def _writable(self, t: Track):
+        if t.locked:
+            raise EditError(f"{t.name} is locked")
+
+    # ------------------------------------------------------------------ media
+    def add_media(self, path: str, info: dict, bin: str = "MASTER") -> Media:
+        """`info` is what the engine read from the file (`build.probe`)."""
+        m = Media(self.new_id("m"), str(path), Path(path).name, int(info["frames"]), int(info.get("width", 0)),
+                  int(info.get("height", 0)), bool(info.get("video", True)), bool(info.get("audio", False)),
+                  bool(info.get("still", False)), bin)
+        if bin not in self.bins:
+            self.bins.append(bin)
+        self.media[m.id] = m
+        return m
+
+    # ------------------------------------------------------------------ overwrite
+    def clear(self, t: Track, a: int, b: int, keep: set[str] = frozenset()) -> None:
+        """Make [a, b) empty on a track: clips there are trimmed, split or removed (an overwrite's first half)."""
+        out = []
+        for c in t.clips:
+            if c.id in keep or c.end <= a or c.start >= b:
+                out.append(c)
+                continue
+            if c.start < a:                              # keep the head
+                head = copy.deepcopy(c)
+                head.src_out = c.src_in + (a - c.start) - 1
+                out.append(head)
+            if c.end > b:                                # keep the tail, as a new clip
+                tail = copy.deepcopy(c)
+                tail.id = c.id if c.start >= a else self.new_id("c")
+                tail.src_in = c.src_in + (b - c.start)
+                tail.start = b
+                tail.dissolve = 0
+                if c.link and c.start < a:               # the tail is a new piece: a new link of its own
+                    tail.link = f"{c.link}~{b}"
+                out.append(tail)
+        t.clips = out
+        t.sort()
+
+    def place(self, media_id: str, video_track: str | None, audio_track: str | None, start: int,
+              src_in: int = 0, src_out: int | None = None) -> list[Clip]:
+        """Put a media clip on the timeline (overwrite edit); its picture and sound are linked."""
+        m = self.media[media_id]
+        if src_out is None:
+            src_out = m.frames - 1
+        if not (0 <= src_in <= src_out) or (not m.still and src_out >= m.frames):
+            raise EditError("that range isn't in the clip")
+        link = self.new_id("l") if (m.video and m.audio and video_track and audio_track) else None
+        made = []
+        for tid, wanted in ((video_track, m.video), (audio_track, m.audio)):
+            if not tid or not wanted:
+                continue
+            t = self.track(tid)
+            self._writable(t)
+            c = Clip(self.new_id("c"), media_id, start, src_in, src_out, link)
+            self.clear(t, c.start, c.end)
+            t.clips.append(c)
+            t.sort()
+            made.append(c)
+        if not made:
+            raise EditError("nothing to place there")
+        return made
+
+    def move(self, clip_ids, delta: int, track_delta: int = 0) -> None:
+        """Move clips (and their linked clips) by `delta` frames; video clips `track_delta` tracks up. Where they
+        land is overwritten."""
+        ids = self.linked(clip_ids)
+        moving = [self.find(i) for i in ids]
+        if any(c.start + delta < 0 for _t, c in moving):
+            raise EditError("a clip would start before the timeline")
+        targets = []
+        for t, c in moving:
+            self._writable(t)
+            same = [x for x in self.tracks if x.kind == t.kind]
+            to = same[same.index(t) + track_delta] if t.kind == "video" and track_delta else t
+            if t.kind == "video" and track_delta and not (0 <= same.index(t) + track_delta < len(same)):
+                raise EditError("no track there")
+            self._writable(to)
+            targets.append((t, c, to))
+        for t, c, _to in targets:
+            t.clips.remove(c)
+        for t, c, to in targets:
+            c.start += delta
+            c.dissolve = 0 if delta or to is not t else c.dissolve
+            self.clear(to, c.start, c.end, keep={x.id for _a, x, _b in targets})
+            to.clips.append(c)
+            to.sort()
+
+    def trim(self, clip_id: str, edge: str, delta: int, ripple: bool = False) -> int:
+        """Move a clip's head ("in") or tail ("out") by `delta` frames, as far as its source and its neighbours allow
+        (ripple: later clips on the track move with the tail instead). Linked clips trim alike. Returns the frames
+        actually moved."""
+        t, c = self.find(clip_id)
+        m = self.media[c.media]
+        group = [self.find(i) for i in self.linked([clip_id])]
+        for gt, _gc in group:
+            self._writable(gt)
+        limit = delta
+        for gt, gc in group:
+            others = [x for x in gt.clips if x is not gc]
+            if edge == "in":
+                low = max([x.end for x in others if x.end <= gc.start] + [0])
+                lo = max(-gc.src_in if not m.still else -gc.start, low - gc.start)
+                hi = gc.frames - 1
+            else:
+                nxt = min([x.start for x in others if x.start >= gc.end] + [10 ** 9])
+                lo = -(gc.frames - 1)
+                room = 10 ** 9 if m.still else m.frames - 1 - gc.src_out
+                hi = room if ripple else min(room, nxt - gc.end)
+            limit = max(lo, min(hi, limit))
+        for gt, gc in group:
+            if edge == "in":
+                gc.start += limit
+                gc.src_in += limit
+                gc.dissolve = min(gc.dissolve, gc.frames)
+            else:
+                old_end = gc.end
+                gc.src_out += limit
+                if ripple:
+                    for x in gt.clips:
+                        if x is not gc and x.start >= old_end:
+                            x.start += limit
+        return limit
+
+    def blade(self, frame: int, track_ids=None) -> list[str]:
+        """Split every clip under `frame` (on the given tracks, else all unlocked ones); linked pieces stay linked
+        pairwise. Returns the new right-hand clips."""
+        made = []
+        relink: dict[str, str] = {}
+        for t in self.tracks:
+            if (track_ids is not None and t.id not in track_ids) or t.locked:
+                continue
+            c = t.at(frame)
+            if c is None or c.start == frame:
+                continue
+            right = copy.deepcopy(c)
+            right.id = self.new_id("c")
+            right.start = frame
+            right.src_in = c.src_in + (frame - c.start)
+            right.dissolve = 0
+            c.src_out = right.src_in - 1
+            if c.link:
+                right.link = relink.setdefault(c.link, self.new_id("l"))
+            t.clips.append(right)
+            t.sort()
+            made.append(right.id)
+        return made
+
+    def delete(self, clip_ids, ripple: bool = False) -> None:
+        """Remove clips (and their linked clips); ripple closes each gap on its own track."""
+        ids = self.linked(clip_ids)
+        for i in ids:
+            t, c = self.find(i)
+            self._writable(t)
+        for i in ids:
+            t, c = self.find(i)
+            t.clips.remove(c)
+            if ripple:
+                for x in t.clips:
+                    if x.start >= c.end:
+                        x.start -= c.frames
+            nxt = [x for x in t.clips if x.start == c.end]
+            for x in nxt:
+                x.dissolve = 0
+
+    def set_dissolve(self, clip_id: str, frames: int) -> int:
+        """A cross dissolve into this clip from the one before it (they must touch). Shortened to the handles both
+        have; returns the length set (0 = none possible)."""
+        t, c = self.find(clip_id)
+        if t.kind != "video":
+            raise EditError("dissolves are on video tracks")
+        prev = [x for x in t.clips if x.end == c.start]
+        if not prev:
+            raise EditError("the clip doesn't touch one before it")
+        c.dissolve = max(0, frames)
+        c.dissolve = self.dissolve_frames(t, c)
+        return c.dissolve
+
+    def dissolve_frames(self, t: Track, c: Clip) -> int:
+        """The dissolve into `c` as it can be made now (after other edits it may have shrunk or gone): an even
+        length, half on each side of the cut, within both clips' spare source."""
+        if not c.dissolve or t.kind != "video":
+            return 0
+        prev = [x for x in t.clips if x.end == c.start]
+        if not prev:
+            return 0
+        a = prev[0]
+        ma, mb = self.media[a.media], self.media[c.media]
+        room_a = 10 ** 6 if ma.still else ma.frames - 1 - a.src_out       # source left after the cut
+        room_b = 10 ** 6 if mb.still else c.src_in                          # source before the cut
+        return 2 * max(0, min(c.dissolve // 2, room_a, room_b, a.frames // 2, c.frames // 2))
+
+    def set_props(self, clip_ids, **props) -> None:
+        for i in clip_ids:
+            t, c = self.find(i)
+            self._writable(t)
+            c.props.update(props)
+
+    # ------------------------------------------------------------------ files
+    def to_dict(self) -> dict:
+        return {"pr7ve": VERSION, "name": self.name, "width": self.width, "height": self.height,
+                "fps": list(self.fps), "bins": list(self.bins), "markers": {str(k): v for k, v in self.markers.items()},
+                "media": [asdict(m) for m in self.media.values()],
+                "tracks": [{"id": t.id, "kind": t.kind, "name": t.name, "hidden": t.hidden, "locked": t.locked,
+                            "clips": [asdict(c) for c in t.clips]} for t in self.tracks]}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Project":
+        if d.get("pr7ve") != VERSION:
+            raise ValueError("not a PR7-VE project (or a newer one)")
+        p = cls(d["width"], d["height"], tuple(d["fps"]), d.get("name", "Untitled"))
+        p.bins = list(d.get("bins", ["MASTER"]))
+        p.markers = {int(k): v for k, v in d.get("markers", {}).items()}
+        p.media = {m["id"]: Media(**m) for m in d["media"]}
+        p.tracks = []
+        for t in d["tracks"]:
+            clips = []
+            for c in t["clips"]:
+                c = dict(c)
+                props = c.pop("props", {})
+                for k in ("lift", "gamma", "gain", "offset"):
+                    if k in props:
+                        props[k] = tuple(props[k])
+                clips.append(Clip(**c, props=props))
+            p.tracks.append(Track(t["id"], t["kind"], t["name"], clips, t.get("hidden", False), t.get("locked", False)))
+        return p
+
+    def save(self, path) -> None:
+        """Written next to the target first, then swapped in: a crash never leaves half a project."""
+        path = Path(path)
+        tmp = path.with_name(path.name + ".part")
+        tmp.write_text(json.dumps(self.to_dict(), indent=1), encoding="utf-8")
+        os.replace(tmp, path)
+
+    @classmethod
+    def load(cls, path) -> "Project":
+        return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+class History:
+    """Undo / redo as whole-project snapshots (a project is small: a few kB of JSON)."""
+
+    LIMIT = 200
+
+    def __init__(self, project: Project):
+        self.project = project
+        self.undo_stack: list[dict] = []
+        self.redo_stack: list[dict] = []
+
+    def before(self) -> None:
+        self.undo_stack.append(self.project.to_dict())
+        del self.undo_stack[:-self.LIMIT]
+        self.redo_stack.clear()
+
+    def undo(self) -> Project | None:
+        if not self.undo_stack:
+            return None
+        self.redo_stack.append(self.project.to_dict())
+        self.project = Project.from_dict(self.undo_stack.pop())
+        return self.project
+
+    def redo(self) -> Project | None:
+        if not self.redo_stack:
+            return None
+        self.undo_stack.append(self.project.to_dict())
+        self.project = Project.from_dict(self.redo_stack.pop())
+        return self.project

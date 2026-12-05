@@ -1,0 +1,155 @@
+"""A project turned into MLT's timeline (no Qt).
+
+The tractor's tracks, bottom to top: black (so gaps are black, not MLT's white blanks), the video tracks V1, V2 ...,
+then the audio tracks. Each video track is composited onto the result below it (`affine`, which honours a clip's
+transparency, size and position); each audio track is mixed in (`mix`, summed).
+
+Every clip is its own small playlist holding the cut of its media, with the clip's filters (transform, grade, volume,
+pan) attached to that playlist. That wrapper is what keeps the filters through a dissolve: MLT's `mlt_playlist_mix`
+re-cuts the two clips from their parent producers, which would drop filters attached to the cuts themselves.
+
+A dissolve of L frames is centred on the cut (Resolve's default): the clip before runs L/2 frames past the cut, the
+clip after starts L/2 frames early, and `mlt_playlist_mix` overlaps the two, so the timeline keeps its length.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from . import mlt
+from .project import GRADE, SOUND, TRANSFORM, Project
+
+STILL_SERVICES = {"qimage", "pixbuf"}
+PICTURES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".tga", ".exr", ".dpx"}
+STILL_FRAMES = 25 * 60 * 60          # how long a picture can be on the timeline (an hour at 25 fps)
+
+
+def probe(engine: mlt.Engine, path) -> dict:
+    """What a media file holds, in the engine's frames: the project's `add_media` info."""
+    p = engine.media(path)
+    try:
+        service = p["mlt_service"] or ""
+        video = int(p["video_index"] or -1) >= 0 or service in STILL_SERVICES
+        audio = int(p["audio_index"] or -1) >= 0
+        # a picture: Linux's MLT reads it with its image modules, Windows' engine (no Qt / GDK modules) with FFmpeg
+        still = service in STILL_SERVICES or (not audio and Path(path).suffix.lower() in PICTURES)
+        return {"frames": STILL_FRAMES if still else p.length, "width": int(p["width"] or p["meta.media.width"] or 0),
+                "height": int(p["height"] or p["meta.media.height"] or 0), "video": video, "audio": audio, "still": still}
+    finally:
+        p.close()
+
+
+class Timeline:
+    """One build of a project: `producer` plays or renders it. Rebuilt after every edit (it's quick: no file is
+    read twice, the media producers are kept in `sources` between builds)."""
+
+    def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None):
+        self.engine, self.project = engine, project
+        self.sources = sources if sources is not None else {}
+        self.producer = self._build()
+
+    @property
+    def length(self) -> int:
+        return self.project.length
+
+    def source(self, media_id: str, kind: str) -> mlt.Producer:
+        """One producer per media and track kind: the video one decodes no sound, the audio one no pictures."""
+        key = (media_id, kind)
+        if key not in self.sources:
+            m = self.project.media[media_id]
+            p = self.engine.media(m.path)
+            if m.still:
+                p["length"] = STILL_FRAMES
+                p["out"] = STILL_FRAMES - 1
+            if kind == "video" and m.audio:
+                p["audio_index"] = -1
+            if kind == "audio" and m.video:
+                p["video_index"] = -1
+            self.sources[key] = p
+        return self.sources[key]
+
+    def _clip(self, track, clip, head: int, tail: int) -> mlt.Producer:
+        m = self.project.media[clip.media]
+        src = self.source(clip.media, track.kind)
+        if m.still:
+            first, last = 0, clip.frames + head + tail - 1
+        else:
+            first, last = clip.src_in - head, clip.src_out + tail
+        wrap = self.engine.playlist()
+        wrap.append(src, first, last)
+        for f in self.filters(track.kind, clip):
+            wrap.attach(f)
+        return wrap
+
+    def filters(self, kind: str, clip) -> list:
+        eng, out = self.engine, []
+        if kind == "video":
+            t = {k: clip.get(k) for k in TRANSFORM}
+            if any(t[k] != TRANSFORM[k] for k in ("zoom", "x", "y", "rotation")):
+                w, h = eng.width, eng.height
+                zw, zh = w * t["zoom"], h * t["zoom"]
+                left = (w - zw) / 2 + t["x"]
+                top = (h - zh) / 2 - t["y"]               # Resolve's Y goes up
+                f = eng.filter("affine", background="color:#00000000")      # outside the picture: see-through
+                f["transition.rect"] = f"{left:g} {top:g} {zw:g} {zh:g} 1"
+                f["transition.fix_rotate_x"] = f"{-t['rotation']:g}"     # Resolve's angle turns anticlockwise
+                f["transition.distort"] = 0
+                f["transition.fill"] = 1
+                out.append(f)
+            if t["opacity"] != TRANSFORM["opacity"]:
+                # the affine filter's own opacity doesn't reach the track's composite; brightness's alpha does
+                # (Shotcut's Opacity filter is the same thing)
+                out.append(eng.filter("brightness", level=1, alpha=f"{t['opacity'] / 100:g}"))
+            g = {k: clip.get(k) for k in ("lift", "gamma", "gain")}
+            if any(tuple(g[k]) != GRADE[k] for k in g):
+                f = eng.filter("lift_gamma_gain")
+                for k, v in g.items():
+                    for ch, x in zip("rgb", v):
+                        f[f"{k}_{ch}"] = f"{x:g}"
+                out.append(f)
+        else:
+            vol = clip.get("volume")
+            if vol != SOUND["volume"]:
+                out.append(eng.filter("volume", level=f"{vol:g}"))
+            pan = clip.get("pan")
+            if pan != SOUND["pan"]:
+                # `start` (0 left, 0.5 centre, 1 right): documented as deprecated, but MLT 7.22 ignores its
+                # replacement `split` (tests/test_build.py::test_volume_pan_and_mute checks both engines)
+                out.append(eng.filter("panner", channel=-1, start=f"{(pan + 1) / 2:g}"))
+        return out
+
+    def _track(self, track) -> mlt.Playlist:
+        pl = self.engine.playlist()
+        clips = sorted(track.clips, key=lambda c: c.start)
+        cursor = 0
+        for i, c in enumerate(clips):
+            if c.start > cursor:
+                pl.gap(c.start - cursor)
+            head = self.project.dissolve_frames(track, c) // 2
+            nxt = clips[i + 1] if i + 1 < len(clips) else None
+            tail = self.project.dissolve_frames(track, nxt) // 2 if nxt and nxt.start == c.end else 0
+            pl.append(self._clip(track, c, head, tail))
+            if head:
+                pl.dissolve(pl.count - 2, head * 2)
+            cursor = c.end
+        # 1 = no picture, 2 = no sound, 3 = neither: each track carries only its own kind
+        hide = 3 if track.hidden else (2 if track.kind == "video" else 1)
+        pl["hide"] = hide
+        return pl
+
+    def _build(self) -> mlt.Producer:
+        eng, p = self.engine, self.project
+        black = eng.colour("#000000", max(1, p.length))
+        tracks = [black]
+        videos, audios = p.video_tracks(), p.audio_tracks()
+        for t in videos + audios:
+            tracks.append(self._track(t))
+        tractor = eng.tractor(tracks)
+        for i, t in enumerate(videos, start=1):
+            tractor.plant(eng.transition("affine", always_active=1, distort=0, fill=1), 0, i)
+        for i, t in enumerate(audios, start=1 + len(videos)):
+            tractor.plant(eng.transition("mix", always_active=1, sum=1), 0, i)
+        tractor["out"] = max(0, p.length - 1)
+        return tractor
+
+    def close(self):
+        self.producer.close()
