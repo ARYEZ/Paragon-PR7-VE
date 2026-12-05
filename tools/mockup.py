@@ -12,6 +12,9 @@ QT_SCALE_FACTOR=2 python tools/mockup.py OUT_DIR
 7_speed.png     EDIT page with speed: A002_C001's retime controls (Ctrl+R): speed points cutting it into 100 % / 50 %
                 / 200 % / FREEZE / 100 % segments, a segment's ▾ menu open; the inspector's SPEED section (OBSIDIAN)
 7_speed_dialog.png  Change Clip Speed (R) over the EDIT page (OBSIDIAN)
+8_transitions.png   EDIT page with transitions: the Effects library's TRANSITIONS (video wipes, dissolves, push / slide;
+                audio cross fades), an edge wipe in the viewer, the inspector's TRANSITION section, transitions on V1's
+                cuts with cross fades on A1, the selected one's right-click menu (OBSIDIAN)
 """
 import math
 import os
@@ -320,6 +323,8 @@ class Knob(QWidget):
         p.setFont(font(11))
         p.drawText(QRectF(track.right() + 8, 0, 60, self.height()),
                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, self.value)
+        if self.key is None:                     # a value that isn't keyframed (a transition's)
+            return
         d = QPointF(self.width() - 10, self.height() / 2)
         diamond = QPainterPath()
         diamond.moveTo(d + QPointF(0, -5)); diamond.lineTo(d + QPointF(5, 0))
@@ -410,6 +415,8 @@ class Timeline(QWidget):
         for s in range(0, 76, 1):
             x = self.x_of(s * FPS)
             big = s % 5 == 0
+            if x < self.HEAD:                    # zoomed in: off the left of the track area
+                continue
             p.setPen(QPen(QColor(theme.TEXT_DIM), 1))
             p.drawLine(QPointF(x, self.RULER - (10 if big else 4)), QPointF(x, self.RULER))
             if big and s < 75:
@@ -454,6 +461,7 @@ class Timeline(QWidget):
                 else:
                     widgets.draw_icon(p, "volume", cell, QColor(theme.TEXT_DIM), 1.4)
             y += lane_h
+        p.setClipRect(QRectF(self.HEAD, 0, self.width() - self.HEAD, self.height()))   # clips stay off the heads
         # V1: four shots; the dissolve between 2 and 3
         shots = [(0, 9 * FPS, 0.05, "A001_C003.mov"), (9 * FPS, 22 * FPS, 0.3, "A001_C007.mov"),
                  (21 * FPS, 41 * FPS, 0.55, "A002_C001.mov"), (41 * FPS, 58 * FPS, 0.8, "A002_C004.mov"),
@@ -496,7 +504,7 @@ class Timeline(QWidget):
         p.save()
         path = QPainterPath()
         path.addRoundedRect(r, 4, 4)
-        p.setClipPath(path)
+        p.setClipPath(path, Qt.ClipOperation.IntersectClip)
         p.fillRect(r, QColor("#2A1A20"))
         tw = r.height() * 16 / 9
         x = r.left()
@@ -518,7 +526,7 @@ class Timeline(QWidget):
         p.save()
         path = QPainterPath()
         path.addRoundedRect(r, 4, 4)
-        p.setClipPath(path)
+        p.setClipPath(path, Qt.ClipOperation.IntersectClip)
         p.fillRect(r, QColor("#3A1E16") if music else QColor("#2E1A1C"))
         mid = r.center().y() + 6
         wave = QPainterPath()
@@ -1348,6 +1356,8 @@ class AudioTimeline(Timeline):
         for s in range(0, 76):
             x = self.x_of(s * FPS)
             big = s % 5 == 0
+            if x < self.HEAD:                    # zoomed in: off the left of the track area
+                continue
             p.setPen(QPen(QColor(theme.TEXT_DIM), 1))
             p.drawLine(QPointF(x, self.RULER - (10 if big else 4)), QPointF(x, self.RULER))
             if s % 10 == 0 and s < 75:
@@ -2441,6 +2451,344 @@ def speed_dialog_page():
     return w
 
 
+# ----------------------------------------------------------------------------------------------- 8. TRANSITIONS
+VIDEO_TRANSITIONS = [("CROSS DISSOLVE", "dissolve"), ("DIP TO COLOR", "dip"), ("EDGE WIPE", "edge"),
+                     ("CLOCK WIPE", "clock"), ("IRIS", "iris"), ("BARN DOOR", "barn"), ("PUSH", "push"),
+                     ("SLIDE", "slide")]
+AUDIO_TRANSITIONS = [("CROSS FADE +3 dB", 3), ("CROSS FADE 0 dB", 0), ("CROSS FADE -3 dB", -3)]
+
+
+def wipe(p: QPainter, r: QRectF, kind: str, t: float, a=0.3, b=0.55, angle=30.0, border=0.0, feather=0.0):
+    """Shot A (`a`) going to shot B (`b`) by `kind`, `t` of the way through: what the viewer and the tiles show."""
+    p.save()
+    p.setClipRect(r)
+    if kind == "dissolve":
+        scene(p, r, a)
+        p.setOpacity(t)
+        scene(p, r, b)
+    elif kind == "dip":                          # A to the colour by the middle, then the colour to B
+        scene(p, r, a if t < 0.5 else b)
+        p.fillRect(r, QColor(0, 0, 0, int(255 * (1 - abs(t - 0.5) * 2))))
+    elif kind == "push":                         # B pushes A out to the left
+        scene(p, r.translated(-r.width() * t, 0), a)
+        scene(p, r.translated(r.width() * (1 - t), 0), b)
+    elif kind == "slide":                        # B slides in over A
+        scene(p, r, a)
+        scene(p, r.translated(r.width() * (1 - t), 0), b)
+    else:
+        scene(p, r, a)
+        shape = QPainterPath()
+        c = r.center()
+        if kind == "edge":                       # a straight edge at `angle`, sweeping across
+            d = math.hypot(r.width(), r.height())
+            rad = math.radians(angle)
+            nx, ny = math.cos(rad), -math.sin(rad)
+            off = -d / 2 + d * t
+            ex, ey = c.x() + nx * off, c.y() + ny * off
+            tx, ty = -ny * d, nx * d
+            shape.moveTo(ex + tx, ey + ty)
+            shape.lineTo(ex - tx, ey - ty)
+            shape.lineTo(ex - tx - nx * d * 2, ey - ty - ny * d * 2)
+            shape.lineTo(ex + tx - nx * d * 2, ey + ty - ny * d * 2)
+            shape.closeSubpath()
+        elif kind == "clock":
+            rr = math.hypot(r.width(), r.height())
+            shape.moveTo(c)
+            shape.arcTo(QRectF(c.x() - rr, c.y() - rr, 2 * rr, 2 * rr), 90, -360 * t)
+            shape.closeSubpath()
+        elif kind == "iris":
+            rr = math.hypot(r.width(), r.height()) / 2 * t
+            shape.addEllipse(c, rr, rr)
+        elif kind == "barn":
+            w = r.width() * t
+            shape.addRect(QRectF(c.x() - w / 2, r.top(), w, r.height()))
+        p.save()
+        p.setClipPath(shape, Qt.ClipOperation.IntersectClip)
+        scene(p, r, b)
+        p.restore()
+        if feather:
+            pen = QPen(QColor(0, 0, 0, 60), feather)
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(shape)
+        if border:
+            p.setPen(QPen(QColor(ORANGE), border))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(shape)
+    p.restore()
+
+
+class TransitionTile(QWidget):
+    """An entry in the Effects library's TRANSITIONS: its own movement between two shots, or a cross-fade's curves."""
+
+    def __init__(self, name, kind, selected=False, standard=False, audio=None):
+        super().__init__()
+        self.name, self.kind, self.selected, self.standard, self.audio = name, kind, selected, standard, audio
+        self.setFixedSize(138, 88 if audio is None else 62)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        h = 58 if self.audio is None else 32
+        r = QRectF(3, 3, self.width() - 6, h)
+        path = QPainterPath()
+        path.addRoundedRect(r, 5, 5)
+        p.save()
+        p.setClipPath(path)
+        if self.audio is None:
+            wipe(p, r, self.kind, 0.3 if self.kind == "dip" else 0.45, border=1.2 if self.kind in ("edge", "clock", "iris", "barn") else 0)
+        else:                                    # two curves crossing: how loud A and B are through the fade
+            p.fillRect(r, QColor("#1A1214"))
+            for which, col in ((0, PEACH), (1, ORANGE)):
+                pts = []
+                for i in range(41):
+                    x = i / 40
+                    g = x if which else 1 - x
+                    if self.audio == 3:
+                        g = math.sin(g * math.pi / 2)        # equal power: no dip in the middle
+                    elif self.audio == -3:
+                        g = g * g
+                    pts.append(QPointF(r.left() + 6 + x * (r.width() - 12), r.bottom() - 5 - g * (r.height() - 10)))
+                p.setPen(QPen(QColor(col), 1.6))
+                p.drawPolyline(pts)
+        p.restore()
+        if self.selected:
+            p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2.2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(r, 5, 5)
+        p.setPen(QColor(theme.TEXT))
+        p.setFont(font(9.5, True))
+        p.drawText(QRectF(4, h + 5, self.width() - 8, 20), Qt.AlignmentFlag.AlignVCenter, self.name)
+        if self.standard:                        # the standard transition (Ctrl+T)
+            p.setPen(QColor(ORANGE))
+            p.drawText(QRectF(4, h + 5, self.width() - 8, 20),
+                       Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, "★")
+
+
+def transitions_library():
+    f = panel("fx")
+    v = QVBoxLayout(f)
+    v.setContentsMargins(12, 10, 12, 10)
+    v.setSpacing(6)
+    v.addLayout(tab_row(("MEDIA POOL", "EFFECTS"), "EFFECTS"))
+    search = QLineEdit()
+    search.setPlaceholderText("Search effects")
+    v.addWidget(search)
+    cats = QHBoxLayout()
+    cats.setSpacing(6)
+    for b in ("TRANSITIONS", "TITLES", "GENERATORS"):
+        lab = QLabel(b)
+        on = b == "TRANSITIONS"
+        lab.setStyleSheet(f"QLabel {{ background: {theme.qss_gradient() if on else theme.BUTTON}; color: "
+                          f"{'#FFFFFF' if on else theme.ON_DARK}; border-radius: 4px; padding: 3px 8px; "
+                          f"font-size: 10.5px; font-weight: 600; }}")
+        cats.addWidget(lab)
+    cats.addStretch(1)
+    v.addLayout(cats)
+    v.addWidget(field("VIDEO TRANSITIONS"))
+    g = QGridLayout()
+    g.setSpacing(2)
+    for i, (name, kind) in enumerate(VIDEO_TRANSITIONS):
+        g.addWidget(TransitionTile(name, kind, selected=kind == "edge", standard=kind == "dissolve"), i // 2, i % 2)
+    v.addLayout(g)
+    v.addWidget(field("AUDIO TRANSITIONS"))
+    g = QGridLayout()
+    g.setSpacing(2)
+    for i, (name, db) in enumerate(AUDIO_TRANSITIONS):
+        g.addWidget(TransitionTile(name, "", standard=db == 3, audio=db), i // 2, i % 2)
+    v.addLayout(g)
+    v.addWidget(dim("DRAG ONTO A CUT · ★ = CTRL+T"))
+    v.addStretch(1)
+    return f
+
+
+def segmented_row(label, items, on):
+    row = QHBoxLayout()
+    row.setSpacing(4)
+    lab = QLabel(label)
+    lab.setFixedWidth(92)
+    lab.setStyleSheet(f"QLabel {{ color: {theme.TEXT_DIM}; font-size: 10px; font-weight: 600; }}")
+    row.addWidget(lab)
+    for t in items:
+        b = QLabel(t)
+        b.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        sel = t == on
+        b.setStyleSheet(f"QLabel {{ background: {theme.qss_gradient() if sel else theme.BUTTON}; color: "
+                        f"{'#FFFFFF' if sel else theme.ON_DARK}; border-radius: 4px; padding: 4px 6px; "
+                        f"font-size: 10px; font-weight: 600; }}")
+        row.addWidget(b, 1)
+    return row
+
+
+def transition_inspector():
+    f = panel("insp")
+    v = QVBoxLayout(f)
+    v.setContentsMargins(14, 10, 14, 10)
+    v.setSpacing(9)
+    top = QHBoxLayout()
+    top.addWidget(heading("Inspector"))
+    top.addStretch(1)
+    top.addWidget(dim("A001_C007 → A002_C001"))
+    v.addLayout(top)
+    v.addLayout(tab_row(("TRANSITION",), "TRANSITION"))
+    h = QHBoxLayout()
+    lab = QLabel("VIDEO TRANSITION")
+    lab.setStyleSheet(f"QLabel {{ color: {theme.TEXT}; font-size: 11px; font-weight: 600; }}")
+    h.addWidget(lab)
+    h.addStretch(1)
+    v.addLayout(h)
+    v.addLayout(combo_row("TYPE", [n.title() for n, _k in VIDEO_TRANSITIONS], "Edge Wipe"))
+    v.addLayout(value_row("DURATION", "1.0 S  ·  25 FRAMES"))
+    v.addLayout(segmented_row("ALIGNMENT", ("START", "CENTER", "END"), "CENTER"))
+    v.addLayout(combo_row("EASE", ["None", "In", "Out", "In and out"], "In and out"))
+    v.addWidget(Knob("Angle", "30.0°", 30 / 360, None))
+    v.addWidget(Knob("Feather", "12.0", 0.12, None))
+    v.addWidget(Knob("Border", "4.0", 0.2, None))
+    sw = Swatches(ORANGE)
+    v.addWidget(sw)
+    v.addLayout(toggle_row("REVERSE", False))
+    h = QHBoxLayout()
+    lab = QLabel("AUDIO TRANSITION")
+    lab.setStyleSheet(f"QLabel {{ color: {theme.TEXT}; font-size: 11px; font-weight: 600; }}")
+    h.addWidget(lab)
+    h.addStretch(1)
+    v.addLayout(h)
+    v.addLayout(combo_row("TYPE", [n for n, _d in AUDIO_TRANSITIONS], "CROSS FADE +3 dB"))
+    hint = QLabel("DRAG A TRANSITION'S END TO CHANGE ITS LENGTH; IT NEEDS SPARE FRAMES (HANDLES) PAST THE CUT ON "
+                  "BOTH CLIPS. RIGHT-CLICK IT FOR ITS MENU.")
+    hint.setWordWrap(True)
+    hint.setStyleSheet(f"QLabel {{ color: {theme.TEXT_DIM}; font-size: 10px; }}")
+    v.addWidget(hint)
+    v.addStretch(1)
+    return f
+
+
+# the cuts on V1 with a transition: (cut s, length s, name, kind); the first one is selected
+CUTS = [(21.5, 1.0, "EDGE WIPE", "edge"), (9.0, 0.6, "CROSS DISSOLVE", "dissolve"),
+        (41.0, 1.6, "DIP TO COLOR", "dip"), (58.0, 1.0, "PUSH", "push")]
+
+
+class TransitionTimeline(Timeline):
+    """The EDIT timeline with transitions on V1's cuts (a box across the cut: its name, a diagonal, its ends to drag),
+    the edge wipe selected and its right-click menu open, the matching cross fades on A1."""
+    menus = True
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        unit = (self.height() - self.RULER - 6) / len(TRACKS)
+        v1 = QRectF(0, self.RULER + 3 + unit, self.width(), unit - 3)
+        a1 = QRectF(0, self.RULER + 3 + 2 * unit, self.width(), unit - 3)
+        for i, (cut, n, name, kind) in enumerate(CUTS):
+            x0, x1 = self.x_of((cut - n / 2) * FPS), self.x_of((cut + n / 2) * FPS)
+            box = QRectF(x0, v1.top() + 19, max(x1 - x0, 20), v1.height() - 22)
+            chosen = i == 0
+            if chosen:                               # the old base drawing's dissolve bow covered over
+                box = box.adjusted(-9, 0, 9, 0)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(20, 12, 16, 235))
+            p.drawRoundedRect(box, 4, 4)
+            p.setPen(QPen(QColor(255, 255, 255, 120), 1))
+            p.drawLine(box.bottomLeft() + QPointF(3, -3), box.topRight() + QPointF(-3, 3))
+            p.setPen(QPen(theme.family_gradient(box.left(), 0, box.right(), 0), 2.2) if chosen
+                     else QPen(QColor(theme.TEXT_DIM), 1))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(box, 4, 4)
+            p.save()
+            p.translate(box.center())
+            p.rotate(-90)
+            p.setPen(QColor("#FFFFFF" if chosen else theme.ON_DARK))
+            p.setFont(font(8.5, True))
+            p.drawText(QRectF(-box.height() / 2, -box.width() / 2, box.height(), box.width()),
+                       Qt.AlignmentFlag.AlignCenter, name if box.width() > 14 else "")
+            p.restore()
+            if chosen:                               # its ends: drag to change the length
+                for x in (box.left(), box.right()):
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(QColor(ORANGE))
+                    p.drawRoundedRect(QRectF(x - 2, box.center().y() - 9, 4, 18), 2, 2)
+            # A1: the cross fade under it (two curves crossing)
+            ab = QRectF(x0, a1.top() + 19, max(x1 - x0, 20), a1.height() - 22)
+            if chosen:
+                ab = ab.adjusted(-9, 0, 9, 0)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(20, 12, 16, 220))
+            p.drawRoundedRect(ab, 4, 4)
+            for which in (0, 1):
+                pts = []
+                for k in range(21):
+                    x = k / 20
+                    g = math.sin((x if which else 1 - x) * math.pi / 2)
+                    pts.append(QPointF(ab.left() + 3 + x * (ab.width() - 6), ab.bottom() - 3 - g * (ab.height() - 6)))
+                p.setPen(QPen(QColor(ORANGE if which else PEACH), 1.3))
+                p.drawPolyline(pts)
+        x = self.x_of(self.playhead)
+        p.setPen(QPen(QColor(ORANGE), 1.6))
+        p.drawLine(QPointF(x, v1.top()), QPointF(x, a1.bottom()))
+        if not self.menus:
+            return
+        cut, n = CUTS[0][0], CUTS[0][1]
+        anchor = QPointF(self.x_of((cut + n / 2) * FPS) + 14, v1.top() + 24)
+        items = ["CHANGE DURATION…", "ALIGNMENT  ›", "SET AS STANDARD TRANSITION", "", "COPY", "PASTE", "",
+                 "DELETE"]
+        hm = 8 + sum(9 if not it else 22 for it in items)
+        m = QRectF(anchor.x(), min(anchor.y(), self.height() - hm - 4), 230, hm)
+        SpeedTimeline.menu(self, p, m, items, "ALIGNMENT  ›")
+        sub = ["START ON EDIT", "CENTER ON EDIT", "END ON EDIT"]
+        sm = QRectF(m.right() + 2, m.top() + 26, 170, 8 + 22 * len(sub))
+        SpeedTimeline.menu(self, p, sm, sub, "CENTER ON EDIT", check="CENTER ON EDIT")
+
+
+class TransitionPicture(Picture):
+    """The viewer halfway through the edge wipe: A001_C007 giving way to A002_C001 behind a 30° edge."""
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.fillRect(self.rect(), QColor("#000000"))
+        w = min(self.width(), self.height() * 16 / 9)
+        r = QRectF((self.width() - w) / 2, (self.height() - w * 9 / 16) / 2, w, w * 9 / 16)
+        wipe(p, r, "edge", 0.55, 0.3, 0.8, angle=30, border=3, feather=10)
+        tag = QRectF(r.right() - 150, r.top() + 12, 136, 22)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 170))
+        p.drawRoundedRect(tag, 4, 4)
+        p.setPen(QColor(ORANGE))
+        p.setFont(font(11, True))
+        p.drawText(tag, Qt.AlignmentFlag.AlignCenter, "EDGE WIPE · 55 %")
+
+
+def transitions_page():
+    body = QWidget()
+    v = QVBoxLayout(body)
+    v.setContentsMargins(0, 0, 0, 0)
+    v.setSpacing(8)
+    top = QHBoxLayout()
+    top.setSpacing(8)
+    lib = transitions_library()
+    lib.setFixedWidth(318)
+    top.addWidget(lib)
+    top.addWidget(viewer("Timeline viewer", tc(int(21.55 * FPS)), TransitionPicture(0.3),
+                         "EDGE WIPE · 1.0 S · CENTER ON EDIT"), 1)
+    ins = transition_inspector()
+    ins.setFixedWidth(350)
+    top.addWidget(ins)
+    v.addLayout(top, 13)
+    tl = panel("tl")
+    tv = QVBoxLayout(tl)
+    tv.setContentsMargins(10, 8, 10, 8)
+    tv.setSpacing(6)
+    tv.addLayout(timeline_bar())
+    t = TransitionTimeline()
+    t.start, t.end = 4 * FPS, 46 * FPS                  # zoomed in on the first three cuts
+    t.playhead = int(21.55 * FPS)
+    tv.addWidget(t, 1)
+    v.addWidget(tl, 13)
+    return window("VIDEO EDITOR  ·  WEDDING FILM", body, "EDIT", "6 CLIPS · 4 TRANSITIONS · EDGE WIPE 1.0 S",
+                  "CTRL+T STANDARD TRANSITION · ALT+T VIDEO ONLY · SHIFT+T AUDIO ONLY", size=(1640, 1240))
+
+
 theme.set_finish("obsidian")
 style()
 if __name__ == "__main__":        # tools/screenshots.py imports this file for `scene`
@@ -2457,4 +2805,5 @@ if __name__ == "__main__":        # tools/screenshots.py imports this file for `
     shoot(keyframes_page(), "6_keyframes.png")
     shoot(speed_page(), "7_speed.png")
     shoot(speed_dialog_page(), "7_speed_dialog.png")
+    shoot(transitions_page(), "8_transitions.png")
     print("mock-up written to", out)
