@@ -297,7 +297,9 @@ def test_meters_and_loudness_while_playing_then_reset(win):
     win.player.play(1)
     assert wait(lambda: win.audio.loudness.get("momentary") is not None, 10)
     assert wait(lambda: max(win.audio.meters.get(a1(win).id)[0][0], -99) > -40, 5)
-    assert "LUFS" in win.status_left.text() and "—" not in win.status_left.text()
+    # integrated loudness needs a gated 400 ms block first: it arrives after the momentary reading
+    assert wait(lambda: win.audio.loudness.get("program") is not None, 10)
+    assert wait(lambda: win.status_left.text().endswith("LUFS"), 2)
     win.player.stop()
     win.audio.reset_loudness()
     assert win.audio.loudness == {}
