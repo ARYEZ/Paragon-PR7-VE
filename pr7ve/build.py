@@ -38,6 +38,20 @@ def probe(engine: mlt.Engine, path) -> dict:
         p.close()
 
 
+def still(engine: mlt.Engine, path: str) -> mlt.Producer:
+    """A picture for STILL_FRAMES. FFmpeg (`avformat`, Windows' only picture reader) sees a picture as a one-frame
+    video: asked for any frame but the first one first, it hands back white from then on. MLT's `hold` producer asks
+    it for frame 0 only and repeats that (alpha kept)."""
+    p = engine.media(path)
+    if (p["mlt_service"] or "") == "avformat":
+        p.close()
+        res = path if path.startswith("avformat:") else f"avformat:{path}"
+        p = engine.media(f"hold:{res}")
+    p["length"] = STILL_FRAMES
+    p["out"] = STILL_FRAMES - 1
+    return p
+
+
 class Timeline:
     """One build of a project: `producer` plays or renders it. Rebuilt after every edit (it's quick: no file is
     read twice, the media producers are kept in `sources` between builds)."""
@@ -63,10 +77,7 @@ class Timeline:
         key = (media_id, kind)
         if key not in self.sources:
             m = self.project.media[media_id]
-            p = self.engine.media(m.path)
-            if m.still:
-                p["length"] = STILL_FRAMES
-                p["out"] = STILL_FRAMES - 1
+            p = still(self.engine, m.path) if m.still else self.engine.media(m.path)
             if kind == "video" and m.audio:
                 p["audio_index"] = -1
             if kind == "audio" and m.video:
@@ -74,8 +85,38 @@ class Timeline:
             self.sources[key] = p
         return self.sources[key]
 
+    def title_source(self, clip) -> tuple[mlt.Producer, dict]:
+        """A title's picture (titles.py draws it at this engine's size), read by FFmpeg as on Windows (whose engine has
+        no Qt image module); one producer per picture, shared by builds like the media."""
+        from . import titles
+        v = titles.values(clip)
+        p = self.project
+        path = titles.image_file(v, self.engine.width, self.engine.height, p.width, p.height)
+        return self.picture(path), v
+
+    def picture(self, path: str) -> mlt.Producer:
+        key = ("title", path)
+        if key not in self.sources:
+            self.sources[key] = still(self.engine, f"avformat:{path}")
+        return self.sources[key]
+
     def _clip(self, track, clip, head: int, tail: int) -> mlt.Producer:
         m = self.project.media[clip.media]
+        if m.kind == "title":
+            from . import titles
+            v = titles.values(clip)
+            n = clip.frames + head + tail
+            wrap = self.engine.playlist()
+            if v["scroll"]:
+                wrap.append(self.scroll(v, n), 0, n - 1)
+            else:
+                src, v = self.title_source(clip)
+                wrap.append(src, 0, n - 1)
+            self.made.append(wrap)
+            for f in self.title_filters(clip, v, head, tail) + self.filters(track.kind, clip, head):
+                wrap.attach(f)
+                self.made.append(f)
+            return wrap
         src = self.source(clip.media, track.kind)
         if m.still:
             first, last = 0, clip.frames + head + tail - 1
@@ -88,6 +129,65 @@ class Timeline:
             wrap.attach(f)
             self.made.append(f)
         return wrap
+
+    def scroll(self, v: dict, n: int) -> mlt.Producer:
+        """A scroll title, `n` frames: its text rises from below the frame until it has left the top. Each frame-sized
+        page is a track over a see-through base, there only while it's in view, slid by its own affine filter."""
+        from . import titles
+        eng, p = self.engine, self.project
+        w, h = eng.width, eng.height
+        paths, text_h = titles.scroll_files(v, w, h, p.width, p.height)
+        speed = (h + text_h) / max(1, n - 1)                     # pixels a frame
+
+        def top(i, t):                                            # page i's top at frame t
+            return h + i * h - t * speed
+
+        base = eng.colour("#00000000", n)
+        self.made.append(base)
+        tracks = [base]
+        for i, path in enumerate(paths):
+            first = max(0, int(i * h / speed))                    # its top reaches the frame's bottom
+            last = min(n - 1, int((i + 2) * h / speed) + 1)       # its bottom has left the frame's top
+            if first > last:
+                continue
+            inner = eng.playlist()
+            inner.append(self.picture(path), 0, last - first)
+            f = eng.filter("affine", background="color:#00000000")
+            f["transition.rect"] = (f"0=0 {top(i, first):g} {w} {h} 1;"     # keys count from the page's first frame
+                                    f"{max(1, last - first)}=0 {top(i, max(last, first + 1)):g} {w} {h} 1")
+            f["transition.distort"] = 1
+            f["transition.fill"] = 1
+            inner.attach(f)
+            lane = eng.playlist()
+            if first:
+                lane.gap(first)
+            lane.append(inner)
+            self.made += [inner, f, lane]
+            tracks.append(lane)
+        mini = eng.tractor(tracks)
+        for i in range(1, len(tracks)):
+            tr = eng.transition("affine", always_active=1, distort=0, fill=1)
+            mini.plant(tr, 0, i)
+            self.made.append(tr)
+        mini["out"] = n - 1
+        self.made.append(mini)
+        return mini
+
+    def title_filters(self, clip, v: dict, head: int, tail: int) -> list:
+        """The title's fades (its opacity, keyframed: MLT draws straight lines between keys)."""
+        eng, out = self.engine, []
+        fi, fo = int(v["title_in"]), int(v["title_out"])
+        if fi or fo:
+            keys = {}
+            if fi:
+                keys[head] = 0.0
+                keys[head + min(fi, clip.frames)] = 1.0
+            if fo:
+                keys[head + clip.frames - 1 - min(fo, clip.frames - 1)] = 1.0
+                keys[head + clip.frames - 1] = 0.0
+            alpha = ";".join(f"{k}={keys[k]:g}" for k in sorted(keys))
+            out.append(eng.filter("brightness", level=1, alpha=alpha))
+        return out
 
     def filters(self, kind: str, clip, head: int = 0) -> list:
         eng, out = self.engine, []

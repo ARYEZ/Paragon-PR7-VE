@@ -41,6 +41,33 @@ MIX = {"fader": 0.0, "pan": 0.0, "solo": False,
 # the MAIN bus: fader dB, the limiter (its ceiling in dBFS) and the loudness target (LUFS) NORMALIZE aims for
 MAIN = {"fader": 0.0, "limiter": False, "ceiling": -1.0, "target": -14.0}
 # the COLOR page's grade (grade.py explains each value; grade.DEFAULT is this table)
+# a title clip (titles.py draws it): its text (lines split by \n), font, style (titles.STYLES), colour, size and
+# tracking (project pixels / per cent of the size), line spacing, align (left / center / right), the anchor tx / ty
+# (project pixels from the centre, Y up), two_tone (lines after the first in sub_colour at sub_size of the size), the
+# background box (bg = its opacity in per cent, 0 = none; bg_colour, corner radius), rule (the family-gradient bar),
+# drop shadow (distance, softness; 0 = none), card (a full-frame colour under it, "" = none), scroll (credits rolling
+# up over the clip), and fades (frames; the title's opacity, as Resolve's fade handles).
+TITLE = {"kind": "text", "text": "Title", "font": "Inter", "style": "SemiBold", "color": "#FFFFFF", "size": 96.0,
+         "tracking": 0.0, "line_spacing": 1.1, "align": "center", "tx": 0.0, "ty": 0.0, "two_tone": False,
+         "sub_color": "#F4B49A", "sub_size": 0.55, "bg": 0.0, "bg_color": "#0C0A0C", "corner": 4.0, "rule": False,
+         "shadow": 0.0, "softness": 8.0, "card": "", "scroll": False, "title_in": 0, "title_out": 0}
+# the Effects library's TITLES: each kind's own values (positions as fractions of the frame: `title_preset` turns them
+# into the project's pixels)
+TITLE_KINDS = {
+    "text": {"text": "Title", "size": 96.0, "shadow": 4.0},
+    "scroll": {"text": "Directed by\nA. Filmmaker\n\nMusic\nThe Band\n\nThank you for watching", "size": 54.0,
+               "scroll": True, "line_spacing": 1.3},
+    "lower_left": {"text": "Name\nSecond line", "size": 58.0, "align": "left", "two_tone": True, "bg": 75.0,
+                   "rule": True, "tx": -0.43, "ty": -0.30},
+    "lower_middle": {"text": "Name\nSecond line", "size": 58.0, "align": "center", "two_tone": True, "bg": 75.0,
+                     "tx": 0.0, "ty": -0.30},
+    "lower_right": {"text": "Name\nSecond line", "size": 58.0, "align": "right", "two_tone": True, "bg": 75.0,
+                    "rule": True, "tx": 0.43, "ty": -0.30},
+    "card": {"text": "Our day", "size": 120.0, "card": "#1A1214", "rule": True},
+}
+TITLE_NAMES = {"text": "Text", "scroll": "Scroll", "lower_left": "Lower third · left",
+               "lower_middle": "Lower third · middle", "lower_right": "Lower third · right", "card": "Title card"}
+TITLE_MEDIA = "title"            # the built-in media every title clip uses (a picture with no file: any length)
 GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1.0), "offset": (0.0, 0.0, 0.0),
          "contrast": 1.0, "pivot": 0.435, "saturation": 1.0, "temperature": 0.0, "tint": 0.0,
          "curve_y": (), "curve_r": (), "curve_g": (), "curve_b": (), "lut": ""}
@@ -58,6 +85,7 @@ class Media:
     audio: bool = True
     still: bool = False            # a picture: any length
     bin: str = "MASTER"
+    kind: str = "file"             # "title": the built-in title media (no file; not in the media pool)
 
 
 @dataclass
@@ -80,7 +108,7 @@ class Clip:
         return self.start + self.frames
 
     def get(self, key):
-        for table in (TRANSFORM, SOUND, GRADE):
+        for table in (TRANSFORM, SOUND, GRADE, TITLE):
             if key in table:
                 return self.props.get(key, table[key])
         return self.props.get(key)
@@ -198,6 +226,47 @@ class Project:
             self.bins.append(bin)
         self.media[m.id] = m
         return m
+
+    # ------------------------------------------------------------------ titles
+    def title_media(self) -> Media:
+        """The built-in title media, made the first time a title is placed."""
+        if TITLE_MEDIA not in self.media:
+            self.media[TITLE_MEDIA] = Media(TITLE_MEDIA, "", "Title", 25 * 60 * 60, self.width, self.height, True,
+                                            False, True, "MASTER", "title")
+        return self.media[TITLE_MEDIA]
+
+    def title_preset(self, kind: str) -> dict:
+        """A new title's values: the kind's own (positions from fractions of the frame to project pixels)."""
+        if kind not in TITLE_KINDS:
+            raise EditError(f"no title called {kind}")
+        v = dict(TITLE_KINDS[kind], kind=kind)
+        for key, size in (("tx", self.width), ("ty", self.height)):
+            if key in v:
+                v[key] = round(v[key] * size, 1)
+        v["size"] = round(v["size"] * self.height / 1080, 1)
+        return v
+
+    def add_title(self, kind: str, track_id: str, start: int, frames: int | None = None) -> Clip:
+        """A title on a video track (overwrite edit), five seconds unless told (Resolve's default)."""
+        t = self.track(track_id)
+        if t.kind != "video":
+            raise EditError("titles go on video tracks")
+        self._writable(t)
+        m = self.title_media()
+        n = int(round(5 * self.rate)) if frames is None else max(1, int(frames))
+        c = Clip(self.new_id("c"), m.id, start, 0, n - 1, props=self.title_preset(kind))
+        self.clear(t, c.start, c.end)
+        t.clips.append(c)
+        t.sort()
+        return c
+
+    def is_title(self, c: Clip) -> bool:
+        m = self.media.get(c.media)
+        return m is not None and m.kind == "title"
+
+    def files(self) -> list[Media]:
+        """The media the pool shows (not the built-in title media)."""
+        return [m for m in self.media.values() if m.kind == "file"]
 
     # ------------------------------------------------------------------ a clip's sound after an edit
     @staticmethod
@@ -350,6 +419,9 @@ class Project:
             c.src_out = right.src_in - 1
             self.fit_sound(right, frame - c.start, fade_in=False)
             self.fit_sound(c, 0, fade_out=False)
+            if self.is_title(c):                       # a title's fades stay on its outside edges, not at the cut
+                right.props.pop("title_in", None)
+                c.props.pop("title_out", None)
             if c.link:
                 right.link = relink.setdefault(c.link, self.new_id("l"))
             t.clips.append(right)

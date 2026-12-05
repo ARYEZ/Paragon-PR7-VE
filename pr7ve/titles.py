@@ -1,0 +1,251 @@
+"""Titles, drawn: a title clip's text and its box as a transparent picture that MLT puts over the video.
+
+MLT's own text services live in its `qt` module, which loads a second Qt beside PySide6's (on Windows two different
+Qt6Core.dll in one process). So the title is drawn here with PySide6's QPainter (QtGui only: no widgets, so the render
+queue's thread can draw too) into a PNG the size of the engine's frame, and build.py reads it like any picture, through
+FFmpeg. The picture is cached by what it shows (`image_file`), like the COLOR page's LUTs.
+
+A title's values are the clip's props (project.TITLE). Sizes are in the project's pixels; `tx` / `ty` place the text
+block's anchor (its left, centre or right edge by `align`, its vertical middle) from the frame's centre, Y going up as
+in Resolve. A drawing at another size (the viewer, a 4K render) scales everything by the height.
+
+A scroll title (`scroll`) is one tall picture the frame's width; build.py slides it from below the frame to above it
+over the clip's length.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QGuiApplication, QImage, QPainter, QPainterPath
+
+from .project import TITLE
+
+WEIGHTS = {"Light": QFont.Weight.Light, "Regular": QFont.Weight.Normal, "Medium": QFont.Weight.Medium,
+           "SemiBold": QFont.Weight.DemiBold, "Bold": QFont.Weight.Bold, "Black": QFont.Weight.Black}
+STYLES = list(WEIGHTS) + [w + " Italic" for w in WEIGHTS]
+FAMILY_GRADIENT = ("#DE0639", "#CD6619")       # the family's accent (theme.family_gradient's stops)
+CACHE_VERSION = 2
+
+
+def _app():
+    """QPainter needs a QGuiApplication for fonts: the window has one; a command-line render may not."""
+    if QGuiApplication.instance() is None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        _app.keep = QGuiApplication([])
+        from . import theme
+        theme.load_fonts()
+
+
+def values(clip) -> dict:
+    """Every TITLE value of a clip (its own, else the default)."""
+    return {k: clip.get(k) for k in TITLE}
+
+
+def qfont(v: dict, size: float) -> QFont:
+    style = str(v["style"])
+    f = QFont(str(v["font"]))
+    f.setPixelSize(max(1, int(round(size))))
+    f.setWeight(WEIGHTS.get(style.replace(" Italic", ""), QFont.Weight.Normal))
+    f.setItalic(style.endswith("Italic"))
+    f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, float(v["tracking"]) * size / 100)
+    return f
+
+
+@dataclass
+class Line:
+    text: str
+    font: QFont
+    colour: str
+    width: float
+    ascent: float
+    height: float
+
+
+@dataclass
+class Layout:
+    lines: list[Line]
+    block: QRectF            # the text block, in the drawing's pixels (frame-sized; a scroll: its own tall picture)
+    box: QRectF              # the background box (the block plus padding), the same pixels
+    scale: float
+
+
+def layout(v: dict, width: int, height: int, project_w: int, project_h: int) -> Layout:
+    """Where everything goes at this drawing size."""
+    _app()
+    k = height / max(1, project_h)                  # project pixels -> drawing pixels
+    kx = width / max(1, project_w)
+    size = float(v["size"]) * k
+    lines = []
+    for i, text in enumerate(str(v["text"]).split("\n")):
+        sub = bool(v["two_tone"]) and i > 0
+        s = size * (float(v["sub_size"]) if sub else 1.0)
+        f = qfont(v, s)
+        fm = QFontMetricsF(f)
+        lines.append(Line(text, f, str(v["sub_color"] if sub else v["color"]),
+                          fm.horizontalAdvance(text) if text else 0.0, fm.ascent(), fm.height()))
+    spacing = float(v["line_spacing"])
+    heights = [ln.height * (spacing if i < len(lines) - 1 else 1.0) for i, ln in enumerate(lines)]
+    bw = max((ln.width for ln in lines), default=0.0)
+    bh = sum(heights)
+    pad_x, pad_y = 0.45 * size, 0.22 * size
+    align = str(v["align"])
+    if v["scroll"]:
+        left = (width - bw) / 2 if align == "center" else pad_x if align == "left" else width - pad_x - bw
+        block = QRectF(left, height, bw, bh)       # starts below the frame; its own picture is `scroll_size` tall
+    else:
+        ax = width / 2 + float(v["tx"]) * kx
+        ay = height / 2 - float(v["ty"]) * k
+        left = ax if align == "left" else ax - bw if align == "right" else ax - bw / 2
+        if align == "left" and v["rule"]:
+            left += 0.06 * (bh + 2 * pad_y) + pad_x       # the rule and the padding sit inside the anchor
+        elif align == "right" and v["rule"]:
+            left -= 0.06 * (bh + 2 * pad_y) + pad_x
+        block = QRectF(left, ay - bh / 2, bw, bh)
+    box = block.adjusted(-pad_x, -pad_y, pad_x, pad_y)
+    if v["rule"] and align != "center":
+        rule = 0.06 * box.height()
+        box = box.adjusted(-rule, 0, 0, 0) if align == "left" else box.adjusted(0, 0, rule, 0)
+    return Layout(lines, block, box, k)
+
+
+def box(clip_or_values, project_w: int, project_h: int) -> QRectF:
+    """The title's box in the project's pixels (top-left origin): the viewer's on-screen outline."""
+    v = clip_or_values if isinstance(clip_or_values, dict) else values(clip_or_values)
+    lay = layout(v, project_w, project_h, project_w, project_h)
+    return lay.box if (float(v["bg"]) > 0 or v["rule"]) else lay.block
+
+
+def scroll_height(v: dict, width: int, height: int, project_w: int, project_h: int) -> int:
+    """A scroll title's text height at this drawing size (at least one pixel)."""
+    lay = layout(v, width, height, project_w, project_h)
+    return max(1, int(round(lay.block.height())) + 2)
+
+
+def _blurred(img: QImage, radius: float) -> QImage:
+    """A soft copy: drawn small, then scaled back up smoothly (enough for a drop shadow)."""
+    if radius < 1:
+        return img
+    f = max(1.0, radius / 2)
+    small = img.scaled(max(1, int(img.width() / f)), max(1, int(img.height() / f)),
+                       Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    return small.scaled(img.width(), img.height(), Qt.AspectRatioMode.IgnoreAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation)
+
+
+def _text(p: QPainter, lay: Layout, v: dict, dy: float = 0.0, colour: QColor | None = None):
+    y = lay.block.top() + dy
+    spacing = float(v["line_spacing"])
+    for ln in lay.lines:
+        if ln.text:
+            x = lay.block.left() if v["align"] == "left" else lay.block.right() - ln.width \
+                if v["align"] == "right" else lay.block.center().x() - ln.width / 2
+            path = QPainterPath()
+            path.addText(QPointF(x, y + ln.ascent), ln.font, ln.text)
+            p.fillPath(path, colour or QColor(ln.colour))
+        y += ln.height * spacing
+
+
+def render(v: dict, width: int, height: int, project_w: int, project_h: int) -> QImage:
+    """The title as a transparent picture: frame-sized, or for a scroll the frame's width and the text's height."""
+    lay = layout(v, width, height, project_w, project_h)
+    if v["scroll"]:
+        w, h = width, scroll_height(v, width, height, project_w, project_h)
+        dy = 1 - lay.block.top()
+        lay.block.translate(0, dy)
+        lay.box.translate(0, dy)
+    else:
+        w, h = width, height
+    img = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+    img.fill(Qt.GlobalColor.transparent)
+    p = QPainter(img)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+    if v["card"] and not v["scroll"]:
+        p.fillRect(QRectF(0, 0, w, h), QColor(str(v["card"])))
+    k = lay.scale
+    if float(v["bg"]) > 0:
+        c = QColor(str(v["bg_color"]))
+        c.setAlphaF(max(0.0, min(1.0, float(v["bg"]) / 100)))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(c)
+        p.drawRoundedRect(lay.box, float(v["corner"]) * k, float(v["corner"]) * k)
+    if v["rule"]:
+        g = QColor(FAMILY_GRADIENT[0]), QColor(FAMILY_GRADIENT[1])
+        from PySide6.QtGui import QLinearGradient
+        if v["align"] == "center":
+            bar = QRectF(lay.block.center().x() - lay.block.width() * 0.2, lay.block.bottom() + 0.12 * float(v["size"]) * k,
+                         lay.block.width() * 0.4, max(1.0, 0.035 * float(v["size"]) * k))
+            grad = QLinearGradient(bar.left(), 0, bar.right(), 0)
+        else:
+            rw = 0.06 * lay.box.height()
+            bar = QRectF(lay.box.left(), lay.box.top(), rw, lay.box.height()) if v["align"] == "left" else \
+                QRectF(lay.box.right() - rw, lay.box.top(), rw, lay.box.height())
+            grad = QLinearGradient(0, bar.top(), 0, bar.bottom())
+        grad.setColorAt(0, g[0])
+        grad.setColorAt(1, g[1])
+        p.fillRect(bar, grad)
+    shadow = float(v["shadow"])
+    if shadow > 0:
+        layer = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+        layer.fill(Qt.GlobalColor.transparent)
+        q = QPainter(layer)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        _text(q, lay, v, colour=QColor(0, 0, 0, 170))
+        q.end()
+        d = shadow * k
+        p.drawImage(QPointF(d, d), _blurred(layer, float(v["softness"]) * k))
+    _text(p, lay, v)
+    p.end()
+    return img
+
+
+def folder() -> Path:
+    d = Path(os.environ.get("PR7VE_TITLES") or Path(tempfile.gettempdir()) / "pr7ve-titles")
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _save(img: QImage, path: Path):
+    part = path.with_name(path.name + f".{os.getpid()}.part.png")
+    if not img.save(str(part), "PNG"):
+        raise OSError(f"couldn't write {part}")
+    os.replace(part, path)
+
+
+def _name(v: dict, width: int, height: int, project_w: int, project_h: int) -> str:
+    key = json.dumps([CACHE_VERSION, v, width, height, project_w, project_h], sort_keys=True, default=str)
+    return f"title-{hashlib.sha1(key.encode()).hexdigest()[:20]}"
+
+
+def image_file(v: dict, width: int, height: int, project_w: int, project_h: int) -> str:
+    """The title's picture as a frame-sized PNG (made once per look and size)."""
+    path = folder() / f"{_name(v, width, height, project_w, project_h)}.png"
+    if not path.exists():
+        _save(render(v, width, height, project_w, project_h), path)
+    return str(path)
+
+
+def scroll_files(v: dict, width: int, height: int, project_w: int, project_h: int) -> tuple[list[str], int]:
+    """A scroll title as frame-sized pages, top to bottom, and the text's height. MLT fits every picture into the
+    frame (a taller one comes back squashed, and its affine filter garbles one bigger than the frame), so build.py
+    slides frame-sized pages, each on screen only while it's in view."""
+    name = _name(v, width, height, project_w, project_h)
+    text_h = scroll_height(v, width, height, project_w, project_h)
+    count = -(-text_h // height)
+    paths = [folder() / f"{name}-{i}.png" for i in range(count)]
+    if not all(p.exists() for p in paths):
+        tall = render(v, width, height, project_w, project_h)
+        for i, p in enumerate(paths):
+            page = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+            page.fill(Qt.GlobalColor.transparent)
+            q = QPainter(page)
+            q.drawImage(0, -i * height, tall)
+            q.end()
+            _save(page, p)
+    return [str(p) for p in paths], text_h

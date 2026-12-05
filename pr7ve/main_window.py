@@ -497,7 +497,7 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         self.analyser = Analyser(p.width, p.height, p.fps) if not self.analyser.sync else self.analyser
         self.analyser.changed = lambda _id: (self.pool.view.viewport().update(), self.tl.update())
         self.pool.analyser = self.analyser
-        for m in p.media.values():
+        for m in p.files():
             if m.id not in self.analyser.thumbs and Path(m.path).exists():
                 self.analyser.add(m)
         self.marks = [None, None]
@@ -577,7 +577,7 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         except (OSError, ValueError, KeyError, TypeError) as e:
             self._say("error", f"PR7-VE can't open {Path(path).name}: {e}")
             return
-        missing = [m.name for m in p.media.values() if not Path(m.path).exists()]
+        missing = [m.name for m in p.files() if not Path(m.path).exists()]
         self._load_project(p, Path(path))
         if missing:
             self._say("warning", "These files aren't where the project expects them:\n" + "\n".join(missing))
@@ -920,7 +920,7 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
                                  ("   OUT " + timecode(b, p.rate) if b is not None else ""))
         clips = sum(len(t.clips) for t in p.tracks)
         rendering = self.deliver.status()
-        self.status_left.setText(rendering or f"{len(p.media)} MEDIA · {clips} CLIPS · {len(p.tracks)} TRACKS")
+        self.status_left.setText(rendering or f"{len(p.files())} MEDIA · {clips} CLIPS · {len(p.tracks)} TRACKS")
         if self.page == "COLOR":
             self.status_left.setText(rendering or self.color.status())
             self.status_right.setText("COPY GRADE · CTRL+C / CTRL+V")

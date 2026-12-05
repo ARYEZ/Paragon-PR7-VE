@@ -215,7 +215,7 @@ class MediaPool(QWidget):
             k.clicked.connect(lambda _=False, b=b: self.show_bin(b))
             self.bins_row.addWidget(k)
         self.bins_row.addStretch(1)
-        shown = [m for m in self.project.media.values() if self.bin == "MASTER" or m.bin == self.bin]
+        shown = [m for m in self.project.files() if self.bin == "MASTER" or m.bin == self.bin]
         self.model.set_items(shown)
 
     def show_bin(self, name: str):
