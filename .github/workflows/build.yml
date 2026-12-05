@@ -34,7 +34,7 @@ jobs:
             mingw-w64-ucrt-x86_64-ntldd
       - name: Which MLT
         shell: msys2 {0}
-        run: pacman -Q mingw-w64-ucrt-x86_64-mlt mingw-w64-ucrt-x86_64-ffmpeg; ls /ucrt64/lib/mlt-7
+        run: pacman -Q mingw-w64-ucrt-x86_64-mlt mingw-w64-ucrt-x86_64-ffmpeg
       - name: Stage the engine folder
         shell: msys2 {0}
         run: tools/stage_engine.sh engine
