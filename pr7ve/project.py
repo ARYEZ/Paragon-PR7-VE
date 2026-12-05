@@ -19,6 +19,8 @@ import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from . import keys as keyframes
+
 VERSION = 1
 SUFFIX = ".pr7ve"
 
@@ -276,7 +278,8 @@ class Project:
     def fit_sound(c: Clip, shift: int = 0, fade_in: bool = True, fade_out: bool = True) -> None:
         """After its head moved `shift` frames later (or its length changed): volume points keep their place in the
         sound (points off either end are dropped), fades fit the clip; `fade_in` / `fade_out` False drops one (the
-        new edges of a split)."""
+        new edges of a split). Keyframes keep their place in the picture (`keys.fit`)."""
+        keyframes.fit(c, shift)
         pts = c.props.get("points")
         if pts:
             kept = tuple((f - shift, v) for f, v in pts if 0 <= f - shift < c.frames)
@@ -479,7 +482,7 @@ class Project:
         nxt = next((x for x in t.clips if x.start == c.end), None)
         if nxt is None or nxt.media != c.media or nxt.src_in != c.src_out + 1:
             return None
-        edges = ("fade_in", "fade_out", "points")
+        edges = ("fade_in", "fade_out", "points", "keys")
         same = {k: v for k, v in c.props.items() if k not in edges} == \
             {k: v for k, v in nxt.props.items() if k not in edges}
         return nxt if same else None
@@ -507,6 +510,7 @@ class Project:
                 raise EditError("the linked clips don't continue together, so they can't be glued")
             for t, c, nxt in pairs:
                 pts = tuple(c.props.get("points") or ()) + tuple((f + c.frames, v) for f, v in nxt.props.get("points") or ())
+                keyframes.join(c, nxt)
                 c.src_out = nxt.src_out
                 if pts:
                     c.props["points"] = pts
@@ -550,6 +554,43 @@ class Project:
             t, c = self.find(i)
             self._writable(t)
             c.props.update(props)
+
+    # ------------------------------------------------------------------ keyframes (keys.py)
+    def _key_clip(self, clip_id: str):
+        t, c = self.find(clip_id)
+        self._writable(t)
+        return c
+
+    def set_value(self, clip_ids, param: str, value: float, frame: int) -> None:
+        """The inspector's change at timeline frame `frame`: an animated value gets a key there (made, or moved to the
+        new value: Resolve's), any other value changes for the whole clip."""
+        for i in clip_ids:
+            c = self._key_clip(i)
+            if keyframes.animated(c, param):
+                keyframes.put(c, param, frame - c.start, value)
+            else:
+                c.props[param] = value
+
+    def toggle_key(self, clip_id: str, param: str, frame: int) -> bool:
+        """◆: a key at timeline frame `frame` (the value playing there), or take the one there away. True = added."""
+        c = self._key_clip(clip_id)
+        rel = max(0, min(c.frames - 1, frame - c.start))
+        if keyframes.key_at(c, param, rel):
+            keyframes.remove(c, param, rel)
+            return False
+        keyframes.put(c, param, rel)
+        return True
+
+    def remove_key(self, clip_id: str, param: str, rel: int) -> None:
+        keyframes.remove(self._key_clip(clip_id), param, rel)
+
+    def set_key_ease(self, clip_id: str, param: str, rel: int, ease: str) -> None:
+        if param == "volume":
+            raise EditError("volume keys are straight lines in dB")
+        keyframes.set_ease(self._key_clip(clip_id), param, rel, ease)
+
+    def move_key(self, clip_id: str, param: str, rel: int, to: int) -> int:
+        return keyframes.move(self._key_clip(clip_id), param, rel, to)
 
     def set_track_props(self, track_id: str, **props) -> None:
         """An audio track's mixer strip (MIX keys)."""
@@ -602,6 +643,8 @@ class Project:
                 for k in ("points", "curve_y", "curve_r", "curve_g", "curve_b"):
                     if k in props:
                         props[k] = tuple(tuple(x) for x in props[k])
+                if "keys" in props:
+                    props["keys"] = {p: tuple(tuple(x) for x in ks) for p, ks in props["keys"].items()}
                 clips.append(Clip(**c, props=props))
             p.tracks.append(Track(t["id"], t["kind"], t["name"], clips, t.get("hidden", False), t.get("locked", False),
                                   dict(t.get("props", {}))))

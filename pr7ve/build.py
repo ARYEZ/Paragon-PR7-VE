@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import audio, grade, mlt
+from . import audio, grade, keys, mlt
 from .project import MAIN, MIX, SOUND, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
@@ -201,20 +201,20 @@ class Timeline:
         eng, out = self.engine, []
         if kind == "video":
             t = {k: clip.get(k) for k in TRANSFORM}
-            if any(t[k] != TRANSFORM[k] for k in ("zoom", "x", "y", "rotation")):
-                w, h = eng.width, eng.height
-                sx = w / (self.project.width or w)        # X / Y are in the project's pixels: a render at
-                sy = h / (self.project.height or h)       # another size (or the viewer's) scales them
-                zw, zh = w * t["zoom"], h * t["zoom"]
-                left = (w - zw) / 2 + t["x"] * sx
-                top = (h - zh) / 2 - t["y"] * sy          # Resolve's Y goes up
+            moving = [k for k in ("zoom", "x", "y") if keys.animated(clip, k)]
+            turning = keys.animated(clip, "rotation")
+            if moving or turning or any(t[k] != TRANSFORM[k] for k in ("zoom", "x", "y", "rotation")):
                 f = eng.filter("affine", background="color:#00000000")      # outside the picture: see-through
-                f["transition.rect"] = f"{left:g} {top:g} {zw:g} {zh:g} 1"
-                f["transition.fix_rotate_x"] = f"{-t['rotation']:g}"     # Resolve's angle turns anticlockwise
+                f["transition.rect"] = self.rect(clip, head)
+                f["transition.fix_rotate_x"] = (keys.mlt(keys.of(clip, "rotation"), head, lambda v: -v) if turning
+                                                else f"{-t['rotation']:g}")     # Resolve's angle turns anticlockwise
                 f["transition.distort"] = 0
                 f["transition.fill"] = 1
                 out.append(f)
-            if t["opacity"] != TRANSFORM["opacity"]:
+            if keys.animated(clip, "opacity"):
+                out.append(eng.filter("brightness", level=1,
+                                      alpha=keys.mlt(keys.of(clip, "opacity"), head, lambda v: v / 100)))
+            elif t["opacity"] != TRANSFORM["opacity"]:
                 # the affine filter's own opacity doesn't reach the track's composite; brightness's alpha does
                 # (Shotcut's Opacity filter is the same thing)
                 out.append(eng.filter("brightness", level=1, alpha=f"{t['opacity'] / 100:g}"))
@@ -231,11 +231,56 @@ class Timeline:
             if level is not None:
                 out.append(eng.filter("volume", level=level))
             pan = clip.get("pan")
-            if pan != SOUND["pan"]:
-                # `start` (0 left, 0.5 centre, 1 right): documented as deprecated, but MLT 7.22 ignores its
-                # replacement `split` (tests/test_build.py::test_volume_pan_and_mute checks both engines)
+            # `start` (0 left, 0.5 centre, 1 right): documented as deprecated, but MLT 7.22 ignores its
+            # replacement `split` (tests/test_build.py::test_volume_pan_and_mute checks both engines)
+            if keys.animated(clip, "pan"):
+                out += self.pan_filters(clip, head)
+            elif pan != SOUND["pan"]:
                 out.append(eng.filter("panner", channel=-1, start=f"{(pan + 1) / 2:g}"))
         return out
+
+    def pan_filters(self, clip, head: int = 0) -> list:
+        """Pan keys. MLT 7.22's panner reads `start` as one number (not keyframes), but it moves from `start` to `end`
+        across its own in..out: so one panner per stretch between keys, an eased stretch in 4-frame straight pieces."""
+        ks = keys.of(clip, "pan")
+        pos = (lambda v: (v + 1) / 2)
+        spans = []                                      # (first frame, last frame, from, to)
+        if ks[0][0] > 0:
+            spans.append((0, ks[0][0] - 1, ks[0][1], ks[0][1]))
+        for (f0, v0, e), (f1, v1, _e) in zip(ks, ks[1:]):
+            step = (f1 - f0) if e == "linear" else 4
+            for a in range(f0, f1, step):
+                b = min(f1, a + step)
+                spans.append((a, b - 1, keys.value_at(clip, "pan", a), keys.value_at(clip, "pan", b)))
+        last = ks[-1]
+        spans.append((last[0], clip.frames + 2 * head + 1000, last[1], last[1]))
+        return [self.engine.filter("panner", channel=-1, start=f"{pos(a):g}", end=f"{pos(b):g}",
+                                   **{"in": f0 + head, "out": f1 + head}) for f0, f1, a, b in spans]
+
+    def rect(self, clip, head: int = 0) -> str:
+        """The affine filter's rect for a clip's zoom and position, keyframed when they're animated. One rect holds
+        all three, so keys at the same frames with the same ease become the same keys in MLT (eased by MLT itself);
+        keys at different frames are written for every frame between the first and the last key."""
+        eng = self.engine
+        w, h = eng.width, eng.height
+        sx = w / (self.project.width or w)        # X / Y are in the project's pixels: a render at
+        sy = h / (self.project.height or h)       # another size (or the viewer's) scales them
+
+        def at(f) -> str:
+            z = keys.value_at(clip, "zoom", f)
+            zw, zh = w * z, h * z
+            left = (w - zw) / 2 + keys.value_at(clip, "x", f) * sx
+            top = (h - zh) / 2 - keys.value_at(clip, "y", f) * sy          # Resolve's Y goes up
+            return f"{left:g} {top:g} {zw:g} {zh:g} 1"
+
+        moving = [k for k in ("zoom", "x", "y") if keys.animated(clip, k)]
+        if not moving:
+            return at(0)
+        sets = {tuple((f, e) for f, _v, e in keys.of(clip, k)) for k in moving}
+        if len(sets) == 1:                        # the same frames and eases: MLT's own keys
+            return ";".join(f"{f + head}{keys.MLT_OP[e]}={at(f)}" for f, e in sets.pop())
+        fs = keys.frames(clip, moving)
+        return ";".join(f"{f + head}={at(f)}" for f in range(fs[0], fs[-1] + 1))
 
     def _track(self, track) -> mlt.Playlist:
         pl = self.engine.playlist()
