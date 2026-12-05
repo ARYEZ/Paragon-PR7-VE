@@ -62,9 +62,11 @@ writes Python; explain the why.
   frame-sized pages (`scroll_files`). build.py reads the PNG with FFmpeg (`picture`, as on Windows, whose engine has
   no Qt module); `scroll` = a see-through base plus one lane per page, each slid by its own affine filter (keyframes
   local to the page's first frame); fades = brightness alpha keys; `prune` closes pictures a new build doesn't use.
-  **Stills (`build.still`)**: FFmpeg sees a picture as a one-frame video and gives white once asked for any frame but
-  0 first, so `still` reads frame 0 at once; MLT's `hold` producer is no fix (an empty picture at any size but the
-  engine's, i.e. in the viewer). Project: `TITLE_KINDS` / `title_preset` (positions as fractions; "solid" is a
+  **Stills (`build.still`)**: FFmpeg sees a picture as a one-frame video and must only be asked for frame 0 (white
+  when another frame is asked first; on MLT 7.42, Windows', a wrong picture for a later frame at a new size even after
+  frame 0), so `still` is a playlist repeating a one-frame cut (`Playlist.repeat`); MLT's `hold` producer is no fix
+  (an empty picture at any size but the engine's, i.e. in the viewer). Linux's 7.22 passes either way: only Windows
+  CI catches this. Project: `TITLE_KINDS` / `title_preset` (positions as fractions; "solid" is a
   generator with no text), `add_title`, title clips are `media == TITLE_MEDIA`. Window: `effects.py` (the Effects
   library; tiles drawn by `titles.render`; TITLE_MIME drags), `title_panel.py` (the inspector's TITLE tab; one typing
   spell = one Undo step), the viewer's dashed box (`Viewer.set_box`, `box_moved`), `tl.edit_title` on double-click.

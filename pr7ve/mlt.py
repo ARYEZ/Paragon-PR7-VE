@@ -95,6 +95,7 @@ def _load():
     _sig("mlt_playlist_blank", I, _P, I)
     _sig("mlt_playlist_mix", I, _P, I, I, _P)
     _sig("mlt_playlist_count", I, _P)
+    _sig("mlt_playlist_repeat_clip", I, _P, I, I)
     _sig("mlt_playlist_close", None, _P)
     _sig("mlt_tractor_new", _P)
     _sig("mlt_tractor_producer", _P, _P)
@@ -415,6 +416,10 @@ class Playlist(Producer):
         luma = self.engine.transition("luma")
         _lib.mlt_playlist_mix(self._pl, clip_index, frames, luma.handle)
         self.keep.append(luma)
+
+    def repeat(self, clip_index: int, times: int):
+        """Play clip `clip_index` `times` times over (its own frames again each time)."""
+        _lib.mlt_playlist_repeat_clip(self._pl, clip_index, times)
 
     @property
     def count(self) -> int:

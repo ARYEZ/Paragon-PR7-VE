@@ -40,15 +40,20 @@ def probe(engine: mlt.Engine, path) -> dict:
 
 def still(engine: mlt.Engine, path: str) -> mlt.Producer:
     """A picture for STILL_FRAMES. FFmpeg (`avformat`, Windows' only picture reader) sees a picture as a one-frame
-    video: asked for any frame but the first one first, it hands back white from then on. Asked for frame 0 once, it
-    keeps that picture and gives it for every frame at any size, alpha kept. (MLT's `hold` producer isn't the answer:
-    asked at a size other than the engine's, as the viewer does, it gives an empty picture.)"""
+    video and must only ever be asked for frame 0: asked for another frame first it hands back white, and MLT 7.42's
+    (Windows') gives a wrong picture for a later frame at a new size even after frame 0 was read. So the picture is
+    its frame 0 played STILL_FRAMES times over (a playlist repeating a one-frame cut). (MLT's `hold` producer isn't
+    the answer: asked at a size other than the engine's, as the viewer does, it gives an empty picture.)"""
     p = engine.media(path)
-    p["length"] = STILL_FRAMES
-    p["out"] = STILL_FRAMES - 1
-    if (p["mlt_service"] or "") == "avformat":
-        p.picture(0, 16, 16)
-    return p
+    if (p["mlt_service"] or "") != "avformat":
+        p["length"] = STILL_FRAMES
+        p["out"] = STILL_FRAMES - 1
+        return p
+    pl = engine.playlist()
+    pl.append(p, 0, 0)
+    pl.repeat(0, STILL_FRAMES)
+    pl.source = p                      # what it reads (tests)
+    return pl
 
 
 def prune(sources: dict, timeline: "Timeline") -> None:

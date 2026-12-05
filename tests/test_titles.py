@@ -156,15 +156,29 @@ def test_pictures_are_cached_by_look(qapp):
 
 
 def test_ffmpeg_picture_holds_past_its_first_frame(eng, tmp_path, qapp):
-    """Windows' engine reads pictures with FFmpeg, which hands back white when frame 0 isn't asked for first:
-    `build.still` reads frame 0 first; asked at another size (the viewer's) it's still there."""
+    """Windows' engine reads pictures with FFmpeg, which must only be asked for frame 0: `build.still` plays its frame 0
+    over and over; asked at another size (the viewer's), in any order, it's still there."""
     from PySide6.QtGui import QColor, QImage
     img = QImage(W, H, QImage.Format.Format_ARGB32)
     img.fill(QColor("#CD6619"))
     path = tmp_path / "orange.png"
     img.save(str(path))
     p = build.still(eng, f"avformat:{path}")
-    assert p["mlt_service"] == "avformat" and p.length == build.STILL_FRAMES
-    for n in (40, 3, 0, 500):
+    assert p.source["mlt_service"] == "avformat" and p.length == build.STILL_FRAMES
+    for n in (40, 3, 0, 500, build.STILL_FRAMES - 1):
         assert close_to(p.picture(n).pixel(10, 10), (0xCD, 0x66, 0x19), 6), n
         assert close_to(p.picture(n, W * 3, H * 3).pixel(30, 30), (0xCD, 0x66, 0x19), 6), n
+
+
+def test_still_only_ever_reads_frame_0(eng, media):
+    """The repeat is what keeps FFmpeg on frame 0: built from the colour bands (a new colour every 10 frames), every
+    frame of the still is frame 0's colour, at any size and in any order."""
+    from pr7ve import mlt as m
+    p = eng.media(f"avformat:{media['bands']}")
+    pl = eng.playlist()
+    pl.append(p, 0, 0)
+    pl.repeat(0, 100)
+    assert isinstance(pl, m.Playlist) and pl.length == 100
+    for n in (45, 12, 0, 99):
+        assert close_to(pl.picture(n).pixel(160, 90), band(0)), n
+        assert close_to(pl.picture(n, 64, 36).pixel(32, 18), band(0)), n

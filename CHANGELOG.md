@@ -19,6 +19,9 @@ Keyframes, as Resolve's inspector keyframes.
   lane), so every track stays in view with the lane open.
 - **[ / ]**: the previous / next keyframe of the selected clip. The status line counts its keyframes.
 - Keys stay with the picture through blade, trims, glue, Undo and saving; renders play them exactly as the viewer.
+- Fixed: on Windows a photo or a title could still show the wrong picture in the viewer at some sizes (0.4.0's fix
+  wasn't enough: a picture is now only ever read at its first frame). 0.4.0 was held back by this, so this is also
+  the release that brings 0.4.0's titles.
 
 ## 0.4.0
 
