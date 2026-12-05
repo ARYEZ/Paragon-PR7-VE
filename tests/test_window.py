@@ -212,3 +212,44 @@ def test_deliver_page_renders_the_in_out_range(win, media, tmp_path, eng):
     assert (again.settings.folder, again.settings.format, again.settings.width) == (str(tmp_path), "mov", 854)
     win.acts["page_edit"].trigger()
     assert win.page == "EDIT" and not win.deliver.isAncestorOf(win.viewer_panel)
+
+
+def test_tool_keys_range_and_glue(win, media):
+    """PR7-S's number keys pick the tools (1 SELECT, 2 RANGE, 3 BLADE, 4 GLUE; A and B still work), a RANGE drag
+    marks time over the tracks it crosses, Backspace / Delete empty it or take it out, GLUE puts a cut back."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    win.import_media([str(media["bands"])])
+    win.tl.place("m1", "v1", 0)
+    win.activateWindow()
+    QTest.qWait(50)                                     # the window active, so its shortcuts take the keys
+    for key, tool in ((Qt.Key.Key_2, "range"), (Qt.Key.Key_3, "blade"), (Qt.Key.Key_4, "glue"),
+                      (Qt.Key.Key_1, "select"), (Qt.Key.Key_B, "blade"), (Qt.Key.Key_A, "select"),
+                      (Qt.Key.Key_2, "range")):
+        QTest.keyClick(win, key)
+        assert win.tl.tool == tool and win.audio.tl.tool == tool and win.tool_keys[tool].isChecked()
+    tl = win.tl
+    tl.snapping = False
+    y = int(tl.lane_rect(0).center().y())               # V1 ...
+    y2 = int(tl.lane_rect(1).center().y())              # ... down to A1
+    QTest.mousePress(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(int(tl.x_of(20)), y))
+    QTest.mouseMove(tl, QPoint(int(tl.x_of(30)), y2))
+    QTest.mouseRelease(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(int(tl.x_of(30)), y2))
+    assert tl.range == (20, 30, frozenset({"v1", "a1"}))
+    win.delete(ripple=True)                             # Delete: the ten frames come out of both tracks
+    assert tl.range is None and win.project.length == 90
+    assert [(c.start, c.src_in) for c in win.project.track("v1").clips] == [(0, 0), (20, 30)]
+    QTest.keyClick(win, Qt.Key.Key_4)
+    QTest.mouseClick(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(int(tl.x_of(5)), y))
+    assert win.said and "glued" in win.said[-1][1]      # 0..19 and 30.. don't carry straight on
+    win.undo()
+    assert win.project.length == 100
+    win.seek(50)
+    win.split()
+    assert len(win.project.track("v1").clips) == 2
+    QTest.mouseClick(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(int(tl.x_of(30)), y))
+    assert [(c.start, c.src_out) for t in win.project.tracks for c in t.clips] == [(0, 99), (0, 99)]
+    QTest.keyClick(win, Qt.Key.Key_2)
+    tl.range = (10, 20, frozenset({"v1"}))
+    QTest.keyClick(win, Qt.Key.Key_Escape)               # Esc clears the range
+    assert tl.range is None

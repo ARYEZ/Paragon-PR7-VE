@@ -151,3 +151,67 @@ def test_undo_redo_and_file(p, tmp_path):
     r = Project.load(path)
     assert r.to_dict() == q.to_dict()
     assert r.new_id("c") not in {c.id for t in r.tracks for c in t.clips}
+
+
+# ---------------------------------------------------------------------- RANGE and GLUE (PR7-S's tools 2 and 4)
+def test_glue_puts_a_cut_back_with_its_sound(p):
+    v, a = p.place("m1", "v1", "a1", 0)
+    p.set_props([a.id], points=((10, -6.0),), fade_in=5)
+    p.blade(40)
+    right_a = p.track("a1").clips[1]
+    p.set_props([right_a.id], points=((5, -3.0),), fade_out=8)
+    assert p.glue(v.id) == 1                           # the linked sound is glued too
+    for t in (p.track("v1"), p.track("a1")):
+        assert spans(t) == [("m1", 0, 0, 99)]
+    a = p.track("a1").clips[0]
+    assert a.props["points"] == ((10, -6.0), (45, -3.0))       # the right piece's point, where it was in the sound
+    assert (a.props["fade_in"], a.props["fade_out"]) == (5, 8)
+
+
+def test_glue_only_what_carries_straight_on(p):
+    p.place("m1", "v1", None, 0, 0, 29)
+    p.place("m2", "v1", None, 30, 0, 29)               # another recording after it
+    first = p.track("v1").clips[0]
+    with pytest.raises(EditError):
+        p.glue(first.id)
+    p.place("m1", "v1", None, 60, 50, 59)              # the same recording, but not carrying straight on
+    with pytest.raises(EditError):
+        p.glue(p.track("v1").clips[1].id)
+    p.blade(10)
+    p.set_props([p.track("v1").clips[1].id], zoom=2.0)  # a different setting: not glued (one would be lost)
+    with pytest.raises(EditError):
+        p.glue(first.id)
+
+
+def test_glue_to_all_after(p):
+    v, _a = p.place("m1", "v1", "a1", 0)
+    for f in (20, 40, 60):
+        p.blade(f)
+    assert p.glue(v.id, all_after=True) == 3
+    assert spans(p.track("v1")) == [("m1", 0, 0, 99)] and spans(p.track("a1")) == [("m1", 0, 0, 99)]
+    p.blade(50)
+    assert p.glue(v.id, linked=False) == 1             # Linked selection off: the picture alone
+    assert len(p.track("v1").clips) == 1 and len(p.track("a1").clips) == 2
+
+
+def test_range_lift_and_delete_time(p):
+    p.place("m1", "v1", "a1", 0)                       # 0..99
+    p.lift_range(20, 30, {"v1"})                       # Backspace: the picture is cut out, the gap stays
+    assert spans(p.track("v1")) == [("m1", 0, 0, 19), ("m1", 30, 30, 99)]
+    assert spans(p.track("a1")) == [("m1", 0, 0, 99)]
+    p.delete_range(50, 60, {"v1", "a1"})               # Delete: the time comes out, what's after moves up
+    assert spans(p.track("v1")) == [("m1", 0, 0, 19), ("m1", 30, 30, 49), ("m1", 50, 60, 99)]
+    assert spans(p.track("a1")) == [("m1", 0, 0, 49), ("m1", 50, 60, 99)]
+    p.track("a1").locked = True
+    with pytest.raises(EditError):
+        p.delete_range(0, 5, {"v1", "a1"})
+    assert spans(p.track("v1"))[0] == ("m1", 0, 0, 19)  # nothing changed on the unlocked track either
+
+
+def test_new_links_after_undo_are_new(p):
+    """After Undo or Open (a project rebuilt from its dict, its id count started again) a new link mustn't reuse
+    one in the project: two pieces with one link would be selected, moved and deleted together."""
+    p.place("m1", "v1", "a1", 0)
+    q = Project.from_dict(p.to_dict())
+    used = {c.link for t in q.tracks for c in t.clips}
+    assert not used & {q.new_id("l") for _ in range(10)}

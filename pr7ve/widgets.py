@@ -97,7 +97,7 @@ def draw_mark(p: QPainter, area: QRectF, glow: bool = True) -> QRectF:
 
 
 class Header(QWidget):
-    """64 px family header: PARAGON and the PR7-VE mark, a subtitle; the current finish on the right."""
+    """64 px family header: the PR7-VE mark, a subtitle; the current finish on the right."""
 
     def __init__(self, subtitle: str = "VIDEO EDITOR", parent=None):
         super().__init__(parent)
@@ -113,10 +113,8 @@ class Header(QWidget):
         c = QColor(theme.GLOW); c.setAlphaF(0.07)
         glow.setColorAt(0, c); glow.setColorAt(1, QColor(0, 0, 0, 0))
         p.fillRect(r, glow)
-        f = QFont("Inter", 1); f.setPixelSize(21)
-        p.setFont(f); p.setPen(QColor(theme.TEXT))
-        p.drawText(QRectF(22, 0, 200, r.height()), Qt.AlignVCenter | Qt.AlignLeft, "PARAGON")
-        mark = draw_mark(p, QRectF(140, 19, 200, 26))
+        # The mark alone, where PARAGON began (the owner took the word off every family header)
+        mark = draw_mark(p, QRectF(22, 19, 200, 26))
         f2 = QFont("Inter", 1); f2.setPixelSize(12); f2.setWeight(QFont.DemiBold)
         p.setFont(f2); p.setPen(QColor(theme.TEXT_DIM))
         p.drawText(QRectF(mark.right() + 16, 0, 300, r.height()), Qt.AlignVCenter | Qt.AlignLeft, self.subtitle)
@@ -480,6 +478,14 @@ def _icon_path(name: str) -> QPainterPath:
     elif name == "blade":          # PR7-VE: a razor blade across a cut line
         p.moveTo(12, 2.5); p.lineTo(12, 21.5); p.addRoundedRect(QRectF(5, 7, 14, 7), 1.5, 1.5)
         p.addEllipse(QRectF(10.5, 9, 3, 3))
+    elif name == "range":          # PR7-VE: a stretch of time between two edges, arrows out to them (PR7-S's RANGE)
+        p.moveTo(4, 5); p.lineTo(4, 19); p.moveTo(20, 5); p.lineTo(20, 19); p.moveTo(7, 12); p.lineTo(17, 12)
+        p.moveTo(9.5, 9.5); p.lineTo(7, 12); p.lineTo(9.5, 14.5); p.moveTo(14.5, 9.5); p.lineTo(17, 12)
+        p.lineTo(14.5, 14.5)
+    elif name == "glue":           # PR7-VE: two pieces pushed together over their cut (PR7-S's GLUE)
+        p.addRoundedRect(QRectF(2.5, 8, 9.5, 8), 1.5, 1.5); p.addRoundedRect(QRectF(12, 8, 9.5, 8), 1.5, 1.5)
+        p.moveTo(12, 3); p.lineTo(12, 6); p.moveTo(9.5, 4); p.lineTo(12, 6); p.lineTo(14.5, 4)
+        p.moveTo(12, 18); p.lineTo(12, 21)
     elif name == "trim":           # [ ] with arrows: ripple trim
         p.moveTo(9, 4); p.lineTo(6, 4); p.lineTo(6, 20); p.lineTo(9, 20); p.moveTo(15, 4); p.lineTo(18, 4)
         p.lineTo(18, 20); p.lineTo(15, 20); p.moveTo(9.5, 12); p.lineTo(14.5, 12); p.moveTo(12, 9.5); p.lineTo(14.5, 12)

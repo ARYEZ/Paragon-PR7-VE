@@ -135,7 +135,9 @@ class Project:
     def new_id(self, prefix: str) -> str:
         while True:
             i = f"{prefix}{next(self._ids)}"
-            if i not in self.media and not any(i == c.id for t in self.tracks for c in t.clips) \
+            # (links too: after Undo or Open the count starts again, and a link name used twice would tie
+            # separate pieces together, so a click on one selected, moved or deleted the others)
+            if i not in self.media and not any(i in (c.id, c.link) for t in self.tracks for c in t.clips) \
                     and not any(i == t.id for t in self.tracks):
                 return i
 
@@ -371,6 +373,75 @@ class Project:
             nxt = [x for x in t.clips if x.start == c.end]
             for x in nxt:
                 x.dissolve = 0
+
+    # ------------------------------------------------------------------ the RANGE and GLUE tools (PR7-S's 2 and 4)
+    def lift_range(self, a: int, b: int, track_ids) -> None:
+        """Empty [a, b) on the range's tracks, leaving the gap (RANGE + Backspace: Delete)."""
+        tracks = [t for t in self.tracks if t.id in set(track_ids)]
+        for t in tracks:
+            self._writable(t)
+        for t in tracks:
+            self.clear(t, a, b)
+
+    def delete_range(self, a: int, b: int, track_ids) -> None:
+        """Remove [a, b) from the range's tracks and close the gap: what came after moves up (RANGE + Delete /
+        Shift+Backspace: Delete Time)."""
+        tracks = [t for t in self.tracks if t.id in set(track_ids)]
+        for t in tracks:
+            self._writable(t)
+        for t in tracks:
+            self.clear(t, a, b)
+            for c in t.clips:
+                if c.start >= b:
+                    c.start -= b - a
+            for c in t.clips:                            # the clip that now meets the gap's left side: no dissolve
+                if c.start == a:
+                    c.dissolve = 0
+
+    def _glue_partner(self, t: Track, c: Clip) -> Clip | None:
+        """The clip that can be glued onto `c`: the next one on its track, starting where c ends, from the same
+        recording carrying straight on (a cut glued back), with the same settings apart from the sound's edges."""
+        nxt = next((x for x in t.clips if x.start == c.end), None)
+        if nxt is None or nxt.media != c.media or nxt.src_in != c.src_out + 1:
+            return None
+        edges = ("fade_in", "fade_out", "points")
+        same = {k: v for k, v in c.props.items() if k not in edges} == \
+            {k: v for k, v in nxt.props.items() if k not in edges}
+        return nxt if same else None
+
+    def glue(self, clip_id: str, linked: bool = True, all_after: bool = False) -> int:
+        """Join a clip to the next one on its track (GLUE; with `all_after`, to every one after it that can be);
+        its linked clip is glued alike. Only a cut put back can be glued: the same recording carrying straight on,
+        with the same settings. Returns how many joins were made."""
+        joins = 0
+        while True:
+            ids = self.linked([clip_id]) if linked else [clip_id]
+            pairs = []
+            for i in ids:
+                t, c = self.find(i)
+                nxt = self._glue_partner(t, c)
+                if nxt is None:
+                    if joins:
+                        return joins
+                    raise EditError("only a clip and the piece cut from it right after it (the same recording, "
+                                    "carrying straight on, with the same settings) can be glued")
+                self._writable(t)
+                pairs.append((t, c, nxt))
+            links = {nxt.link for _t, _c, nxt in pairs}
+            if len(pairs) > 1 and (None in links or len(links) != 1):
+                raise EditError("the linked clips don't continue together, so they can't be glued")
+            for t, c, nxt in pairs:
+                pts = tuple(c.props.get("points") or ()) + tuple((f + c.frames, v) for f, v in nxt.props.get("points") or ())
+                c.src_out = nxt.src_out
+                if pts:
+                    c.props["points"] = pts
+                c.props.pop("fade_out", None)
+                if nxt.props.get("fade_out"):
+                    c.props["fade_out"] = nxt.props["fade_out"]
+                t.clips.remove(nxt)
+            joins += 1
+            if not all_after:
+                return joins
 
     def set_dissolve(self, clip_id: str, frames: int) -> int:
         """A cross dissolve into this clip from the one before it (they must touch). Shortened to the handles both

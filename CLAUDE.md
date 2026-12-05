@@ -22,7 +22,9 @@ writes Python; explain the why.
   engine's size, so a render at another size keeps positions.
 - `pr7ve/player.py`: playback on a thread (frames dropped, never slowed), sound to a QAudioSink; J / K / L.
 - `pr7ve/pool.py` (media pool, thumbnails / peaks on a worker with its own Engine), `timeline_view.py` (painted timeline;
-  every change through `edit(fn, label)`), `inspector.py`, `widgets.py` (keys, knobs, the mark).
+  every change through `edit(fn, label)`; tools on PR7-S's keys: 1 select, 2 range (`range` = (a, b, track ids);
+  `project.lift_range` / `delete_range` on Backspace / Delete, Esc clears), 3 blade, 4 glue (`project.glue`: only a
+  cut put back); A / B too), `inspector.py`, `widgets.py` (keys, knobs, the mark).
 - `pr7ve/deliver.py` (no Qt): render settings (`Settings`, FORMATS / VIDEO / AUDIO / SIZES, PRESETS), `consumer_props`
   (FFmpeg options per encoder, colour tags BT.709 / BT.601 so players read colours right), `problem` (checks before
   queueing), `Job` (a snapshot of the project: later edits don't change a queued render), `Queue` (one job at a time on a

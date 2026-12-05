@@ -32,6 +32,9 @@ MEDIA_FILTER = ("Media (*.mp4 *.mov *.mkv *.avi *.mts *.m2ts *.mxf *.webm *.wmv 
 # icon, name, Resolve's key, built yet
 PAGES = [("timeline", "EDIT", "Shift+4", True), ("wheels", "COLOR", "Shift+6", True),
          ("volume", "AUDIO", "Shift+7", True), ("render", "DELIVER", "Shift+8", True)]
+# the timeline's tools on PR7-S's keys: 1 SELECT, 2 RANGE, 3 BLADE (SPLIT there), 4 GLUE; A and B are Resolve's
+TOOLS = [("select", "Selection mode (1, A)", "select"), ("range", "Range selection mode (2)", "range"),
+         ("blade", "Blade edit mode (3, B)", "blade"), ("glue", "Glue mode (4)", "glue")]
 
 
 def panel(name: str) -> QFrame:
@@ -265,7 +268,7 @@ class MainWindow(QMainWindow):
         bar = QHBoxLayout()
         bar.setSpacing(4)
         self.tool_keys = {}
-        for icon, tip, tool in (("select", "Selection mode (A)", "select"), ("blade", "Blade edit mode (B)", "blade")):
+        for icon, tip, tool in TOOLS:
             k = widgets.SmallKey(icon, tip, checkable=True)
             k.clicked.connect(lambda _=False, t=tool: self.set_tool(t))
             bar.addWidget(k)
@@ -367,8 +370,12 @@ class MainWindow(QMainWindow):
         self._act(m, "Select All", self.select_all, "Ctrl+A", "selectall")
         self._act(m, "Deselect All", self.deselect, "Ctrl+Shift+A", "deselect")
         m = mb.addMenu("&Timeline")
-        self._act(m, "Selection Mode", lambda: self.set_tool("select"), "A", "tool_select")
-        self._act(m, "Blade Edit Mode", lambda: self.set_tool("blade"), "B", "tool_blade")
+        # the tools on PR7-S's number keys (1 to 4), Resolve's A and B as well
+        self._act(m, "Selection Mode", lambda: self.set_tool("select"), ["1", "A"], "tool_select")
+        self._act(m, "Range Selection Mode", lambda: self.set_tool("range"), "2", "tool_range")
+        self._act(m, "Blade Edit Mode", lambda: self.set_tool("blade"), ["3", "B"], "tool_blade")
+        self._act(m, "Glue Mode", lambda: self.set_tool("glue"), "4", "tool_glue")
+        self._act(m, "Clear Range", self.clear_range, "Esc", "clearrange")
         m.addSeparator()
         self._act(m, "Split Clip", self.split, ["Ctrl+B", "Ctrl+\\"], "split")
         self._act(m, "Add Transition", self.add_transition, "Ctrl+T", "transition")
@@ -660,6 +667,8 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
     def set_tool(self, tool: str):
         self.tl.tool = tool
         self.audio.tl.tool = tool
+        if tool != "range":
+            self.clear_range()
         for t, k in self.tool_keys.items():
             k.setChecked(t == tool)
 
@@ -675,7 +684,24 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         self.link_key.setChecked(on)
         self.acts["link"].setChecked(on)
 
+    def shown_tl(self):
+        """The timeline the user sees (the AUDIO page has its own view of the same tracks)."""
+        return self.audio.tl if self.page == "AUDIO" else self.tl
+
+    def clear_range(self):
+        self.tl.clear_range()
+        self.audio.tl.clear_range()
+
     def delete(self, ripple: bool):
+        rng = self.shown_tl().range
+        if rng is not None:                            # RANGE: empty it (Backspace) or take the time out (Delete)
+            a, b, ids = rng
+            self.clear_range()
+            if ripple:
+                self.edit(lambda p: p.delete_range(a, b, ids), "Delete time")
+            else:
+                self.edit(lambda p: p.lift_range(a, b, ids), "Delete range")
+            return
         ids = sorted(self.tl.selected)
         if ids:
             self.tl.selected.clear()
