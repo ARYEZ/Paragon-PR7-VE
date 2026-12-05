@@ -22,6 +22,9 @@ for f in "$OUT"/bin/*.dll "$OUT"/bin/*.exe "$OUT"/lib/mlt-7/*.dll; do
   ntldd -R "$f" | grep -io "[a-z]:[^ ]*ucrt64[\\/]bin[\\/][^ ]*\.dll" || true
 done | sort -u | while read -r dll; do cp -n "$(cygpath -u "$dll")" "$OUT/bin/"; done
 # a module with a missing DLL is skipped by MLT without a word: refuse to stage one
-missing=$(for f in "$OUT"/lib/mlt-7/*.dll; do ntldd -R "$f" | grep -i "not found" | sed "s|^|$(basename "$f"): |"; done | sort -u)
+# (each module's own imports; Windows' API-set names api-ms-win-* / ext-ms-win-* never resolve in ntldd and are fine)
+missing=$(for f in "$OUT"/lib/mlt-7/*.dll; do
+  ntldd "$f" | grep -i "not found" | grep -viE "^\s*(api|ext)-ms-win-" | sed "s|^|$(basename "$f"): |"
+done | sort -u)
 [ -z "$missing" ] || { echo "missing DLLs:"; echo "$missing"; exit 1; }
 echo "engine: $(ls "$OUT/bin" | wc -l) DLLs, $(du -sh "$OUT" | cut -f1)"
