@@ -194,8 +194,9 @@ def test_deliver_page_renders_the_in_out_range(win, media, tmp_path, eng):
     out = tmp_path / "cut.mov"
     back = eng.media(out)
     assert back.length == 30 and (int(back["width"]), int(back["height"])) == (854, 480)
-    for k in (0, 29):
-        assert close_to(back.picture(k, 320, 180).pixel(160, 90), band(20 + k)), k
+    seen = {k: back.picture(k, 320, 180).pixel(160, 90)[:3] for k in (0, 1, 9, 10, 29)}
+    for k in seen:
+        assert close_to(seen[k], band(20 + k)), (k, seen, {k: band(20 + k) for k in seen})
     wait(lambda: opened)
     assert opened == [("PR7-M", str(out))]               # Open in PR7-M when done
     assert d.rows[0].state_text() == "DONE · OPEN"
