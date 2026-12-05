@@ -135,13 +135,19 @@ def frame_range(s: Settings, project: Project, marks=(None, None)) -> tuple[int,
     return a, b
 
 
-def consumer_props(s: Settings, encoder: str | None) -> dict:
-    """MLT's avformat consumer settings (FFmpeg's names) for these settings and the video encoder chosen."""
+def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict:
+    """MLT's avformat consumer settings (FFmpeg's names) for these settings, the video encoder chosen and the
+    picture's height."""
     p = {"f": FORMATS[s.format][2], "threads": 0, "frequency": 48000, "channels": 2}
     if s.video is None:
         p["vn"] = 1
     else:
         p["vcodec"] = encoder
+        # the colour standard, said in the file: HD and up BT.709, SD BT.601 (what MLT converts with). Without the
+        # tags a player guesses, and Windows' ProRes read SD back as BT.709: greener and brighter (CI, 0.0.1)
+        hd = height >= 720
+        p.update(colorspace=709 if hd else 601, color_primaries="bt709" if hd else "smpte170m",
+                 color_trc="bt709" if hd else "smpte170m", color_range="tv")
         if encoder in ("libx264", "libx265"):
             p.update(crf=s.quality, preset="medium", pix_fmt="yuv420p")
             if encoder == "libx265":
@@ -294,7 +300,7 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
             if progress:
                 progress(job)
 
-        finished = tl.producer.render(str(part), progress=step, stop=stop, **consumer_props(s, encoder))
+        finished = tl.producer.render(str(part), progress=step, stop=stop, **consumer_props(s, encoder, h))
         if not finished:
             job.state = "stopped"
             return
