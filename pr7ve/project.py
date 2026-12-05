@@ -24,7 +24,22 @@ SUFFIX = ".pr7ve"
 
 TRANSFORM = {"zoom": 1.0, "x": 0.0, "y": 0.0, "rotation": 0.0, "crop_l": 0.0, "crop_r": 0.0, "crop_t": 0.0,
              "crop_b": 0.0, "opacity": 100.0}
-SOUND = {"volume": 0.0, "pan": 0.0}                    # dB; -1 left .. 1 right
+# a clip's sound: level in dB, pan -1 left .. 1 right, fades in frames, volume points ((frame from the clip's start,
+# dB), ...): with points the level follows them (straight lines in dB between, held before the first / after the last)
+SOUND = {"volume": 0.0, "pan": 0.0, "fade_in": 0, "fade_out": 0, "points": ()}
+# an audio track's mixer strip (the AUDIO page): fader dB, pan, solo, the EQ (high-pass Hz, 0 = off; band 1 low shelf,
+# 2 and 3 bells, 4 high shelf: frequency Hz, gain dB, Q) and the compressor (threshold dBFS, ratio, attack / release
+# ms, make-up dB). Mute is the track's `hidden`, as on the EDIT page.
+MIX = {"fader": 0.0, "pan": 0.0, "solo": False,
+       "eq_on": True, "eq_hp": 0.0,
+       "eq1_freq": 100.0, "eq1_gain": 0.0, "eq1_q": 0.7,
+       "eq2_freq": 500.0, "eq2_gain": 0.0, "eq2_q": 1.0,
+       "eq3_freq": 2500.0, "eq3_gain": 0.0, "eq3_q": 1.0,
+       "eq4_freq": 8000.0, "eq4_gain": 0.0, "eq4_q": 0.7,
+       "comp_on": False, "comp_threshold": -20.0, "comp_ratio": 4.0, "comp_attack": 20.0, "comp_release": 250.0,
+       "comp_makeup": 0.0}
+# the MAIN bus: fader dB, the limiter (its ceiling in dBFS) and the loudness target (LUFS) NORMALIZE aims for
+MAIN = {"fader": 0.0, "limiter": False, "ceiling": -1.0, "target": -14.0}
 # the COLOR page's grade (grade.py explains each value; grade.DEFAULT is this table)
 GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1.0), "offset": (0.0, 0.0, 0.0),
          "contrast": 1.0, "pivot": 0.435, "saturation": 1.0, "temperature": 0.0, "tint": 0.0,
@@ -79,6 +94,10 @@ class Track:
     clips: list[Clip] = field(default_factory=list)
     hidden: bool = False           # video: eye off; audio: muted
     locked: bool = False
+    props: dict = field(default_factory=dict)     # audio: the mixer strip (MIX)
+
+    def get(self, key):
+        return self.props.get(key, MIX.get(key))
 
     def at(self, frame: int) -> Clip | None:
         for c in self.clips:
@@ -106,7 +125,11 @@ class Project:
         self.bins = ["MASTER"]
         self.tracks: list[Track] = [Track("v1", "video", "V1"), Track("a1", "audio", "A1")]
         self.markers: dict[int, str] = {}
+        self.main: dict = {}                       # the MAIN bus (MAIN's keys; missing = the default)
         self._ids = itertools.count(1)
+
+    def main_get(self, key):
+        return self.main.get(key, MAIN[key])
 
     # ------------------------------------------------------------------ ids, lookup
     def new_id(self, prefix: str) -> str:
@@ -174,6 +197,25 @@ class Project:
         self.media[m.id] = m
         return m
 
+    # ------------------------------------------------------------------ a clip's sound after an edit
+    @staticmethod
+    def fit_sound(c: Clip, shift: int = 0, fade_in: bool = True, fade_out: bool = True) -> None:
+        """After its head moved `shift` frames later (or its length changed): volume points keep their place in the
+        sound (points off either end are dropped), fades fit the clip; `fade_in` / `fade_out` False drops one (the
+        new edges of a split)."""
+        pts = c.props.get("points")
+        if pts:
+            kept = tuple((f - shift, v) for f, v in pts if 0 <= f - shift < c.frames)
+            if kept:
+                c.props["points"] = kept
+            else:
+                c.props.pop("points", None)
+        for key, keep in (("fade_in", fade_in), ("fade_out", fade_out)):
+            if key in c.props:
+                c.props[key] = min(int(c.props[key]), c.frames) if keep else 0
+                if not c.props[key]:
+                    del c.props[key]
+
     # ------------------------------------------------------------------ overwrite
     def clear(self, t: Track, a: int, b: int, keep: set[str] = frozenset()) -> None:
         """Make [a, b) empty on a track: clips there are trimmed, split or removed (an overwrite's first half)."""
@@ -185,6 +227,7 @@ class Project:
             if c.start < a:                              # keep the head
                 head = copy.deepcopy(c)
                 head.src_out = c.src_in + (a - c.start) - 1
+                self.fit_sound(head, 0, fade_out=c.end <= b)
                 out.append(head)
             if c.end > b:                                # keep the tail, as a new clip
                 tail = copy.deepcopy(c)
@@ -194,6 +237,7 @@ class Project:
                 tail.dissolve = 0
                 if c.link and c.start < a:               # the tail is a new piece: a new link of its own
                     tail.link = f"{c.link}~{b}"
+                self.fit_sound(tail, b - c.start, fade_in=c.start >= a)
                 out.append(tail)
         t.clips = out
         t.sort()
@@ -274,9 +318,11 @@ class Project:
                 gc.start += limit
                 gc.src_in += limit
                 gc.dissolve = min(gc.dissolve, gc.frames)
+                self.fit_sound(gc, limit)
             else:
                 old_end = gc.end
                 gc.src_out += limit
+                self.fit_sound(gc)
                 if ripple:
                     for x in gt.clips:
                         if x is not gc and x.start >= old_end:
@@ -300,6 +346,8 @@ class Project:
             right.src_in = c.src_in + (frame - c.start)
             right.dissolve = 0
             c.src_out = right.src_in - 1
+            self.fit_sound(right, frame - c.start, fade_in=False)
+            self.fit_sound(c, 0, fade_out=False)
             if c.link:
                 right.link = relink.setdefault(c.link, self.new_id("l"))
             t.clips.append(right)
@@ -357,13 +405,36 @@ class Project:
             self._writable(t)
             c.props.update(props)
 
+    def set_track_props(self, track_id: str, **props) -> None:
+        """An audio track's mixer strip (MIX keys)."""
+        t = self.track(track_id)
+        unknown = set(props) - set(MIX)
+        if unknown:
+            raise KeyError(", ".join(sorted(unknown)))
+        t.props.update(props)
+
+    def set_main(self, **props) -> None:
+        unknown = set(props) - set(MAIN)
+        if unknown:
+            raise KeyError(", ".join(sorted(unknown)))
+        self.main.update(props)
+
+    def soloed(self) -> set[str]:
+        return {t.id for t in self.audio_tracks() if t.get("solo")}
+
+    def audible(self, t: Track) -> bool:
+        """Muted tracks are silent; while any track is soloed, only soloed ones play (Resolve's solo)."""
+        solo = self.soloed()
+        return not t.hidden and (not solo or t.id in solo)
+
     # ------------------------------------------------------------------ files
     def to_dict(self) -> dict:
         return {"pr7ve": VERSION, "name": self.name, "width": self.width, "height": self.height,
                 "fps": list(self.fps), "bins": list(self.bins), "markers": {str(k): v for k, v in self.markers.items()},
+                "main": dict(self.main),
                 "media": [asdict(m) for m in self.media.values()],
                 "tracks": [{"id": t.id, "kind": t.kind, "name": t.name, "hidden": t.hidden, "locked": t.locked,
-                            "clips": [asdict(c) for c in t.clips]} for t in self.tracks]}
+                            "props": dict(t.props), "clips": [asdict(c) for c in t.clips]} for t in self.tracks]}
 
     @classmethod
     def from_dict(cls, d: dict) -> "Project":
@@ -382,8 +453,13 @@ class Project:
                 for k in ("lift", "gamma", "gain", "offset"):
                     if k in props:
                         props[k] = tuple(props[k])
+                for k in ("points", "curve_y", "curve_r", "curve_g", "curve_b"):
+                    if k in props:
+                        props[k] = tuple(tuple(x) for x in props[k])
                 clips.append(Clip(**c, props=props))
-            p.tracks.append(Track(t["id"], t["kind"], t["name"], clips, t.get("hidden", False), t.get("locked", False)))
+            p.tracks.append(Track(t["id"], t["kind"], t["name"], clips, t.get("hidden", False), t.get("locked", False),
+                                  dict(t.get("props", {}))))
+        p.main = dict(d.get("main", {}))
         return p
 
     def save(self, path) -> None:

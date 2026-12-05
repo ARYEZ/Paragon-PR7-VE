@@ -15,9 +15,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import mlt
-from . import grade
-from .project import SOUND, TRANSFORM, Project
+from . import audio, grade, mlt
+from .project import MAIN, MIX, SOUND, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
 PICTURES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".tga", ".exr", ".dpx"}
@@ -43,8 +42,12 @@ class Timeline:
     """One build of a project: `producer` plays or renders it. Rebuilt after every edit (it's quick: no file is
     read twice, the media producers are kept in `sources` between builds)."""
 
-    def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None, ungraded=()):
+    def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None, ungraded=(),
+                 meter: bool = False):
         self.engine, self.project = engine, project
+        self.meter = meter
+        self.loudness = None              # MAIN's loudness_meter (meter=True)
+        self.track_index: dict[str, int] = {}     # track id -> its index in the tractor (frame levels)
         self.sources = sources if sources is not None else {}
         self.ungraded = set(ungraded)     # clips shown without their grade (the COLOR page's "before")
         self.problems: list[str] = []     # what couldn't be applied (a LUT file gone)
@@ -81,12 +84,12 @@ class Timeline:
         wrap = self.engine.playlist()
         wrap.append(src, first, last)
         self.made.append(wrap)
-        for f in self.filters(track.kind, clip):
+        for f in self.filters(track.kind, clip, head):
             wrap.attach(f)
             self.made.append(f)
         return wrap
 
-    def filters(self, kind: str, clip) -> list:
+    def filters(self, kind: str, clip, head: int = 0) -> list:
         eng, out = self.engine, []
         if kind == "video":
             t = {k: clip.get(k) for k in TRANSFORM}
@@ -116,9 +119,9 @@ class Timeline:
                 if lut:
                     out.append(eng.filter("avfilter.lut3d", **{"av.file": lut, "av.interp": "tetrahedral"}))
         else:
-            vol = clip.get("volume")
-            if vol != SOUND["volume"]:
-                out.append(eng.filter("volume", level=f"{vol:g}"))
+            level = audio.clip_level(clip, head)          # volume, fades, points
+            if level is not None:
+                out.append(eng.filter("volume", level=level))
             pan = clip.get("pan")
             if pan != SOUND["pan"]:
                 # `start` (0 left, 0.5 centre, 1 right): documented as deprecated, but MLT 7.22 ignores its
@@ -143,9 +146,48 @@ class Timeline:
                 self.made.append(pl.keep[-1])          # the luma transition
             cursor = c.end
         # 1 = no picture, 2 = no sound, 3 = neither: each track carries only its own kind
-        hide = 3 if track.hidden else (2 if track.kind == "video" else 1)
+        if track.kind == "video":
+            hide = 3 if track.hidden else 2
+        else:
+            hide = 1 if self.project.audible(track) else 3
+            if hide == 1:
+                for f in self.mixer(track):
+                    pl.attach(f)
+                    self.made.append(f)
         pl["hide"] = hide
         return pl
+
+    def mixer(self, track) -> list:
+        """An audio track's strip: EQ (SoX), compressor, fader, pan, then its meter."""
+        eng, out = self.engine, []
+        for effect in audio.eq_effects(track):
+            out.append(eng.filter("sox", effect))
+        comp = audio.compressor(track)
+        if comp:
+            out.append(eng.filter("avfilter.acompressor", **comp))
+        if track.get("fader") != MIX["fader"]:
+            out.append(eng.filter("volume", level=f"{track.get('fader'):g}"))
+        if track.get("pan") != MIX["pan"]:
+            out.append(eng.filter("panner", channel=-1, start=f"{(track.get('pan') + 1) / 2:g}"))
+        out.append(eng.filter("audiolevel", dbpeak=1, iec_scale=0))
+        return out
+
+    def main(self, tractor: mlt.Producer):
+        """The MAIN bus on the tractor's mixed sound."""
+        eng, p = self.engine, self.project
+        fs = []
+        if p.main_get("fader") != MAIN["fader"]:
+            fs.append(eng.filter("volume", level=f"{p.main_get('fader'):g}"))
+        lim = audio.limiter(p.main_get)
+        if lim:
+            fs.append(eng.filter("avfilter.alimiter", **lim))
+        fs.append(eng.filter("audiolevel", dbpeak=1, iec_scale=0))
+        if self.meter:
+            self.loudness = eng.filter("loudness_meter", calc_range=1, calc_true_peak=1)
+            fs.append(self.loudness)
+        for f in fs:
+            tractor.attach(f)
+            self.made.append(f)
 
     def _build(self) -> mlt.Producer:
         eng, p = self.engine, self.project
@@ -154,6 +196,7 @@ class Timeline:
         tracks = [black]
         videos, audios = p.video_tracks(), p.audio_tracks()
         for t in videos + audios:
+            self.track_index[t.id] = len(tracks)
             tracks.append(self._track(t))
         tractor = eng.tractor(tracks)
         for i, t in enumerate(videos, start=1):
@@ -165,7 +208,16 @@ class Timeline:
             tractor.plant(tr, 0, i)
             self.made.append(tr)
         tractor["out"] = max(0, p.length - 1)
+        self.main(tractor)
         return tractor
+
+    def levels(self) -> dict:
+        """The last frame's peaks (the producer's `levels`) by track id, plus "main"."""
+        lv = self.producer.levels
+        out = {tid: lv[i] for tid, i in self.track_index.items() if i in lv}
+        if "main" in lv:
+            out["main"] = lv["main"]
+        return out
 
     def close(self):
         """Let go of this build (MLT counts references: what the new build shares, the sources, stays)."""

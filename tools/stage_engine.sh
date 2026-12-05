@@ -4,7 +4,7 @@
 set -euo pipefail
 OUT=${1:-engine}
 P=/ucrt64
-MODULES="core avformat xml plus plusgpl resample normalize"   # normalize: the volume filter
+MODULES="core avformat xml plus plusgpl resample normalize sox"   # normalize: the volume filter; sox: the EQ
 # where MSYS2's package put things (asked, not guessed: the folders differ between MLT builds)
 FILES=$(pacman -Ql mingw-w64-ucrt-x86_64-mlt | awk '{print $2}')
 LIB=$(echo "$FILES" | grep -iE '/bin/libmlt-?7\.dll$' | head -1)

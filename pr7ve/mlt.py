@@ -109,6 +109,10 @@ def _load():
     _sig("mlt_properties_set", I, _P, S, S)
     _sig("mlt_properties_get", S, _P, S)
     _sig("mlt_properties_set_int", I, _P, S, I)
+    _sig("mlt_properties_count", I, _P)
+    _sig("mlt_properties_get_name", S, _P, I)
+    _sig("mlt_properties_get_data", _P, _P, S, _P)
+    _sig("mlt_frame_properties", _P, _P)
     _sig("mlt_service_get_frame", I, _P, ctypes.POINTER(_P), I)
     _sig("mlt_frame_get_image", I, _P, ctypes.POINTER(_P), ctypes.POINTER(I), ctypes.POINTER(I),
          ctypes.POINTER(I), I)
@@ -253,6 +257,7 @@ class Producer(Service):
         self.producer_handle = handle
         super().__init__(_lib.mlt_producer_properties(handle), owner or handle, close or _lib.mlt_producer_close)
         self.keep = []
+        self.levels: dict = {}
 
     @property
     def length(self) -> int:
@@ -285,9 +290,10 @@ class Producer(Service):
         return self.frame(position, picture=False, frequency=frequency, channels=channels)[1]
 
     def frame(self, position: int, width=None, height=None, picture=True, sound=True, frequency=48000,
-              channels=2) -> tuple[Picture | None, Sound | None]:
+              channels=2, levels=False) -> tuple[Picture | None, Sound | None]:
         """One frame's picture (RGBA, scaled by MLT to width x height) and its sound (S16), decoded once:
-        playback asks for both."""
+        playback asks for both. `levels`: also read the peaks `audiolevel` filters wrote while the sound was made
+        into `self.levels` ({"main": (l, r), track index: (l, r)} in dBFS; see `frame_levels`)."""
         frame = self._frame(position)
         pic = snd = None
         try:
@@ -306,6 +312,8 @@ class Producer(Service):
                                             ctypes.byref(ch), ctypes.byref(sa)) or not buf:
                     raise OSError(f"no sound at {position}")
                 snd = Sound(fr.value, ch.value, sa.value, ctypes.string_at(buf, sa.value * ch.value * 2))
+                if levels:
+                    self.levels = frame_levels(frame)
             return pic, snd
         finally:
             _lib.mlt_frame_close(frame)
@@ -350,6 +358,41 @@ class Producer(Service):
             _lib.mlt_consumer_stop(c)
             _lib.mlt_consumer_close(c)
             self["speed"] = 0
+
+
+def _peaks(props) -> tuple[float, float] | None:
+    vals = []
+    for ch in (0, 1):
+        v = _lib.mlt_properties_get(props, f"meta.media.audio_level.{ch}".encode())
+        if v is None:
+            return None
+        try:
+            vals.append(float(v))
+        except ValueError:
+            return None
+    return vals[0], vals[1]
+
+
+def frame_levels(frame) -> dict:
+    """Peaks (dBFS, left and right) an `audiolevel` filter wrote: "main" from the frame itself (a filter on the
+    tractor), and each track's from the track frames a tractor keeps inside its frame as data named
+    "mlt_tractor <id>_<track index>" (filters on the track playlists)."""
+    props = _lib.mlt_frame_properties(frame)
+    out = {}
+    main = _peaks(props)
+    if main is not None:
+        out["main"] = main
+    for i in range(_lib.mlt_properties_count(props)):
+        name = _lib.mlt_properties_get_name(props, i)
+        if not name or not name.startswith(b"mlt_tractor "):
+            continue
+        sub = _lib.mlt_properties_get_data(props, name, None)
+        if not sub:
+            continue
+        pk = _peaks(_lib.mlt_frame_properties(sub))
+        if pk is not None:
+            out[int(name.rsplit(b"_", 1)[1])] = pk
+    return out
 
 
 class Playlist(Producer):
