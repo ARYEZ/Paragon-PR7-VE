@@ -4,6 +4,7 @@ QT_SCALE_FACTOR=2 python tools/mockup.py OUT_DIR
 1_edit.png      EDIT page: media pool, viewer, inspector, the timeline (V1 / V2 / A1 / A2, a dissolve, a title) (OBSIDIAN)
 2_color.png     COLOR page: viewer, luma waveform, clips, LIFT / GAMMA / GAIN / OFFSET, curves and LUT (AURORA)
 3_deliver.png   DELIVER page: render settings with presets, viewer, the render queue (OBSIDIAN)
+4_audio.png     AUDIO page: viewer, the chosen track's EQ, loudness, the audio timeline with volume lines, the mixer (OBSIDIAN)
 """
 import math
 import os
@@ -269,7 +270,7 @@ def transport(timecode, extra_left="", extra_right=""):
     return row
 
 
-def viewer(title, timecode, picture, info="", at=0.42):
+def viewer(title, timecode, picture, info="", at=0.42, inout=True):
     f = panel("viewer")
     v = QVBoxLayout(f)
     v.setContentsMargins(12, 10, 12, 10)
@@ -281,7 +282,7 @@ def viewer(title, timecode, picture, info="", at=0.42):
     v.addLayout(top)
     v.addWidget(picture, 1)
     v.addWidget(Scrubber(at))
-    v.addLayout(transport(timecode, "IN 00:00:06:12   OUT 00:00:21:03"))
+    v.addLayout(transport(timecode, "IN 00:00:06:12   OUT 00:00:21:03" if inout else ""))
     return f
 
 
@@ -1016,6 +1017,511 @@ def deliver_page():
                   r"D:\Videos\Exports")
 
 
+# ----------------------------------------------------------------------------------------------- 4. AUDIO
+DB_MARKS = (6, 0, -6, -12, -18, -24, -36, -48)
+
+
+def db_y(db, top, bottom, lo=-60.0, hi=6.0):
+    """A meter / fader scale: dB to a height, stretched near 0 dB as Fairlight's are."""
+    t = ((max(lo, min(hi, db)) - lo) / (hi - lo)) ** 1.6
+    return bottom - (bottom - top) * t
+
+
+def meter_bar(p, r, level_db, hold_db):
+    """One channel's meter: onyx well, the family gradient (orange low, red at the top) up to the level."""
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#050405"))
+    p.drawRoundedRect(r, 2, 2)
+    y = db_y(level_db, r.top(), r.bottom())
+    g = QLinearGradient(0, r.bottom(), 0, r.top())
+    g.setColorAt(0.0, QColor(PEACH))
+    g.setColorAt(0.55, QColor(ORANGE))
+    g.setColorAt(0.85, QColor("#D42E2A"))
+    g.setColorAt(1.0, QColor("#DE0639"))
+    p.setBrush(g)
+    p.drawRoundedRect(QRectF(r.left(), y, r.width(), r.bottom() - y), 1.5, 1.5)
+    hy = db_y(hold_db, r.top(), r.bottom())
+    p.fillRect(QRectF(r.left(), hy - 1, r.width(), 2), QColor("#FFFFFF"))
+
+
+class Strip(QWidget):
+    """A mixer channel strip: name, EQ and DYNAMICS thumbnails, pan, the fader beside the meters, M / S."""
+
+    def __init__(self, name, fader, pan, levels, eq=True, dyn=False, mute=False, solo=False, selected=False,
+                 main=False):
+        super().__init__()
+        self.name, self.fader, self.pan, self.levels = name, fader, pan, levels
+        self.eq, self.dyn, self.mute, self.solo, self.selected, self.main = eq, dyn, mute, solo, selected, main
+        self.setMinimumWidth(96)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(3, 0, -3, 0)
+        p.setPen(QPen(QColor(theme.PANEL_EDGE), 1))
+        p.setBrush(QColor(theme.WIDGET))
+        p.drawRoundedRect(r, 6, 6)
+        if self.selected:
+            p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 6, 6)
+        x0, w = r.left() + 8, r.width() - 16
+        y = r.top() + 8
+        # EQ and DYNAMICS thumbnails
+        for label, on, kind in (("EQ", self.eq, "eq"), ("DYNAMICS", self.dyn, "dyn")):
+            box = QRectF(x0, y, w, 34)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#050405"))
+            p.drawRoundedRect(box, 4, 4)
+            p.setPen(QColor(theme.TEXT if on else theme.TEXT_DIM))
+            p.setFont(font(8.5, True))
+            p.drawText(box.adjusted(5, 2, 0, 0), Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft, label)
+            path = QPainterPath()
+            n = 24
+            for i in range(n + 1):
+                t = i / n
+                xx = box.left() + 4 + (box.width() - 8) * t
+                if kind == "eq":
+                    v = (-0.9 * math.exp(-((t - 0.05) / 0.06) ** 2) + 0.35 * math.exp(-((t - 0.45) / 0.12) ** 2)
+                         + 0.25 * (t > 0.8) * (t - 0.8) / 0.2) if on else 0
+                    yy = box.center().y() + 6 - v * 9
+                else:
+                    yy = box.bottom() - 4 - (box.height() - 16) * (t if t < 0.6 or not on else 0.6 + (t - 0.6) / 4)
+                (path.moveTo if i == 0 else path.lineTo)(xx, yy)
+            p.setPen(QPen(QColor(ORANGE if on else theme.TEXT_DIM), 1.4))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(path)
+            y += 40
+        # pan
+        c = QPointF(r.center().x(), y + 18)
+        p.setPen(QPen(QColor(theme.BUTTON_HOVER), 3))
+        p.drawArc(QRectF(c.x() - 15, c.y() - 15, 30, 30), -45 * 16, 270 * 16)
+        if not self.main:
+            span = -135 * self.pan
+            p.setPen(QPen(theme.family_gradient(c.x() - 15, 0, c.x() + 15, 0), 3))
+            p.drawArc(QRectF(c.x() - 15, c.y() - 15, 30, 30), 90 * 16, int(span * 16))
+            a = math.radians(90 - 135 * self.pan)
+            p.setPen(QPen(QColor("#FFFFFF"), 2))
+            p.drawLine(c, c + QPointF(11 * math.cos(a), -11 * math.sin(a)))
+        p.setPen(QColor(theme.TEXT_DIM))
+        p.setFont(font(9, True))
+        pan_txt = "STEREO" if self.main else ("C" if abs(self.pan) < 0.01 else
+                                               f"{'L' if self.pan < 0 else 'R'}{abs(self.pan) * 100:.0f}")
+        p.drawText(QRectF(r.left(), c.y() + 16, r.width(), 14), Qt.AlignmentFlag.AlignCenter, "PAN  " + pan_txt)
+        y = c.y() + 36
+        # fader + meters
+        bottom = r.bottom() - 78
+        scale_x = x0 + 2
+        p.setFont(font(8))
+        for db in DB_MARKS:
+            yy = db_y(db, y + 6, bottom - 6)
+            p.setPen(QColor(theme.TEXT_DIM))
+            p.drawText(QRectF(scale_x - 4, yy - 6, 20, 12), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                       f"{db:+d}" if db > 0 else str(db))
+        slot = QRectF(x0 + 36, y + 6, 4, bottom - y - 12)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#050405"))
+        p.drawRoundedRect(slot, 2, 2)
+        fy = db_y(self.fader, slot.top(), slot.bottom())
+        cap = QRectF(slot.center().x() - 11, fy - 8, 22, 16)
+        g = QLinearGradient(0, cap.top(), 0, cap.bottom())
+        g.setColorAt(0, QColor("#4A4A50")); g.setColorAt(1, QColor("#222226"))
+        p.setBrush(g)
+        p.setPen(QPen(QColor("#5A5A60"), 1))
+        p.drawRoundedRect(cap, 3, 3)
+        p.setPen(QPen(theme.family_gradient(cap.left(), 0, cap.right(), 0), 2))
+        p.drawLine(QPointF(cap.left() + 3, fy), QPointF(cap.right() - 3, fy))
+        mx = x0 + 58
+        for i, (lvl, hold) in enumerate(self.levels):
+            meter_bar(p, QRectF(mx + i * 9, y + 6, 7, bottom - y - 12), lvl, hold)
+        p.setPen(QColor(theme.TEXT))
+        p.setFont(font(11, True))
+        p.drawText(QRectF(r.left(), bottom + 2, r.width(), 18), Qt.AlignmentFlag.AlignCenter,
+                   f"{self.fader:+.1f}" if self.fader else "0.0")
+        # M / S
+        if not self.main:
+            for i, (k, on) in enumerate((("M", self.mute), ("S", self.solo))):
+                b = QRectF(x0 + i * (w / 2 + 2), bottom + 24, w / 2 - 2, 22)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(theme.family_gradient(b.left(), 0, b.right(), 0) if on else QColor(theme.BUTTON))
+                p.drawRoundedRect(b, 4, 4)
+                p.setPen(QColor("#FFFFFF" if on else theme.ON_DARK))
+                p.setFont(font(10, True))
+                p.drawText(b, Qt.AlignmentFlag.AlignCenter, k)
+        name = QRectF(r.left() + 4, r.bottom() - 26, r.width() - 8, 22)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(theme.family_gradient(name.left(), 0, name.right(), 0, brightness=theme.DIM) if self.main
+                   else QColor(theme.BUTTON))
+        p.drawRoundedRect(name, 4, 4)
+        p.setPen(QColor("#FFFFFF" if self.main else theme.ON_DARK))
+        p.setFont(font(10, True))
+        p.drawText(name, Qt.AlignmentFlag.AlignCenter, self.name)
+
+
+class EQGraph(QWidget):
+    """The chosen track's EQ: the response curve over a log frequency grid, a puck per band."""
+
+    BANDS = [("HP", 80, 0, "#8A8A92"), ("1", 180, -3.0, ORANGE), ("2", 900, 0.0, ORANGE), ("3", 3200, 2.5, ORANGE),
+             ("4", 10000, 1.5, ORANGE)]
+
+    def x_of(self, r, f):
+        return r.left() + r.width() * (math.log10(f) - math.log10(20)) / (math.log10(20000) - math.log10(20))
+
+    def y_of(self, r, db):
+        return r.center().y() - db / 18 * r.height() / 2
+
+    def response(self, f):
+        hp = -12 * max(0.0, math.log2(80 / f)) if f < 80 else 0
+        g = 0.0
+        g += -3.0 / (1 + (f / 180) ** 2)                               # low shelf
+        g += 2.5 * math.exp(-(math.log2(f / 3200) / 0.9) ** 2)         # presence
+        g += 1.5 / (1 + (10000 / f) ** 2)                              # air
+        return max(-18, hp + g)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(26, 6, -6, -18)
+        p.fillRect(r, QColor("#050405"))
+        p.setFont(font(8.5))
+        for f, lab in ((50, "50"), (100, "100"), (200, "200"), (500, "500"), (1000, "1K"), (2000, "2K"),
+                       (5000, "5K"), (10000, "10K")):
+            x = self.x_of(r, f)
+            p.setPen(QPen(QColor(theme.PANEL_EDGE), 1))
+            p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
+            p.setPen(QColor(theme.TEXT_DIM))
+            p.drawText(QRectF(x - 20, r.bottom() + 2, 40, 14), Qt.AlignmentFlag.AlignCenter, lab)
+        for db in (12, 6, 0, -6, -12):
+            y = self.y_of(r, db)
+            p.setPen(QPen(QColor(theme.PANEL_EDGE if db else theme.BUTTON_HOVER), 1))
+            p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
+            p.setPen(QColor(theme.TEXT_DIM))
+            p.drawText(QRectF(0, y - 6, 22, 12), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                       f"{db:+d}" if db else "0")
+        # the sound's spectrum, faint, under the curve
+        spec = QPainterPath()
+        spec.moveTo(r.left(), r.bottom())
+        for i in range(121):
+            t = i / 120
+            v = 0.55 - 0.45 * t + 0.08 * math.sin(i * 0.9) * math.sin(i * 0.23) + 0.1 * math.exp(-((t - 0.3) / 0.1) ** 2)
+            spec.lineTo(r.left() + r.width() * t, r.bottom() - r.height() * max(0.02, v))
+        spec.lineTo(r.right(), r.bottom())
+        spec.closeSubpath()
+        p.fillPath(spec, QColor(244, 180, 154, 40))
+        curve = QPainterPath()
+        for i in range(201):
+            f = 20 * 1000 ** (i / 200)
+            (curve.moveTo if i == 0 else curve.lineTo)(self.x_of(r, f), self.y_of(r, self.response(f)))
+        under = QPainterPath(curve)
+        under.lineTo(r.right(), self.y_of(r, 0))
+        under.lineTo(r.left(), self.y_of(r, 0))
+        under.closeSubpath()
+        fill = theme.family_gradient(r.left(), 0, r.right(), 0, brightness=theme.DIM)
+        p.setOpacity(0.35)
+        p.fillPath(under, fill)
+        p.setOpacity(1)
+        p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2.2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(curve)
+        for name, f, db, col in self.BANDS:
+            c = QPointF(self.x_of(r, f), self.y_of(r, self.response(f) if name == "HP" else db))
+            p.setPen(QPen(QColor("#FFFFFF"), 1.5))
+            p.setBrush(QColor(col))
+            p.drawEllipse(c, 9, 9)
+            p.setPen(QColor("#FFFFFF"))
+            p.setFont(font(8.5, True))
+            p.drawText(QRectF(c.x() - 9, c.y() - 9, 18, 18), Qt.AlignmentFlag.AlignCenter, name)
+
+
+class GainReduction(QWidget):
+    """The compressor's transfer curve with the threshold, and how much it's turning down now."""
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0, 4, -26, -4)
+        r.setWidth(min(r.width(), r.height()))
+        p.fillRect(r, QColor("#050405"))
+        p.setPen(QPen(QColor(theme.PANEL_EDGE), 1))
+        for i in range(1, 4):
+            p.drawLine(QPointF(r.left() + r.width() * i / 4, r.top()), QPointF(r.left() + r.width() * i / 4, r.bottom()))
+            p.drawLine(QPointF(r.left(), r.top() + r.height() * i / 4), QPointF(r.right(), r.top() + r.height() * i / 4))
+        th = 0.62
+        path = QPainterPath()
+        path.moveTo(r.bottomLeft())
+        path.lineTo(r.left() + r.width() * th, r.bottom() - r.height() * th)
+        path.lineTo(r.right(), r.bottom() - r.height() * (th + (1 - th) / 3))
+        p.setPen(QPen(QColor(theme.TEXT_DIM), 1, Qt.PenStyle.DashLine))
+        p.drawLine(r.bottomLeft(), r.topRight())
+        p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2))
+        p.drawPath(path)
+        gr = QRectF(r.right() + 10, r.top(), 8, r.height())
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#050405"))
+        p.drawRoundedRect(gr, 2, 2)
+        p.setBrush(QColor(ORANGE))
+        p.drawRoundedRect(QRectF(gr.left(), gr.top(), gr.width(), gr.height() * 0.22), 2, 2)
+
+
+class Loudness(QWidget):
+    """The loudness meter: integrated / short-term / momentary LUFS, true peak, range, against the target."""
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect())
+        # a history of short-term loudness over the last minute, the target as a line
+        h = QRectF(r.left(), r.top(), r.width(), r.height() - 110)
+        p.fillRect(h, QColor("#050405"))
+        tgt_y = h.top() + h.height() * 0.35
+        hist = QPainterPath()
+        hist.moveTo(h.left(), h.bottom())
+        for i in range(121):
+            t = i / 120
+            v = 0.62 + 0.12 * math.sin(i * 0.21) + 0.06 * math.sin(i * 0.97) - (0.4 if t < 0.06 else 0)
+            hist.lineTo(h.left() + h.width() * t, h.bottom() - h.height() * max(0, v))
+        hist.lineTo(h.right(), h.bottom())
+        hist.closeSubpath()
+        p.setOpacity(0.55)
+        p.fillPath(hist, theme.family_gradient(0, h.bottom(), 0, h.top(), brightness=theme.DIM))
+        p.setOpacity(1)
+        p.setPen(QPen(QColor("#FFFFFF"), 1, Qt.PenStyle.DashLine))
+        p.drawLine(QPointF(h.left(), tgt_y), QPointF(h.right(), tgt_y))
+        p.setPen(QColor(theme.TEXT_DIM))
+        p.setFont(font(8.5, True))
+        p.drawText(QRectF(h.right() - 90, tgt_y - 15, 86, 12), Qt.AlignmentFlag.AlignRight, "TARGET -14")
+        rows = [("INTEGRATED", "-14.6", "LUFS", True), ("SHORT TERM", "-13.1", "LUFS", False),
+                ("MOMENTARY", "-11.8", "LUFS", False), ("TRUE PEAK", "-1.4", "dBTP", False),
+                ("RANGE", "6.2", "LU", False)]
+        y = h.bottom() + 14
+        for i, (lab, val, unit, big) in enumerate(rows):
+            col = i % 2 if i else 0
+            if i == 0:
+                p.setPen(QColor(theme.TEXT_DIM))
+                p.setFont(font(9.5, True))
+                p.drawText(QRectF(r.left(), y, 140, 14), Qt.AlignmentFlag.AlignLeft, lab)
+                p.setPen(QColor(ORANGE))
+                p.setFont(font(30, True))
+                p.drawText(QRectF(r.left(), y + 14, 140, 38), Qt.AlignmentFlag.AlignLeft, val)
+                p.setPen(QColor(theme.TEXT_DIM))
+                p.setFont(font(10, True))
+                p.drawText(QRectF(r.left() + 100, y + 30, 50, 16), Qt.AlignmentFlag.AlignLeft, unit)
+                continue
+            rr = QRectF(r.left() + 150 + (col ^ 1) * 0 + ((i - 1) % 2) * (r.width() - 150) / 2,
+                        y + ((i - 1) // 2) * 28, (r.width() - 150) / 2, 26)
+            p.setPen(QColor(theme.TEXT_DIM))
+            p.setFont(font(8.5, True))
+            p.drawText(rr, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, lab)
+            p.setPen(QColor(theme.TEXT))
+            p.setFont(font(13, True))
+            p.drawText(rr.adjusted(0, 10, 0, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                       f"{val} ")
+            p.setPen(QColor(theme.TEXT_DIM))
+            p.setFont(font(9))
+            p.drawText(rr.adjusted(44, 10, 0, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, unit)
+
+
+AUDIO_TRACKS = [("A1", "DIALOGUE", "mono"), ("A2", "MUSIC", "stereo"), ("A3", "EFFECTS", "stereo")]
+
+
+class AudioTimeline(Timeline):
+    """Fairlight's timeline: tall audio lanes, each clip with its waveform, its volume line and fade handles."""
+
+    HEAD = 176
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.fillRect(self.rect(), QColor(theme.DOCK_BOTTOM))
+        lane_h = (self.height() - self.RULER - 6) / len(AUDIO_TRACKS)
+        p.fillRect(QRectF(self.HEAD, 0, self.width() - self.HEAD, self.RULER), QColor(theme.TAB_FRAME))
+        p.setFont(font(10))
+        for s in range(0, 76):
+            x = self.x_of(s * FPS)
+            big = s % 5 == 0
+            p.setPen(QPen(QColor(theme.TEXT_DIM), 1))
+            p.drawLine(QPointF(x, self.RULER - (10 if big else 4)), QPointF(x, self.RULER))
+            if s % 10 == 0 and s < 75:
+                p.drawText(QRectF(x + 3, 2, 90, 14), Qt.AlignmentFlag.AlignLeft, tc(s * FPS))
+        y = self.RULER + 3
+        lanes = {}
+        for i, (name, role, fmt) in enumerate(AUDIO_TRACKS):
+            lane = QRectF(0, y, self.width(), lane_h - 3)
+            lanes[name] = lane
+            p.fillRect(QRectF(self.HEAD, lane.top(), self.width() - self.HEAD, lane.height()),
+                       QColor(theme.DOCK_TOP))
+            head = QRectF(4, lane.top(), self.HEAD - 10, lane.height())
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(theme.WIDGET))
+            p.drawRoundedRect(head, 5, 5)
+            if i == 1:
+                p.setPen(QPen(theme.family_gradient(head.left(), 0, head.right(), 0), 2))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(head.adjusted(1, 1, -1, -1), 5, 5)
+            p.setPen(QColor(theme.TEXT))
+            p.setFont(font(13, True))
+            p.drawText(QRectF(head.left() + 10, head.top() + 8, 40, 18), Qt.AlignmentFlag.AlignLeft, name)
+            p.setFont(font(10, True))
+            p.drawText(QRectF(head.left() + 44, head.top() + 9, 100, 18), Qt.AlignmentFlag.AlignLeft, role)
+            p.setPen(QColor(theme.TEXT_DIM))
+            p.setFont(font(9))
+            p.drawText(QRectF(head.left() + 10, head.top() + 28, 120, 14), Qt.AlignmentFlag.AlignLeft,
+                       fmt.upper() + ("  ·  -2.0 dB" if i == 1 else "  ·  0.0 dB"))
+            for j, (k, on) in enumerate((("M", False), ("S", False))):
+                b = QRectF(head.left() + 10 + j * 30, head.bottom() - 30, 26, 20)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(theme.BUTTON))
+                p.drawRoundedRect(b, 4, 4)
+                p.setPen(QColor(theme.ON_DARK))
+                p.setFont(font(9.5, True))
+                p.drawText(b, Qt.AlignmentFlag.AlignCenter, k)
+            meter_bar(p, QRectF(head.right() - 22, head.top() + 8, 6, head.height() - 16), -12 - i * 4, -8 - i * 3)
+            meter_bar(p, QRectF(head.right() - 14, head.top() + 8, 6, head.height() - 16), -13 - i * 4, -9 - i * 3)
+            y += lane_h
+        shots = [(0, 9 * FPS, 0.05, "A001_C003.mov"), (9 * FPS, 22 * FPS, 0.3, "A001_C007.mov"),
+                 (21 * FPS, 41 * FPS, 0.55, "A002_C001.mov"), (41 * FPS, 58 * FPS, 0.8, "A002_C004.mov")]
+        for a, b, vv, name in shots:
+            self.audio_clip(p, lanes["A1"], a, b, name, seed=vv)
+            self.volume_line(p, lanes["A1"], a, b, 0.62)
+        self.audio_clip(p, lanes["A2"], 0, 75 * FPS, "first_dance.wav", seed=2.0, fade=(3 * FPS, 6 * FPS),
+                        music=True)
+        # the music ducked under the dialogue's lines: a volume line with points
+        lane = lanes["A2"]
+        pts = [(0, 0.55), (8 * FPS, 0.55), (9 * FPS, 0.35), (40 * FPS, 0.35), (41 * FPS, 0.55), (75 * FPS, 0.55)]
+        path = QPainterPath()
+        for k, (f, v) in enumerate(pts):
+            pt = QPointF(self.x_of(f), lane.top() + 18 + (lane.height() - 24) * (1 - v))
+            (path.moveTo if k == 0 else path.lineTo)(pt)
+        p.setPen(QPen(QColor("#FFFFFF"), 1.6))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(path)
+        for f, v in pts[1:-1]:
+            pt = QPointF(self.x_of(f), lane.top() + 18 + (lane.height() - 24) * (1 - v))
+            p.setBrush(QColor(ORANGE))
+            p.drawEllipse(pt, 4, 4)
+        for a, b, name in ((14 * FPS, 17 * FPS, "door_close.wav"), (44 * FPS, 52 * FPS, "crowd_cheer.wav")):
+            self.audio_clip(p, lanes["A3"], a, b, name, seed=a / 100)
+            self.volume_line(p, lanes["A3"], a, b, 0.5)
+        x = self.x_of(self.playhead)
+        p.setPen(QPen(QColor(ORANGE), 1.6))
+        p.drawLine(QPointF(x, self.RULER - 2), QPointF(x, self.height()))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(ORANGE))
+        p.drawPolygon([QPointF(x - 7, 0), QPointF(x + 7, 0), QPointF(x + 7, 8), QPointF(x, 15), QPointF(x - 7, 8)])
+
+    def volume_line(self, p, lane, a, b, v):
+        y = lane.top() + 18 + (lane.height() - 24) * (1 - v)
+        p.setPen(QPen(QColor(255, 255, 255, 170), 1.2))
+        p.drawLine(QPointF(self.x_of(a) + 3, y), QPointF(self.x_of(b) - 3, y))
+
+
+def audio_page():
+    body = QWidget()
+    v = QVBoxLayout(body)
+    v.setContentsMargins(0, 0, 0, 0)
+    v.setSpacing(8)
+    top = QHBoxLayout()
+    top.setSpacing(8)
+    vw = viewer("Timeline viewer", tc(int(31.4 * FPS)), Picture(0.55), "", inout=False)
+    vw.setFixedWidth(610)
+    top.addWidget(vw)
+    eq = panel("eq")
+    ev = QVBoxLayout(eq)
+    ev.setContentsMargins(14, 10, 14, 10)
+    ev.setSpacing(6)
+    eh = QHBoxLayout()
+    eh.addWidget(heading("EQ · A2 MUSIC"))
+    eh.addStretch(1)
+    for i, t in enumerate(("EQ", "DYNAMICS")):
+        lab = QLabel(t)
+        lab.setStyleSheet(f"QLabel {{ color: {theme.TEXT if i == 0 else theme.TEXT_DIM}; font-size: 10.5px; "
+                          f"font-weight: 600; padding-bottom: 3px; border-bottom: 2px solid "
+                          f"{ORANGE if i == 0 else 'transparent'}; }}")
+        eh.addWidget(lab)
+    ev.addLayout(eh)
+    ev.addWidget(EQGraph(), 1)
+    bands = QGridLayout()
+    bands.setHorizontalSpacing(14)
+    bands.setVerticalSpacing(0)
+    for c, (name, typ, f, g) in enumerate((("HIGH PASS", "12 dB/OCT", "80 Hz", "ON"), ("BAND 1", "LOW SHELF", "180 Hz", "-3.0 dB"),
+                                            ("BAND 2", "BELL", "900 Hz", "0.0 dB"), ("BAND 3", "BELL · Q 1.4", "3.2 kHz", "+2.5 dB"),
+                                            ("BAND 4", "HIGH SHELF", "10 kHz", "+1.5 dB"))):
+        for rr, (txt, role) in enumerate(((name, "field"), (typ, "dim"), (f + "  " + g, None))):
+            lab = QLabel(txt)
+            if role:
+                lab.setProperty("role", role)
+            else:
+                lab.setStyleSheet(f"QLabel {{ color: {theme.TEXT}; font-size: 11.5px; font-weight: 600; }}")
+            bands.addWidget(lab, rr, c)
+    ev.addLayout(bands)
+    top.addWidget(eq, 1)
+    lp = panel("loud")
+    lp.setFixedWidth(360)
+    lv = QVBoxLayout(lp)
+    lv.setContentsMargins(14, 10, 14, 10)
+    lh = QHBoxLayout()
+    lh.addWidget(heading("Loudness"))
+    lh.addStretch(1)
+    c = QComboBox()
+    c.addItems(["YouTube · -14 LUFS", "EBU R128 · -23 LUFS", "Podcast · -16 LUFS"])
+    lh.addWidget(c)
+    lv.addLayout(lh)
+    lv.addWidget(Loudness(), 1)
+    keys = QHBoxLayout()
+    for t, prim in (("RESET", False), ("NORMALIZE TO -14", True)):
+        b = QPushButton(t)
+        b.setFixedHeight(32)
+        if prim:
+            b.setStyleSheet(f"QPushButton {{ background: {theme.qss_gradient()}; color: #FFFFFF; border: none; "
+                            f"border-radius: 6px; font-weight: 600; padding: 0 14px; }}")
+        keys.addWidget(b, 1 if prim else 0)
+    lv.addLayout(keys)
+    top.addWidget(lp)
+    v.addLayout(top, 9)
+    low = QHBoxLayout()
+    low.setSpacing(8)
+    tl = panel("tl")
+    tv = QVBoxLayout(tl)
+    tv.setContentsMargins(10, 8, 10, 8)
+    tv.setSpacing(6)
+    bar = QHBoxLayout()
+    for icon, tip, on in (("select", "Selection (A)", True), ("blade", "Blade (B)", False)):
+        k = widgets.SmallKey(icon, tip, checkable=True)
+        k.setChecked(on)
+        bar.addWidget(k)
+    bar.addSpacing(18)
+    bar.addWidget(heading("Timeline 1"))
+    bar.addWidget(dim("  48 kHz · STEREO · 00:01:15:00"))
+    bar.addStretch(1)
+    bar.addWidget(dim("CLIP A2 · first_dance.wav · FADE IN 00:03:00 · OUT 00:06:00"))
+    tv.addLayout(bar)
+    atl = AudioTimeline()
+    tv.addWidget(atl, 1)
+    low.addWidget(tl, 1)
+    mx = panel("mixer")
+    mv = QVBoxLayout(mx)
+    mv.setContentsMargins(10, 8, 10, 10)
+    mv.setSpacing(6)
+    mh = QHBoxLayout()
+    mh.addWidget(heading("Mixer"))
+    mh.addStretch(1)
+    mh.addWidget(dim("3 TRACKS · MAIN"))
+    mv.addLayout(mh)
+    strips = QHBoxLayout()
+    strips.setSpacing(4)
+    strips.addWidget(Strip("A1 DIALOGUE", 0.0, 0.0, [(-14, -8)], eq=True, dyn=True))
+    strips.addWidget(Strip("A2 MUSIC", -2.0, -0.2, [(-18, -12), (-17, -11)], eq=True, dyn=False, selected=True))
+    strips.addWidget(Strip("A3 EFFECTS", -4.5, 0.35, [(-30, -20), (-32, -21)], eq=False, dyn=False))
+    strips.addSpacing(8)
+    strips.addWidget(Strip("MAIN", 0.0, 0.0, [(-12, -1.4), (-12.5, -1.8)], eq=False, dyn=True, main=True))
+    mv.addLayout(strips, 1)
+    mx.setFixedWidth(500)
+    low.addWidget(mx)
+    v.addLayout(low, 11)
+    return window("VIDEO EDITOR  ·  WEDDING FILM", body, "AUDIO", "3 AUDIO TRACKS · MAIN -14.6 LUFS",
+                  "M MUTE · S SOLO · ALT+DRAG A FADE")
+
+
 theme.set_finish("obsidian")
 style()
 if __name__ == "__main__":        # tools/screenshots.py imports this file for `scene`
@@ -1027,4 +1533,5 @@ if __name__ == "__main__":        # tools/screenshots.py imports this file for `
     theme.set_finish("obsidian")
     style()
     shoot(deliver_page(), "3_deliver.png")
+    shoot(audio_page(), "4_audio.png")
     print("mock-up written to", out)
