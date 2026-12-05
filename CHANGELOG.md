@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0
+
+The COLOR page (Shift+6), as Resolve's: every video clip gets its own grade, and what you see is what renders.
+
+- PRIMARIES · WHEELS: LIFT (the blacks), GAMMA (the mids), GAIN (the whites) and OFFSET (everything). Drag a wheel's dot
+  towards a colour to tint that range, its slider for brightness alone; double-click to reset. TEMP, TINT, CONTRAST,
+  PIVOT and SAT are dragged left / right (double-click resets); the reset key sets the whole clip back.
+- CURVES: luma or one of R / G / B; click to add a point, drag it, double-click or right-click to remove it.
+- LUT: any .cube file (3D or 1D) as a look on top of the grade; the last eight are remembered. A LUT that's been
+  moved plays ungraded and the viewer says LUT NOT FOUND.
+- SCOPES: waveform, histogram and vectorscope of the viewer's frame (the vectorscope's red lines up with the wheels' R).
+- The viewer's SPLIT · BEFORE / AFTER (Shift+W); the clip strip (click a clip to go to it; graded clips say GRADED).
+- Copy Grade Ctrl+C, Paste Grade Ctrl+V, the clip before's grade with =, Reset Grade Shift+Home; every change is one
+  Undo step.
+- Drags show at once in the viewer; the timeline itself is rebuilt a quarter of a second after you stop. The grade is
+  one colour table per clip, applied by FFmpeg in playback and renders alike, so renders match the viewer.
+
 ## 0.1.1
 
 - **Check for Updates works when GitHub is asked too often.** GitHub answers its update address only 60 times an hour per internet connection, and every family app and PR7-U count against the same 60 (PR7-U asks for all of them at once), so checks stopped at "GitHub couldn’t be reached (rate limit exceeded)". When GitHub says no, the newest release is now read from GitHub's web pages instead (its page, its files list and the notes from its CHANGELOG.md), which that limit doesn't cover; after a "rate limit" answer the pages are used straight away until GitHub resets. A download whose size the pages don't give is checked against its own length, so a broken one is still never run.

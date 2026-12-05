@@ -1,7 +1,7 @@
 # Paragon PR7-VE: notes for Claude
 
 **Paragon PR7-VE** is the owner's personal video editor: Python (**PySide6** + **MLT 7** through ctypes) that **works the
-way DaVinci Resolve works** (EDIT, COLOR, AUDIO and DELIVER pages; 0.1.0 has EDIT and DELIVER), in the Paragon family look
+way DaVinci Resolve works** (EDIT, COLOR, AUDIO and DELIVER pages; 0.2.0 has EDIT, COLOR and DELIVER), in the Paragon family look
 (PR7-Z ... PR7-BK, PR7-TM `ARYEZ/Paragon-PR7-TM`). Windows 10/11 x64 is the target; it runs on Linux for tests. The owner
 writes Python; explain the why.
 
@@ -31,7 +31,15 @@ writes Python; explain the why.
   pr7ve.deliver ENC`): without an NVIDIA card MLT can crash. `try_encoder` gives each encoder its own preset names.
 - `pr7ve/deliver_page.py`: the DELIVER page (presets, settings remembered in the `deliver` setting, queue rows painted,
   render thread news through a queued `_Bridge` signal carrying the state). Open when done: PR7-M via `family.launch`.
-- `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
+- `pr7ve/grade.py` (no Qt): a clip's grade (props in `project.GRADE`) -> **one 33^3 3D LUT**: `run` (offset, temp / tint,
+  contrast about pivot, lift / gain, gamma, saturation (Rec.709 luma), Y then R/G/B curves (monotone cubic), the user's
+  .cube last), `lut_file` (cached by content hash in PR7VE_LUTS / temp; None when neutral), `read_cube`; build.py adds
+  it as `avfilter.lut3d` (tetrahedral); a bad / missing .cube goes to `Timeline.problems` and plays ungraded. Wheels
+  (`from_wheel` / `to_wheel`, R at RED_ANGLE), scopes (`waveform`, `histogram`, `vector_xy`), `apply` (the preview).
+- `pr7ve/color_page.py`: Wheel / Scrub / Curves / Scopes / ClipStrip widgets and `ColorPage`. A drag changes the props
+  (`set_value`), shows `grade.apply` on the ungraded "before" frame (`Timeline(ungraded={id})`) at once, and the window
+  rebuilds REBUILD_MS after the last change (`_grade_timer`). Split, copy / paste / = / reset, LUT list (`luts` setting).
+- `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an
   error escape; `--probe-encoder NAME`, `--selftest OUT.json` (a clip written by the engine, imported, cut, dissolved,

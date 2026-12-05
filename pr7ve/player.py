@@ -14,7 +14,7 @@ import threading
 import time
 
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
 from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 from PySide6.QtWidgets import QWidget
 
@@ -164,6 +164,7 @@ class Viewer(QWidget):
         super().__init__()
         self.aspect = aspect
         self.image = QImage()
+        self.split: float | None = None      # the COLOR page's before / after: where the line is (0..1), None = off
         self.setMinimumSize(320, 180)
 
     def picture_rect(self) -> QRectF:
@@ -188,6 +189,17 @@ class Viewer(QWidget):
         if not self.image.isNull():
             p.drawImage(r, self.image)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self.split is not None and not self.image.isNull():
+            x = r.left() + r.width() * self.split
+            p.setPen(QPen(QColor(255, 255, 255, 230), 2))
+            p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
+            f = QFont("Inter", 1)
+            f.setPixelSize(13)
+            f.setWeight(QFont.Weight.DemiBold)
+            p.setFont(f)
+            p.drawText(QRectF(r.left() + 14, r.top() + 10, r.width() / 2, 20), Qt.AlignmentFlag.AlignLeft, "BEFORE")
+            p.drawText(QRectF(r.right() - 14 - r.width() / 2, r.top() + 10, r.width() / 2, 20),
+                       Qt.AlignmentFlag.AlignRight, "AFTER")
         p.setPen(QPen(QColor(255, 255, 255, 60), 1))
         safe = r.adjusted(r.width() * .05, r.height() * .05, -r.width() * .05, -r.height() * .05)
         for corner, dx, dy in ((safe.topLeft(), 1, 1), (safe.topRight(), -1, 1), (safe.bottomLeft(), 1, -1),

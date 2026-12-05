@@ -259,3 +259,82 @@ def apply(rgb8: np.ndarray, tbl: np.ndarray) -> np.ndarray:
     """A picture (h, w, 3 uint8) through a grade table: the COLOR page's live preview and its before / after."""
     out = sample3d(tbl, rgb8.astype(np.float32) / 255.0)
     return np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8)
+
+
+# ---------------------------------------------------------------------------------------------------------- wheels
+# A wheel's dot moves the three channels away from their mean (the master): the colour plane (r + g + b = 0) drawn as a
+# disc, hues 60 degrees apart going round anticlockwise R, MG, B, CY, G, YL, as in the mock-up (R a little below the
+# right). The plane's own angles match (R and MG vectors are 60 degrees apart), so a dot's angle is a hue.
+RED_ANGLE = -15.0
+WHEELS = {   # key: (neutral, chroma at the rim, master range low..high)
+    "lift": (0.0, 0.25, (-0.5, 0.5)),
+    "gamma": (1.0, 0.25, (0.5, 1.5)),
+    "gain": (1.0, 0.25, (0.0, 2.0)),
+    "offset": (0.0, 0.25, (-0.5, 0.5)),
+}
+_E_R = np.array([2.0, -1.0, -1.0]) / np.sqrt(6.0)
+_E_MG = np.array([1.0, -2.0, 1.0]) / np.sqrt(6.0)
+_E_PERP = (_E_MG - 0.5 * _E_R) / (np.sqrt(3.0) / 2)
+HUES = {"R": 0, "MG": 60, "B": 120, "CY": 180, "G": 240, "YL": 300}       # degrees anticlockwise from R
+
+
+def from_wheel(key: str, master: float, x: float, y: float) -> tuple[float, float, float]:
+    """The triple for a dot at (x, y) (the disc's radius is 1, y up) and a master value."""
+    _neutral, rim, _range = WHEELS[key]
+    a = np.radians(RED_ANGLE)
+    u = x * np.cos(a) + y * np.sin(a)            # the dot in the R / perpendicular frame
+    v = -x * np.sin(a) + y * np.cos(a)
+    c = rim * (u * _E_R + v * _E_PERP)
+    return tuple(round(float(master + d), 4) for d in c)
+
+
+def to_wheel(key: str, rgb) -> tuple[float, float, float]:
+    """(master, x, y) for a triple: what the wheel draws."""
+    _neutral, rim, _range = WHEELS[key]
+    rgb = np.array(rgb, dtype=np.float64)
+    master = float(rgb.mean())
+    c = rgb - master
+    u, v = float(c @ _E_R) / rim, float(c @ _E_PERP) / rim
+    a = np.radians(RED_ANGLE)
+    return master, u * np.cos(a) - v * np.sin(a), u * np.sin(a) + v * np.cos(a)
+
+
+def hue_point(name: str) -> tuple[float, float]:
+    a = np.radians(RED_ANGLE + HUES[name])
+    return float(np.cos(a)), float(np.sin(a))
+
+
+# ---------------------------------------------------------------------------------------------------------- scopes
+def pixels(rgba: np.ndarray, most: int = 360) -> np.ndarray:
+    """A frame (h, w, 4) thinned to at most `most` columns (and rows in proportion) as float RGB 0..1."""
+    h, w = rgba.shape[:2]
+    step = max(1, int(np.ceil(w / most)))
+    return rgba[::step, ::step, :3].astype(np.float32) / 255.0
+
+
+def waveform(rgb: np.ndarray, levels: int = 256) -> np.ndarray:
+    """Counts [level, column]: each column's Rec. 709 luma spread over `levels` (row 0 = black)."""
+    y = np.clip((rgb * LUMA).sum(axis=-1), 0, 1)
+    h, w = y.shape
+    rows = np.minimum((y * (levels - 1) + 0.5).astype(np.int64), levels - 1)
+    cols = np.broadcast_to(np.arange(w), (h, w))
+    out = np.zeros((levels, w), np.int64)
+    np.add.at(out, (rows.ravel(), cols.ravel()), 1)
+    return out
+
+
+def histogram(rgb: np.ndarray, bins: int = 256) -> np.ndarray:
+    """Counts [channel, bin] for R, G, B."""
+    idx = np.minimum((np.clip(rgb, 0, 1) * (bins - 1) + 0.5).astype(np.int64), bins - 1)
+    return np.stack([np.bincount(idx[..., c].ravel(), minlength=bins) for c in range(3)])
+
+
+def vector_xy(rgb: np.ndarray) -> np.ndarray:
+    """Each pixel's chroma as (x, y) on the wheels' disc (R towards R on the wheels; radius 1 = the rim of a
+    fully saturated primary), from the same colour plane as the wheels."""
+    c = rgb.reshape(-1, 3).astype(np.float64)
+    c = c - c.mean(axis=1, keepdims=True)
+    u, v = c @ _E_R, c @ _E_PERP
+    full = float(np.array([2.0, -1.0, -1.0]) / 3 @ _E_R)        # pure red's distance
+    a = np.radians(RED_ANGLE)
+    return np.stack([(u * np.cos(a) - v * np.sin(a)) / full, (u * np.sin(a) + v * np.cos(a)) / full], axis=1)

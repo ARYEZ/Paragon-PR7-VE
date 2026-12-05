@@ -129,3 +129,31 @@ def test_a_missing_lut_plays_ungraded_and_says_so(eng, proj):
     assert tl.problems and "look.cube" in tl.problems[0]
     plain = build.Timeline(eng, proj, ungraded={c.id}).producer.picture(5).pixel(160, 90)
     assert tl.producer.picture(5).pixel(160, 90) == plain
+
+
+def test_wheels_round_trip_and_point_at_their_hues():
+    for key in grade.WHEELS:
+        for master, x, y in ((grade.WHEELS[key][0], 0, 0), (0.1, 0.3, -0.4), (1.2, -0.7, 0.1)):
+            rgb = grade.from_wheel(key, master, x, y)
+            m, x2, y2 = grade.to_wheel(key, rgb)
+            assert abs(m - master) < 1e-3 and abs(x - x2) < 2e-3 and abs(y - y2) < 2e-3, (key, rgb)
+    r, g, b = grade.from_wheel("gain", 1.0, *grade.hue_point("R"))
+    assert r > 1.15 and g < 0.95 and abs(g - b) < 1e-3                         # towards R: red up, the others down
+    r, g, b = grade.from_wheel("lift", 0.0, *grade.hue_point("YL"))
+    assert r > 0 and g > 0 and b < 0 and abs(r - g) < 1e-3
+    assert grade.from_wheel("gamma", 1.0, 0, 0) == (1.0, 1.0, 1.0)
+
+
+def test_scopes():
+    pic = np.zeros((10, 20, 4), np.uint8)
+    pic[:, :10, :3] = 255                                       # left half white, right half black
+    rgb = grade.pixels(pic)
+    w = grade.waveform(rgb)
+    assert w.shape == (256, 20) and w[255, 0] == 10 and w[0, 19] == 10
+    h = grade.histogram(rgb)
+    assert h[0, 255] == 100 and h[2, 0] == 100
+    red = np.array([[[1.0, 0, 0]]], np.float32)
+    x, y = grade.vector_xy(red)[0]
+    hx, hy = grade.hue_point("R")
+    assert abs(x - hx) < 1e-6 and abs(y - hy) < 1e-6                         # the scope's red is the wheels' R
+    assert np.allclose(grade.vector_xy(np.full((1, 1, 3), 0.5, np.float32)), 0)

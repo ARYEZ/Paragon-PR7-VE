@@ -73,9 +73,34 @@ w.restyle()
 app.processEvents()
 w.grab().save(str(out / "1_edit_aurora.png"))
 
-# DELIVER: one render done (real, small and quick), one waiting
+# COLOR: the mock-up's state: clip 3 of 5 under the playhead, graded (warm gain, lifted blacks, an S curve), split on
 theme.set_finish("obsidian")
 w.restyle()
+w.show_page("COLOR")
+c = w.color
+clips = c.video_clips()
+c.choose(clips[0].id)
+c.set_value("saturation", 1.2)
+c.choose(clips[2].id)
+c.set_value("gain", (1.12, 1.0, 0.9))
+c.set_value("lift", (0.03, 0.0, -0.02))
+c.set_value("contrast", 1.15)
+c.set_value("curve_y", ((0.25, 0.2), (0.75, 0.82)))
+w._grade_timer.stop()
+w._rebuild()
+c.split_key.click()
+c.scope_keys["waveform"].click()
+app.processEvents()
+w.grab().save(str(out / "2_color.png"))
+theme.set_finish("aurora")
+w.restyle()
+app.processEvents()
+w.grab().save(str(out / "2_color_aurora.png"))
+theme.set_finish("obsidian")
+w.restyle()
+
+# DELIVER: one render done (real, small and quick), one waiting
+c.split_key.click()
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
 d = w.deliver
 w.show_page("DELIVER")

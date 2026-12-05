@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWi
                                QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import __version__, build, finish, mlt, settings, theme, widgets
+from .color_page import REBUILD_MS, ColorPage
 from .deliver_page import DeliverPage, folder_dialog
 from .inspector import Inspector
 from .player import Player, Scrubber, Viewer
@@ -28,7 +29,7 @@ MEDIA_FILTER = ("Media (*.mp4 *.mov *.mkv *.avi *.mts *.m2ts *.mxf *.webm *.wmv 
                 "*.wav *.mp3 *.m4a *.aac *.flac *.ogg *.opus *.wma *.aif *.aiff "
                 "*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp);;All files (*)")
 # icon, name, Resolve's key, built yet
-PAGES = [("timeline", "EDIT", "Shift+4", True), ("wheels", "COLOR", "Shift+6", False),
+PAGES = [("timeline", "EDIT", "Shift+4", True), ("wheels", "COLOR", "Shift+6", True),
          ("volume", "AUDIO", "Shift+7", False), ("render", "DELIVER", "Shift+8", True)]
 
 
@@ -146,6 +147,16 @@ class MainWindow(QMainWindow):
         self.deliver = DeliverPage(self)
         hv.addWidget(self.deliver)
         self.pages.addWidget(holder)
+        holder = QWidget()
+        hv = QVBoxLayout(holder)
+        hv.setContentsMargins(10, 10, 10, 8)
+        self.color = ColorPage(self)
+        hv.addWidget(self.color)
+        self.pages.addWidget(holder)
+        self.viewer_head.insertWidget(self.viewer_head.count() - 1, self.color.split_key)
+        self.color.split_key.hide()
+        self._grade_timer = QTimer(self, singleShot=True, interval=REBUILD_MS)
+        self._grade_timer.timeout.connect(self._rebuild)
         self.page = "EDIT"
         lay.addWidget(self.pages, 1)
         lay.addWidget(self._foot())
@@ -177,6 +188,7 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout()
         row.addWidget(heading("Timeline viewer"))
         row.addStretch(1)
+        self.viewer_head = row
         self.viewer_info = dim()
         row.addWidget(self.viewer_info)
         v.addLayout(row)
@@ -382,6 +394,15 @@ class MainWindow(QMainWindow):
         self._act(m, "Mark Out", lambda: self.mark(1), "O", "markout")
         self._act(m, "Clear In and Out", self.clear_marks, "Alt+X", "clearmarks")
         self._act(m, "Loop", self.toggle_loop, "Ctrl+/", "loop", True)
+        m = mb.addMenu("&Color")
+        self._act(m, "Copy Grade", lambda: self.page == "COLOR" and self.color.copy_grade(), "Ctrl+C", "copygrade")
+        self._act(m, "Paste Grade", lambda: self.page == "COLOR" and self.color.paste_grade(), "Ctrl+V", "pastegrade")
+        self._act(m, "Apply Grade from One Clip Prior", lambda: self.page == "COLOR" and self.color.grade_from_previous(),
+                  "=", "previousgrade")
+        self._act(m, "Reset Grade", lambda: self.page == "COLOR" and self.color.reset(), "Shift+Home", "resetgrade")
+        m.addSeparator()
+        self._act(m, "Split Before / After", lambda: self.page == "COLOR" and self.color.split_key.toggle(),
+                  "Shift+W", "split_view")
         m = mb.addMenu("&Workspace")
         for _icon, name, key, built in PAGES:
             a = self._act(m, f"{name.title()} Page", lambda n=name: self.show_page(n), key, "page_" + name.lower())
@@ -407,7 +428,8 @@ class MainWindow(QMainWindow):
     def stylesheet(self) -> str:
         return theme.stylesheet() + f"""
 QWidget#central {{ background: {theme.BACKGROUND}; }}
-QFrame#pool, QFrame#viewer, QFrame#insp, QFrame#tl, QFrame#settings, QFrame#queue {{ background: {theme.DOCK_TOP};
+QFrame#pool, QFrame#viewer, QFrame#insp, QFrame#tl, QFrame#settings, QFrame#queue, QFrame#scopes, QFrame#strip,
+QFrame#primaries, QFrame#curves {{ background: {theme.DOCK_TOP};
     border: 1px solid {theme.PANEL_EDGE}; border-radius: 8px; }}
 QFrame#foot {{ background: {theme.TAB_FRAME}; border-top: 1px solid {theme.PANEL_EDGE}; }}
 QListView {{ background: transparent; border: none; }}
@@ -419,6 +441,9 @@ QPushButton#preset {{ background: {theme.BUTTON}; color: {theme.ON_DARK}; border
 QPushButton#preset:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }}
 QPushButton#primary {{ background: {theme.qss_gradient()}; color: #FFFFFF; border: none; border-radius: 6px;
     font-weight: 600; }}
+QPushButton#tab, QPushButton#split {{ background: transparent; color: {theme.TEXT_DIM}; border: none;
+    padding: 2px 6px; font-size: 11px; font-weight: 600; }}
+QPushButton#tab:checked, QPushButton#split:checked {{ color: {theme.TEXT}; border-bottom: 2px solid {theme.ACCENT}; }}
 QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transparent; }}
 """
 
@@ -439,6 +464,8 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
     # ================================================================ the project
     def _load_project(self, p: Project, path: Path | None = None):
         self.player.stop()
+        if hasattr(self, "color"):
+            self.color.drop_before()                  # it belongs to the old project's engine
         self.history = History(p)
         self.path = path
         self.saved_at = 0
@@ -467,6 +494,8 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         old = self.timeline
         self.timeline = build.Timeline(self.engine, self.project, self.sources)
         self.player.set_producer(self.timeline.producer, self.project.length)
+        if hasattr(self, "color"):
+            self.color.rebuilt()                      # the real frame replaces the COLOR page's preview
         if old is not None:
             old.close()
         self.tl.set_project(self.project)
@@ -705,6 +734,8 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
             self.player.show_current()
 
     def _shown(self, img, position):
+        if self.page == "COLOR":
+            img = self.color.shown(img, position)
         self.viewer.set_image(img)
         self.tc.setText(timecode(position, self.project.rate))
         self.scrubber.set(position, self.project.length, tuple(self.marks))
@@ -786,14 +817,22 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
 
     # ================================================================ pages
     def show_page(self, name: str):
-        """EDIT / DELIVER (COLOR and AUDIO come next): the one viewer moves into the page shown."""
+        """EDIT / COLOR / DELIVER (AUDIO comes next): the one viewer moves into the page shown."""
         built = {n for _i, n, _k, b in PAGES if b}
         if name not in built:
             return
         self.page = name
-        slot = self.deliver.viewer_slot if name == "DELIVER" else self.edit_viewer_slot
-        slot.addWidget(self.viewer_panel)            # adding it elsewhere takes it out of the old slot
-        self.pages.setCurrentIndex(1 if name == "DELIVER" else 0)
+        slots = {"EDIT": self.edit_viewer_slot, "DELIVER": self.deliver.viewer_slot, "COLOR": self.color.viewer_slot}
+        slots[name].addWidget(self.viewer_panel)      # adding it elsewhere takes it out of the old slot
+        self.pages.setCurrentIndex({"EDIT": 0, "DELIVER": 1, "COLOR": 2}[name])
+        self.color.split_key.setVisible(name == "COLOR")
+        if name != "COLOR":
+            self.viewer.split = None
+            self.color.drop_before()
+        else:
+            self.color.fill()
+        if not self.player.playing:
+            self.player.show_current()
         for k in self.page_keys:
             k.on = k.name == name
             k.update()
@@ -815,7 +854,13 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         clips = sum(len(t.clips) for t in p.tracks)
         rendering = self.deliver.status()
         self.status_left.setText(rendering or f"{len(p.media)} MEDIA · {clips} CLIPS · {len(p.tracks)} TRACKS")
-        if self.page == "DELIVER":
+        if self.page == "COLOR":
+            self.status_left.setText(rendering or self.color.status())
+            self.status_right.setText("COPY GRADE · CTRL+C / CTRL+V")
+            missing = self.timeline.problems if self.timeline is not None else []
+            self.viewer_info.setText("LUT NOT FOUND: " + os.path.basename(missing[0].split(": ")[0])
+                                     if missing else "")
+        elif self.page == "DELIVER":
             self.status_right.setText(self.deliver.settings.folder)
             self.viewer_info.setText(("RENDERING · " if rendering else "") +
                                      "{} × {}".format(*deliver_size(self.deliver.settings, p)))
@@ -838,6 +883,9 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         if kind == "media_paths":
             return QFileDialog.getOpenFileNames(self, "Import media", settings.get("media_folder", folder),
                                                 MEDIA_FILTER)[0]
+        if kind == "lut_file":
+            return QFileDialog.getOpenFileName(self, "Choose a LUT", settings.get("lut_folder", folder),
+                                               "LUTs (*.cube);;All files (*)")[0]
         if kind == "render_folder":
             return folder_dialog(self, payload)
         if kind == "replace_render":
