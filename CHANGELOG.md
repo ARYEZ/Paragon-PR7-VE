@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0
+
+Keyframes, as Resolve's inspector keyframes.
+
+- Every inspector value can move over time: **zoom, position X / Y, rotation, opacity, volume and pan**. Each row ends
+  in **◀ ◆ ▶**: ◆ adds a key at the playhead holding the value playing there (or takes the key there away; the last
+  one leaves its value on the clip), ◀ / ▶ go to the previous / next key. A filled ◆ = a key here, hollow orange =
+  keys elsewhere; the section says ANIMATED, the number turns orange.
+- Change an animated value anywhere and a key is made there (Resolve's). Values between keys follow the key's
+  **easing**: right-click ◆ for LINEAR, EASE IN, EASE OUT, EASE IN AND OUT (MLT's own curves, so what you see is what
+  renders), or DELETE KEYFRAME. Volume keys are the AUDIO page's volume points (straight lines in dB).
+- The **viewer** draws the selected clip's motion path (dashed orange, its keys as white dots, "KEY 2 OF 3" when the
+  playhead is on one).
+- A clip with keys shows **◆ on its name bar**: click it for its **KEYFRAMES** lane under the track: a row per
+  animated value (ZOOM, POSITION, ROTATION, OPACITY; VOLUME, PAN), its course and keys. Click a key to go to it, drag it
+  to move it (one Undo step), right-click it for its easing. Tracks share the timeline's height (down to a slimmer
+  lane), so every track stays in view with the lane open.
+- **[ / ]**: the previous / next keyframe of the selected clip. The status line counts its keyframes.
+- Keys stay with the picture through blade, trims, glue, Undo and saving; renders play them exactly as the viewer.
+
 ## 0.4.0
 
 Titles, as Resolve's Effects library and Text+ titles.

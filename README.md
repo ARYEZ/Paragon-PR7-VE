@@ -19,6 +19,10 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   inspector's TITLE tab sets its text, font, style, colour, size, tracking, line spacing, alignment, position,
   background box and drop shadow; drag its box in the viewer to move it; double-click it on the timeline to edit
   its text.
+- **KEYFRAMES**: ◀ ◆ ▶ on every inspector value (zoom, position, rotation, opacity, volume, pan): ◆ adds or removes
+  a key at the playhead, a change between keys makes a key there, right-click ◆ for linear / ease in / ease out /
+  ease in and out. The viewer draws the clip's motion path; the ◆ on a clip opens its KEYFRAMES lane on the timeline
+  (click a key to go to it, drag it to move it); [ / ] go to the previous / next keyframe.
 
 Its engine is MLT with FFmpeg (unmodified), as in Shotcut and Kdenlive. Install with `PR7-VE-Setup-<version>.exe`
 from the releases (per user, no administrator rights), or with PR7-U together with the rest of the family.

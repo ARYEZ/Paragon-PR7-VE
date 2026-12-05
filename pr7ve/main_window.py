@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, Q
                                QPushButton, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import __version__, audio, build, finish, mlt, settings, theme, titles, widgets
+from . import keys as keyframes
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
 from .deliver_page import DeliverPage, folder_dialog
@@ -281,6 +282,9 @@ class MainWindow(QMainWindow):
         self.inspector = Inspector()
         self.inspector.begin.connect(self._knob_begin)
         self.inspector.change.connect(self._knob_change)
+        self.inspector.key_toggle.connect(self.toggle_key)
+        self.inspector.key_step.connect(lambda kind, key, d: self.jump_key(d, [key], kind))
+        self.inspector.key_menu.connect(self.key_menu)
         self.inspector.title.begin.connect(self._knob_begin)
         self.inspector.title.change.connect(self._title_change)
         self.inspector.title.pick.connect(self._pick_colour)
@@ -335,6 +339,7 @@ class MainWindow(QMainWindow):
         self.tl.seek.connect(self.seek)
         self.tl.selection_changed.connect(self._selection_changed)
         self.tl.edit_title.connect(self.edit_title)
+        self.tl.key_menu.connect(lambda cid, ps, rel, where: self.ease_menu(cid, ps, rel, where))
         v.addWidget(self.tl, 1)
         self.hbar = QScrollBar(Qt.Orientation.Horizontal)
         self.hbar.valueChanged.connect(self._scrolled)
@@ -436,6 +441,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Next Frame", lambda: self.step(1), "Right", "next")
         self._act(m, "Previous Edit", lambda: self.jump_edit(-1), "Up", "prevedit")
         self._act(m, "Next Edit", lambda: self.jump_edit(1), "Down", "nextedit")
+        self._act(m, "Previous Keyframe", lambda: self.jump_key(-1), "[", "prevkey")
+        self._act(m, "Next Keyframe", lambda: self.jump_key(1), "]", "nextkey")
         self._act(m, "Go to Start", self.go_start, "Home", "start")
         self._act(m, "Go to End", self.go_end, "End", "end")
         m.addSeparator()
@@ -795,7 +802,9 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         video, audio = self._selected_pair()
         title = self.selected_title()
         self.inspector.show_clips(video, audio, self.project.width, self.project.height,
-                                  title=titles.values(title) if title is not None and title is video else None)
+                                  title=titles.values(title) if title is not None and title is video else None,
+                                  at=self.player.position)
+        self._motion_path()
         clip = video or audio
         self.insp_name.setText(self.clip_name(clip) if clip else "")
         self._title_box()
@@ -890,11 +899,88 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         ids = [c.id for t in self.project.tracks for c in t.clips
                if c.id in self.tl.selected and t.kind == kind] or [clip.id]
         try:
-            self.project.set_props(ids, **{key: value})
+            self.project.set_value(ids, key, value, self.player.position)
         except EditError as e:
             self._say("warning", str(e))
             return
+        self.inspector.update_values(self.player.position)
+        self._motion_path()
+        self.tl.update()
         self._knob_timer.start()
+
+    # ================================================================ keyframes
+    def _kind_clip(self, kind: str):
+        video, audio = self._selected_pair()
+        return video if kind == "video" else audio
+
+    def toggle_key(self, kind: str, key: str):
+        """◆: a key at the playhead, or take the one there away (Resolve's)."""
+        clip = self._kind_clip(kind)
+        if clip is None:
+            return
+        at = self.player.position
+        if not clip.start <= at < clip.end:
+            self._say("warning", "Move the playhead onto the clip to add a keyframe.")
+            return
+        self.edit(lambda p: p.toggle_key(clip.id, key, at), "Keyframe")
+
+    def jump_key(self, step: int, params=None, kind=None):
+        """[ / ]: the previous / next keyframe of the selected clip(s) (or of `params` only)."""
+        here = self.player.position
+        found = []
+        for k, clip in zip(("video", "audio"), self._selected_pair()):
+            if clip is None or (kind is not None and k != kind):
+                continue
+            n = keyframes.neighbour(clip, params or keyframes.PARAMS[k], here - clip.start, step)
+            if n is not None:
+                found.append(clip.start + n)
+        if found:
+            self.seek(min(found) if step > 0 else max(found))
+
+    def key_menu(self, kind: str, key: str, where):
+        """Right-click on a key: its easing, or delete it."""
+        clip = self._kind_clip(kind)
+        if clip is None:
+            return
+        rel = self.player.position - clip.start
+        k = keyframes.key_at(clip, key, rel)
+        if k is None:
+            return
+        self.ease_menu(clip.id, [key], rel, where)
+
+    def ease_menu(self, clip_id: str, params, rel: int, where):
+        """The easing menu for the key(s) at `rel` (the clip's frame) of `params` (POSITION's row is X and Y)."""
+        c = self.project.find(clip_id)[1]
+        params = [x for x in params if keyframes.key_at(c, x, rel)]
+        if not params:
+            return
+        ease = keyframes.key_at(c, params[0], rel)[2]
+        choice = self._ask("key_menu", (params[0], ease, where))
+        if choice == "delete":
+            self.edit(lambda p: [p.remove_key(clip_id, x, rel) for x in params], "Delete keyframe")
+        elif choice in keyframes.EASES and choice != ease:
+            self.edit(lambda p: [p.set_key_ease(clip_id, x, rel, choice) for x in params],
+                      keyframes.EASE_NAMES[choice])
+
+    def key_count(self, clip) -> int:
+        return sum(len(keyframes.of(clip, p)) for kind in keyframes.PARAMS for p in keyframes.PARAMS[kind]
+                   if p != "volume" or self.project.find(clip.id)[0].kind == "audio")
+
+    def _motion_path(self):
+        """The viewer's motion path: where the selected clip's centre goes between its first and last position key."""
+        video, _audio = self._selected_pair()
+        p = self.project
+        if (video is None or self.page != "EDIT" or self.project.is_title(video)
+                or not (keyframes.animated(video, "x") or keyframes.animated(video, "y"))):
+            self.viewer.set_path(None)
+            return
+        fs = keyframes.frames(video, ["x", "y"])
+        pts = [(p.width / 2 + keyframes.value_at(video, "x", f), p.height / 2 - keyframes.value_at(video, "y", f))
+               for f in range(fs[0], fs[-1] + 1)]
+        knots = [i - fs[0] for i in fs]
+        rel = self.player.position - video.start
+        self.viewer.set_path(pts, knots, max(0, min(len(pts) - 1, rel - fs[0])), (p.width, p.height),
+                             rel in fs and fs.index(rel), len(fs))
 
     # ================================================================ playback
     def _viewer_resized(self, w, h):
@@ -905,6 +991,11 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
     def _shown(self, img, position):
         if self.selected_title() is not None:
             self._title_box()
+        if self.tl.selected and not self.player.playing:
+            self.inspector.update_values(position)
+            self._motion_path()
+        elif self.tl.selected:
+            self.inspector.update_values(position)
         if self.page == "COLOR":
             img = self.color.shown(img, position)
         self.viewer.set_image(img)
@@ -1060,6 +1151,14 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
             if title is not None and not self.player.playing:
                 self.status_right.setText("DOUBLE-CLICK A TITLE TO EDIT ITS TEXT")
                 self.viewer_info.setText(self.clip_name(title) + " · FIT")
+            elif any(c is not None and keyframes.any_keys(c) for c in self._selected_pair()) and not self.player.playing:
+                video, aud = self._selected_pair()
+                clip = video if video is not None and keyframes.any_keys(video) else aud
+                n = self.key_count(clip)
+                self.status_left.setText(rendering or f"{count} · {n} KEYFRAME{'S' if n != 1 else ''} ON "
+                                         f"{self.clip_name(clip)}")
+                self.status_right.setText("[ / ] PREVIOUS / NEXT KEYFRAME")
+                self.viewer_info.setText("")
             else:
                 self.status_right.setText(f"PLAYBACK {p.rate:g} FPS" + (f" · {self.player.speed:+g}×"
                                                                          if self.player.speed else ""))
@@ -1079,6 +1178,20 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         if kind == "media_paths":
             return QFileDialog.getOpenFileNames(self, "Import media", settings.get("media_folder", folder),
                                                 MEDIA_FILTER)[0]
+        if kind == "key_menu":                       # (param, its ease, a global QPoint)
+            from PySide6.QtWidgets import QMenu
+            param, ease, where = payload
+            menu = QMenu(self)
+            acts = {}
+            for e in keyframes.EASES:
+                a = menu.addAction(keyframes.EASE_NAMES[e].upper())
+                a.setCheckable(True)
+                a.setChecked(e == ease)
+                a.setEnabled(param != "volume")      # volume keys are straight lines in dB
+                acts[a] = e
+            menu.addSeparator()
+            acts[menu.addAction("DELETE KEYFRAME")] = "delete"
+            return acts.get(menu.exec(where))
         if kind == "colour":
             c = QColorDialog.getColor(QColor(payload or "#FFFFFF"), self, "Title colour")
             return c.name() if c.isValid() else None

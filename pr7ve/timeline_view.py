@@ -5,6 +5,10 @@ stretch of time over the tracks (Backspace empties it, Delete takes the time out
 cut from it after it (Alt: to every one after it). Snapping pulls drags to clip
 edges, the playhead and markers within SNAP_PX.
 
+Keyframes (Resolve's): a clip with keys shows a ◆ key at the right of its name bar; clicking it opens the KEYFRAMES
+lane under the clip's track (`keys_open`): a row per animated value with its curve and keys. Click a key to go to it,
+drag it to move it, right-click it for its easing (`key_menu`).
+
 Every change goes through `edit(fn, label)`, which the window gives: it takes an Undo snapshot, calls fn(project),
 rebuilds the timeline. The view itself never changes the project.
 """
@@ -16,6 +20,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
+from . import keys as keyframes
 from . import theme, widgets
 from .project import Clip, Project, Track
 
@@ -23,6 +28,11 @@ MEDIA_MIME = "application/x-pr7ve-media"
 TITLE_MIME = "application/x-pr7ve-title"      # a title from the Effects library: the kind (project.TITLE_KINDS)
 ORANGE, PEACH, PINK = "#FF7A1A", "#F4B49A", "#F06292"
 HEAD, RULER, LANE, EDGE, SNAP_PX = 118, 26, 58, 6, 8
+LANE_MIN = 34
+KEY_ROW, KEY_PAD, KEY_TOP = 26, 6, 18          # the KEYFRAMES lane: its heading, a row per animated value
+KEY_ROWS = {"video": [("ZOOM", ("zoom",)), ("POSITION", ("x", "y")), ("ROTATION", ("rotation",)),
+                      ("OPACITY", ("opacity",))],
+            "audio": [("VOLUME", ("volume",)), ("PAN", ("pan",))]}
 
 
 def font(px, bold=False):
@@ -45,11 +55,17 @@ class TimelineView(QWidget):
     selection_changed = Signal()
     seek = Signal(int)
     edit_title = Signal(str)                 # a title clip double-clicked: edit its text
+    key_menu = Signal(str, object, int, object)   # right-click on a key: clip id, its params, frame in the clip, QPoint
     HEAD = HEAD                              # the track heads' width (the AUDIO page's are wider)
 
     def lane_h(self) -> float:
-        """One track's height (the AUDIO page's lanes share the height)."""
-        return LANE
+        """One track's height: LANE, less when the tracks (and an open KEYFRAMES lane) wouldn't fit otherwise, down to
+        LANE_MIN (the AUDIO page's lanes share the height their own way)."""
+        n = len(self.lanes())
+        if not n:
+            return LANE
+        room = (self.height() - RULER - 6 - self._rows_h()) / n
+        return max(LANE_MIN, min(LANE, room))
 
     def __init__(self, edit, peaks=None):
         super().__init__()
@@ -67,6 +83,8 @@ class TimelineView(QWidget):
         self.first = 0                       # the frame at the left edge
         self._drag = None
         self._drop = None                    # (track id, frame, frames) while media is dragged over
+        self.keys_open: str | None = None    # the clip whose KEYFRAMES lane is open
+        self.key_sel: tuple | None = None    # the chosen key there: (clip id, row label, frame in the clip)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -84,8 +102,95 @@ class TimelineView(QWidget):
         p = self.project
         return list(reversed(p.video_tracks())) + p.audio_tracks() if p else []
 
+    # the KEYFRAMES lane
+    def key_clip(self):
+        """(lane index, track, clip) of the open KEYFRAMES lane, or None (closed, or the clip has no keys now)."""
+        if self.keys_open is None or self.project is None:
+            return None
+        for i, t in enumerate(self.lanes()):
+            for c in t.clips:
+                if c.id == self.keys_open:
+                    return (i, t, c) if self.key_rows(t, c) else None
+        return None
+
+    def key_rows(self, t, c) -> list:
+        """The rows the clip's lane shows: (label, params) with keys."""
+        return [(label, ps) for label, ps in KEY_ROWS[t.kind] if any(keyframes.animated(c, x) for x in ps)]
+
+    def _rows_h(self) -> float:
+        """The open KEYFRAMES lane's height (0 when closed)."""
+        kc = self.key_clip()
+        return KEY_TOP + KEY_PAD + KEY_ROW * len(self.key_rows(kc[1], kc[2])) if kc is not None else 0.0
+
+    def key_band(self) -> QRectF | None:
+        """The open KEYFRAMES lane's area (under its track)."""
+        kc = self.key_clip()
+        if kc is None:
+            return None
+        lane = self.lane_rect(kc[0])
+        return QRectF(0, lane.bottom() + 3, self.width(), self._rows_h())
+
+    def band_h(self) -> float:
+        h = self._rows_h()
+        return h + 3 if h else 0.0
+
+    def lane_top(self, i: int) -> float:
+        top = RULER + 3 + i * self.lane_h()
+        kc = self.key_clip()
+        if kc is not None and kc[0] < i:
+            top += self.band_h()
+        return top
+
     def lane_rect(self, i: int) -> QRectF:
-        return QRectF(0, RULER + 3 + i * self.lane_h(), self.width(), self.lane_h() - 3)
+        return QRectF(0, self.lane_top(i), self.width(), self.lane_h() - 3)
+
+    def lane_index(self, y: float) -> int:
+        """The lane under y (may be outside 0..len - 1; the KEYFRAMES lane counts as its track's)."""
+        kc = self.key_clip()
+        if kc is not None and y >= self.lane_top(kc[0] + 1) - self.band_h():
+            if y < self.lane_top(kc[0] + 1):
+                return kc[0]
+            y -= self.band_h()
+        return int((y - RULER - 3) // self.lane_h())
+
+    def key_toggle_rect(self, r: QRectF) -> QRectF:
+        """The ◆ key on a clip's name bar (clips with keys)."""
+        return QRectF(r.right() - 16, r.top() + 2, 12, 12)
+
+    def key_points(self):
+        """Every key shown in the open lane: (QPointF, row label, params, frame in the clip)."""
+        kc, band = self.key_clip(), self.key_band()
+        if kc is None:
+            return []
+        _i, t, c = kc
+        out = []
+        for n, (label, ps) in enumerate(self.key_rows(t, c)):
+            row = self.key_row_rect(band, n)
+            for f in keyframes.frames(c, ps):
+                out.append((QPointF(self.x_of(c.start + f), self.key_y(c, ps, f, row)), label, ps, f))
+        return out
+
+    def key_row_rect(self, band: QRectF, n: int) -> QRectF:
+        return QRectF(self.HEAD, band.top() + KEY_TOP + n * KEY_ROW, self.width() - self.HEAD, KEY_ROW)
+
+    @staticmethod
+    def key_y(c, ps, frame: float, row: QRectF) -> float:
+        """Where the row's line is at `frame`: one value's course scaled to the row (its keys sit on it); a row of two
+        values (POSITION) is a straight line through the middle, as in the mock-up."""
+        if len(ps) != 1:
+            return row.center().y()
+        ks = keyframes.of(c, ps[0])
+        lo, hi = min(k[1] for k in ks), max(k[1] for k in ks)
+        if hi == lo:
+            return row.center().y()
+        v = keyframes.value_at(c, ps[0], frame)
+        return row.bottom() - 6 - (v - lo) / (hi - lo) * (row.height() - 12)
+
+    def key_hit(self, pos: QPointF):
+        for pt, label, ps, f in self.key_points():
+            if abs(pt.x() - pos.x()) <= 6 and abs(pt.y() - pos.y()) <= 8:
+                return label, ps, f
+        return None
 
     def x_of(self, frame: float) -> float:
         return self.HEAD + (frame - self.first) * self.ppf
@@ -94,7 +199,7 @@ class TimelineView(QWidget):
         return max(0, int(round((x - self.HEAD) / self.ppf + self.first)))
 
     def lane_at(self, y: float) -> Track | None:
-        i = int((y - RULER - 3) // self.lane_h())
+        i = self.lane_index(y)
         lanes = self.lanes()
         return lanes[i] if 0 <= i < len(lanes) and y >= RULER else None
 
@@ -171,6 +276,21 @@ class TimelineView(QWidget):
         if pos.x() < self.HEAD:
             self._head_click(pos)
             return
+        band = self.key_band()
+        if band is not None and band.contains(pos):
+            self._key_press(e, pos)
+            return
+        if self.tool == "select":
+            t, c, _part = self.hit(pos)
+            if c is not None and keyframes.any_keys(c):
+                i = self.lanes().index(t)
+                if self.key_toggle_rect(self.clip_rect(i, c)).adjusted(-3, -3, 3, 3).contains(pos):
+                    self.keys_open = None if self.keys_open == c.id else c.id
+                    self.key_sel = None
+                    self.selected = set(self.project.linked([c.id]) if self.linked else [c.id])
+                    self.selection_changed.emit()
+                    self.update()
+                    return
         if self.tool == "range":                         # a new range from here (a click alone clears it)
             lane = self.lane_at(pos.y())
             self.range = None
@@ -225,6 +345,14 @@ class TimelineView(QWidget):
         if d["kind"] == "scrub":
             self.seek.emit(self.frame_at(pos.x()))
             return
+        if d["kind"] == "key":
+            c = self.project.find(d["clip"])[1]
+            to = max(0, min(c.frames - 1, d["frame"] + int(round((pos.x() - d["x"]) / self.ppf))))
+            if to != d["to"]:
+                d["to"], d["moved"] = to, True
+                self.seek.emit(c.start + to)
+            self.update()
+            return
         if d["kind"] == "range":
             self._range_drag(d, pos)
             return
@@ -255,6 +383,19 @@ class TimelineView(QWidget):
         if not d or d["kind"] == "scrub" or not d.get("moved"):
             self.update()
             return
+        if d["kind"] == "key":
+            if d["to"] != d["frame"]:
+                clip, ps, a, b = d["clip"], d["params"], d["frame"], d["to"]
+
+                def move(p):
+                    c = p.find(clip)[1]
+                    for x in ps:
+                        if keyframes.key_at(c, x, a):
+                            p.move_key(clip, x, a, b)
+                self.key_sel = (clip, d["label"], b)
+                self.edit(move, "Move keyframe")
+            self.update()
+            return
         if d["kind"] == "move" and (d["delta"] or d["tracks"]):
             ids, delta, tracks = sorted(self.selected), d["delta"], d["tracks"]
             video = [i for i in ids if self.project.find(i)[0].kind == "video"]
@@ -269,11 +410,31 @@ class TimelineView(QWidget):
         if abs(pos.x() - d["x"]) > 3:
             d["moved"] = True
         lanes = self.lanes()
-        i = int((pos.y() - RULER - 3) // self.lane_h())
-        i = max(0, min(len(lanes) - 1, i))
+        i = max(0, min(len(lanes) - 1, self.lane_index(pos.y())))
         lo, hi = sorted((d["lane"], i))
         a, b = sorted((d["a"], self.snap(self.frame_at(pos.x()))))
         self.range = (a, b, frozenset(t.id for t in lanes[lo:hi + 1])) if d["moved"] and b > a else None
+        self.update()
+
+    def _key_press(self, e, pos):
+        """A press in the KEYFRAMES lane: on a key, choose it and go there (a drag moves it; right-click: easing)."""
+        _i, _t, c = self.key_clip()
+        hit = self.key_hit(pos)
+        if hit is None:
+            self.key_sel = None
+            if pos.x() >= self.HEAD:
+                self.seek.emit(self.frame_at(pos.x()))
+            self.update()
+            return
+        label, ps, f = hit
+        self.key_sel = (c.id, label, f)
+        self.seek.emit(c.start + f)
+        if e.button() == Qt.MouseButton.RightButton:
+            self.update()
+            self.key_menu.emit(c.id, ps, f, self.mapToGlobal(pos.toPoint()))
+            return
+        self._drag = {"kind": "key", "clip": c.id, "label": label, "params": ps, "frame": f, "to": f, "x": pos.x(),
+                      "moved": False}
         self.update()
 
     def clear_range(self) -> bool:
@@ -435,8 +596,70 @@ class TimelineView(QWidget):
                 p.drawRoundedRect(r, 4, 4)
             p.restore()
             self._head(p, t, lane)
+        self._key_lane(p)
         self._range_band(p)
         self._markers_and_playhead(p)
+
+    def _key_lane(self, p):
+        """The open KEYFRAMES lane (the mock-up's): the head boxed in orange with the rows' names; per row the value's
+        course from the first key to the last, the keys as diamonds, the chosen one white with an orange ring."""
+        kc, band = self.key_clip(), self.key_band()
+        if kc is None:
+            return
+        _i, t, c = kc
+        rows = self.key_rows(t, c)
+        p.fillRect(QRectF(0, band.top(), self.HEAD, band.height()), QColor(theme.DOCK_BOTTOM))
+        head = QRectF(4, band.top() + 1, self.HEAD - 10, band.height() - 2)
+        p.setPen(QPen(QColor(ORANGE), 1.5))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(head, 4, 4)
+        p.setFont(font(10, True))
+        p.setPen(QColor(ORANGE))
+        p.drawText(QRectF(head.left() + 8, band.top() + 2, head.width(), KEY_TOP),
+                   Qt.AlignmentFlag.AlignVCenter, "KEYFRAMES")
+        area = QRectF(self.HEAD, band.top(), self.width() - self.HEAD, band.height())
+        p.fillRect(area, QColor(theme.DOCK_TOP))
+        x0, x1 = self.x_of(c.start), self.x_of(c.end)
+        p.save()
+        p.setClipRect(area)
+        p.fillRect(QRectF(x0, band.top(), x1 - x0, band.height()), QColor(theme.ALT_ROW))
+        p.restore()
+        drag = self._drag if self._drag and self._drag.get("kind") == "key" else None
+        for n, (label, ps) in enumerate(rows):
+            row = self.key_row_rect(band, n)
+            p.setFont(font(9, True))
+            p.setPen(QColor(theme.TEXT_DIM))
+            p.drawText(QRectF(head.left() + 8, row.top(), head.width() - 10, row.height()),
+                       Qt.AlignmentFlag.AlignVCenter, label)
+            p.save()
+            p.setClipRect(area)
+            if n:
+                line = QColor(theme.TEXT_DIM)
+                line.setAlpha(40)
+                p.setPen(QPen(line, 1))
+                p.drawLine(QPointF(x0, row.top()), QPointF(x1, row.top()))
+            fs = keyframes.frames(c, ps)
+            path = QPainterPath()                     # the row's line from the first key to the last
+            steps = max(1, int((fs[-1] - fs[0]) * self.ppf / 3))
+            for j in range(steps + 1):
+                fr = fs[0] + (fs[-1] - fs[0]) * j / steps
+                pt = QPointF(self.x_of(c.start + fr), self.key_y(c, ps, fr, row))
+                path.lineTo(pt) if j else path.moveTo(pt)
+            p.setPen(QPen(QColor(ORANGE), 1.4))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(path)
+            for f in fs:
+                at = f
+                if drag and drag["label"] == label and drag["frame"] == f:
+                    at = drag["to"]
+                chosen = self.key_sel == (c.id, label, f)
+                pt = QPointF(self.x_of(c.start + at), self.key_y(c, ps, f, row))
+                d = 5.5 if chosen else 4.5
+                p.setPen(QPen(QColor(ORANGE), 1.6) if chosen else Qt.PenStyle.NoPen)
+                p.setBrush(QColor("#FFFFFF") if chosen else QColor(ORANGE))
+                p.drawPolygon([QPointF(pt.x(), pt.y() - d), QPointF(pt.x() + d, pt.y()), QPointF(pt.x(), pt.y() + d),
+                               QPointF(pt.x() - d, pt.y())])
+            p.restore()
 
     def _range_band(self, p):
         """The RANGE tool's stretch, shaded over its tracks (and marked on the ruler)."""
@@ -530,6 +753,8 @@ class TimelineView(QWidget):
                        Qt.AlignmentFlag.AlignVCenter, p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight,
                                                                                  int(max(0.0, bar.width() - 26))))
             p.restore()
+            if keyframes.any_keys(c) and r.width() > 40:
+                self._key_toggle(p, c, r)
             if c.id in self.selected or lifted:
                 p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2.5))
                 p.setBrush(Qt.BrushStyle.NoBrush)
@@ -554,10 +779,24 @@ class TimelineView(QWidget):
         p.setFont(font(10, True))
         p.drawText(QRectF(r.left() + 6, r.top(), r.width() - 8, 16), Qt.AlignmentFlag.AlignVCenter, m.name)
         p.restore()
+        if keyframes.any_keys(c) and r.width() > 40:
+            self._key_toggle(p, c, r)
         if c.id in self.selected or lifted:
             p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2.5))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(r, 4, 4)
+
+    def _key_toggle(self, p, c, r):
+        """The ◆ key on the name bar: lit while the clip's KEYFRAMES lane is open."""
+        k = self.key_toggle_rect(r)
+        open_ = self.keys_open == c.id
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(ORANGE) if open_ else QColor(20, 12, 16, 230))
+        p.drawRoundedRect(k, 2, 2)
+        m = k.center()
+        p.setBrush(QColor("#FFFFFF") if open_ else QColor(ORANGE))
+        p.drawPolygon([QPointF(m.x(), m.y() - 3.5), QPointF(m.x() + 3.5, m.y()), QPointF(m.x(), m.y() + 3.5),
+                       QPointF(m.x() - 3.5, m.y())])
 
     def _wave(self, p, c, r):
         peaks = self.peaks(c.media)

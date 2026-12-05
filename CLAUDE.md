@@ -68,6 +68,17 @@ writes Python; explain the why.
   generator with no text), `add_title`, title clips are `media == TITLE_MEDIA`. Window: `effects.py` (the Effects
   library; tiles drawn by `titles.render`; TITLE_MIME drags), `title_panel.py` (the inspector's TITLE tab; one typing
   spell = one Undo step), the viewer's dashed box (`Viewer.set_box`, `box_moved`), `tl.edit_title` on double-click.
+- **Keyframes**: `pr7ve/keys.py` (no Qt): `props["keys"]` = {param: ((frame in the clip, value, ease), ...)}; eases
+  are MLT's sinusoidal ops (`MLT_OP`: "" / a / b / c), so `value_at` is what MLT plays; volume keys are the AUDIO
+  page's `points`. `fit` keeps keys in the picture after trims / blade (per-frame keys where an eased stretch is cut),
+  `join` for glue. Project: `set_value` (animated -> a key at that frame), `toggle_key`, `remove_key`, `set_key_ease`,
+  `move_key`. build.py: zoom / x / y share one affine rect (MLT's own keys when all share frames and eases, else a
+  rect per frame), rotation `fix_rotate_x`, opacity brightness `alpha`; **pan keys = one panner per span** (MLT 7.22's
+  panner doesn't animate `start`; eased spans in 4-frame pieces). Window: `Knob` ◀ ◆ ▶ (`set_keys`;
+  `Inspector.update_values(at)` from `_shown`), `MainWindow.toggle_key` / `jump_key` ([ / ]) / `ease_menu`
+  (`_ask("key_menu")`), `Viewer.set_path` (the motion path), `TimelineView.keys_open` (the KEYFRAMES lane under the
+  clip's track: `lane_top` / `lane_index` account for it, `lane_h` shrinks to LANE_MIN so every track fits; key drags
+  -> `move_key`).
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

@@ -198,8 +198,27 @@ class Viewer(QWidget):
         self.split: float | None = None      # the COLOR page's before / after: where the line is (0..1), None = off
         self.box: QRectF | None = None       # the selected title's box in project pixels (dashed, dragged to move)
         self.project_size = (1920, 1080)
+        self.path = None                     # the motion path: centre points per frame (project pixels), see set_path
         self._press = None
         self.setMinimumSize(320, 180)
+
+    def set_path(self, points=None, knots=(), current=0, project_size=(1920, 1080), key_index=False, key_count=0):
+        """The selected clip's motion path (Resolve's): `points` = its centre on every frame from the first position key
+        to the last, `knots` = the keys' indexes in it, `current` = the playhead's; `key_index` = which key the playhead
+        is on (False: none), for the "KEY 2 OF 3" tag."""
+        self.path = None if not points else (list(points), list(knots), current, key_index, key_count)
+        if points:
+            self.project_size = project_size
+        self.update()
+
+    def path_on_screen(self):
+        """The path's points and knots in widget coordinates (None without a path)."""
+        if self.path is None:
+            return None
+        r = self.picture_rect()
+        k = r.width() / max(1, self.project_size[0])
+        pts = [QPointF(r.left() + x * k, r.top() + y * k) for x, y in self.path[0]]
+        return pts, [pts[i] for i in self.path[1]], pts[self.path[2]]
 
     def set_box(self, box: QRectF | None, project_size=(1920, 1080)):
         self.box, self.project_size = box, project_size
@@ -274,6 +293,31 @@ class Viewer(QWidget):
             p.setBrush(QColor("#FF7A1A"))
             for c in (b.topLeft(), b.topRight(), b.bottomLeft(), b.bottomRight()):
                 p.drawRect(QRectF(c.x() - 3, c.y() - 3, 6, 6))
+        on = self.path_on_screen()
+        if on is not None:                   # the mock-up's dashed orange path, white knots, the playhead's dot
+            pts, knots, here = on
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor("#FF7A1A"), 1.6, Qt.PenStyle.DashLine))
+            p.drawPolyline(pts)
+            p.setPen(QPen(QColor("#1A1214"), 1.2))
+            p.setBrush(QColor("#FFFFFF"))
+            for k in knots:
+                p.drawEllipse(k, 4, 4)
+            p.setBrush(QColor("#FF7A1A"))
+            p.drawEllipse(here, 7, 7)
+            _pts, _knots, _cur, key_index, key_count = self.path
+            if key_index is not False:
+                f = QFont("Inter", 1)
+                f.setPixelSize(12)
+                f.setWeight(QFont.Weight.DemiBold)
+                p.setFont(f)
+                text = f"KEY {key_index + 1} OF {key_count}"
+                tag = QRectF(here.x() + 14, here.y() - 30, p.fontMetrics().horizontalAdvance(text) + 16, 20)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(26, 18, 20, 220))
+                p.drawRoundedRect(tag, 4, 4)
+                p.setPen(QColor("#FFFFFF"))
+                p.drawText(tag, Qt.AlignmentFlag.AlignCenter, text)
         p.setPen(QPen(QColor(255, 255, 255, 60), 1))
         safe = r.adjusted(r.width() * .05, r.height() * .05, -r.width() * .05, -r.height() * .05)
         for corner, dx, dy in ((safe.topLeft(), 1, 1), (safe.topRight(), -1, 1), (safe.bottomLeft(), 1, -1),

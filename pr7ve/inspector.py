@@ -1,13 +1,17 @@
 """The inspector (Resolve's): the selected clip's Transform, Composite and Audio values as the mock-up's slim
 sliders. Drag one (the picture follows as you drag), double-click it to put it back, or type a value after a
-double-click on the number. A drag is one Undo step: `begin` is sent when it starts, `change` while it moves."""
+double-click on the number. A drag is one Undo step: `begin` is sent when it starts, `change` while it moves.
+
+Keyframes (Resolve's): each row ends in ◀ ◆ ▶. ◆ adds or removes a key at the playhead (filled = a key here, hollow
+orange = keys elsewhere), ◀ / ▶ go to the previous / next key, a right-click on ◆ opens the easing menu."""
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QInputDialog, QLabel, QPushButton, QScrollArea, QVBoxLayout,
                                QWidget)
 
+from . import keys as keyframes
 from . import theme
 from .project import SOUND, TRANSFORM
 from .timeline_view import font
@@ -37,16 +41,37 @@ class Knob(QWidget):
 
     begin = Signal()
     change = Signal(float)
+    key = Signal()                   # ◆ clicked
+    step = Signal(int)               # ◀ (-1) / ▶ (1)
+    key_menu = Signal(object)        # right-click on ◆: the global QPoint
+
+    KEYS_W = 62                      # room for ◀ ◆ ▶ at the right
 
     def __init__(self, label, low, high, default, fmt):
         super().__init__()
         self.label, self.low, self.high, self.default, self.fmt = label.upper(), low, high, default, fmt
         self.value = default
+        self.state, self.prev, self.next = "off", False, False     # the diamond, and whether ◀ / ▶ lead anywhere
         self.setFixedHeight(24)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def track(self) -> QRectF:
-        return QRectF(96, self.height() / 2 - 2, max(20.0, self.width() - 96 - 80), 4)
+        return QRectF(96, self.height() / 2 - 2, max(20.0, self.width() - 96 - 80 - self.KEYS_W), 4)
+
+    def key_x(self, which: str) -> float:
+        """The centre of ◀ ("prev"), ◆ ("key") or ▶ ("next")."""
+        return self.width() - {"prev": 54, "key": 31, "next": 8}[which]
+
+    def set_keys(self, state: str, prev: bool, nxt: bool):
+        if (state, prev, nxt) != (self.state, self.prev, self.next):
+            self.state, self.prev, self.next = state, prev, nxt
+            self.update()
+
+    def _key_hit(self, x: float) -> str | None:
+        for which in ("prev", "key", "next"):
+            if abs(x - self.key_x(which)) <= 10:
+                return which
+        return None
 
     def frac(self) -> float:
         return (self.value - self.low) / (self.high - self.low)
@@ -63,7 +88,19 @@ class Knob(QWidget):
         return round(v / step) * step
 
     def mousePressEvent(self, e):
-        if e.position().x() > self.track().right() + 4:
+        hit = self._key_hit(e.position().x())
+        if hit is not None:
+            if e.button() == Qt.MouseButton.RightButton:
+                if hit == "key" and self.state == "on":
+                    self.key_menu.emit(self.mapToGlobal(e.position().toPoint()))
+            elif hit == "key":
+                self.key.emit()
+            elif hit == "prev" and self.prev:
+                self.step.emit(-1)
+            elif hit == "next" and self.next:
+                self.step.emit(1)
+            return
+        if e.button() != Qt.MouseButton.LeftButton or e.position().x() > self.track().right() + 4:
             return
         self.begin.emit()
         self.set_value(self._at(e.position().x()))
@@ -75,6 +112,8 @@ class Knob(QWidget):
             self.change.emit(self.value)
 
     def mouseDoubleClickEvent(self, e):
+        if self._key_hit(e.position().x()) is not None:
+            return self.mousePressEvent(e)          # quick clicks on the keys are clicks
         self.begin.emit()
         if e.position().x() > self.track().right() + 4:
             v, ok = QInputDialog.getDouble(self, self.label, self.label, self.value, self.low, self.high, 3)
@@ -101,15 +140,32 @@ class Knob(QWidget):
             p.drawRoundedRect(fill, 2, 2)
         p.setBrush(QColor("#FFFFFF"))
         p.drawEllipse(QPointF(fill.right(), t.center().y()), 5, 5)
-        p.setPen(QColor(ORANGE if self.value != self.default else theme.TEXT))
+        p.setPen(QColor(ORANGE if self.value != self.default or self.state != "off" else theme.TEXT))
         p.setFont(font(11))
         p.drawText(QRectF(t.right() + 8, 0, 72, self.height()),
                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, self.fmt(self.value))
+        cy = self.height() / 2
+        for which, lit in (("prev", self.prev), ("next", self.next)):
+            x = self.key_x(which)
+            d = -1 if which == "prev" else 1
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(theme.TEXT if lit else theme.WIDGET))
+            p.drawPolygon(QPolygonF([QPointF(x - 3.5 * d, cy - 5), QPointF(x + 3.5 * d, cy), QPointF(x - 3.5 * d, cy + 5)]))
+        x = self.key_x("key")
+        diamond = QPainterPath()
+        diamond.addPolygon(QPolygonF([QPointF(x, cy - 6), QPointF(x + 6, cy), QPointF(x, cy + 6), QPointF(x - 6, cy),
+                                      QPointF(x, cy - 6)]))
+        p.setBrush(QColor(ORANGE) if self.state == "on" else Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(ORANGE if self.state != "off" else theme.TEXT_DIM), 1.4))
+        p.drawPath(diamond)
 
 
 class Inspector(QWidget):
     begin = Signal()
     change = Signal(str, str, float)          # "video" | "audio", key, value
+    key_toggle = Signal(str, str)             # ◆: kind, key
+    key_step = Signal(str, str, int)          # ◀ / ▶
+    key_menu = Signal(str, str, object)       # right-click on ◆ (a global QPoint)
 
     def __init__(self):
         super().__init__()
@@ -150,6 +206,12 @@ class Inspector(QWidget):
         self.empty.setWordWrap(True)
         v.addWidget(self.empty)
         self.groups = {}
+        self.tags = []                         # (kind, keys, the section's ANIMATED label)
+        self.hint = QLabel("◆ ADDS OR REMOVES A KEYFRAME AT THE PLAYHEAD. CHANGE A VALUE BETWEEN KEYS AND A NEW KEY "
+                           "IS MADE THERE. RIGHT-CLICK ◆ FOR EASING.")
+        self.hint.setProperty("role", "dim")
+        self.hint.setWordWrap(True)
+        self._clips = (None, None)
         for kind, sections in (("video", VIDEO), ("audio", AUDIO)):
             box = QWidget()
             bl = QVBoxLayout(box)
@@ -163,16 +225,25 @@ class Inspector(QWidget):
                 lab.setProperty("role", "field")
                 h.addWidget(lab)
                 h.addStretch(1)
+                tag = QLabel("ANIMATED")
+                tag.setStyleSheet(f"color: {ORANGE}; font-weight: 600;")
+                tag.setVisible(False)
+                h.addWidget(tag)
+                self.tags.append((kind, [r[0] for r in rows], tag))
                 sec.addLayout(h)
                 for key, label, low, high, fmt in rows:
                     k = Knob(label, low, high, DEFAULTS[key], fmt)
                     k.begin.connect(self.begin)
                     k.change.connect(lambda val, kind=kind, key=key: self.change.emit(kind, key, val))
+                    k.key.connect(lambda kind=kind, key=key: self.key_toggle.emit(kind, key))
+                    k.step.connect(lambda d, kind=kind, key=key: self.key_step.emit(kind, key, d))
+                    k.key_menu.connect(lambda pt, kind=kind, key=key: self.key_menu.emit(kind, key, pt))
                     sec.addWidget(k)
                     self.knobs[(kind, key)] = k
                 bl.addLayout(sec)
             v.addWidget(box)
             self.groups[kind] = box
+        v.addWidget(self.hint)
         self.stretch = QWidget()
         v.addWidget(self.stretch, 1)
         self.show_clips(None, None)
@@ -190,10 +261,11 @@ class Inspector(QWidget):
         self.stretch.setVisible(not title_tab)
         self.groups["video"].setVisible(self._video and not title_tab)
         self.groups["audio"].setVisible(self._audio and not self.is_title)
+        self.hint.setVisible((self._video or self._audio) and not title_tab)
 
-    def show_clips(self, video, audio, width=1920, height=1080, title=None):
+    def show_clips(self, video, audio, width=1920, height=1080, title=None, at=None):
         """The selected video clip and audio clip (either may be None); `title`: the video clip's TITLE values when
-        it's a title."""
+        it's a title; `at`: the playhead (timeline frame), for animated values and the keys' states."""
         self.empty.setVisible(video is None and audio is None)
         self._video, self._audio = video is not None, audio is not None
         self.is_title = title is not None
@@ -209,4 +281,26 @@ class Inspector(QWidget):
                         knob.low, knob.high = -float(width), float(width)
                     if key == "y":
                         knob.low, knob.high = -float(height), float(height)
-                    knob.set_value(float(clip.get(key)))
+        self._clips = (video, audio)
+        self.update_values(at)
+
+    def update_values(self, at=None):
+        """The values playing at `at` (a timeline frame) and the ◀ ◆ ▶ states: called as the playhead moves."""
+        for kind, clip in zip(("video", "audio"), self._clips):
+            if clip is None:
+                continue
+            rel = None if at is None else at - clip.start
+            for (k, key), knob in self.knobs.items():
+                if k != kind:
+                    continue
+                if rel is None or not keyframes.animated(clip, key):
+                    knob.set_value(float(clip.get(key)) if not keyframes.animated(clip, key)
+                                   else keyframes.value_at(clip, key, 0))
+                    knob.set_keys(keyframes.state(clip, key, -1) if rel is None else "off", False, False)
+                    continue
+                knob.set_value(keyframes.value_at(clip, key, rel))
+                knob.set_keys(keyframes.state(clip, key, rel), keyframes.neighbour(clip, [key], rel, -1) is not None,
+                              keyframes.neighbour(clip, [key], rel, 1) is not None)
+            for kd, ks, tag in self.tags:
+                if kd == kind:
+                    tag.setVisible(any(keyframes.animated(clip, x) for x in ks))

@@ -165,6 +165,39 @@ theme.set_finish("obsidian")
 w.restyle()
 w.show_left("MEDIA POOL")
 
+# KEYFRAMES: the mock-up's state: a clip pushed in and drifting, its KEYFRAMES lane open, the motion path in the viewer
+c = w.project.track("v1").clips[1]
+a, b = c.start + 5, c.start + min(c.frames - 5, 70)
+w.tl.selected = {c.id}
+w._selection_changed()
+w.seek(a)
+w.toggle_key("video", "zoom")
+w.toggle_key("video", "x")
+w.toggle_key("video", "y")
+w.toggle_key("video", "opacity")
+w.seek((a + b) // 2)
+w.inspector.begin.emit()
+w.inspector.change.emit("video", "x", -120.0)
+w.inspector.change.emit("video", "y", 90.0)
+w.seek(b)
+w.inspector.begin.emit()
+for key, value in (("zoom", 1.35), ("x", 180.0), ("y", -40.0)):
+    w.inspector.change.emit("video", key, value)
+w.edit(lambda p: p.set_key_ease(c.id, "zoom", a - c.start, "inout"))
+w.tl.keys_open = c.id
+w._rebuild()
+w._selection_changed()
+w.seek((a + b) // 2)
+app.processEvents()
+w.grab().save(str(out / "6_keyframes.png"))
+theme.set_finish("aurora")
+w.restyle()
+app.processEvents()
+w.grab().save(str(out / "6_keyframes_aurora.png"))
+theme.set_finish("obsidian")
+w.restyle()
+w.tl.keys_open = None
+
 # DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
 d = w.deliver
