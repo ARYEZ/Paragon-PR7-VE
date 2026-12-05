@@ -7,6 +7,8 @@ QT_SCALE_FACTOR=2 python tools/mockup.py OUT_DIR
 4_audio.png     AUDIO page: viewer, the chosen track's EQ, loudness, the audio timeline with volume lines, the mixer (OBSIDIAN)
 5_titles.png    EDIT page with titles: the Effects library's TITLES, a lower third in the viewer and on V3, the
                 Inspector's TITLE tab (OBSIDIAN)
+6_keyframes.png EDIT page with keyframes: a push-in on A002_C001 (zoom, position, a fade out): the inspector's
+                keyframe keys, the motion path in the viewer, the clip's keyframe lane with the easing menu (OBSIDIAN)
 """
 import math
 import os
@@ -85,7 +87,7 @@ def scene(p: QPainter, r: QRectF, v: float = 0.0, grade: float = 0.0):
     """A sunset over hills in the family's hues: v moves the sun and the hills (each clip its own shot), grade warms
     and lifts it (the COLOR page's 'after')."""
     p.save()
-    p.setClipRect(r)
+    p.setClipRect(r, Qt.ClipOperation.IntersectClip)      # inside any clip the caller set (a zoomed shot)
     sky = QLinearGradient(r.topLeft(), r.bottomLeft())
     lift = int(18 * grade)
     sky.setColorAt(0, QColor(38 + lift, 10, 22 + lift // 2))
@@ -383,6 +385,7 @@ class Timeline(QWidget):
 
     HEAD = 118
     RULER = 26
+    WEIGHTS: dict = {}            # a lane's height in tracks (the keyframe lane is taller)
 
     def __init__(self, compact=False):
         super().__init__()
@@ -397,7 +400,7 @@ class Timeline(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(), QColor(theme.DOCK_BOTTOM))
-        lane_h = (self.height() - self.RULER - 6) / len(TRACKS)
+        unit = (self.height() - self.RULER - 6) / sum(self.WEIGHTS.get(n, 1) for n, _k in TRACKS)
         # ruler
         p.fillRect(QRectF(self.HEAD, 0, self.width() - self.HEAD, self.RULER), QColor(theme.TAB_FRAME))
         p.setFont(font(9.5 if False else 10))
@@ -417,6 +420,7 @@ class Timeline(QWidget):
         y = self.RULER + 3
         lanes = {}
         for name, kind in TRACKS:
+            lane_h = unit * self.WEIGHTS.get(name, 1)
             lane = QRectF(0, y, self.width(), lane_h - 3)
             lanes[name] = lane
             p.fillRect(QRectF(self.HEAD, lane.top(), self.width() - self.HEAD, lane.height()),
@@ -1831,6 +1835,307 @@ def titles_page():
                   "DOUBLE-CLICK A TITLE TO EDIT ITS TEXT")
 
 
+# ----------------------------------------------------------------------------------------------- 6. KEYFRAMES
+def diamond(p, c: QPointF, r: float, state: str):
+    """A keyframe diamond: "on" filled orange (a key here), "animated" outlined orange, "off" grey outline,
+    "selected" filled white with an orange ring."""
+    d = QPainterPath()
+    d.moveTo(c + QPointF(0, -r)); d.lineTo(c + QPointF(r, 0)); d.lineTo(c + QPointF(0, r)); d.lineTo(c + QPointF(-r, 0))
+    d.closeSubpath()
+    if state == "on":
+        p.fillPath(d, QColor(ORANGE))
+    elif state == "selected":
+        p.fillPath(d, QColor("#FFFFFF"))
+        p.setPen(QPen(QColor(ORANGE), 2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(d)
+    else:
+        p.setPen(QPen(QColor(ORANGE if state == "animated" else theme.TEXT_DIM), 1.3))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(d)
+
+
+class KeyKnob(QWidget):
+    """An inspector row with Resolve's keyframe keys: ◀ (previous key) ◆ (add / remove a key here) ▶ (next key)."""
+
+    def __init__(self, label, value, frac, state="off", prev=False, next=False):
+        super().__init__()
+        self.label, self.value, self.frac, self.state, self.prev, self.next = label.upper(), value, frac, state, prev, next
+        self.setFixedHeight(24)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setFont(font(10, True))
+        p.setPen(QColor(theme.TEXT_DIM))
+        p.drawText(QRectF(0, 0, 92, self.height()), Qt.AlignmentFlag.AlignVCenter, self.label)
+        track = QRectF(96, self.height() / 2 - 2, self.width() - 96 - 128, 4)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(theme.WIDGET))
+        p.drawRoundedRect(track, 2, 2)
+        fill = QRectF(track.left(), track.top(), track.width() * self.frac, track.height())
+        p.setBrush(theme.family_gradient(fill.left(), 0, fill.right(), 0))
+        p.drawRoundedRect(fill, 2, 2)
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawEllipse(QPointF(fill.right(), track.center().y()), 5, 5)
+        animated = self.state != "off"
+        p.setPen(QColor(ORANGE if animated else theme.TEXT))
+        p.setFont(font(11))
+        p.drawText(QRectF(track.right() + 6, 0, 56, self.height()),
+                   Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, self.value)
+        y = self.height() / 2
+        for x, on, sign in ((self.width() - 50, self.prev, -1), (self.width() - 8, self.next, 1)):
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(theme.TEXT if on else theme.WIDGET))
+            p.drawPolygon([QPointF(x + 4 * sign, y), QPointF(x - 3 * sign, y - 5), QPointF(x - 3 * sign, y + 5)])
+        diamond(p, QPointF(self.width() - 29, y), 6, self.state)
+
+
+def key_section(title, rows, animated=False):
+    box = QVBoxLayout()
+    box.setSpacing(2)
+    h = QHBoxLayout()
+    lab = QLabel(title.upper())
+    lab.setStyleSheet(f"QLabel {{ color: {theme.TEXT}; font-size: 11px; font-weight: 600; }}")
+    h.addWidget(lab)
+    h.addStretch(1)
+    if animated:
+        tag = QLabel("ANIMATED")
+        tag.setStyleSheet(f"QLabel {{ color: {ORANGE}; font-size: 9.5px; font-weight: 600; }}")
+        h.addWidget(tag)
+    box.addLayout(h)
+    for r in rows:
+        box.addWidget(r)
+    return box
+
+
+def key_inspector():
+    f = panel("insp")
+    v = QVBoxLayout(f)
+    v.setContentsMargins(14, 10, 14, 10)
+    v.setSpacing(10)
+    top = QHBoxLayout()
+    top.addWidget(heading("Inspector"))
+    top.addStretch(1)
+    top.addWidget(dim("A002_C001.mov"))
+    v.addLayout(top)
+    v.addLayout(tab_row(("VIDEO", "AUDIO", "FILE"), "VIDEO"))
+    v.addLayout(key_section("Transform", [
+        KeyKnob("Zoom", "1.168", .27, "animated", prev=True, next=True),
+        KeyKnob("Position X", "-12.0", .5, "on", prev=True, next=True),
+        KeyKnob("Position Y", "18.0", .51, "on", prev=True, next=True),
+        KeyKnob("Rotation", "0.0°", .5)], animated=True))
+    v.addLayout(key_section("Composite", [KeyKnob("Opacity", "100.0", 1.0, "animated", next=True)], animated=True))
+    v.addLayout(key_section("Audio", [KeyKnob("Volume", "0.0 dB", .75), KeyKnob("Pan", "C", .5)]))
+    hint = QLabel("◆ ADDS OR REMOVES A KEYFRAME AT THE PLAYHEAD. CHANGE A VALUE BETWEEN KEYS AND A NEW KEY IS "
+                  "MADE THERE. RIGHT-CLICK ◆ FOR EASING.")
+    hint.setWordWrap(True)
+    hint.setStyleSheet(f"QLabel {{ color: {theme.TEXT_DIM}; font-size: 10px; }}")
+    v.addWidget(hint)
+    v.addStretch(1)
+    return f
+
+
+# the push-in: keys in seconds of the timeline (the clip runs 21 s to 41 s)
+ZOOM_KEYS = [(24.0, 1.0), (36.0, 1.25)]
+POS_KEYS = [(24.0, (-60.0, 30.0)), (31.4, (-12.0, 18.0)), (36.0, (40.0, 0.0))]
+OPACITY_KEYS = [(38.0, 100.0), (41.0, 0.0)]
+
+
+class KeyPicture(Picture):
+    """The viewer at 31.4 s: the shot zoomed in (1.168), the motion path of its position keys, the frame's edge."""
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.fillRect(self.rect(), QColor("#000000"))
+        w = min(self.width(), self.height() * 16 / 9)
+        r = QRectF((self.width() - w) / 2, (self.height() - w * 9 / 16) / 2, w, w * 9 / 16)
+        k = r.width() / 1920
+        z = 1.168
+        p.save()
+        p.setClipRect(r)
+        zr = QRectF(0, 0, r.width() * z, r.height() * z)
+        zr.moveCenter(r.center() + QPointF(-12 * k, -18 * k))
+        scene(p, zr, 0.55)
+        p.restore()
+        # the motion path: each position key as a point (project pixels, Y up), joined by the eased path
+        pts = [r.center() + QPointF(x * k * 3, -y * k * 3) for _t, (x, y) in POS_KEYS]
+        path = QPainterPath()
+        path.moveTo(pts[0])
+        path.cubicTo(pts[0] + QPointF(30, -6), pts[1] - QPointF(30, -4), pts[1])
+        path.cubicTo(pts[1] + QPointF(30, 4), pts[2] - QPointF(30, 8), pts[2])
+        p.setPen(QPen(QColor(ORANGE), 1.4, Qt.PenStyle.DashLine))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(path)
+        for i, pt in enumerate(pts):
+            p.setPen(QPen(QColor("#000000"), 1))
+            p.setBrush(QColor(ORANGE) if i == 1 else QColor("#FFFFFF"))
+            p.drawEllipse(pt, 6 if i == 1 else 4, 6 if i == 1 else 4)
+        p.setFont(font(10, True))
+        tag = QRectF(pts[1].x() + 10, pts[1].y() - 26, 78, 18)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 170))
+        p.drawRoundedRect(tag, 4, 4)
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(tag, Qt.AlignmentFlag.AlignCenter, "KEY 2 OF 3")
+        # the zoomed frame's edge (the clip's own frame, bigger than the screen) and its handles
+        p.setPen(QPen(QColor(ORANGE), 1, Qt.PenStyle.DashLine))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        edge = zr.intersected(r.adjusted(2, 2, -2, -2))
+        p.drawRect(edge)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(ORANGE))
+        for c in (edge.topLeft(), edge.topRight(), edge.bottomLeft(), edge.bottomRight()):
+            p.drawRect(QRectF(c.x() - 3, c.y() - 3, 6, 6))
+        c = QColor(255, 255, 255, 60)
+        p.setPen(QPen(c, 1))
+        safe = r.adjusted(r.width() * .05, r.height() * .05, -r.width() * .05, -r.height() * .05)
+        for corner, dx, dy in ((safe.topLeft(), 1, 1), (safe.topRight(), -1, 1), (safe.bottomLeft(), 1, -1),
+                               (safe.bottomRight(), -1, -1)):
+            p.drawLine(corner, corner + QPointF(16 * dx, 0))
+            p.drawLine(corner, corner + QPointF(0, 16 * dy))
+
+
+def ease(t: float) -> float:
+    return t * t * (3 - 2 * t)
+
+
+class KeyTimeline(Timeline):
+    """The EDIT timeline with A002_C001's keyframe lane open under V1 (Resolve's keyframe button on the clip):
+    ZOOM as its eased curve, POSITION and OPACITY as diamonds; the right-click menu on the selected zoom key."""
+
+    WEIGHTS = {"KEYS": 2}
+
+    def paintEvent(self, e):
+        global TRACKS
+        old = TRACKS
+        TRACKS = [("V2", "video"), ("V1", "video"), ("KEYS", "keys"), ("A1", "audio"), ("A2", "audio")]
+        try:
+            super().paintEvent(e)
+        finally:
+            TRACKS = old
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        unit = (self.height() - self.RULER - 6) / 6
+        v1 = QRectF(0, self.RULER + 3 + unit, self.width(), unit - 3)
+        lane = QRectF(0, self.RULER + 3 + 2 * unit, self.width(), 2 * unit - 3)
+        # the clip's keyframe button, lit
+        clip = QRectF(self.x_of(21 * FPS) + 1, v1.top() + 3, self.x_of(41 * FPS) - self.x_of(21 * FPS) - 2,
+                      v1.height() - 6)
+        b = QRectF(clip.right() - 20, clip.top() + 1, 14, 14)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(ORANGE))
+        p.drawRoundedRect(b, 3, 3)
+        diamond(p, b.center(), 4, "selected")
+        # the lane: its head, then the clip's span
+        p.fillRect(lane, QColor(theme.DOCK_BOTTOM))
+        head = QRectF(4, lane.top(), self.HEAD - 10, lane.height())
+        p.setBrush(QColor(theme.WIDGET))
+        p.drawRoundedRect(head, 5, 5)
+        p.setPen(QColor(ORANGE))
+        p.setFont(font(10, True))
+        p.drawText(head.adjusted(10, 4, 0, 0), Qt.AlignmentFlag.AlignTop, "KEYFRAMES")
+        span = QRectF(clip.left(), lane.top() + 2, clip.width(), lane.height() - 4)
+        p.setPen(QPen(QColor(theme.PANEL_EDGE), 1))
+        p.setBrush(QColor(theme.ALT_ROW))
+        p.drawRoundedRect(span, 4, 4)
+        rows = ["ZOOM", "POSITION", "OPACITY"]
+        rh = span.height() / 4
+        tops = [span.top(), span.top() + 2 * rh, span.top() + 3 * rh]
+        for i, name in enumerate(rows):
+            y = tops[i]
+            if i:
+                p.setPen(QPen(QColor(theme.PANEL_EDGE), 1))
+                p.drawLine(QPointF(span.left(), y), QPointF(span.right(), y))
+            p.setPen(QColor(theme.TEXT_DIM))          # the parameter's name in the lane's head, at its row
+            p.setFont(font(9, True))
+            p.drawText(QRectF(head.left() + 10, y, head.width() - 14, (2 if i == 0 else 1) * rh),
+                       Qt.AlignmentFlag.AlignVCenter, name)
+        # ZOOM: its curve (eased in and out) between its two keys
+        z0, z1 = ZOOM_KEYS
+        top, bot = span.top() + 8, span.top() + 2 * rh - 8
+        curve = QPainterPath()
+        for n in range(0, 61):
+            t = n / 60
+            x = self.x_of((z0[0] + t * (z1[0] - z0[0])) * FPS)
+            yv = bot - ease(t) * (bot - top)
+            curve.moveTo(x, yv) if n == 0 else curve.lineTo(x, yv)
+        curve.lineTo(self.x_of(41 * FPS) - 2, top)
+        start = QPainterPath()
+        start.moveTo(span.left() + 2, bot)
+        start.lineTo(self.x_of(z0[0] * FPS), bot)
+        p.setPen(QPen(QColor(ORANGE), 1.6))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(start)
+        p.drawPath(curve)
+        diamond(p, QPointF(self.x_of(z1[0] * FPS), top), 5, "on")
+        sel = QPointF(self.x_of(z0[0] * FPS), bot)
+        diamond(p, sel, 6, "selected")
+        # POSITION and OPACITY: diamonds joined by a thin line
+        for i, keys in ((1, POS_KEYS), (2, OPACITY_KEYS)):
+            y = tops[i] + rh / 2 + 4
+            xs = [self.x_of(t * FPS) for t, _v in keys]
+            p.setPen(QPen(QColor(ORANGE), 1))
+            p.drawLine(QPointF(span.left() + 2 if i == 1 else xs[0], y), QPointF(xs[-1], y))
+            for (t, _v), x in zip(keys, xs):
+                diamond(p, QPointF(x, y), 5, "on")
+        # the right-click menu on the selected key
+        items = ["LINEAR", "EASE IN", "EASE OUT", "EASE IN AND OUT", "", "DELETE KEYFRAME"]
+        m = QRectF(span.left() - 182, sel.y() - 60, 170, 6 + 22 * 5 + 9)     # opens left: hides no key
+        p.setPen(QPen(QColor(theme.PANEL_EDGE), 1))
+        p.setBrush(QColor(theme.TAB_FRAME))
+        p.drawRoundedRect(m, 6, 6)
+        y = m.top() + 4
+        for it in items:
+            if not it:
+                p.setPen(QPen(QColor(theme.PANEL_EDGE), 1))
+                p.drawLine(QPointF(m.left() + 8, y + 4), QPointF(m.right() - 8, y + 4))
+                y += 9
+                continue
+            row = QRectF(m.left() + 4, y, m.width() - 8, 22)
+            if it == "EASE IN AND OUT":
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(theme.family_gradient(row.left(), 0, row.right(), 0))
+                p.drawRoundedRect(row, 4, 4)
+            p.setPen(QColor("#FFFFFF" if it == "EASE IN AND OUT" else theme.ON_DARK))
+            p.setFont(font(10, True))
+            p.drawText(row.adjusted(22, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, it)
+            if it == "EASE IN AND OUT":
+                p.drawText(row.adjusted(6, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, "✓")
+            y += 22
+        x = self.x_of(self.playhead)
+        p.setPen(QPen(QColor(ORANGE), 1.6))
+        p.drawLine(QPointF(x, lane.top()), QPointF(x, lane.bottom()))
+
+
+def keyframes_page():
+    body = QWidget()
+    v = QVBoxLayout(body)
+    v.setContentsMargins(0, 0, 0, 0)
+    v.setSpacing(8)
+    top = QHBoxLayout()
+    top.setSpacing(8)
+    pool = media_pool()
+    pool.setFixedWidth(318)
+    top.addWidget(pool)
+    top.addWidget(viewer("Timeline viewer", tc(int(31.4 * FPS)), KeyPicture(0.55),
+                         "A002_C001.mov · ZOOM 1.168 · FIT"), 1)
+    ins = key_inspector()
+    ins.setFixedWidth(350)
+    top.addWidget(ins)
+    v.addLayout(top, 11)
+    tl = panel("tl")
+    tv = QVBoxLayout(tl)
+    tv.setContentsMargins(10, 8, 10, 8)
+    tv.setSpacing(6)
+    tv.addLayout(timeline_bar())
+    tv.addWidget(KeyTimeline(), 1)
+    v.addWidget(tl, 11)
+    return window("VIDEO EDITOR  ·  WEDDING FILM", body, "EDIT", "6 CLIPS · 7 KEYFRAMES ON A002_C001.mov",
+                  "[ / ] PREVIOUS / NEXT KEYFRAME", size=(1640, 1060))
+
+
 theme.set_finish("obsidian")
 style()
 if __name__ == "__main__":        # tools/screenshots.py imports this file for `scene`
@@ -1844,4 +2149,5 @@ if __name__ == "__main__":        # tools/screenshots.py imports this file for `
     shoot(deliver_page(), "3_deliver.png")
     shoot(audio_page(), "4_audio.png")
     shoot(titles_page(), "5_titles.png")
+    shoot(keyframes_page(), "6_keyframes.png")
     print("mock-up written to", out)
