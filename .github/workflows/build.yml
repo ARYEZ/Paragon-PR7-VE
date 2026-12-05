@@ -46,6 +46,15 @@ jobs:
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'msys' }) -join ';'
           python -m pytest -v -rs
+      - name: Engine check (why, when the tests fail)
+        if: failure()
+        shell: pwsh
+        env:
+          PR7VE_MLT: ${{ github.workspace }}\engine
+        run: |
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'msys' }) -join ';'
+          Get-ChildItem engine\lib -Recurse | Select-Object -First 20 | ForEach-Object { $_.FullName }
+          python tools/engine_check.py
       - name: Read back with ffprobe too
         shell: pwsh
         env:
