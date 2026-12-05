@@ -154,3 +154,60 @@ def test_playback_advances_and_stops(win, media):
     win.player.play()                                    # runs to the end, then stops by itself
     assert wait(lambda: not win.player.playing, timeout=5)
     assert win.player.position == 99
+
+
+# ---------------------------------------------------------------------------------------------- DELIVER
+def test_deliver_page_renders_the_in_out_range(win, media, tmp_path, eng):
+    from pr7ve.deliver_page import DeliverPage
+    win.import_media([str(media["bands"])])
+    win.append_media("m1")
+    win.acts["page_deliver"].trigger()                   # Shift+8
+    assert win.page == "DELIVER" and win.pages.currentIndex() == 1
+    assert win.deliver.isAncestorOf(win.viewer_panel)    # the one viewer moved to this page
+    d = win.deliver
+    d.preset_keys["PRORES MASTER"].click()
+    assert d.combos["format"].currentData() == "mov" and d.combos["video"].currentData() == "prores"
+    assert d.combos["audio"].currentData() == "pcm"
+    d.preset_keys["YOUTUBE 1080P"].click()
+    d.combos["video"].setCurrentIndex(d.combos["video"].findData("prores"))      # ProRes in MP4: refused
+    assert d.preset_keys["CUSTOM"].isChecked()
+    d._set(folder=str(tmp_path), name="cut")
+    said = []
+    win.answers["say"] = lambda kind, text: said.append(text)
+    assert d.add_job() is False and "ProRes" in said[-1]
+    d.combos["format"].setCurrentIndex(d.combos["format"].findData("mov"))
+    d.combos["size"].setCurrentIndex(d.combos["size"].findData("854x480"))
+    d.combos["audio"].setCurrentIndex(d.combos["audio"].findData("pcm"))
+    win.seek(20)
+    win.mark(0)
+    win.seek(49)
+    win.mark(1)
+    d.range_inout.setChecked(True)
+    d.open_after.setChecked(True)
+    opened = []
+    win.answers["launch"] = opened.append
+    assert d.add_job() is True
+    assert d.count.text() == "1 JOB" and len(d.rows) == 1 and d.rows[0].state_text() == "WAITING"
+    d.queue.sync = True
+    d.render_key.click()
+    wait(lambda: d.queue.jobs[0].state == "done", 60)
+    out = tmp_path / "cut.mov"
+    back = eng.media(out)
+    assert back.length == 30 and (int(back["width"]), int(back["height"])) == (854, 480)
+    for k in (0, 29):
+        assert close_to(back.picture(k, 320, 180).pixel(160, 90), band(20 + k)), k
+    wait(lambda: opened)
+    assert opened == [("PR7-M", str(out))]               # Open in PR7-M when done
+    assert d.rows[0].state_text() == "DONE · OPEN"
+
+    # the same name again: replacing asks first
+    win.answers["replace_render"] = "cancel"
+    assert d.add_job() is False and len(d.queue.jobs) == 1
+    win.answers["replace_render"] = "replace"
+    assert d.add_job() is True
+
+    # the settings are remembered (not the name: it follows the project)
+    again = DeliverPage(win)
+    assert (again.settings.folder, again.settings.format, again.settings.width) == (str(tmp_path), "mov", 854)
+    win.acts["page_edit"].trigger()
+    assert win.page == "EDIT" and not win.deliver.isAncestorOf(win.viewer_panel)

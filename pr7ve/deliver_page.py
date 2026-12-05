@@ -1,0 +1,477 @@
+"""The DELIVER page (the approved mock-up's): render settings with Resolve's presets on the left, the timeline viewer
+in the middle (the window moves its one viewer here), the render queue on the right.
+
+ADD TO RENDER QUEUE checks the settings (`deliver.problem`), asks before replacing a file that exists, and queues a
+copy of the project as it is; RENDER ALL renders the waiting jobs one after another on a thread (deliver.Queue).
+The rows are redrawn from a timer while rendering; the thread's news (a job finished) reaches the GUI through a
+queued signal. The settings are remembered (the `deliver` setting, JSON).
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QRectF, QStandardPaths, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QPainter
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+                               QLabel, QLineEdit, QMenu, QPushButton, QRadioButton, QScrollArea, QVBoxLayout,
+                               QWidget)
+
+from . import deliver, family, settings, theme, widgets
+from .deliver import AUDIO, FORMATS, PRESETS, SIZES, VIDEO, Settings
+from .inspector import Knob
+from .timeline_view import ORANGE, font
+
+FAILED = "#FF3B5C"                 # the family red, lifted to read on the dark rows
+STATE_TEXT = {"waiting": "WAITING", "rendering": "", "done": "DONE · OPEN", "failed": "FAILED", "stopped": "STOPPED"}
+
+
+def clock(seconds: float) -> str:
+    s = int(round(seconds))
+    return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60:02d}:{s % 60:02d}"
+
+
+class _Bridge(QObject):
+    news = Signal(object)          # (job or None, its state then) from the render thread
+
+
+class JobRow(QWidget):
+    """One queued job, painted: the file name, its state on the right, what it is, the progress bar."""
+
+    def __init__(self, page, job):
+        super().__init__()
+        self.page, self.job = page, job
+        self.setFixedHeight(76)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._menu)
+
+    def state_text(self) -> str:
+        j = self.job
+        if j.state == "rendering":
+            left = j.left
+            return f"{j.fraction * 100:.0f} %" + (f" · {clock(left)} LEFT" if left is not None else "")
+        return STATE_TEXT[j.state]
+
+    def detail(self) -> str:
+        j = self.job
+        if j.state == "done":
+            return f"{j.detail} · done in {clock(j.took)}"
+        if j.note and j.state in ("failed", "rendering"):
+            return j.note
+        return j.detail
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0, 0, 0, -6)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(theme.WIDGET))
+        p.drawRoundedRect(r, 6, 6)
+        p.setFont(font(11.5, True))
+        p.setPen(QColor(theme.TEXT))
+        state = self.state_text()
+        p.setFont(font(10.5, True))
+        sw = p.fontMetrics().horizontalAdvance(state) + 4
+        p.setPen(QColor(FAILED if self.job.state == "failed" else ORANGE))
+        p.drawText(QRectF(r.right() - 12 - sw, r.top() + 8, sw, 18), Qt.AlignmentFlag.AlignRight, state)
+        p.setFont(font(11.5, True))
+        p.setPen(QColor(theme.TEXT))
+        title = p.fontMetrics().elidedText(self.job.title, Qt.TextElideMode.ElideMiddle, int(r.width() - 36 - sw))
+        p.drawText(QRectF(r.left() + 12, r.top() + 8, r.width() - 24, 18), Qt.AlignmentFlag.AlignLeft, title)
+        p.setFont(font(11))
+        p.setPen(QColor(theme.TEXT_DIM))
+        detail = p.fontMetrics().elidedText(self.detail(), Qt.TextElideMode.ElideRight, int(r.width() - 24))
+        p.drawText(QRectF(r.left() + 12, r.top() + 30, r.width() - 24, 18), Qt.AlignmentFlag.AlignLeft, detail)
+        if self.job.state in ("rendering", "done"):
+            bar = QRectF(r.left() + 12, r.bottom() - 14, r.width() - 24, 5)
+            p.setBrush(QColor(theme.BUTTON))
+            p.drawRoundedRect(bar, 2.5, 2.5)
+            done = QRectF(bar.left(), bar.top(), bar.width() * self.job.fraction, bar.height())
+            if done.width() > 1:
+                p.setBrush(theme.family_gradient(done.left(), 0, done.right(), 0))
+                p.drawRoundedRect(done, 2.5, 2.5)
+
+    def mouseDoubleClickEvent(self, _):
+        if self.job.state == "done":
+            self.page.open_file(self.job.settings.path)
+
+    def mousePressEvent(self, e):
+        # "DONE · OPEN" is a link on the row's right
+        if self.job.state == "done" and e.button() == Qt.MouseButton.LeftButton and e.position().x() > self.width() - 110 \
+                and e.position().y() < 30:
+            self.page.open_file(self.job.settings.path)
+
+    def _menu(self, pos):
+        m = QMenu(self)
+        j = self.job
+        if j.state == "done":
+            m.addAction("Open", lambda: self.page.open_file(j.settings.path))
+            m.addAction("Show in Folder", lambda: self.page.show_folder(j.settings.path))
+        if j is not self.page.queue.current:
+            m.addAction("Remove", lambda: self.page.remove(j))
+        m.addAction("Clear Finished Jobs", self.page.clear_finished)
+        m.exec(self.mapToGlobal(pos))
+
+
+class DeliverPage(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.queue = deliver.Queue()
+        self.bridge = _Bridge()
+        self.bridge.news.connect(self._news, Qt.ConnectionType.QueuedConnection)
+        # the state travels with the job: the job object itself may have moved on by the time the GUI reads it
+        self.queue.changed = lambda job: self.bridge.news.emit((job, job and job.state)) \
+            if job is None or job.state != "rendering" else None
+        self.settings = self._load_settings()
+        self._filling = False
+        self._run_started = 0.0
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        lay.addWidget(self._settings_panel())
+        self.viewer_slot = QVBoxLayout()
+        lay.addLayout(self.viewer_slot, 1)
+        lay.addWidget(self._queue_panel())
+        self._timer = QTimer(self, interval=150)
+        self._timer.timeout.connect(self._tick)
+        self.fill()
+
+    # ------------------------------------------------------------------ settings
+    def _load_settings(self) -> Settings:
+        try:
+            s = Settings.from_dict(json.loads(settings.get("deliver", "{}") or "{}"))
+        except (ValueError, TypeError):
+            s = Settings()
+        if not s.folder or not Path(s.folder).is_dir():
+            videos = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.MoviesLocation)
+            s.folder = videos if videos and Path(videos).is_dir() else str(Path.home())
+        s.range = "all"
+        return s
+
+    def _save_settings(self):
+        d = self.settings.to_dict()
+        d.pop("name", None)                          # the name follows the project
+        settings.set("deliver", json.dumps(d))
+
+    def _settings_panel(self):
+        f = QFrame()
+        f.setObjectName("settings")
+        f.setFixedWidth(430)
+        v = QVBoxLayout(f)
+        v.setContentsMargins(16, 12, 16, 12)
+        v.setSpacing(10)
+        v.addWidget(_heading("Render settings"))
+        grid = QGridLayout()
+        grid.setSpacing(6)
+        self.preset_keys = {}
+        group = QButtonGroup(self)
+        for i, name in enumerate(list(PRESETS) + ["CUSTOM"]):
+            k = QPushButton(name)
+            k.setObjectName("preset")
+            k.setCheckable(True)
+            k.setFixedHeight(34)
+            k.setCursor(Qt.CursorShape.PointingHandCursor)
+            k.clicked.connect(lambda _=False, n=name: self.use_preset(n))
+            group.addButton(k)
+            grid.addWidget(k, i // 3, i % 3)
+            self.preset_keys[name] = k
+        v.addLayout(grid)
+        g = QGridLayout()
+        g.setHorizontalSpacing(12)
+        g.setVerticalSpacing(8)
+        self.name_edit = QLineEdit()
+        self.name_edit.textEdited.connect(lambda t: self._set(name=t))
+        folder_row = QHBoxLayout()
+        folder_row.setSpacing(4)
+        self.folder_edit = QLineEdit()
+        self.folder_edit.editingFinished.connect(lambda: self._set(folder=self.folder_edit.text().strip()))
+        folder_row.addWidget(self.folder_edit, 1)
+        browse = widgets.SmallKey("open", "Choose the folder")
+        browse.clicked.connect(self.choose_folder)
+        folder_row.addWidget(browse)
+        self.combos = {}
+
+        def combo(key, items):
+            c = QComboBox()
+            for text, data in items:
+                c.addItem(text, data)
+            c.currentIndexChanged.connect(lambda _i, k=key, c=c: self._set(**{k: c.currentData()}))
+            self.combos[key] = c
+            return c
+
+        rows = [("File name", self.name_edit), ("Location", folder_row),
+                ("Format", combo("format", [(v[0], k) for k, v in FORMATS.items()])),
+                ("Video codec", combo("video", [(v[0], k) for k, v in VIDEO.items()] + [("None (audio only)", "")])),
+                ("Resolution", combo("size", [("Timeline (" + "{w} × {h})", "0x0")] +
+                                     [(deliver.size_text(w, h), f"{w}x{h}") for w, h in SIZES if w])),
+                ("Frame rate", combo("rate", [("", "timeline")])),
+                ("Encoder", combo("hardware", [("Hardware (NVENC) when there", "hw"), ("Software", "sw")])),
+                ("Audio", combo("audio", [(text, k) for k, text in AUDIO.items()]))]
+        for i, (label, w) in enumerate(rows):
+            g.addWidget(_field(label), i, 0)
+            if isinstance(w, QHBoxLayout):
+                g.addLayout(w, i, 1)
+            else:
+                g.addWidget(w, i, 1)
+        v.addLayout(g)
+        self.quality = Knob("Quality", 0, 51, 33, lambda val: f"CRF {51 - round(val)}")
+        self.quality.change.connect(lambda val: self._set(quality=51 - round(val)))
+        v.addWidget(self.quality)
+        rr = QHBoxLayout()
+        rr.addWidget(_field("Range"))
+        self.range_all = QRadioButton("Entire timeline")
+        self.range_inout = QRadioButton("In / out range")
+        rg = QButtonGroup(self)                       # siblings need a group of their own (PR7-HB's lesson)
+        for b in (self.range_all, self.range_inout):
+            rg.addButton(b)
+            rr.addWidget(b)
+        self.range_all.toggled.connect(lambda on: self._set(range="all" if on else "inout"))
+        rr.addStretch(1)
+        v.addLayout(rr)
+        self.open_after = QCheckBox("Open in PR7-M when done")
+        self.open_after.toggled.connect(lambda on: self._set(open_after=on))
+        v.addWidget(self.open_after)
+        v.addStretch(1)
+        self.add_key = QPushButton("ADD TO RENDER QUEUE")
+        self.add_key.setObjectName("primary")
+        self.add_key.setFixedHeight(40)
+        self.add_key.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.add_key.clicked.connect(self.add_job)
+        v.addWidget(self.add_key)
+        return f
+
+    def _queue_panel(self):
+        f = QFrame()
+        f.setObjectName("queue")
+        f.setFixedWidth(380)
+        v = QVBoxLayout(f)
+        v.setContentsMargins(14, 12, 14, 12)
+        v.setSpacing(8)
+        h = QHBoxLayout()
+        h.addWidget(_heading("Render queue"))
+        h.addStretch(1)
+        self.count = _dim()
+        h.addWidget(self.count)
+        v.addLayout(h)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setObjectName("jobs")
+        holder = QWidget()
+        holder.setObjectName("rows")
+        self.rows_lay = QVBoxLayout(holder)
+        self.rows_lay.setContentsMargins(0, 0, 0, 0)
+        self.rows_lay.setSpacing(2)
+        self.rows_lay.addStretch(1)
+        scroll.setWidget(holder)
+        v.addWidget(scroll, 1)
+        self.empty = _dim("Add a render: choose the settings, then ADD TO RENDER QUEUE.")
+        self.empty.setWordWrap(True)
+        v.addWidget(self.empty)
+        self.render_key = QPushButton("RENDER ALL")
+        self.render_key.setObjectName("primary")
+        self.render_key.setFixedHeight(40)
+        self.render_key.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.render_key.clicked.connect(self.render_or_stop)
+        v.addWidget(self.render_key)
+        self.rows: list[JobRow] = []
+        return f
+
+    def fill(self):
+        """Show self.settings in the controls (after a preset, a project change, start-up)."""
+        self._filling = True
+        s, p = self.settings, self.win.project
+        if not self.name_edit.hasFocus():
+            self.name_edit.setText(s.name)
+        self.folder_edit.setText(s.folder)
+        c = self.combos
+        c["format"].setCurrentIndex(c["format"].findData(s.format))
+        c["video"].setCurrentIndex(c["video"].findData(s.video or ""))
+        c["size"].setItemText(0, f"Timeline ({p.width} × {p.height})")
+        c["size"].setCurrentIndex(max(0, c["size"].findData(f"{s.width}x{s.height}")))
+        c["rate"].setItemText(0, f"{p.rate:g} (timeline)")
+        c["hardware"].setCurrentIndex(0 if s.hardware else 1)
+        c["audio"].setCurrentIndex(c["audio"].findData(s.audio))
+        audio_only = s.video is None
+        for key in ("size", "rate", "hardware"):
+            c[key].setEnabled(not audio_only)
+        self.quality.setEnabled(not audio_only and s.video != "prores")
+        self.quality.set_value(51 - s.quality)
+        (self.range_inout if s.range == "inout" else self.range_all).setChecked(True)
+        self.open_after.setChecked(s.open_after)
+        name = deliver.preset_of(s)
+        for n, k in self.preset_keys.items():
+            k.setChecked(n == name)
+        self._filling = False
+
+    def _set(self, **changes):
+        if self._filling:
+            return
+        if "size" in changes:
+            w, h = (int(x) for x in changes.pop("size").split("x"))
+            changes.update(width=w, height=h)
+        if "video" in changes:
+            changes["video"] = changes["video"] or None
+            if changes["video"] is None:
+                changes.update(format="wav", audio="pcm")
+            elif self.settings.format == "wav":
+                changes["format"] = "mp4"
+                if self.settings.audio == "pcm":
+                    changes["audio"] = "aac"
+        if changes.get("format") == "wav":
+            changes.update(video=None, audio="pcm")
+        elif "format" in changes and self.settings.video is None:
+            changes["video"] = "h264"
+        if "hardware" in changes:
+            changes["hardware"] = changes["hardware"] == "hw"
+        changes.pop("rate", None)
+        for k, v in changes.items():
+            setattr(self.settings, k, v)
+        self._save_settings()
+        self.fill()
+
+    def use_preset(self, name: str):
+        if name != "CUSTOM":
+            self.settings = deliver.apply_preset(self.settings, name)
+            self._save_settings()
+        self.fill()
+
+    def choose_folder(self):
+        d = self.win._ask("render_folder", self.settings.folder)
+        if d:
+            self._set(folder=d)
+
+    def project_changed(self):
+        """A new / opened project: the file name follows it."""
+        self.settings.name = self.win.project.name
+        self.fill()
+
+    # ------------------------------------------------------------------ the queue
+    def add_job(self) -> bool:
+        s, p = self.settings, self.win.project
+        why = deliver.problem(s, p, tuple(self.win.marks))
+        if why:
+            self.win._say("warning", why)
+            return False
+        if any(j.settings.path == s.path and j.state in ("waiting", "rendering") for j in self.queue.jobs):
+            self.win._say("warning", f"{s.path.name} is already in the queue.")
+            return False
+        if s.path.exists() and self.win._ask("replace_render", str(s.path)) != "replace":
+            return False
+        self.queue.add(deliver.make_job(p, s, tuple(self.win.marks)))
+        self.refresh()
+        return True
+
+    def render_or_stop(self):
+        if self.queue.running:
+            self.queue.stop()
+        elif self.queue.waiting() or any(j.state in ("failed", "stopped") for j in self.queue.jobs):
+            self.win.player.stop()
+            self._run_started = time.monotonic()
+            self.queue.start()
+            self._timer.start()
+        self.refresh()
+
+    def remove(self, job):
+        self.queue.remove(job)
+        self.refresh()
+
+    def clear_finished(self):
+        self.queue.clear_done()
+        self.refresh()
+
+    def _news(self, news):
+        job, state = news
+        if state == "done" and job.settings.open_after:
+            self.open_file(job.settings.path, player=True)
+        if state == "failed":
+            self.win._say("error", f"{job.title} wasn't rendered: {job.note}")
+        if not self.queue.running:
+            self._timer.stop()
+        self.refresh()
+
+    def _tick(self):
+        for r in self.rows:
+            r.update()
+        self.win._sync()
+        if not self.queue.running:
+            self._timer.stop()
+            self.refresh()
+
+    def refresh(self):
+        jobs = self.queue.jobs
+        if [r.job for r in self.rows] != jobs:
+            for r in self.rows:
+                r.setParent(None)
+                r.deleteLater()
+            self.rows = []
+            for j in jobs:
+                row = JobRow(self, j)
+                self.rows_lay.insertWidget(self.rows_lay.count() - 1, row)
+                self.rows.append(row)
+        for r in self.rows:
+            r.update()
+        self.count.setText(f"{len(jobs)} JOB{'S' if len(jobs) != 1 else ''}")
+        self.empty.setVisible(not jobs)
+        self.render_key.setText("STOP" if self.queue.running else "RENDER ALL")
+        self.win._sync()
+
+    def status(self) -> str | None:
+        """The foot's left text while rendering: "RENDERING 1 OF 2 · 92 FPS"."""
+        j = self.queue.current
+        if j is None or not self.queue.running:
+            return None
+        todo = [x for x in self.queue.jobs if x.state in ("waiting", "rendering")]
+        done = [x for x in self.queue.jobs if x.state == "done" and x.started >= self._run_started]
+        return f"RENDERING {len(done) + 1} OF {len(todo) + len(done)} · {j.fps:.0f} FPS"
+
+    # ------------------------------------------------------------------ opening results
+    def open_file(self, path, player: bool = False):
+        """Open a render: in PR7-M when asked and installed (Resolve's "open when done"), else the default app."""
+        path = str(path)
+        if player:
+            if "launch" in self.win.answers:
+                self.win.answers["launch"](("PR7-M", path))
+                return
+            if family.find("PR7-M") and family.launch("PR7-M", [path]):
+                return
+        if "open_url" in self.win.answers:
+            self.win.answers["open_url"](path)
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
+    def show_folder(self, path):
+        folder = os.path.dirname(str(path))
+        if "open_url" in self.win.answers:
+            self.win.answers["open_url"](folder)
+            return
+        if family.find("PR7-E"):
+            family.launch("PR7-E", [folder])
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
+
+
+def _heading(text):
+    lab = QLabel(text.upper())
+    lab.setProperty("role", "heading")
+    return lab
+
+
+def _field(text):
+    lab = QLabel(text.upper())
+    lab.setProperty("role", "field")
+    lab.setMinimumWidth(96)
+    return lab
+
+
+def _dim(text=""):
+    lab = QLabel(text)
+    lab.setProperty("role", "dim")
+    return lab
+
+
+def folder_dialog(parent, start):
+    return QFileDialog.getExistingDirectory(parent, "Render to", start)

@@ -72,6 +72,28 @@ theme.set_finish("aurora")
 w.restyle()
 app.processEvents()
 w.grab().save(str(out / "1_edit_aurora.png"))
+
+# DELIVER: one render done (real, small and quick), one waiting
+theme.set_finish("obsidian")
+w.restyle()
+renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
+d = w.deliver
+w.show_page("DELIVER")
+d.preset_keys["H.265 SMALL"].click()
+d._set(folder=str(renders), name="Teaser - 30 s")
+d.combos["size"].setCurrentIndex(d.combos["size"].findData("854x480"))
+d.add_job()
+d.queue.sync = True
+d.render_or_stop()
+d.queue.sync = False
+d.preset_keys["PRORES MASTER"].click()
+d._set(name="Wedding film - master")
+d.add_job()
+d.preset_keys["YOUTUBE 1080P"].click()
+d._set(name="Wedding film - final")
+w.mark(0)
+app.processEvents()
+w.grab().save(str(out / "3_deliver.png"))
 w.answers["unsaved"] = "discard"
 w.close()
 print("written to", out)

@@ -13,19 +13,23 @@ from pathlib import Path
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QScrollBar,
-                               QSlider, QVBoxLayout, QWidget)
+                               QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import __version__, build, finish, mlt, settings, theme, widgets
+from .deliver_page import DeliverPage, folder_dialog
 from .inspector import Inspector
 from .player import Player, Scrubber, Viewer
 from .pool import Analyser, MediaPool
 from .project import SUFFIX, EditError, History, Project
 from .timeline_view import ORANGE, TimelineView, timecode
+from .deliver import output_size as deliver_size
 
 MEDIA_FILTER = ("Media (*.mp4 *.mov *.mkv *.avi *.mts *.m2ts *.mxf *.webm *.wmv *.mpg *.mpeg *.m4v *.3gp *.flv "
                 "*.wav *.mp3 *.m4a *.aac *.flac *.ogg *.opus *.wma *.aif *.aiff "
                 "*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp);;All files (*)")
-PAGES = [("timeline", "EDIT"), ("wheels", "COLOR"), ("volume", "AUDIO"), ("render", "DELIVER")]
+# icon, name, Resolve's key, built yet
+PAGES = [("timeline", "EDIT", "Shift+4", True), ("wheels", "COLOR", "Shift+6", False),
+         ("volume", "AUDIO", "Shift+7", False), ("render", "DELIVER", "Shift+8", True)]
 
 
 def panel(name: str) -> QFrame:
@@ -49,13 +53,18 @@ def dim(text: str = "") -> QLabel:
 class PageKey(QWidget):
     """The page buttons along the foot (Resolve's): an icon and a name, the open page lit by the family gradient."""
 
-    def __init__(self, icon, name, on, enabled=True):
+    def __init__(self, icon, name, on, enabled=True, clicked=None):
         super().__init__()
-        self.icon, self.name, self.on = icon, name, on
+        self.icon, self.name, self.on, self.clicked = icon, name, on, clicked
         self.setEnabled(enabled)
         self.setFixedSize(QSize(104, 50))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
         if not enabled:
             self.setToolTip("Not built yet")
+
+    def mousePressEvent(self, e):
+        if self.clicked and e.button() == Qt.MouseButton.LeftButton:
+            self.clicked(self.name)
 
     def paintEvent(self, _):
         from PySide6.QtCore import QRectF
@@ -114,6 +123,8 @@ class MainWindow(QMainWindow):
         lay.setSpacing(0)
         self.header = widgets.Header("VIDEO EDITOR")
         lay.addWidget(self.header)
+        # the pages share one viewer (Resolve's): `show_page` moves its panel into the page shown
+        self.pages = QStackedWidget()
         body = QWidget()
         v = QVBoxLayout(body)
         v.setContentsMargins(10, 10, 10, 8)
@@ -121,11 +132,22 @@ class MainWindow(QMainWindow):
         top = QHBoxLayout()
         top.setSpacing(8)
         top.addWidget(self._pool_panel())
-        top.addWidget(self._viewer_panel(), 1)
+        self.viewer_panel = self._viewer_panel()
+        self.edit_viewer_slot = QVBoxLayout()
+        self.edit_viewer_slot.addWidget(self.viewer_panel)
+        top.addLayout(self.edit_viewer_slot, 1)
         top.addWidget(self._inspector_panel())
         v.addLayout(top, 11)
         v.addWidget(self._timeline_panel(), 9)
-        lay.addWidget(body, 1)
+        self.pages.addWidget(body)
+        holder = QWidget()
+        hv = QVBoxLayout(holder)
+        hv.setContentsMargins(10, 10, 10, 8)
+        self.deliver = DeliverPage(self)
+        hv.addWidget(self.deliver)
+        self.pages.addWidget(holder)
+        self.page = "EDIT"
+        lay.addWidget(self.pages, 1)
         lay.addWidget(self._foot())
 
     def _pool_panel(self):
@@ -279,8 +301,8 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.status_left)
         lay.addStretch(1)
         self.page_keys = []
-        for icon, name in PAGES:
-            k = PageKey(icon, name, name == "EDIT", enabled=name == "EDIT")
+        for icon, name, _key, built in PAGES:
+            k = PageKey(icon, name, name == "EDIT", enabled=built, clicked=self.show_page)
             self.page_keys.append(k)
             lay.addWidget(k)
         lay.addStretch(1)
@@ -360,6 +382,10 @@ class MainWindow(QMainWindow):
         self._act(m, "Mark Out", lambda: self.mark(1), "O", "markout")
         self._act(m, "Clear In and Out", self.clear_marks, "Alt+X", "clearmarks")
         self._act(m, "Loop", self.toggle_loop, "Ctrl+/", "loop", True)
+        m = mb.addMenu("&Workspace")
+        for _icon, name, key, built in PAGES:
+            a = self._act(m, f"{name.title()} Page", lambda n=name: self.show_page(n), key, "page_" + name.lower())
+            a.setEnabled(built)
         m = mb.addMenu("&View")
         fm = m.addMenu("Finish")
         group = QActionGroup(self)
@@ -381,13 +407,19 @@ class MainWindow(QMainWindow):
     def stylesheet(self) -> str:
         return theme.stylesheet() + f"""
 QWidget#central {{ background: {theme.BACKGROUND}; }}
-QFrame#pool, QFrame#viewer, QFrame#insp, QFrame#tl {{ background: {theme.DOCK_TOP};
+QFrame#pool, QFrame#viewer, QFrame#insp, QFrame#tl, QFrame#settings, QFrame#queue {{ background: {theme.DOCK_TOP};
     border: 1px solid {theme.PANEL_EDGE}; border-radius: 8px; }}
 QFrame#foot {{ background: {theme.TAB_FRAME}; border-top: 1px solid {theme.PANEL_EDGE}; }}
 QListView {{ background: transparent; border: none; }}
 QPushButton#bin {{ background: {theme.BUTTON}; color: {theme.ON_DARK}; border: none; border-radius: 4px;
     padding: 3px 8px; font-size: 10.5px; font-weight: 600; }}
 QPushButton#bin:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }}
+QPushButton#preset {{ background: {theme.BUTTON}; color: {theme.ON_DARK}; border: none; border-radius: 6px;
+    font-size: 10.5px; font-weight: 600; }}
+QPushButton#preset:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }}
+QPushButton#primary {{ background: {theme.qss_gradient()}; color: #FFFFFF; border: none; border-radius: 6px;
+    font-weight: 600; }}
+QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transparent; }}
 """
 
     def restyle(self):
@@ -422,6 +454,8 @@ QPushButton#bin:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }
         self.marks = [None, None]
         self.tl.selected.clear()
         self.pool.set_project(p)
+        if hasattr(self, "deliver"):
+            self.deliver.project_changed()
         self._rebuild()
         self.player.seek(0)
         self.tl.fit()
@@ -750,6 +784,23 @@ QPushButton#bin:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }
         self.tl.first = v
         self.tl.update()
 
+    # ================================================================ pages
+    def show_page(self, name: str):
+        """EDIT / DELIVER (COLOR and AUDIO come next): the one viewer moves into the page shown."""
+        built = {n for _i, n, _k, b in PAGES if b}
+        if name not in built:
+            return
+        self.page = name
+        slot = self.deliver.viewer_slot if name == "DELIVER" else self.edit_viewer_slot
+        slot.addWidget(self.viewer_panel)            # adding it elsewhere takes it out of the old slot
+        self.pages.setCurrentIndex(1 if name == "DELIVER" else 0)
+        for k in self.page_keys:
+            k.on = k.name == name
+            k.update()
+        if name == "DELIVER":
+            self.deliver.fill()
+        self._sync()
+
     # ================================================================ status
     def _sync(self):
         p = self.project
@@ -762,9 +813,16 @@ QPushButton#bin:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }
         self.marks_label.setText(("IN " + timecode(a, p.rate) if a is not None else "") +
                                  ("   OUT " + timecode(b, p.rate) if b is not None else ""))
         clips = sum(len(t.clips) for t in p.tracks)
-        self.status_left.setText(f"{len(p.media)} MEDIA · {clips} CLIPS · {len(p.tracks)} TRACKS")
-        self.status_right.setText(f"PLAYBACK {p.rate:g} FPS" + (f" · {self.player.speed:+g}×" if self.player.speed
-                                                                 else ""))
+        rendering = self.deliver.status()
+        self.status_left.setText(rendering or f"{len(p.media)} MEDIA · {clips} CLIPS · {len(p.tracks)} TRACKS")
+        if self.page == "DELIVER":
+            self.status_right.setText(self.deliver.settings.folder)
+            self.viewer_info.setText(("RENDERING · " if rendering else "") +
+                                     "{} × {}".format(*deliver_size(self.deliver.settings, p)))
+        else:
+            self.status_right.setText(f"PLAYBACK {p.rate:g} FPS" + (f" · {self.player.speed:+g}×" if self.player.speed
+                                                                     else ""))
+            self.viewer_info.setText("")
 
     # ================================================================ asking
     def _ask(self, kind: str, payload=None):
@@ -780,6 +838,22 @@ QPushButton#bin:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }
         if kind == "media_paths":
             return QFileDialog.getOpenFileNames(self, "Import media", settings.get("media_folder", folder),
                                                 MEDIA_FILTER)[0]
+        if kind == "render_folder":
+            return folder_dialog(self, payload)
+        if kind == "replace_render":
+            box = QMessageBox(QMessageBox.Icon.Question, "PR7-VE", f"{payload} exists. Replace it with this render?",
+                              parent=self)
+            rep = box.addButton("REPLACE", QMessageBox.ButtonRole.DestructiveRole)
+            box.addButton("CANCEL", QMessageBox.ButtonRole.RejectRole)
+            box.exec()
+            return "replace" if box.clickedButton() is rep else "cancel"
+        if kind == "rendering":
+            box = QMessageBox(QMessageBox.Icon.Question, "PR7-VE",
+                              "A render is running. Stop it and close PR7-VE?", parent=self)
+            stop = box.addButton("STOP AND CLOSE", QMessageBox.ButtonRole.DestructiveRole)
+            box.addButton("KEEP RENDERING", QMessageBox.ButtonRole.RejectRole)
+            box.exec()
+            return "stop" if box.clickedButton() is stop else "cancel"
         if kind == "unsaved":
             box = QMessageBox(QMessageBox.Icon.Question, "PR7-VE", "Save the changes to this project?", parent=self)
             save = box.addButton("SAVE", QMessageBox.ButtonRole.AcceptRole)
@@ -806,8 +880,12 @@ QPushButton#bin:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }
                           "Its engine is MLT with FFmpeg (unmodified), as in Shotcut and Kdenlive.")
 
     def closeEvent(self, e):
+        if self.deliver.queue.running and self._ask("rendering") != "stop":
+            e.ignore()
+            return
         if not self._may_leave():
             e.ignore()
             return
+        self.deliver.queue.stop()
         self.player.stop()
         super().closeEvent(e)
