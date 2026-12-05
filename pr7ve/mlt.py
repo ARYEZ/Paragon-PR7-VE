@@ -59,6 +59,7 @@ def _load():
     if _lib is not None:
         return _lib
     root = engine_dir()
+    modules = data = None
     if root is not None:
         # MLT finds its modules and data (profiles, presets, luma wipes) through these.
         modules = next((d for d in (root / "lib" / "mlt-7", root / "lib" / "mlt") if d.is_dir()), root / "lib" / "mlt")
@@ -72,6 +73,7 @@ def _load():
     _lib = ctypes.CDLL(_library_path(root))
     I, D, S = ctypes.c_int, ctypes.c_double, ctypes.c_char_p
     _sig("mlt_factory_init", _P, S)
+    _sig("mlt_environment_set", I, S, S)
     _sig("mlt_profile_load_string", _P, S)
     _sig("mlt_profile_close", None, _P)
     _sig("mlt_profile_fps", D, _P)
@@ -120,8 +122,12 @@ def _load():
     _sig("mlt_consumer_stop", I, _P)
     _sig("mlt_consumer_is_stopped", I, _P)
     _sig("mlt_consumer_close", None, _P)
-    if not _lib.mlt_factory_init(None):
-        raise EngineMissing("MLT found no modules (MLT_REPOSITORY)")
+    # Windows' MLT works its folders out from the running program (python.exe here) and skips MLT_REPOSITORY:
+    # the modules folder goes in as the argument, the data folder through MLT's own environment afterwards.
+    if not _lib.mlt_factory_init(_b(modules) if modules else None):
+        raise EngineMissing("MLT found no modules")
+    if data:
+        _lib.mlt_environment_set(b"MLT_DATA", _b(data))
     return _lib
 
 

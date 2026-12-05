@@ -32,6 +32,8 @@ jobs:
             mingw-w64-ucrt-x86_64-mlt
             mingw-w64-ucrt-x86_64-ffmpeg
             mingw-w64-ucrt-x86_64-ntldd
+            mingw-w64-ucrt-x86_64-libsamplerate
+            mingw-w64-ucrt-x86_64-libebur128
       - name: Which MLT
         shell: msys2 {0}
         run: pacman -Q mingw-w64-ucrt-x86_64-mlt mingw-w64-ucrt-x86_64-ffmpeg
