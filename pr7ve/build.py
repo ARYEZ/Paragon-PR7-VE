@@ -89,9 +89,11 @@ class Timeline:
             t = {k: clip.get(k) for k in TRANSFORM}
             if any(t[k] != TRANSFORM[k] for k in ("zoom", "x", "y", "rotation")):
                 w, h = eng.width, eng.height
+                sx = w / (self.project.width or w)        # X / Y are in the project's pixels: a render at
+                sy = h / (self.project.height or h)       # another size (or the viewer's) scales them
                 zw, zh = w * t["zoom"], h * t["zoom"]
-                left = (w - zw) / 2 + t["x"]
-                top = (h - zh) / 2 - t["y"]               # Resolve's Y goes up
+                left = (w - zw) / 2 + t["x"] * sx
+                top = (h - zh) / 2 - t["y"] * sy          # Resolve's Y goes up
                 f = eng.filter("affine", background="color:#00000000")      # outside the picture: see-through
                 f["transition.rect"] = f"{left:g} {top:g} {zw:g} {zh:g} 1"
                 f["transition.fix_rotate_x"] = f"{-t['rotation']:g}"     # Resolve's angle turns anticlockwise

@@ -310,8 +310,18 @@ class Producer(Service):
         finally:
             _lib.mlt_frame_close(frame)
 
-    def render(self, path, progress=None, **props) -> None:
-        """Encode the whole producer to `path` with FFmpeg (MLT's avformat consumer); blocks until done."""
+    def set_range(self, first: int, last: int):
+        """Play / render only frames first..last (MLT's in and out points)."""
+        _lib.mlt_producer_set_in_and_out(self.producer_handle, int(first), int(last))
+
+    @property
+    def playtime(self) -> int:
+        """Frames between the in and out points."""
+        return _lib.mlt_producer_get_playtime(self.producer_handle)
+
+    def render(self, path, progress=None, stop=None, **props) -> bool:
+        """Encode the producer (its in..out frames) to `path` with FFmpeg (MLT's avformat consumer); blocks until
+        done. `progress(done, total)` is called as it goes; `stop` (a threading.Event) ends it early: False then."""
         c = _lib.mlt_factory_consumer(self.engine.profile, b"avformat", _b(path))
         if not c:
             raise EngineMissing("no avformat consumer")
@@ -320,20 +330,26 @@ class Producer(Service):
                     "preset": "veryfast", "crf": 20, "frequency": 48000, "channels": 2}
         settings.update(props)
         for k, v in settings.items():
-            _lib.mlt_properties_set(cp, _b(k), _b(v))
+            if v is not None:                      # None: leave that setting out
+                _lib.mlt_properties_set(cp, _b(k), _b(v))
         _lib.mlt_producer_seek(self.producer_handle, 0)
         self["speed"] = 1      # a paused producer (after picture / sound) would end the render at once
         _lib.mlt_consumer_connect(c, _lib.mlt_producer_service(self.producer_handle))
+        total = self.playtime
         try:
             if _lib.mlt_consumer_start(c):
                 raise OSError(f"can't start writing {path}")
             while not _lib.mlt_consumer_is_stopped(c):
+                if stop is not None and stop.is_set():
+                    return False
                 if progress:
-                    progress(int(self["_position"] or 0), self.length)
+                    progress(min(total, int(self["_position"] or 0)), total)
                 time.sleep(0.05)
+            return True
         finally:
             _lib.mlt_consumer_stop(c)
             _lib.mlt_consumer_close(c)
+            self["speed"] = 0
 
 
 class Playlist(Producer):

@@ -13,8 +13,8 @@ jobs:
         with:
           python-version: "3.13"
       - name: MLT and FFmpeg (Ubuntu's)
-        run: sudo apt-get update && sudo apt-get install -y libmlt7 melt ffmpeg
-      - run: python -m pip install pytest PySide6-Essentials
+        run: sudo apt-get update && sudo apt-get install -y libmlt7 melt ffmpeg libegl1 libxkbcommon0 libpulse0
+      - run: python -m pip install -r requirements.txt -r requirements-dev.txt
       - run: python -m pytest -v
 
   windows-engine:
@@ -41,7 +41,7 @@ jobs:
       - name: Stage the engine folder
         shell: msys2 {0}
         run: tools/stage_engine.sh engine
-      - run: python -m pip install pytest PySide6-Essentials
+      - run: python -m pip install -r requirements.txt -r requirements-dev.txt
       - name: Engine tests with python.org's Python (no MSYS2 on PATH)
         shell: pwsh
         env:

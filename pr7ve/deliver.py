@@ -1,0 +1,391 @@
+"""The Deliver page's engine (no Qt): render settings, Resolve's presets, the FFmpeg settings each one means, and the
+render queue.
+
+A job renders a copy of the project as it was when the job was added (Resolve's queue does the same: edits made
+afterwards don't change a waiting job). Each render runs on the queue's thread with an MLT engine of its own at the
+job's size and frame rate (MLT producers aren't shared between threads), into `<name>.part<ext>`, renamed when it's
+complete: a stopped or failed render never leaves a half-written file under the real name.
+
+"Hardware (NVENC) when there": a two-frame test encode with the NVENC encoder says whether this PC can use it (an
+NVIDIA card and driver); otherwise the software encoder does the job and the queue says so.
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from dataclasses import asdict, dataclass, field, replace
+from pathlib import Path
+
+from . import build, mlt
+from .project import Project
+
+FORMATS = {"mp4": ("MP4", ".mp4", "mp4"), "mov": ("QuickTime (MOV)", ".mov", "mov"),
+           "mkv": ("Matroska (MKV)", ".mkv", "matroska"), "wav": ("WAVE (audio only)", ".wav", "wav")}
+VIDEO = {"h264": ("H.264", "libx264", "h264_nvenc"), "h265": ("H.265 (HEVC)", "libx265", "hevc_nvenc"),
+         "prores": ("ProRes 422 HQ", "prores_ks", None), "av1": ("AV1", "libsvtav1", "av1_nvenc")}
+AUDIO = {"aac": "AAC · 320 kb/s · stereo", "pcm": "PCM · 24-bit · stereo", "none": "No audio"}
+SIZES = [(0, 0), (3840, 2160), (2560, 1440), (1920, 1080), (1280, 720), (854, 480)]      # (0, 0) = the timeline's
+# which video / audio codecs each container takes (FFmpeg refuses the rest when it opens the file)
+TAKES = {"mp4": ({"h264", "h265", "av1"}, {"aac", "none"}), "mov": ({"h264", "h265", "prores"}, {"aac", "pcm", "none"}),
+         "mkv": ({"h264", "h265", "av1", "prores"}, {"aac", "pcm", "none"}), "wav": (set(), {"pcm"})}
+
+
+def size_text(w: int, h: int) -> str:
+    names = {2160: "UHD", 1440: "QHD", 1080: "HD", 720: "HD", 480: "SD"}
+    return f"{w} × {h}" + (f" {names[h]}" if h in names else "")
+
+
+@dataclass
+class Settings:
+    name: str = "Untitled"
+    folder: str = ""
+    format: str = "mp4"
+    video: str | None = "h264"        # None: audio only
+    width: int = 0                    # 0: the timeline's size
+    height: int = 0
+    hardware: bool = True             # NVENC when this PC has it
+    audio: str = "aac"
+    quality: int = 18                 # CRF / CQ: lower is better; ProRes ignores it
+    range: str = "all"                # "all" | "inout"
+    open_after: bool = False
+
+    @property
+    def ext(self) -> str:
+        return FORMATS[self.format][1]
+
+    @property
+    def path(self) -> Path:
+        return Path(self.folder) / (self.name + self.ext)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Settings":
+        known = {k: v for k, v in d.items() if k in cls.__dataclass_fields__}
+        return cls(**known)
+
+
+# Resolve's quick-export presets, as the mock-up shows them; CUSTOM keeps whatever is set
+PRESETS = {
+    "YOUTUBE 1080P": dict(format="mp4", video="h264", width=1920, height=1080, audio="aac", quality=18),
+    "YOUTUBE 4K": dict(format="mp4", video="h264", width=3840, height=2160, audio="aac", quality=18),
+    "PRORES MASTER": dict(format="mov", video="prores", width=0, height=0, audio="pcm", quality=18),
+    "H.265 SMALL": dict(format="mp4", video="h265", width=0, height=0, audio="aac", quality=26),
+    "AUDIO ONLY": dict(format="wav", video=None, width=0, height=0, audio="pcm"),
+}
+
+
+def apply_preset(s: Settings, name: str) -> Settings:
+    return replace(s, **PRESETS[name]) if name in PRESETS else s
+
+
+def preset_of(s: Settings) -> str:
+    """The preset these settings are, else CUSTOM."""
+    for name, values in PRESETS.items():
+        if all(getattr(s, k) == v for k, v in values.items()):
+            return name
+    return "CUSTOM"
+
+
+def output_size(s: Settings, project: Project) -> tuple[int, int]:
+    return (s.width, s.height) if s.width and s.height else (project.width, project.height)
+
+
+def describe(s: Settings, project: Project) -> str:
+    """The queue's second line: "H.264 · 1920 × 1080 · AAC"."""
+    if s.video is None:
+        return AUDIO[s.audio]
+    w, h = output_size(s, project)
+    return f"{VIDEO[s.video][0]} · {w} × {h}"
+
+
+def problem(s: Settings, project: Project, marks=(None, None)) -> str | None:
+    """Why these settings can't be rendered (shown before the job goes in the queue), or None."""
+    if not s.name.strip():
+        return "Give the file a name."
+    if any(c in s.name for c in '<>:"/\\|?*'):
+        return 'A file name can\'t hold any of < > : " / \\ | ? *'
+    if not s.folder or not Path(s.folder).is_dir():
+        return "Choose a folder that exists for the render."
+    videos, audios = TAKES[s.format]
+    if s.video is not None and s.video not in videos:
+        return f"{FORMATS[s.format][0]} can't hold {VIDEO[s.video][0]}: choose another format."
+    if s.video is None and s.format != "wav" and s.audio == "none":
+        return "Audio only with no audio would be an empty file."
+    if s.audio not in audios:
+        return f"{FORMATS[s.format][0]} can't hold {AUDIO[s.audio].split(' ·')[0]}: choose another audio setting."
+    if project.length <= 0:
+        return "The timeline is empty."
+    if s.range == "inout" and (marks[0] is None and marks[1] is None):
+        return "Set an In or Out point on the timeline first (I / O)."
+    return None
+
+
+def frame_range(s: Settings, project: Project, marks=(None, None)) -> tuple[int, int]:
+    last = project.length - 1
+    if s.range != "inout":
+        return 0, last
+    a = 0 if marks[0] is None else max(0, min(marks[0], last))
+    b = last if marks[1] is None else max(a, min(marks[1], last))
+    return a, b
+
+
+def consumer_props(s: Settings, encoder: str | None) -> dict:
+    """MLT's avformat consumer settings (FFmpeg's names) for these settings and the video encoder chosen."""
+    p = {"f": FORMATS[s.format][2], "threads": 0, "frequency": 48000, "channels": 2}
+    if s.video is None:
+        p["vn"] = 1
+    else:
+        p["vcodec"] = encoder
+        if encoder in ("libx264", "libx265"):
+            p.update(crf=s.quality, preset="medium", pix_fmt="yuv420p")
+            if encoder == "libx265":
+                p["tag"] = "hvc1"          # Apple players and Windows' Photos need the hvc1 tag in MP4 / MOV
+        elif encoder == "libsvtav1":
+            p.update(crf=min(63, s.quality + 10), preset=8, pix_fmt="yuv420p")
+        elif encoder and encoder.endswith("_nvenc"):
+            p.update(rc="vbr", cq=s.quality, b=0, preset="p5", pix_fmt="yuv420p")
+        elif encoder == "prores_ks":
+            p.update(profile=3, vendor="apl0", pix_fmt="yuv422p10le")         # 3 = 422 HQ
+    if s.audio == "none":
+        p["an"] = 1
+    elif s.audio == "aac":
+        p.update(acodec="aac", ab="320k")
+    else:
+        p["acodec"] = "pcm_s24le"
+    if s.format in ("mp4", "mov"):
+        p["movflags"] = "+faststart"
+    return p
+
+
+_HARDWARE: dict[str, bool] = {}
+_HW_LOCK = threading.Lock()
+
+
+def probe_command(encoder: str) -> list[str]:
+    """The command that tries `encoder`: the frozen exe answers --probe-encoder (app.py), else this module."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--probe-encoder", encoder]
+    return [sys.executable, "-m", "pr7ve.deliver", encoder]
+
+
+def hardware_works(encoder: str) -> bool:
+    """Can this PC encode with `encoder` (an NVENC one)? Asked of a separate process, because without an NVIDIA
+    card FFmpeg fails to open the encoder and MLT can crash on it (a segfault: nothing Python could catch).
+    Remembered for the rest of the run."""
+    with _HW_LOCK:
+        if encoder not in _HARDWARE:
+            try:
+                r = subprocess.run(probe_command(encoder), capture_output=True, timeout=60,
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                _HARDWARE[encoder] = r.returncode == 0
+            except (OSError, subprocess.TimeoutExpired):
+                _HARDWARE[encoder] = False
+        return _HARDWARE[encoder]
+
+
+def try_encoder(encoder: str) -> bool:
+    """Two grey frames through `encoder`, read back: run in the probe process only."""
+    eng = mlt.Engine(256, 144, (25, 1))
+    d = tempfile.mkdtemp(prefix="pr7ve-hw-")
+    out = os.path.join(d, "probe.mp4")
+    try:
+        c = eng.colour("#808080", 2)
+        c["out"] = 1
+        c.render(out, vcodec=encoder, an=1, f="mp4", pix_fmt="yuv420p", preset="p4", crf=None)
+        c.close()
+        if not os.path.exists(out) or os.path.getsize(out) == 0:
+            return False
+        back = eng.media(out)
+        ok = back.length >= 1 and int(back["meta.media.nb_streams"] or 0) >= 1
+        back.close()
+        return ok
+    except (OSError, mlt.EngineMissing):
+        return False
+    finally:
+        eng.close()
+        for f in Path(d).glob("*"):
+            f.unlink()
+        os.rmdir(d)
+
+
+@dataclass
+class Job:
+    settings: Settings
+    project: dict                     # the project as it was when the job was added
+    first: int
+    last: int
+    title: str = ""
+    detail: str = ""
+    state: str = "waiting"            # waiting | rendering | done | failed | stopped
+    done: int = 0                     # frames written
+    started: float = 0.0
+    took: float = 0.0
+    encoder: str = ""
+    note: str = ""                    # "software encoder: no NVENC here", an error
+    id: int = field(default_factory=lambda: next(_ids))
+
+    @property
+    def frames(self) -> int:
+        return self.last - self.first + 1
+
+    @property
+    def fraction(self) -> float:
+        return 1.0 if self.state == "done" else self.done / max(1, self.frames)
+
+    @property
+    def fps(self) -> float:
+        t = time.monotonic() - self.started if self.state == "rendering" else self.took
+        return self.done / t if t > 0 else 0.0
+
+    @property
+    def left(self) -> float | None:
+        """Seconds still to go, once there's a pace to judge by."""
+        f = self.fps
+        return (self.frames - self.done) / f if self.state == "rendering" and f > 0 and self.done > 5 else None
+
+
+def _counter():
+    n = 0
+    while True:
+        n += 1
+        yield n
+
+
+_ids = _counter()
+
+
+def make_job(project: Project, s: Settings, marks=(None, None)) -> Job:
+    first, last = frame_range(s, project, marks)
+    return Job(replace(s), project.to_dict(), first, last, s.path.name, describe(s, project))
+
+
+def render(job: Job, stop: threading.Event | None = None, progress=None):
+    """Render one job here and now (the queue calls it on its thread). Sets the job's state."""
+    s = job.settings
+    project = Project.from_dict(job.project)
+    w, h = output_size(s, project)
+    encoder = None
+    if s.video is not None:
+        soft, hard = VIDEO[s.video][1], VIDEO[s.video][2]
+        encoder = soft
+        if s.hardware and hard:
+            if hardware_works(hard):
+                encoder = hard
+            else:
+                job.note = "Software encoder: this PC has no NVENC."
+    job.encoder = encoder or "audio"
+    final = s.path
+    part = final.with_name(final.stem + ".part" + final.suffix)
+    eng = mlt.Engine(w, h, project.fps)
+    tl = None
+    job.state, job.started, job.done = "rendering", time.monotonic(), 0
+    try:
+        tl = build.Timeline(eng, project)
+        tl.producer.set_range(job.first, job.last)
+
+        def step(done, total):
+            job.done = done
+            if progress:
+                progress(job)
+
+        finished = tl.producer.render(str(part), progress=step, stop=stop, **consumer_props(s, encoder))
+        if not finished:
+            job.state = "stopped"
+            return
+        if not part.exists() or part.stat().st_size == 0:
+            raise OSError("FFmpeg wrote nothing")
+        os.replace(part, final)
+        job.done, job.state = job.frames, "done"
+    except (OSError, mlt.EngineMissing) as e:
+        job.state, job.note = "failed", str(e)
+    finally:
+        job.took = time.monotonic() - job.started
+        if tl is not None:
+            tl.close()
+            for p in tl.sources.values():
+                p.close()
+        eng.close()
+        if job.state != "done" and part.exists():
+            try:
+                part.unlink()
+            except OSError:
+                pass
+        if progress:
+            progress(job)
+
+
+class Queue:
+    """Jobs rendered one at a time on a thread. `changed(job)` is called (from that thread) as they go; `sync = True`
+    renders inline (tests)."""
+
+    def __init__(self):
+        self.jobs: list[Job] = []
+        self.sync = False
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
+        self.current: Job | None = None
+
+    def changed(self, job: Job):          # the window points this at its repaint
+        pass
+
+    def add(self, job: Job):
+        self.jobs.append(job)
+        self.changed(job)
+
+    def remove(self, job: Job):
+        if job is not self.current:
+            self.jobs.remove(job)
+            self.changed(job)
+
+    def clear_done(self):
+        self.jobs = [j for j in self.jobs if j.state not in ("done", "failed", "stopped") or j is self.current]
+        self.changed(None)
+
+    @property
+    def running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive() or (self.sync and self.current is not None)
+
+    def waiting(self) -> list[Job]:
+        return [j for j in self.jobs if j.state == "waiting"]
+
+    def start(self):
+        """Render every waiting job (stopped / failed ones again too, as Resolve's Render All)."""
+        for j in self.jobs:
+            if j.state in ("stopped", "failed"):
+                j.state, j.note, j.done = "waiting", "", 0
+        if self.running:
+            return
+        self._stop.clear()
+        if self.sync:
+            self._run()
+        else:
+            self._thread = threading.Thread(target=self._run, name="pr7ve-render", daemon=True)
+            self._thread.start()
+
+    def _run(self):
+        while not self._stop.is_set():
+            todo = self.waiting()
+            if not todo:
+                break
+            self.current = todo[0]
+            render(self.current, self._stop, self.changed)
+            self.current = None
+        self.current = None
+        self.changed(None)
+
+    def stop(self):
+        """Stop the job being rendered (its half-written file goes); the rest wait."""
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join()
+            self._thread = None
+
+
+if __name__ == "__main__":            # probe_command's process: exit 0 when the encoder works
+    sys.exit(0 if len(sys.argv) > 1 and try_encoder(sys.argv[1]) else 1)
