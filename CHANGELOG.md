@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- **The header shows the PR7-VE mark alone**, at the left where the word PARAGON was: PARAGON is off every family app's header (the owner's choice). The window's title, the installer and the app's name are unchanged.
+
 ## 0.3.0
 
 The AUDIO page (Shift+7), as Resolve's Fairlight page. What you hear is what renders: every setting is an MLT / SoX /
