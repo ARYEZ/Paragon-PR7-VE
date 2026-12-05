@@ -5,6 +5,8 @@ QT_SCALE_FACTOR=2 python tools/mockup.py OUT_DIR
 2_color.png     COLOR page: viewer, luma waveform, clips, LIFT / GAMMA / GAIN / OFFSET, curves and LUT (AURORA)
 3_deliver.png   DELIVER page: render settings with presets, viewer, the render queue (OBSIDIAN)
 4_audio.png     AUDIO page: viewer, the chosen track's EQ, loudness, the audio timeline with volume lines, the mixer (OBSIDIAN)
+5_titles.png    EDIT page with titles: the Effects library's TITLES, a lower third in the viewer and on V3, the
+                Inspector's TITLE tab (OBSIDIAN)
 """
 import math
 import os
@@ -1522,6 +1524,313 @@ def audio_page():
                   "M MUTE · S SOLO · ALT+DRAG A FADE")
 
 
+# ----------------------------------------------------------------------------------------------- 5. TITLES
+TITLE_KINDS = [("TEXT", "text"), ("SCROLL", "scroll"), ("LOWER THIRD · LEFT", "lower_left"),
+               ("LOWER THIRD · MIDDLE", "lower_mid"), ("LOWER THIRD · RIGHT", "lower_right"),
+               ("TITLE CARD", "card")]
+
+
+def lower_third(p: QPainter, r: QRectF, name: str, line2: str, align="left", scale=1.0):
+    """A lower third: a translucent onyx band with a thin family-gradient rule, the name and a second line."""
+    h = r.height() * 0.17
+    w = r.width() * 0.42
+    x = {"left": r.left() + r.width() * 0.07, "middle": r.center().x() - w / 2,
+         "right": r.right() - r.width() * 0.07 - w}[align]
+    band = QRectF(x, r.bottom() - r.height() * 0.1 - h, w, h)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(12, 10, 12, 190))
+    p.drawRoundedRect(band, h * 0.08, h * 0.08)
+    rule = QRectF(band.left(), band.top(), max(2.0, band.height() * 0.06), band.height())
+    p.setBrush(theme.family_gradient(0, rule.top(), 0, rule.bottom()))
+    p.drawRect(rule)
+    f = font(max(6, int(h * 0.36)), True)
+    p.setFont(f)
+    p.setPen(QColor("#FFFFFF"))
+    p.drawText(band.adjusted(h * 0.35, h * 0.1, -6, -h * 0.45), Qt.AlignmentFlag.AlignLeft |
+               Qt.AlignmentFlag.AlignVCenter, name)
+    p.setFont(font(max(5, int(h * 0.22))))
+    p.setPen(QColor(244, 180, 154))
+    p.drawText(band.adjusted(h * 0.35, h * 0.55, -6, -h * 0.05), Qt.AlignmentFlag.AlignLeft |
+               Qt.AlignmentFlag.AlignVCenter, line2)
+
+
+class TitlePicture(Picture):
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w = min(self.width(), self.height() * 16 / 9)
+        r = QRectF((self.width() - w) / 2, (self.height() - w * 9 / 16) / 2, w, w * 9 / 16)
+        lower_third(p, r, "EMMA & DANIEL", "June 14 · Lake Como")
+        # the chosen title's box on the viewer (drag it to move, like Resolve's on-screen controls)
+        band = QRectF(r.left() + r.width() * 0.07, r.bottom() - r.height() * 0.27, r.width() * 0.42, r.height() * 0.17)
+        p.setPen(QPen(QColor(ORANGE), 1, Qt.PenStyle.DashLine))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(band.adjusted(-4, -4, 4, 4))
+        p.setBrush(QColor(ORANGE))
+        p.setPen(Qt.PenStyle.NoPen)
+        for c in (band.adjusted(-4, -4, 4, 4).topLeft(), band.adjusted(-4, -4, 4, 4).topRight(),
+                  band.adjusted(-4, -4, 4, 4).bottomLeft(), band.adjusted(-4, -4, 4, 4).bottomRight()):
+            p.drawRect(QRectF(c.x() - 3, c.y() - 3, 6, 6))
+
+
+class TitleTile(QWidget):
+    """An entry in the Effects library: a little preview on onyx and its name (drag it onto the timeline)."""
+
+    def __init__(self, name, kind, selected=False):
+        super().__init__()
+        self.name, self.kind, self.selected = name, kind, selected
+        self.setFixedSize(138, 98)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(3, 3, self.width() - 6, 68)
+        path = QPainterPath()
+        path.addRoundedRect(r, 5, 5)
+        p.setClipPath(path)
+        if self.kind == "card":
+            p.fillRect(r, QColor("#1A1214"))
+        else:
+            p.fillRect(r, QColor("#121014"))
+            g = QLinearGradient(r.topLeft(), r.bottomLeft())
+            g.setColorAt(0, QColor(60, 24, 32))
+            g.setColorAt(1, QColor(28, 18, 22))
+            p.fillRect(r, g)
+        if self.kind.startswith("lower"):
+            lower_third(p, r, "NAME", "Second line", {"lower_left": "left", "lower_mid": "middle",
+                                                       "lower_right": "right"}[self.kind])
+        else:
+            p.setPen(QColor("#FFFFFF"))
+            p.setFont(font(15 if self.kind == "card" else 13, True))
+            if self.kind == "scroll":
+                for i, line in enumerate(("DIRECTED BY", "A. FILMMAKER", "MUSIC", "THE BAND")):
+                    p.setFont(font(7 if i % 2 == 0 else 8, i % 2 == 1))
+                    p.setPen(QColor(244, 180, 154) if i % 2 == 0 else QColor("#FFFFFF"))
+                    p.drawText(QRectF(r.left(), r.top() + 6 + i * 14, r.width(), 14), Qt.AlignmentFlag.AlignCenter,
+                               line)
+            else:
+                p.drawText(r, Qt.AlignmentFlag.AlignCenter, "Aa" if self.kind == "text" else "OUR DAY")
+                if self.kind == "card":
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(theme.family_gradient(r.center().x() - 20, 0, r.center().x() + 20, 0))
+                    p.drawRect(QRectF(r.center().x() - 20, r.center().y() + 13, 40, 2))
+        p.setClipping(False)
+        if self.selected:
+            p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2.5))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(r, 5, 5)
+        p.setPen(QColor(theme.TEXT))
+        p.setFont(font(10, True))
+        p.drawText(QRectF(3, 74, self.width() - 6, 20), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                   self.name)
+
+
+def tab_row(names, on):
+    row = QHBoxLayout()
+    row.setSpacing(14)
+    for t in names:
+        lab = QLabel(t)
+        lab.setStyleSheet(f"QLabel {{ color: {theme.TEXT if t == on else theme.TEXT_DIM}; font-size: 11px; "
+                          f"font-weight: 600; padding-bottom: 4px; border-bottom: 2px solid "
+                          f"{ORANGE if t == on else 'transparent'}; }}")
+        row.addWidget(lab)
+    row.addStretch(1)
+    return row
+
+
+def effects_library():
+    f = panel("fx")
+    v = QVBoxLayout(f)
+    v.setContentsMargins(12, 10, 12, 10)
+    v.setSpacing(8)
+    top = QHBoxLayout()
+    top.addLayout(tab_row(("MEDIA POOL", "EFFECTS"), "EFFECTS"), 1)
+    v.addLayout(top)
+    search = QLineEdit()
+    search.setPlaceholderText("Search effects")
+    v.addWidget(search)
+    cats = QHBoxLayout()
+    cats.setSpacing(6)
+    for b in ("TRANSITIONS", "TITLES", "GENERATORS"):
+        lab = QLabel(b)
+        on = b == "TITLES"
+        lab.setStyleSheet(f"QLabel {{ background: {theme.qss_gradient() if on else theme.BUTTON}; color: "
+                          f"{'#FFFFFF' if on else theme.ON_DARK}; border-radius: 4px; padding: 3px 8px; "
+                          f"font-size: 10.5px; font-weight: 600; }}")
+        cats.addWidget(lab)
+    cats.addStretch(1)
+    v.addLayout(cats)
+    g = QGridLayout()
+    g.setSpacing(4)
+    for i, (name, kind) in enumerate(TITLE_KINDS):
+        g.addWidget(TitleTile(name, kind, selected=kind == "lower_left"), i // 2, i % 2)
+    v.addLayout(g)
+    v.addWidget(dim("DRAG A TITLE ONTO THE TIMELINE"))
+    v.addStretch(1)
+    return f
+
+
+class Swatches(QWidget):
+    """Text colour: the chosen one large, then a row of quick picks; the last opens the colour picker."""
+
+    def __init__(self, chosen="#FFFFFF"):
+        super().__init__()
+        self.chosen = chosen
+        self.setFixedHeight(24)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setFont(font(10, True))
+        p.setPen(QColor(theme.TEXT_DIM))
+        p.drawText(QRectF(0, 0, 92, self.height()), Qt.AlignmentFlag.AlignVCenter, "COLOR")
+        x = 96
+        for i, c in enumerate(("#FFFFFF", "#F4E9E2", "#F4B49A", "#FF7A1A", "#F4353A", "#DE0639", "#F06292",
+                               "#1A1416")):
+            r = QRectF(x + i * 22, 4, 16, 16)
+            p.setPen(QPen(QColor(theme.PANEL_EDGE), 1))
+            p.setBrush(QColor(c))
+            p.drawRoundedRect(r, 3, 3)
+            if c == self.chosen:
+                p.setPen(QPen(QColor(ORANGE), 2))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(r.adjusted(-2, -2, 2, 2), 4, 4)
+        r = QRectF(x + 8 * 22, 4, 16, 16)
+        p.setPen(QPen(QColor(theme.TEXT_DIM), 1.2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, 3, 3)
+        p.drawText(r, Qt.AlignmentFlag.AlignCenter, "…")
+
+
+def combo_row(label, items, value):
+    row = QHBoxLayout()
+    row.setSpacing(4)
+    lab = QLabel(label)
+    lab.setFixedWidth(92)
+    lab.setStyleSheet(f"QLabel {{ color: {theme.TEXT_DIM}; font-size: 10px; font-weight: 600; }}")
+    row.addWidget(lab)
+    c = QComboBox()
+    c.addItems(items)
+    c.setCurrentText(value)
+    row.addWidget(c, 1)
+    return row
+
+
+def align_row():
+    row = QHBoxLayout()
+    row.setSpacing(4)
+    lab = QLabel("ALIGN")
+    lab.setFixedWidth(92)
+    lab.setStyleSheet(f"QLabel {{ color: {theme.TEXT_DIM}; font-size: 10px; font-weight: 600; }}")
+    row.addWidget(lab)
+    for i, t in enumerate(("LEFT", "CENTRE", "RIGHT")):
+        b = QPushButton(t)
+        b.setCheckable(True)
+        b.setChecked(i == 0)
+        b.setObjectName("split")
+        row.addWidget(b)
+    row.addStretch(1)
+    return row
+
+
+def title_inspector():
+    f = panel("insp")
+    v = QVBoxLayout(f)
+    v.setContentsMargins(14, 10, 14, 10)
+    v.setSpacing(8)
+    top = QHBoxLayout()
+    top.addWidget(heading("Inspector"))
+    top.addStretch(1)
+    top.addWidget(dim("LOWER THIRD · LEFT"))
+    v.addLayout(top)
+    v.addLayout(tab_row(("TITLE", "VIDEO", "FILE"), "TITLE"))
+    text = QLabel("EMMA & DANIEL\nJune 14 · Lake Como")
+    text.setStyleSheet(f"QLabel {{ background: {theme.WIDGET}; color: {theme.TEXT}; border: 1px solid "
+                       f"{ORANGE}; border-radius: 5px; padding: 6px 8px; font-size: 12px; }}")
+    v.addWidget(text)
+    box = QVBoxLayout()
+    box.setSpacing(4)
+    box.addLayout(combo_row("FONT", ["Inter", "Bebas Neue", "Georgia"], "Inter"))
+    box.addLayout(combo_row("STYLE", ["Regular", "SemiBold", "Bold", "Italic"], "SemiBold"))
+    v.addLayout(box)
+    v.addWidget(Swatches())
+    v.addWidget(Knob("Size", "64", .4))
+    v.addWidget(Knob("Tracking", "0.0", .5))
+    v.addWidget(Knob("Line spacing", "1.10", .45))
+    v.addLayout(align_row())
+    v.addLayout(section("Position", [Knob("Position X", "-610", .2, key=True), Knob("Position Y", "-300", .3)]))
+    v.addLayout(section("Background", [Knob("Opacity", "75 %", .75), Knob("Corner", "4", .1)]))
+    v.addLayout(section("Drop shadow", [Knob("Distance", "4", .2), Knob("Softness", "8", .3)]))
+    v.addStretch(1)
+    return f
+
+
+class TitleTimeline(Timeline):
+    """The EDIT timeline with a V3 track: the lower third over the ceremony shot."""
+
+    def paintEvent(self, e):
+        global TRACKS
+        old = TRACKS
+        TRACKS = [("V3", "video")] + old
+        try:
+            super().paintEvent(e)
+        finally:
+            TRACKS = old
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        lane_h = (self.height() - self.RULER - 6) / 5
+        lane = QRectF(0, self.RULER + 3, self.width(), lane_h - 3)
+        t = QRectF(self.x_of(28 * FPS), lane.top() + 3, self.x_of(36 * FPS) - self.x_of(28 * FPS), lane.height() - 6)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(theme.family_gradient(t.left(), 0, t.right(), 0, brightness=theme.DIM))
+        p.drawRoundedRect(t, 4, 4)
+        p.setPen(QPen(theme.family_gradient(t.left(), 0, t.right(), 0), 2.5))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(t, 4, 4)
+        p.setPen(QColor("#FFFFFF"))
+        p.setFont(font(11, True))
+        p.drawText(t.adjusted(8, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, "T  EMMA & DANIEL")
+        # fade handles of the title (its opacity fades in / out over 12 frames)
+        for x in (t.left() + 12 * self.x_scale(), t.right() - 12 * self.x_scale()):
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#FFFFFF"))
+            p.drawRect(QRectF(x - 3, t.top() + 2, 6, 6))
+        x = self.x_of(self.playhead)
+        p.setPen(QPen(QColor(ORANGE), 1.6))
+        p.drawLine(QPointF(x, self.RULER - 2), QPointF(x, self.height()))
+
+    def x_scale(self):
+        return (self.width() - self.HEAD - 10) / (self.end - self.start)
+
+
+def titles_page():
+    body = QWidget()
+    v = QVBoxLayout(body)
+    v.setContentsMargins(0, 0, 0, 0)
+    v.setSpacing(8)
+    top = QHBoxLayout()
+    top.setSpacing(8)
+    lib = effects_library()
+    lib.setFixedWidth(318)
+    top.addWidget(lib)
+    top.addWidget(viewer("Timeline viewer", tc(int(31.4 * FPS)), TitlePicture(0.55, title=None),
+                         "LOWER THIRD · LEFT · FIT"), 1)
+    ins = title_inspector()
+    ins.setFixedWidth(350)
+    top.addWidget(ins)
+    v.addLayout(top, 12)
+    tl = panel("tl")
+    tv = QVBoxLayout(tl)
+    tv.setContentsMargins(10, 8, 10, 8)
+    tv.setSpacing(6)
+    tv.addLayout(timeline_bar())
+    tv.addWidget(TitleTimeline(), 1)
+    v.addWidget(tl, 9)
+    return window("VIDEO EDITOR  ·  WEDDING FILM", body, "EDIT", "7 CLIPS · 1 TITLE · 5 TRACKS",
+                  "DOUBLE-CLICK A TITLE TO EDIT ITS TEXT")
+
+
 theme.set_finish("obsidian")
 style()
 if __name__ == "__main__":        # tools/screenshots.py imports this file for `scene`
@@ -1534,4 +1843,5 @@ if __name__ == "__main__":        # tools/screenshots.py imports this file for `
     style()
     shoot(deliver_page(), "3_deliver.png")
     shoot(audio_page(), "4_audio.png")
+    shoot(titles_page(), "5_titles.png")
     print("mock-up written to", out)
