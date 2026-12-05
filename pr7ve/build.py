@@ -16,7 +16,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import mlt
-from .project import GRADE, SOUND, TRANSFORM, Project
+from . import grade
+from .project import SOUND, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
 PICTURES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".tga", ".exr", ".dpx"}
@@ -42,9 +43,11 @@ class Timeline:
     """One build of a project: `producer` plays or renders it. Rebuilt after every edit (it's quick: no file is
     read twice, the media producers are kept in `sources` between builds)."""
 
-    def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None):
+    def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None, ungraded=()):
         self.engine, self.project = engine, project
         self.sources = sources if sources is not None else {}
+        self.ungraded = set(ungraded)     # clips shown without their grade (the COLOR page's "before")
+        self.problems: list[str] = []     # what couldn't be applied (a LUT file gone)
         self.made: list = []              # everything this build made (not the shared sources): closed with it
         self.producer = self._build()
 
@@ -104,13 +107,14 @@ class Timeline:
                 # the affine filter's own opacity doesn't reach the track's composite; brightness's alpha does
                 # (Shotcut's Opacity filter is the same thing)
                 out.append(eng.filter("brightness", level=1, alpha=f"{t['opacity'] / 100:g}"))
-            g = {k: clip.get(k) for k in ("lift", "gamma", "gain")}
-            if any(tuple(g[k]) != GRADE[k] for k in g):
-                f = eng.filter("lift_gamma_gain")
-                for k, v in g.items():
-                    for ch, x in zip("rgb", v):
-                        f[f"{k}_{ch}"] = f"{x:g}"
-                out.append(f)
+            if clip.id not in self.ungraded:
+                try:
+                    lut = grade.lut_file(grade.of(clip))      # the whole grade as one 3D LUT (grade.py)
+                except grade.CubeError as e:
+                    self.problems.append(str(e))              # a LUT file gone or unreadable: the clip plays ungraded
+                    lut = None
+                if lut:
+                    out.append(eng.filter("avfilter.lut3d", **{"av.file": lut, "av.interp": "tetrahedral"}))
         else:
             vol = clip.get("volume")
             if vol != SOUND["volume"]:

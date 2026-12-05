@@ -1,0 +1,261 @@
+"""A clip's colour grade (the COLOR page) as one 3D LUT (no Qt, no MLT).
+
+Every correction is a function of the pixel's own red, green and blue, so the whole grade can be sampled on a 33 x 33 x 33
+grid and written as a .cube file; FFmpeg's `lut3d` filter (through MLT's avfilter module) applies it to the clip.
+Viewer, scopes and renders therefore use exactly the same numbers, and the window can preview a drag by applying the
+same table to the frame on screen (`apply`) without rebuilding the timeline.
+
+The order (Resolve's primaries, then curves, then the LUT you chose, as a look in a last node), values 0..1:
+  offset (all levels move) -> temperature / tint (white balance) -> contrast about the pivot ->
+  lift / gain (v * gain + lift * (1 - v): lift moves the blacks, gain the whites) -> gamma (v ** (1 / gamma):
+  the mids) -> saturation (about Rec. 709 luma) -> the Y curve on every channel, then the R / G / B curves ->
+  the .cube file -> clamped to 0..1.
+Neutral: lift / offset 0, gamma / gain 1, contrast / saturation 1, pivot 0.435 (Resolve's), temperature / tint 0,
+curves empty, no LUT. Temperature runs -4000..4000 and tint -100..100 as on Resolve's sliders.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+
+import numpy as np
+
+SIZE = 33
+from .project import GRADE as DEFAULT  # noqa: E402
+CURVES = ("curve_y", "curve_r", "curve_g", "curve_b")
+LUMA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+TEMP_RANGE = 4000.0
+TEMP_STRENGTH = 0.25           # the red and blue gains at full temperature: 1 +- this
+TINT_STRENGTH = 0.25
+
+
+def normal(values: dict) -> dict:
+    """The grade's keys with their defaults filled in, triples and points as tuples (a project read from JSON has
+    lists), numbers as floats: what `neutral`, the cache key and the tests compare."""
+    g = {}
+    for k, d in DEFAULT.items():
+        v = values.get(k, d)
+        if k in CURVES:
+            v = tuple(sorted((float(x), float(y)) for x, y in (v or ())))
+        elif isinstance(d, tuple):
+            v = tuple(float(x) for x in v)
+        elif isinstance(d, float):
+            v = float(v)
+        else:
+            v = str(v or "")
+        g[k] = v
+    return g
+
+
+def of(clip) -> dict:
+    """A clip's grade (`project.Clip`), normalised."""
+    return normal({k: clip.get(k) for k in DEFAULT})
+
+
+def is_straight(points) -> bool:
+    return all(abs(x - y) < 1e-6 for x, y in points)
+
+
+def neutral(g: dict) -> bool:
+    g = normal(g)
+    for k, d in DEFAULT.items():
+        if k in CURVES:
+            if not is_straight(g[k]):
+                return False
+        elif g[k] != d:
+            return False
+    return True
+
+
+# ---------------------------------------------------------------------------------------------------------- curves
+def curve_table(points, n: int = 1024) -> np.ndarray:
+    """A curve through `points` ((x, y) in 0..1; the ends (0, 0) and (1, 1) unless points are given there) as n samples,
+    monotone between points (Fritsch-Carlson), so a curve never overshoots and bands, as Resolve's custom curves don't."""
+    pts = dict((round(x, 6), y) for x, y in points)
+    pts.setdefault(0.0, 0.0)
+    pts.setdefault(1.0, 1.0)
+    xs = np.array(sorted(pts), dtype=np.float64)
+    ys = np.array([pts[x] for x in sorted(pts)], dtype=np.float64)
+    t = np.linspace(0.0, 1.0, n)
+    if len(xs) == 2:
+        return np.clip(np.interp(t, xs, ys), 0, 1).astype(np.float32)
+    h = np.diff(xs)
+    d = np.diff(ys) / h
+    m = np.empty_like(ys)
+    m[0], m[-1] = d[0], d[-1]
+    for i in range(1, len(xs) - 1):
+        if d[i - 1] * d[i] <= 0:
+            m[i] = 0.0
+        else:
+            w1, w2 = 2 * h[i] + h[i - 1], h[i] + 2 * h[i - 1]
+            m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
+    i = np.clip(np.searchsorted(xs, t, side="right") - 1, 0, len(xs) - 2)
+    s = (t - xs[i]) / h[i]
+    h00, h10 = 2 * s ** 3 - 3 * s ** 2 + 1, s ** 3 - 2 * s ** 2 + s
+    h01, h11 = -2 * s ** 3 + 3 * s ** 2, s ** 3 - s ** 2
+    y = h00 * ys[i] + h10 * h[i] * m[i] + h01 * ys[i + 1] + h11 * h[i] * m[i + 1]
+    return np.clip(y, 0, 1).astype(np.float32)
+
+
+def _lookup(table: np.ndarray, v: np.ndarray) -> np.ndarray:
+    n = len(table) - 1
+    return np.interp(np.clip(v, 0, 1) * n, np.arange(n + 1), table).astype(np.float32)
+
+
+# ------------------------------------------------------------------------------------------------------ .cube files
+class CubeError(ValueError):
+    pass
+
+
+def read_cube(path) -> tuple[str, np.ndarray, tuple]:
+    """A .cube file (Adobe / Resolve): (kind, table, (domain min, domain max)); kind "3d" with table[b, g, r, 3] (red
+    changes fastest in the file) or "1d" with table[n, 3]."""
+    size1 = size3 = None
+    lo, hi = np.zeros(3, np.float32), np.ones(3, np.float32)
+    rows = []
+    try:
+        text = open(path, encoding="utf-8", errors="replace").read()
+    except OSError as e:
+        raise CubeError(f"can't read {path}: {e}") from e
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        word = line.split()[0].upper()
+        try:
+            if word == "LUT_3D_SIZE":
+                size3 = int(line.split()[1])
+            elif word == "LUT_1D_SIZE":
+                size1 = int(line.split()[1])
+            elif word == "DOMAIN_MIN":
+                lo = np.array([float(x) for x in line.split()[1:4]], np.float32)
+            elif word == "DOMAIN_MAX":
+                hi = np.array([float(x) for x in line.split()[1:4]], np.float32)
+            elif word in ("TITLE", "LUT_1D_INPUT_RANGE", "LUT_3D_INPUT_RANGE"):
+                if word != "TITLE":
+                    a, b = (float(x) for x in line.split()[1:3])
+                    lo, hi = np.full(3, a, np.float32), np.full(3, b, np.float32)
+            else:
+                rows.append([float(x) for x in line.split()[:3]])
+        except (ValueError, IndexError) as e:
+            raise CubeError(f"{os.path.basename(path)}: can't read the line {line!r}") from e
+    data = np.array(rows, dtype=np.float32)
+    if size3:
+        if data.shape != (size3 ** 3, 3):
+            raise CubeError(f"{os.path.basename(path)}: {len(rows)} values for a {size3}-point 3D LUT")
+        table = data.reshape(size3, size3, size3, 3)          # red changes fastest: [b][g][r]
+        kind = "3d"
+    elif size1:
+        if data.shape != (size1, 3):
+            raise CubeError(f"{os.path.basename(path)}: {len(rows)} values for a {size1}-point 1D LUT")
+        table, kind = data, "1d"
+    else:
+        raise CubeError(f"{os.path.basename(path)}: no LUT_3D_SIZE or LUT_1D_SIZE")
+    return kind, table, (lo, hi)
+
+
+def sample3d(table: np.ndarray, rgb: np.ndarray) -> np.ndarray:
+    """Trilinear lookup of rgb (..., 3, 0..1) in table[b, g, r, 3]."""
+    n = table.shape[0] - 1
+    p = np.clip(rgb, 0, 1) * n
+    i = np.minimum(p.astype(np.int32), n - 1)
+    f = p - i
+    r0, g0, b0 = i[..., 0], i[..., 1], i[..., 2]
+    fr, fg, fb = f[..., 0:1], f[..., 1:2], f[..., 2:3]
+    out = 0
+    for db, wb in ((0, 1 - fb), (1, fb)):
+        for dg, wg in ((0, 1 - fg), (1, fg)):
+            for dr, wr in ((0, 1 - fr), (1, fr)):
+                out = out + table[b0 + db, g0 + dg, r0 + dr] * (wb * wg * wr)
+    return out
+
+
+def _user_lut(path):
+    kind, table, (lo, hi) = read_cube(path)
+
+    def run(rgb):
+        x = (rgb - lo) / np.maximum(hi - lo, 1e-6)
+        if kind == "3d":
+            return sample3d(table, x)
+        return np.stack([_lookup(table[:, c], x[..., c]) for c in range(3)], axis=-1)
+    return run
+
+
+# --------------------------------------------------------------------------------------------------------- the grade
+def run(g: dict, rgb: np.ndarray) -> np.ndarray:
+    """The grade on float RGB values (..., 3) in 0..1."""
+    g = normal(g)
+    v = rgb.astype(np.float32) + np.array(g["offset"], np.float32)
+    t = g["temperature"] / TEMP_RANGE * TEMP_STRENGTH
+    k = g["tint"] / 100.0 * TINT_STRENGTH
+    v = v * np.array([1 + t, 1 - k, 1 - t], np.float32)
+    v = (v - g["pivot"]) * g["contrast"] + g["pivot"]
+    lift, gain = np.array(g["lift"], np.float32), np.array(g["gain"], np.float32)
+    v = v * gain + lift * (1 - v)
+    v = np.maximum(v, 0) ** (1 / np.maximum(np.array(g["gamma"], np.float32), 0.05))
+    y = (v * LUMA).sum(axis=-1, keepdims=True)
+    v = y + (v - y) * g["saturation"]
+    if not is_straight(g["curve_y"]):
+        v = _lookup(curve_table(g["curve_y"]), v)
+    for c, key in enumerate(("curve_r", "curve_g", "curve_b")):
+        if not is_straight(g[key]):
+            v[..., c] = _lookup(curve_table(g[key]), v[..., c])
+    v = np.clip(v, 0, 1)
+    if g["lut"]:
+        v = np.clip(_user_lut(g["lut"])(v), 0, 1)
+    return v.astype(np.float32)
+
+
+def table(g: dict, size: int = SIZE) -> np.ndarray:
+    """The grade sampled on the grid: [b, g, r, 3]."""
+    axis = np.linspace(0.0, 1.0, size, dtype=np.float32)
+    b, gg, r = np.meshgrid(axis, axis, axis, indexing="ij")
+    return run(g, np.stack([r, gg, b], axis=-1))
+
+
+def cube_text(g: dict, size: int = SIZE) -> str:
+    rows = table(g, size).reshape(-1, 3)
+    body = "\n".join(f"{r:.6f} {gg:.6f} {b:.6f}" for r, gg, b in rows.tolist())
+    return f"TITLE \"PR7-VE grade\"\nLUT_3D_SIZE {size}\n{body}\n"
+
+
+def lut_folder() -> str:
+    return os.environ.get("PR7VE_LUTS") or os.path.join(tempfile.gettempdir(), "pr7ve-luts")
+
+
+def key(g: dict) -> str:
+    g = normal(g)
+    stamp = ""
+    if g["lut"]:
+        try:
+            st = os.stat(g["lut"])
+            stamp = f"{st.st_size}:{st.st_mtime_ns}"            # a changed .cube makes a new grade file
+        except OSError:
+            stamp = "missing"
+    return hashlib.sha1(json.dumps([g, stamp], sort_keys=True).encode()).hexdigest()[:20]
+
+
+def lut_file(g: dict) -> str | None:
+    """The .cube file for a grade (made once, kept by its content's hash), or None for a neutral grade. A LUT file
+    that can't be read raises CubeError."""
+    if neutral(g):
+        return None
+    folder = lut_folder()
+    path = os.path.join(folder, f"grade-{key(g)}.cube")
+    if not os.path.exists(path):
+        os.makedirs(folder, exist_ok=True)
+        text = cube_text(g)
+        part = f"{path}.{os.getpid()}.part"
+        with open(part, "w", encoding="ascii", newline="\n") as fh:
+            fh.write(text)
+        os.replace(part, path)
+    return path
+
+
+# ------------------------------------------------------------------------------------------------------- previewing
+def apply(rgb8: np.ndarray, tbl: np.ndarray) -> np.ndarray:
+    """A picture (h, w, 3 uint8) through a grade table: the COLOR page's live preview and its before / after."""
+    out = sample3d(tbl, rgb8.astype(np.float32) / 255.0)
+    return np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8)

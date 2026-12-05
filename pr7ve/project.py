@@ -25,8 +25,10 @@ SUFFIX = ".pr7ve"
 TRANSFORM = {"zoom": 1.0, "x": 0.0, "y": 0.0, "rotation": 0.0, "crop_l": 0.0, "crop_r": 0.0, "crop_t": 0.0,
              "crop_b": 0.0, "opacity": 100.0}
 SOUND = {"volume": 0.0, "pan": 0.0}                    # dB; -1 left .. 1 right
+# the COLOR page's grade (grade.py explains each value; grade.DEFAULT is this table)
 GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1.0), "offset": (0.0, 0.0, 0.0),
-         "saturation": 1.0, "contrast": 1.0, "temperature": 0.0, "tint": 0.0, "lut": ""}
+         "contrast": 1.0, "pivot": 0.435, "saturation": 1.0, "temperature": 0.0, "tint": 0.0,
+         "curve_y": (), "curve_r": (), "curve_g": (), "curve_b": (), "lut": ""}
 
 
 @dataclass
