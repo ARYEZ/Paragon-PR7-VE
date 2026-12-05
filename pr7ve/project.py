@@ -20,6 +20,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from . import keys as keyframes
+from . import speed as retiming
 
 VERSION = 1
 SUFFIX = ".pr7ve"
@@ -72,6 +73,8 @@ TITLE_NAMES = {"text": "Text", "scroll": "Scroll", "lower_left": "Lower third ·
                "lower_middle": "Lower third · middle", "lower_right": "Lower third · right", "card": "Title card",
                "solid": "Solid color"}
 TITLE_MEDIA = "title"            # the built-in media every title clip uses (a picture with no file: any length)
+# a clip's speed (speed.py: the retime map is props["retime"]); pitch = keep the sound's pitch (Pitch Correction)
+SPEED = {"pitch": True}
 GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1.0), "offset": (0.0, 0.0, 0.0),
          "contrast": 1.0, "pivot": 0.435, "saturation": 1.0, "temperature": 0.0, "tint": 0.0,
          "curve_y": (), "curve_r": (), "curve_g": (), "curve_b": (), "lut": ""}
@@ -112,7 +115,7 @@ class Clip:
         return self.start + self.frames
 
     def get(self, key):
-        for table in (TRANSFORM, SOUND, GRADE, TITLE):
+        for table in (TRANSFORM, SOUND, GRADE, TITLE, SPEED):
             if key in table:
                 return self.props.get(key, table[key])
         return self.props.get(key)
@@ -269,6 +272,13 @@ class Project:
         m = self.media.get(c.media)
         return m is not None and m.kind == "title"
 
+    def span(self, c: Clip) -> int:
+        """How many frames the clip's media gives (retimed frames for a retimed clip: speed.py)."""
+        m = self.media[c.media]
+        if m.still:
+            return 10 ** 9
+        return retiming.total(c, m.frames) if retiming.retimed(c) else m.frames
+
     def files(self) -> list[Media]:
         """The media the pool shows (not the built-in title media)."""
         return [m for m in self.media.values() if m.kind == "file"]
@@ -387,7 +397,7 @@ class Project:
             else:
                 nxt = min([x.start for x in others if x.start >= gc.end] + [10 ** 9])
                 lo = -(gc.frames - 1)
-                room = 10 ** 9 if m.still else m.frames - 1 - gc.src_out
+                room = 10 ** 9 if m.still else self.span(gc) - 1 - gc.src_out
                 hi = room if ripple else min(room, nxt - gc.end)
             limit = max(lo, min(hi, limit))
         for gt, gc in group:
@@ -545,7 +555,7 @@ class Project:
             return 0
         a = prev[0]
         ma, mb = self.media[a.media], self.media[c.media]
-        room_a = 10 ** 6 if ma.still else ma.frames - 1 - a.src_out       # source left after the cut
+        room_a = 10 ** 6 if ma.still else self.span(a) - 1 - a.src_out     # source left after the cut
         room_b = 10 ** 6 if mb.still else c.src_in                          # source before the cut
         return 2 * max(0, min(c.dissolve // 2, room_a, room_b, a.frames // 2, c.frames // 2))
 
@@ -591,6 +601,74 @@ class Project:
 
     def move_key(self, clip_id: str, param: str, rel: int, to: int) -> int:
         return keyframes.move(self._key_clip(clip_id), param, rel, to)
+
+    # ------------------------------------------------------------------ speed (speed.py)
+    RETIME_OPS = {"segment": retiming.set_segment, "reverse": retiming.reverse_segment,
+                  "freeze": retiming.freeze_segment, "add_point": retiming.add_point,
+                  "remove_point": retiming.remove_point, "move_point": retiming.move_point}
+
+    def retime(self, clip_id: str, op: str, frame: int, *args, ripple: bool = True) -> int:
+        """A retime control on the clip at timeline frame `frame` (its segment / speed point there), done to its linked
+        sound alike. The clip gets longer or shorter: with `ripple` what follows on its tracks moves with its end
+        (Resolve's Ripple Sequence), else it may only grow into the space after it (it shows less of its footage
+        then). Returns the frames it grew."""
+        group = [self.find(i) for i in self.linked([clip_id])]
+        for t, c in group:
+            self._writable(t)
+            if self.media[c.media].still:
+                raise EditError("a picture or a title has no speed to change")
+        fn = self.RETIME_OPS[op]
+        before = {c.id: (copy.deepcopy(c.props), c.src_in, c.src_out) for _t, c in group}
+        grew = 0
+        for _t, c in group:
+            out = fn(c, frame - c.start, *args)
+            if op in ("segment", "remove_point"):
+                grew = out
+        if op == "move_point":
+            return 0
+        return self._settle(group, before, grew, ripple)
+
+    def change_speed(self, clip_id: str, pct: float, reverse: bool = False, freeze_frame: int | None = None,
+                     ripple: bool = True, pitch: bool | None = None) -> int:
+        """Change Clip Speed (R): the whole clip at one speed (its segments become one), or with `freeze_frame` (a
+        timeline frame) that frame held for the clip's length. Linked sound alike; ripple as `retime`."""
+        group = [self.find(i) for i in self.linked([clip_id])]
+        for t, c in group:
+            self._writable(t)
+            if self.media[c.media].still:
+                raise EditError("a picture or a title has no speed to change")
+        before = {c.id: (copy.deepcopy(c.props), c.src_in, c.src_out) for _t, c in group}
+        grew = 0
+        for t, c in group:
+            m = self.media[c.media]
+            if freeze_frame is not None:                    # a held frame (its sound: silence, build.py)
+                retiming.set_clip(c, 100, False, m.frames, freeze_rel=freeze_frame - c.start)
+            else:
+                grew = retiming.set_clip(c, pct, reverse, m.frames)
+            if pitch is not None:
+                c.props["pitch"] = bool(pitch)
+        return self._settle(group, before, grew, ripple)
+
+    def _settle(self, group, before, grew: int, ripple: bool) -> int:
+        """After a retime: the clips' ends moved by `grew`. Ripple moves what follows; else a longer clip stops at the
+        next clip (it shows less of its footage)."""
+        for _t, c in group:
+            c.src_out = min(c.src_out, self.span(c) - 1)
+        grew = min(c.frames - (before[c.id][2] - before[c.id][1] + 1) for _t, c in group)
+        old_end = {c.id: c.start + before[c.id][2] - before[c.id][1] + 1 for _t, c in group}
+        if ripple:
+            for t, c in group:
+                for x in t.clips:
+                    if x is not c and x.start >= old_end[c.id]:
+                        x.start += grew
+        else:
+            room = min(min([x.start for x in t.clips if x is not c and x.start >= old_end[c.id]] + [10 ** 9])
+                       - old_end[c.id] for t, c in group)
+            grew = min(grew, room)
+        for _t, c in group:                        # every linked clip the same length
+            c.src_out = c.src_in + (before[c.id][2] - before[c.id][1] + 1) + grew - 1
+            self.fit_sound(c)
+        return grew
 
     def set_track_props(self, track_id: str, **props) -> None:
         """An audio track's mixer strip (MIX keys)."""
@@ -643,6 +721,8 @@ class Project:
                 for k in ("points", "curve_y", "curve_r", "curve_g", "curve_b"):
                     if k in props:
                         props[k] = tuple(tuple(x) for x in props[k])
+                if "retime" in props:
+                    props["retime"] = tuple(tuple(x) for x in props["retime"])
                 if "keys" in props:
                     props["keys"] = {p: tuple(tuple(x) for x in ks) for p, ks in props["keys"].items()}
                 clips.append(Clip(**c, props=props))

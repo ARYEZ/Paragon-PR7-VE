@@ -50,6 +50,7 @@ jobs:
             mingw-w64-ucrt-x86_64-libebur128
             mingw-w64-ucrt-x86_64-sox
             mingw-w64-ucrt-x86_64-fftw
+            mingw-w64-ucrt-x86_64-rubberband
       - name: Which MLT and FFmpeg
         shell: msys2 {0}
         run: pacman -Q mingw-w64-ucrt-x86_64-mlt mingw-w64-ucrt-x86_64-ffmpeg

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import audio, grade, keys, mlt
+from . import audio, grade, keys, mlt, speed
 from .project import MAIN, MIX, SOUND, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
@@ -136,12 +136,62 @@ class Timeline:
         else:
             first, last = clip.src_in - head, clip.src_out + tail
         wrap = self.engine.playlist()
-        wrap.append(src, first, last)
+        if speed.retimed(clip) and not m.still:
+            self.retimed(wrap, track.kind, clip, first, last)
+        else:
+            wrap.append(src, first, last)
         self.made.append(wrap)
         for f in self.filters(track.kind, clip, head):
             wrap.attach(f)
             self.made.append(f)
         return wrap
+
+    def warped(self, media_id: str, kind: str, pct: float, pitch: bool) -> mlt.Producer:
+        """The media at a speed: MLT's timewarp producer (frame n shows source n x speed; backwards, n shows what frame
+        length-1-n shows forwards), one per media, kind, speed and pitch, kept with the sources."""
+        pitch = bool(pitch) and kind == "audio" and abs(pct) != 100
+        key = (media_id, kind, float(pct), pitch)
+        if key not in self.sources:
+            m = self.project.media[media_id]
+            p = self.engine.media(f"timewarp:{pct / 100:g}:{m.path}")
+            if kind == "video" and m.audio:
+                p["audio_index"] = -1
+            if kind == "audio" and m.video:
+                p["video_index"] = -1
+            if pitch:
+                p["warp_pitch"] = 1              # rubberband keeps the pitch (Pitch Correction)
+            self.sources[key] = p
+        return self.sources[key]
+
+    def retimed(self, wrap: mlt.Playlist, kind: str, clip, first: int, last: int) -> None:
+        """A retimed clip's retimed frames first..last (speed.py) into `wrap`, a segment at a time. Never asks for a
+        frame past the source's last: FFmpeg hands back a wrong picture there (timewarp rounds 99.5 up to 100)."""
+        m = self.project.media[clip.media]
+        last_src = m.frames - 1
+        for a, b, pct, s_a in speed.segments(clip, first, last):
+            n = b - a
+            if pct == 0:                              # a freeze: that frame held (no sound)
+                if kind == "audio":
+                    wrap.gap(n)
+                    continue
+                i = max(0, min(last_src, round(s_a)))
+                wrap.append(self.source(clip.media, kind), i, i)
+                wrap.repeat(wrap.count - 1, n)
+                continue
+            if pct == 100:
+                i = max(0, min(last_src - n + 1, round(s_a)))
+                wrap.append(self.source(clip.media, kind), i, i + n - 1)
+                continue
+            p = self.warped(clip.media, kind, pct, clip.get("pitch"))
+            v = abs(pct) / 100
+            top = int(last_src / v + 1e-6)            # the last forward frame still inside the source
+            f = round(s_a / v)
+            if pct > 0:
+                i = max(0, min(top - n + 1, f))
+            else:
+                length = p.length
+                i = max(length - 1 - top, min(length - n, length - 1 - f))
+            wrap.append(p, i, i + n - 1)
 
     def scroll(self, v: dict, n: int) -> mlt.Producer:
         """A scroll title, `n` frames: its text rises from below the frame until it has left the top. Each frame-sized
