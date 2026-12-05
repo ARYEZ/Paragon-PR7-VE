@@ -21,10 +21,17 @@ cp "$P/bin/ffprobe.exe" "$OUT/bin/" 2>/dev/null || true
 for f in "$OUT"/bin/*.dll "$OUT"/bin/*.exe "$OUT"/lib/mlt-7/*.dll; do
   ntldd -R "$f" | grep -io "[a-z]:[^ ]*ucrt64[\\/]bin[\\/][^ ]*\.dll" || true
 done | sort -u | while read -r dll; do cp -n "$(cygpath -u "$dll")" "$OUT/bin/"; done
-# a module with a missing DLL is skipped by MLT without a word: refuse to stage one
-# (each module's own imports; Windows' API-set names api-ms-win-* / ext-ms-win-* never resolve in ntldd and are fine)
-missing=$(for f in "$OUT"/lib/mlt-7/*.dll; do
-  ntldd "$f" | grep -i "not found" | grep -viE "^\s*(api|ext)-ms-win-" | sed "s|^|$(basename "$f"): |"
-done | sort -u)
-[ -z "$missing" ] || { echo "missing DLLs:"; echo "$missing"; exit 1; }
+# a module with a missing DLL is skipped by MLT without a word: every DLL a module or our DLLs import must be in
+# engine/bin or be Windows' own (System32; api-ms-win-* / ext-ms-win-* are API sets, always there)
+SYS=$(cygpath -u "$SYSTEMROOT")/System32
+missing=""
+for f in "$OUT"/bin/*.dll "$OUT"/lib/mlt-7/*.dll; do
+  for dll in $(ntldd "$f" | awk '{print $1}'); do
+    case "${dll,,}" in api-ms-win-*|ext-ms-win-*) continue;; esac
+    if [ ! -e "$OUT/bin/$dll" ] && [ ! -e "$SYS/$dll" ] && [ ! -e "$SYS/${dll,,}" ]; then
+      missing+="$(basename "$f") needs $dll"$'\n'
+    fi
+  done
+done
+if [ -n "$missing" ]; then echo "missing DLLs:"; printf "%s" "$missing" | sort -u; exit 1; fi
 echo "engine: $(ls "$OUT/bin" | wc -l) DLLs, $(du -sh "$OUT" | cut -f1)"
