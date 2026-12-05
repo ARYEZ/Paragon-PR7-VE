@@ -1,43 +1,26 @@
 """Real media for the tests, written once per session by the engine itself (FFmpeg through MLT's avformat)."""
 import os
+import sys
+import tempfile
+import time
+from pathlib import Path
 
 import pytest
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["PARAGON_FAMILY_FILE"] = os.path.join(tempfile.mkdtemp(prefix="family-"), "finish")  # never the real choice
 
 from pr7ve import mlt  # noqa: E402
+from pr7ve.sample import band  # noqa: E402,F401  (the tests import it from here)
+from pr7ve.sample import write as _write  # noqa: E402
 
 W, H, FPS = 320, 180, (25, 1)
 
 
-def band(n: int) -> tuple[int, int, int]:
-    """The colour of source frame n in a `bands` clip: a new colour every 10 frames."""
-    i = n // 10
-    return (40 + 20 * i) % 256, 200 - 15 * i, 60
-
-
 def close_to(px, rgb, tol=28):
     return all(abs(a - b) <= tol for a, b in zip(px[:3], rgb))
-
-
-def _write(path, segments, freq):
-    eng = mlt.Engine(W, H, FPS)
-    try:
-        pl = eng.playlist()
-        total = 0
-        for colour, frames in segments:
-            pl.append(eng.colour(colour, frames))
-            total += frames
-        tracks = [pl]
-        if freq:
-            tracks.append(eng.tone(freq, total))
-        tl = eng.tractor(tracks)
-        if freq:
-            tl.plant(eng.transition("mix", always_active=1, sum=1), 0, 1)
-        tl["out"] = total - 1
-        tl.render(path, crf=12, **({} if freq else {"an": 1}))     # no tone: a file with no sound at all
-    finally:
-        eng.close()
 
 
 @pytest.fixture(scope="session")
@@ -60,3 +43,27 @@ def eng():
     e = mlt.Engine(W, H, FPS)
     yield e
     e.close()
+
+
+@pytest.fixture(scope="session")
+def qapp(tmp_path_factory):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)           # never the real settings
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path_factory.mktemp("settings")))
+    app = QApplication.instance() or QApplication([])
+    from pr7ve import theme
+    theme.load_fonts()
+    yield app
+
+
+def wait(cond, timeout=10.0, step=0.01):
+    """Spin the Qt event loop until cond() is true."""
+    from PySide6.QtWidgets import QApplication
+    end = time.time() + timeout
+    while time.time() < end:
+        QApplication.processEvents()
+        if cond():
+            return True
+        time.sleep(step)
+    return cond()

@@ -1,0 +1,226 @@
+"""The media pool: imported files as thumbnails in bins, dragged onto the timeline (MEDIA_MIME carries the media id),
+double-clicked to append at the timeline's end. Thumbnails and the audio peaks the timeline draws are read on a
+worker thread with an engine of their own (MLT producers aren't shared between threads)."""
+from __future__ import annotations
+
+import array
+import threading
+
+from PySide6.QtCore import QAbstractListModel, QMimeData, QModelIndex, QObject, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (QHBoxLayout, QListView, QPushButton, QStyle, QStyledItemDelegate, QVBoxLayout,
+                               QWidget)
+
+from . import mlt, theme, widgets
+from .player import to_image
+from .timeline_view import MEDIA_MIME, font, timecode
+
+THUMB = (240, 135)
+
+
+class Analyser(QObject):
+    """Reads each media file once on a thread: a thumbnail (a frame a tenth of the way in) and, for sound, one peak
+    per frame (0..1). `sync = True` does it inline (tests)."""
+
+    done = Signal(str, QImage, list)
+
+    def __init__(self, width: int, height: int, fps: tuple):
+        super().__init__()
+        self.size, self.fps = (width, height), fps
+        self.sync = False
+        self.thumbs: dict[str, QImage] = {}
+        self.peaks: dict[str, list] = {}
+        self.done.connect(self._store, Qt.ConnectionType.QueuedConnection)
+        self._lock = threading.Lock()
+
+    def add(self, media):
+        if self.sync:
+            self._store(media.id, *self._read(media))
+            return
+        threading.Thread(target=lambda: self.done.emit(media.id, *self._read(media)), daemon=True,
+                         name="pr7ve-analyse").start()
+
+    def _read(self, media) -> tuple[QImage, list]:
+        with self._lock:                           # one engine at a time: MLT's factory isn't built for crowds
+            eng = mlt.Engine(*self.size, self.fps)
+            try:
+                img, peaks = QImage(), []
+                if media.video:
+                    p = eng.media(media.path)
+                    at = 0 if media.still else min(p.length - 1, p.length // 10)
+                    img = to_image(p.picture(at, *THUMB))
+                    p.close()
+                if media.audio:
+                    a = eng.media(media.path)
+                    a["video_index"] = -1
+                    for f in range(a.length):
+                        s = a.sound(f, frequency=8000, channels=1)
+                        data = array.array("h", s.s16)
+                        peaks.append(max((abs(x) for x in data), default=0) / 32768)
+                    a.close()
+                return img, peaks
+            except OSError:
+                return QImage(), []
+            finally:
+                eng.close()
+
+    def _store(self, media_id: str, img: QImage, peaks: list):
+        self.thumbs[media_id] = img
+        if peaks:
+            self.peaks[media_id] = peaks
+        self.changed(media_id)
+
+    def changed(self, media_id: str):          # the window points this at its repaint
+        pass
+
+
+class PoolModel(QAbstractListModel):
+    def __init__(self):
+        super().__init__()
+        self.items = []                         # Media, the shown bin's
+        self.thumbs: dict = {}
+
+    def set_items(self, items):
+        self.beginResetModel()
+        self.items = list(items)
+        self.endResetModel()
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.items)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        m = self.items[index.row()]
+        if role == Qt.ItemDataRole.DisplayRole:
+            return m.name
+        if role == Qt.ItemDataRole.UserRole:
+            return m
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return m.path
+        return None
+
+    def flags(self, index):
+        return super().flags(index) | Qt.ItemFlag.ItemIsDragEnabled
+
+    def mimeTypes(self):
+        return [MEDIA_MIME]
+
+    def mimeData(self, indexes):
+        md = QMimeData()
+        if indexes:
+            md.setData(MEDIA_MIME, self.items[indexes[0].row()].id.encode())
+        return md
+
+    def supportedDragActions(self):
+        return Qt.DropAction.CopyAction
+
+
+class ThumbDelegate(QStyledItemDelegate):
+    """The mock-up's thumbnails: the picture in a rounded frame, the length on it, the name under it."""
+
+    def __init__(self, pool):
+        super().__init__()
+        self.pool = pool
+
+    def sizeHint(self, option, index):
+        return QSize(138, 104)
+
+    def paint(self, p, option, index):
+        m = index.data(Qt.ItemDataRole.UserRole)
+        o = option.rect
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(o.left() + 3, o.top() + 3, o.width() - 6, 72)
+        path = QPainterPath()
+        path.addRoundedRect(r, 5, 5)
+        p.setClipPath(path)
+        img = self.pool.analyser.thumbs.get(m.id) if self.pool.analyser else None
+        if img is not None and not img.isNull():
+            p.drawImage(r, img)
+        elif m.video:
+            p.fillRect(r, theme.family_gradient(r.left(), r.top(), r.right(), r.bottom(), brightness=theme.DIM))
+        else:
+            p.fillRect(r, QColor("#2E1A1C"))
+            widgets.draw_icon(p, "volume", QRectF(r.center().x() - 14, r.center().y() - 14, 28, 28),
+                              QColor("#F4B49A"), 1.6)
+        p.setClipping(False)
+        if option.state & QStyle.StateFlag.State_Selected:
+            p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2.5))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(r, 5, 5)
+        if not m.still:
+            p.setFont(font(10, True))
+            badge = QRectF(r.right() - 58, r.bottom() - 18, 54, 15)
+            p.fillRect(badge, QColor(0, 0, 0, 150))
+            p.setPen(QColor(255, 255, 255))
+            p.drawText(badge, Qt.AlignmentFlag.AlignCenter, timecode(m.frames, self.pool.fps)[3:])
+        p.setPen(QColor(theme.TEXT))
+        p.setFont(font(11))
+        name = p.fontMetrics().elidedText(m.name, Qt.TextElideMode.ElideMiddle, o.width() - 6)
+        p.drawText(QRectF(o.left() + 3, o.top() + 80, o.width() - 6, 20),
+                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, name)
+        p.restore()
+
+
+class MediaPool(QWidget):
+    append = Signal(str)          # double-clicked: append this media at the timeline's end
+    import_media = Signal()
+
+    def __init__(self, fps: float = 25):
+        super().__init__()
+        self.fps = fps
+        self.project = None
+        self.analyser: Analyser | None = None
+        self.bin = "MASTER"
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(8)
+        self.bins_row = QHBoxLayout()
+        self.bins_row.setSpacing(6)
+        v.addLayout(self.bins_row)
+        self.model = PoolModel()
+        self.view = QListView()
+        self.view.setViewMode(QListView.ViewMode.IconMode)
+        self.view.setResizeMode(QListView.ResizeMode.Adjust)
+        self.view.setMovement(QListView.Movement.Static)
+        self.view.setSpacing(2)
+        self.view.setUniformItemSizes(True)
+        self.view.setDragEnabled(True)
+        self.view.setDragDropMode(QListView.DragDropMode.DragOnly)
+        self.view.setSelectionMode(QListView.SelectionMode.ExtendedSelection)
+        self.view.setModel(self.model)
+        self.view.setItemDelegate(ThumbDelegate(self))
+        self.view.doubleClicked.connect(lambda i: self.append.emit(i.data(Qt.ItemDataRole.UserRole).id))
+        v.addWidget(self.view, 1)
+
+    def set_project(self, project):
+        self.project = project
+        self.fps = project.rate
+        if self.bin not in project.bins:
+            self.bin = "MASTER"
+        self.refresh()
+
+    def refresh(self):
+        while self.bins_row.count():
+            w = self.bins_row.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        for b in self.project.bins:
+            k = QPushButton(b)
+            k.setObjectName("bin")
+            k.setCheckable(True)
+            k.setChecked(b == self.bin)
+            k.setCursor(Qt.CursorShape.PointingHandCursor)
+            k.clicked.connect(lambda _=False, b=b: self.show_bin(b))
+            self.bins_row.addWidget(k)
+        self.bins_row.addStretch(1)
+        shown = [m for m in self.project.media.values() if self.bin == "MASTER" or m.bin == self.bin]
+        self.model.set_items(shown)
+
+    def show_bin(self, name: str):
+        self.bin = name
+        self.refresh()
+
+    def selected(self) -> list:
+        return [i.data(Qt.ItemDataRole.UserRole) for i in self.view.selectedIndexes()]

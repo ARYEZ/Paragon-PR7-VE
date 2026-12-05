@@ -1,0 +1,248 @@
+"""Playback: frames pulled from the timeline on a thread, shown in the viewer, their sound sent to the default output.
+
+MLT is used from one thread at a time: while playing, only the player's thread touches the timeline; `stop()` waits
+for it before the window rebuilds the timeline or fetches a still frame. The thread keeps to the clock (frames are
+skipped, never slowed, when decoding falls behind, as Resolve's viewer drops frames) and hands each frame and its
+sound to the GUI thread through a queued signal; the GUI writes the sound to a QAudioSink.
+
+J / K / L (Resolve's): L plays forward, again for 2x / 4x / 8x; J the same backwards; K stops. Faster than 1x and
+backwards play no sound, as in Resolve.
+"""
+from __future__ import annotations
+
+import threading
+import time
+
+from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QImage, QPainter, QPen
+from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
+from PySide6.QtWidgets import QWidget
+
+from . import theme
+
+RATE, CHANNELS = 48000, 2
+SPEEDS = [1, 2, 4, 8]
+
+
+def to_image(pic) -> QImage:
+    return QImage(pic.rgba, pic.width, pic.height, pic.width * 4, QImage.Format.Format_RGBA8888).copy()
+
+
+class Player(QObject):
+    shown = Signal(QImage, int)          # a frame and its position
+    _played = Signal(QImage, int, bytes, int)      # frame, position (-1: the end), sound, which play
+    state = Signal(float)                # the speed: 0 = stopped
+
+    def __init__(self, fps: float, audio: bool = True):
+        super().__init__()
+        self.fps = fps
+        self.producer = None
+        self.length = 0
+        self.position = 0
+        self.speed = 0.0
+        self.size = (640, 360)
+        self.loop = False
+        self._thread: threading.Thread | None = None
+        self._halt = threading.Event()
+        self._gen = 0
+        self._played.connect(self._show_played, Qt.ConnectionType.QueuedConnection)
+        self.sink = self.out = None
+        if audio and not QMediaDevices.defaultAudioOutput().isNull():
+            fmt = QAudioFormat()
+            fmt.setSampleRate(RATE)
+            fmt.setChannelCount(CHANNELS)
+            fmt.setSampleFormat(QAudioFormat.SampleFormat.Int16)
+            self.sink = QAudioSink(QMediaDevices.defaultAudioOutput(), fmt, self)
+            self.sink.setBufferSize(RATE * CHANNELS * 2 // 4)        # a quarter second
+
+    # ------------------------------------------------------------------ the timeline
+    def set_producer(self, producer, length: int):
+        self.stop()
+        self.producer, self.length = producer, length
+        self.position = min(self.position, max(0, length - 1))
+
+    def frame_size(self, width: int, height: int):
+        self.size = (max(16, width - width % 2), max(16, height - height % 2))
+
+    # ------------------------------------------------------------------ still frames
+    def seek(self, position: int):
+        """Show one frame (stops playback first)."""
+        self.stop()
+        self.position = max(0, min(position, max(0, self.length - 1)))
+        self.show_current()
+
+    def show_current(self):
+        if self.producer is None or self.length <= 0:
+            self.shown.emit(QImage(), self.position)
+            return
+        pic, _ = self.producer.frame(self.position, *self.size, sound=False)
+        self.shown.emit(to_image(pic), self.position)
+
+    # ------------------------------------------------------------------ playing
+    @property
+    def playing(self) -> bool:
+        return self._thread is not None
+
+    def play(self, speed: float = 1.0):
+        if self.producer is None or self.length <= 0:
+            return
+        self.stop()
+        if speed > 0 and self.position >= self.length - 1:
+            self.position = 0
+        self.speed = speed
+        self._halt.clear()
+        self._gen += 1
+        if self.sink is not None and speed == 1:
+            self.out = self.sink.start()
+        self._thread = threading.Thread(target=self._run, args=(self._gen,), name="pr7ve-player", daemon=True)
+        self._thread.start()
+        self.state.emit(speed)
+
+    def stop(self):
+        if self._thread is not None:
+            self._halt.set()
+            self._thread.join()
+            self._thread = None
+        if self.sink is not None and self.out is not None:
+            self.sink.stop()
+            self.out = None
+        if self.speed:
+            self.speed = 0.0
+            self.state.emit(0.0)
+
+    def toggle(self):
+        self.stop() if self.playing else self.play(1.0)
+
+    def shuttle(self, direction: int):
+        """L (1) / J (-1): start that way, or go faster in it."""
+        if self.playing and (self.speed > 0) == (direction > 0):
+            i = SPEEDS.index(abs(int(self.speed))) if abs(int(self.speed)) in SPEEDS else 0
+            self.play(direction * SPEEDS[min(i + 1, len(SPEEDS) - 1)])
+        else:
+            self.play(float(direction))
+
+    def _run(self, gen: int):
+        start, first = time.monotonic(), self.position
+        sound = self.speed == 1
+        while not self._halt.is_set():
+            due = first + int((time.monotonic() - start) * self.fps * self.speed)
+            if self.speed > 0 and due >= self.length:
+                if not self.loop:
+                    self.position = self.length - 1
+                    break
+                start, first, due = time.monotonic(), 0, 0
+            if self.speed < 0 and due < 0:
+                self.position = 0
+                break
+            if due == self.position and due != first:
+                time.sleep(0.002)           # this frame is shown: wait for the next one's time
+                continue
+            self.position = due
+            pic, snd = self.producer.frame(due, *self.size, sound=sound, frequency=RATE, channels=CHANNELS)
+            self._played.emit(to_image(pic), due, snd.s16 if snd else b"", gen)
+        if not self._halt.is_set():
+            self._played.emit(QImage(), -1, b"", gen)      # reached the end by itself
+
+    def _show_played(self, img: QImage, position: int, pcm: bytes, gen: int):
+        if gen != self._gen or self._thread is None:
+            return                                            # from a play that was stopped since
+        if position < 0:
+            self.stop()
+            self.show_current()
+            return
+        if pcm and self.out is not None:
+            self.out.write(pcm)
+        self.shown.emit(img, position)
+
+
+class Viewer(QWidget):
+    """The picture letterboxed in black with the safe-area corners (the mock-up's viewer)."""
+
+    resized = Signal(int, int)
+
+    def __init__(self, aspect: float = 16 / 9):
+        super().__init__()
+        self.aspect = aspect
+        self.image = QImage()
+        self.setMinimumSize(320, 180)
+
+    def picture_rect(self) -> QRectF:
+        w = min(self.width(), self.height() * self.aspect)
+        return QRectF((self.width() - w) / 2, (self.height() - w / self.aspect) / 2, w, w / self.aspect)
+
+    def set_image(self, img: QImage):
+        self.image = img
+        self.update()
+
+    def resizeEvent(self, e):
+        r = self.picture_rect()
+        dpr = self.devicePixelRatioF()
+        self.resized.emit(int(r.width() * dpr), int(r.height() * dpr))
+        super().resizeEvent(e)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        p.fillRect(self.rect(), QColor("#000000"))
+        r = self.picture_rect()
+        if not self.image.isNull():
+            p.drawImage(r, self.image)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QPen(QColor(255, 255, 255, 60), 1))
+        safe = r.adjusted(r.width() * .05, r.height() * .05, -r.width() * .05, -r.height() * .05)
+        for corner, dx, dy in ((safe.topLeft(), 1, 1), (safe.topRight(), -1, 1), (safe.bottomLeft(), 1, -1),
+                               (safe.bottomRight(), -1, -1)):
+            p.drawLine(corner, corner + QPointF(16 * dx, 0))
+            p.drawLine(corner, corner + QPointF(0, 16 * dy))
+
+
+class Scrubber(QWidget):
+    """The viewer's position bar: the played part in the family gradient, the In-Out range orange."""
+
+    moved = Signal(int)
+
+    def __init__(self):
+        super().__init__()
+        self.length, self.position, self.marks = 1, 0, (None, None)
+        self.setFixedHeight(18)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def set(self, position, length, marks=(None, None)):
+        self.position, self.length, self.marks = position, max(1, length), marks
+        self.update()
+
+    def _track(self) -> QRectF:
+        return QRectF(6, 7, self.width() - 12, 4)
+
+    def _at(self, x) -> int:
+        r = self._track()
+        return int(round(max(0.0, min(1.0, (x - r.left()) / max(1.0, r.width()))) * (self.length - 1)))
+
+    def mousePressEvent(self, e):
+        self.moved.emit(self._at(e.position().x()))
+
+    def mouseMoveEvent(self, e):
+        if e.buttons():
+            self.moved.emit(self._at(e.position().x()))
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = self._track()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(theme.WIDGET))
+        p.drawRoundedRect(r, 2, 2)
+        span = max(1, self.length - 1)
+        a, b = self.marks
+        if a is not None or b is not None:
+            a = 0 if a is None else a
+            b = self.length - 1 if b is None else b
+            p.setBrush(QColor(255, 122, 26, 70))
+            p.drawRect(QRectF(r.left() + r.width() * a / span, r.top() - 2, r.width() * (b - a) / span,
+                              r.height() + 4))
+        done = QRectF(r.left(), r.top(), r.width() * self.position / span, r.height())
+        if done.width() > 0:
+            p.setBrush(theme.family_gradient(done.left(), 0, max(done.right(), done.left() + 1), 0))
+            p.drawRoundedRect(done, 2, 2)
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawEllipse(QPointF(done.right(), r.center().y()), 5.5, 5.5)

@@ -1,0 +1,156 @@
+"""The EDIT page in a real window (offscreen): import, append, drop, blade, transition, inspector, undo, save / open,
+playback; each checked on the frames the timeline gives and on the project file."""
+import json
+
+import pytest
+from conftest import band, close_to, wait
+
+from pr7ve.main_window import MainWindow
+from pr7ve.project import SUFFIX
+
+
+@pytest.fixture
+def win(qapp):
+    w = MainWindow(audio=False)
+    w.analyser.sync = True
+    w.answers["say"] = lambda kind, text: None
+    w.resize(1400, 900)
+    w.show()
+    yield w
+    w.player.stop()
+    w.answers["unsaved"] = "discard"
+    w.close()
+
+
+def px(win, frame, x=None, y=None):
+    p = win.project
+    return win.timeline.producer.picture(frame, 320, 180).pixel(x or 160, y or 90)
+
+
+def test_import_append_and_the_viewer(win, media):
+    added = win.import_media([str(media["bands"]), str(media["red"])])
+    assert [m.name for m in added] == ["bands.mp4", "red.mp4"]
+    assert win.pool.model.rowCount() == 2
+    assert not win.analyser.thumbs["m1"].isNull() and len(win.analyser.peaks["m1"]) == 100
+    assert max(win.analyser.peaks["m1"]) > 0.1
+    win.append_media("m1")
+    win.append_media("m2")
+    assert win.project.length == 160
+    assert [(c.media, c.start) for c in win.project.track("v1").clips] == [("m1", 0), ("m2", 100)]
+    assert [(c.media, c.start) for c in win.project.track("a1").clips] == [("m1", 0), ("m2", 100)]
+    assert close_to(px(win, 35), band(35)) and close_to(px(win, 130), (255, 0, 0))
+    win.seek(130)
+    assert win.player.position == 130 and win.tc.text() == "00:00:05:05"
+    img = win.viewer.image
+    assert not img.isNull()
+    c = img.pixelColor(img.width() // 2, img.height() // 2)
+    assert close_to((c.red(), c.green(), c.blue()), (255, 0, 0))
+
+
+def test_drop_blade_transition_undo(win, media):
+    win.import_media([str(media["bands"]), str(media["red"])])
+    win.tl.place("m1", "v1", 0)                         # as if dropped on V1 at 0: its sound goes to A1
+    win.tl.place("m2", "v1", 40)                        # overwrites 40..99 of the first clip
+    assert [(c.media, c.start, c.src_in, c.src_out) for c in win.project.track("v1").clips] == \
+        [("m1", 0, 0, 39), ("m2", 40, 0, 59)]
+    assert len(win.project.track("a1").clips) == 2
+    win.tl.selected.clear()
+    win.seek(40)
+    win.add_transition()                                 # Ctrl+T at the cut under the playhead
+    red = win.project.track("v1").clips[1]
+    assert red.dissolve == 0                             # the red clip starts at its first frame: no handle
+    assert win.said and "handles" in win.said[-1][1]
+    win.seek(70)
+    win.split()                                          # Ctrl+B with nothing selected: every track
+    assert [c.start for c in win.project.track("v1").clips] == [0, 40, 70]
+    assert [c.start for c in win.project.track("a1").clips] == [0, 40, 70]
+    third = win.project.track("v1").clips[2]
+    win.tl.selected = {third.id}
+    win.add_transition()                                 # red into red: 25 frames, 12 each side
+    assert win.project.track("v1").clips[2].dissolve == 24
+    assert win.project.length == 100
+    win.undo()
+    assert win.project.track("v1").clips[2].dissolve == 0
+    win.undo()
+    assert [c.start for c in win.project.track("v1").clips] == [0, 40]
+    win.redo()
+    assert [c.start for c in win.project.track("v1").clips] == [0, 40, 70]
+
+
+def test_inspector_moves_the_picture(win, media):
+    win.import_media([str(media["red"])])
+    win.append_media("m1")
+    v = win.project.track("v1").clips[0]
+    win.tl.selected = set(win.project.linked([v.id]))      # a click selects the linked sound too
+    win._selection_changed()
+    assert win.inspector.groups["video"].isVisibleTo(win) and win.inspector.groups["audio"].isVisibleTo(win)
+    depth = len(win.history.undo_stack)
+    win._knob_begin()
+    for z in (0.9, 0.7, 0.5):                            # a drag: one Undo step
+        win._knob_change("video", "zoom", z)
+    win._knob_timer.stop()
+    win._rebuild()
+    assert len(win.history.undo_stack) == depth + 1
+    assert close_to(px(win, 10, 5, 5), (0, 0, 0)) and close_to(px(win, 10), (255, 0, 0))
+    win.undo()
+    assert close_to(px(win, 10, 5, 5), (255, 0, 0))
+
+
+def test_delete_ripple_and_locked(win, media):
+    win.import_media([str(media["bands"]), str(media["red"])])
+    win.append_media("m2")
+    win.append_media("m1")
+    first = win.project.track("v1").clips[0]
+    win.tl.selected = set(win.project.linked([first.id]))
+    win.delete(ripple=False)
+    assert [c.start for c in win.project.track("v1").clips] == [60]
+    win.undo()
+    win.tl.selected = set(win.project.linked([first.id]))
+    win.delete(ripple=True)
+    assert [c.start for c in win.project.track("v1").clips] == [0]
+    assert close_to(px(win, 5), band(5))
+    win.edit(lambda p: setattr(p.track("a1"), "locked", True))
+    win.tl.selected = {win.project.track("v1").clips[0].id}
+    said = len(win.said)
+    win.delete(ripple=False)                              # the linked sound is on a locked track
+    assert len(win.said) == said + 1 and "locked" in win.said[-1][1]
+    assert len(win.project.track("v1").clips) == 1
+
+
+def test_save_and_open(win, media, tmp_path):
+    win.import_media([str(media["bands"])])
+    win.append_media("m1")
+    assert win.modified
+    win.answers["save_path"] = str(tmp_path / "wedding")
+    assert win.save()
+    saved = tmp_path / ("wedding" + SUFFIX)
+    assert json.loads(saved.read_text())["media"][0]["path"] == str(media["bands"])
+    assert not win.modified and win.windowTitle().startswith("wedding ")
+    win.new_project()
+    assert win.project.length == 0
+    win.open_project(str(saved))
+    assert win.project.length == 100 and close_to(px(win, 55), band(55))
+    win.edit(lambda p: p.blade(50))
+    win.answers["unsaved"] = "cancel"
+    win.new_project()
+    assert win.project.length == 100                     # cancelled: still there
+
+
+def test_playback_advances_and_stops(win, media):
+    win.import_media([str(media["bands"])])
+    win.append_media("m1")
+    win.seek(0)
+    win.player.play()
+    assert wait(lambda: win.player.position >= 10, timeout=5)
+    assert win.transport["play"].isChecked()
+    win.stop()
+    at = win.player.position
+    assert not win.player.playing and not win.transport["play"].isChecked()
+    assert wait(lambda: True, timeout=0.2) and win.player.position == at
+    img = win.viewer.image
+    c = img.pixelColor(img.width() // 2, img.height() // 2)
+    assert close_to((c.red(), c.green(), c.blue()), band(at))
+    win.seek(95)
+    win.player.play()                                    # runs to the end, then stops by itself
+    assert wait(lambda: not win.player.playing, timeout=5)
+    assert win.player.position == 99

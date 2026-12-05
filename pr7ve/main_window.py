@@ -1,0 +1,813 @@
+"""PR7-VE's window: the EDIT page of the approved mock-up (media pool, timeline viewer, inspector, the timeline) with
+Resolve's menus and keys. One project at a time; every edit goes through `edit(fn, label)`: playback stops, an Undo
+snapshot is taken, fn changes the project, the timeline is rebuilt and the viewer shows the playhead's frame.
+
+Every question goes through `_ask(kind)` and every message through `_say` (tests: `answers`, `said`).
+`analyser.sync = True` reads thumbnails and peaks inline (tests).
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence
+from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QScrollBar,
+                               QSlider, QVBoxLayout, QWidget)
+
+from . import __version__, build, finish, mlt, settings, theme, widgets
+from .inspector import Inspector
+from .player import Player, Scrubber, Viewer
+from .pool import Analyser, MediaPool
+from .project import SUFFIX, EditError, History, Project
+from .timeline_view import ORANGE, TimelineView, timecode
+
+MEDIA_FILTER = ("Media (*.mp4 *.mov *.mkv *.avi *.mts *.m2ts *.mxf *.webm *.wmv *.mpg *.mpeg *.m4v *.3gp *.flv "
+                "*.wav *.mp3 *.m4a *.aac *.flac *.ogg *.opus *.wma *.aif *.aiff "
+                "*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp);;All files (*)")
+PAGES = [("timeline", "EDIT"), ("wheels", "COLOR"), ("volume", "AUDIO"), ("render", "DELIVER")]
+
+
+def panel(name: str) -> QFrame:
+    f = QFrame()
+    f.setObjectName(name)
+    return f
+
+
+def heading(text: str) -> QLabel:
+    lab = QLabel(text.upper())
+    lab.setProperty("role", "heading")
+    return lab
+
+
+def dim(text: str = "") -> QLabel:
+    lab = QLabel(text)
+    lab.setProperty("role", "dim")
+    return lab
+
+
+class PageKey(QWidget):
+    """The page buttons along the foot (Resolve's): an icon and a name, the open page lit by the family gradient."""
+
+    def __init__(self, icon, name, on, enabled=True):
+        super().__init__()
+        self.icon, self.name, self.on = icon, name, on
+        self.setEnabled(enabled)
+        self.setFixedSize(QSize(104, 50))
+        if not enabled:
+            self.setToolTip("Not built yet")
+
+    def paintEvent(self, _):
+        from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QColor, QPainter
+        from .timeline_view import font
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        colour = QColor(theme.TEXT if self.on else theme.TEXT_DIM)
+        if not self.isEnabled():
+            colour.setAlphaF(0.4)
+        widgets.draw_icon(p, self.icon, QRectF(self.width() / 2 - 11, 4, 22, 22), colour, 1.6)
+        p.setPen(colour)
+        p.setFont(font(10.5, True))
+        p.drawText(QRectF(0, 28, self.width(), 14), Qt.AlignmentFlag.AlignCenter, self.name)
+        if self.on:
+            bar = QRectF(self.width() / 2 - 22, self.height() - 4, 44, 3)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(theme.family_gradient(bar.left(), 0, bar.right(), 0))
+            p.drawRoundedRect(bar, 1.5, 1.5)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, project: Project | None = None, audio: bool = True):
+        super().__init__()
+        self.answers: dict = {}
+        self.said: list = []
+        self.path: Path | None = None
+        self.saved_at = 0                       # the Undo depth when last saved
+        self.marks = [None, None]               # In / Out
+        p = project or Project(1920, 1080, (25, 1))
+        self.history = History(p)
+        self.engine = mlt.Engine(p.width, p.height, p.fps)
+        self.sources: dict = {}
+        self.timeline: build.Timeline | None = None
+        self.player = Player(p.rate, audio=audio)
+        self.analyser = Analyser(p.width, p.height, p.fps)
+        self.analyser.changed = lambda _id: (self.pool.view.viewport().update(), self.tl.update())
+        self._dragging_knob = False
+        self.resize(1640, 1000)
+        self._build()
+        self._menus()
+        self.restyle()
+        self._load_project(p)
+
+    @property
+    def project(self) -> Project:
+        return self.history.project
+
+    # ================================================================ building
+    def _build(self):
+        central = QWidget()
+        central.setObjectName("central")
+        self.setCentralWidget(central)
+        lay = QVBoxLayout(central)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.header = widgets.Header("VIDEO EDITOR")
+        lay.addWidget(self.header)
+        body = QWidget()
+        v = QVBoxLayout(body)
+        v.setContentsMargins(10, 10, 10, 8)
+        v.setSpacing(8)
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        top.addWidget(self._pool_panel())
+        top.addWidget(self._viewer_panel(), 1)
+        top.addWidget(self._inspector_panel())
+        v.addLayout(top, 11)
+        v.addWidget(self._timeline_panel(), 9)
+        lay.addWidget(body, 1)
+        lay.addWidget(self._foot())
+
+    def _pool_panel(self):
+        f = panel("pool")
+        f.setFixedWidth(318)
+        v = QVBoxLayout(f)
+        v.setContentsMargins(12, 10, 12, 10)
+        v.setSpacing(8)
+        row = QHBoxLayout()
+        row.addWidget(heading("Media pool"))
+        row.addStretch(1)
+        k = widgets.SmallKey("open", "Import media (Ctrl+I)")
+        k.clicked.connect(self.import_media)
+        row.addWidget(k)
+        v.addLayout(row)
+        self.pool = MediaPool()
+        self.pool.analyser = self.analyser
+        self.pool.append.connect(self.append_media)
+        v.addWidget(self.pool, 1)
+        return f
+
+    def _viewer_panel(self):
+        f = panel("viewer")
+        v = QVBoxLayout(f)
+        v.setContentsMargins(12, 10, 12, 10)
+        v.setSpacing(6)
+        row = QHBoxLayout()
+        row.addWidget(heading("Timeline viewer"))
+        row.addStretch(1)
+        self.viewer_info = dim()
+        row.addWidget(self.viewer_info)
+        v.addLayout(row)
+        self.viewer = Viewer()
+        self.viewer.resized.connect(self._viewer_resized)
+        v.addWidget(self.viewer, 1)
+        self.scrubber = Scrubber()
+        self.scrubber.moved.connect(self.seek)
+        v.addWidget(self.scrubber)
+        row = QHBoxLayout()
+        row.setSpacing(4)
+        self.marks_label = dim()
+        self.marks_label.setMinimumWidth(170)
+        row.addWidget(self.marks_label)
+        row.addStretch(1)
+        self.transport = {}
+        for icon, tip, slot in (("skipback", "Go to start (Home)", self.go_start),
+                                ("back", "Play reverse (J)", lambda: self.player.shuttle(-1)),
+                                ("stop", "Stop (K)", self.stop),
+                                ("play", "Play (Space)", self.player.toggle),
+                                ("framestep", "Next frame (Right)", lambda: self.step(1)),
+                                ("skipnext", "Go to end (End)", self.go_end),
+                                ("loop", "Loop (Ctrl+/)", self.toggle_loop)):
+            k = widgets.SmallKey(icon, tip, checkable=icon in ("play", "loop"))
+            k.clicked.connect(lambda _=False, s=slot: s())
+            row.addWidget(k)
+            self.transport[icon] = k
+        row.addStretch(1)
+        self.tc = QLabel("00:00:00:00")
+        self.tc.setStyleSheet(f"QLabel {{ color: {ORANGE}; font-size: 17px; font-weight: 600; letter-spacing: 1px; }}")
+        self.tc.setMinimumWidth(170)
+        self.tc.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        row.addWidget(self.tc)
+        v.addLayout(row)
+        self.player.shown.connect(self._shown)
+        self.player.state.connect(self._play_state)
+        return f
+
+    def _inspector_panel(self):
+        f = panel("insp")
+        f.setFixedWidth(330)
+        v = QVBoxLayout(f)
+        v.setContentsMargins(14, 10, 14, 10)
+        v.setSpacing(10)
+        row = QHBoxLayout()
+        row.addWidget(heading("Inspector"))
+        row.addStretch(1)
+        self.insp_name = dim()
+        row.addWidget(self.insp_name)
+        v.addLayout(row)
+        self.inspector = Inspector()
+        self.inspector.begin.connect(self._knob_begin)
+        self.inspector.change.connect(self._knob_change)
+        v.addWidget(self.inspector, 1)
+        self._knob_timer = QTimer(self, singleShot=True, interval=40)
+        self._knob_timer.timeout.connect(self._rebuild)
+        return f
+
+    def _timeline_panel(self):
+        f = panel("tl")
+        v = QVBoxLayout(f)
+        v.setContentsMargins(10, 8, 10, 8)
+        v.setSpacing(6)
+        bar = QHBoxLayout()
+        bar.setSpacing(4)
+        self.tool_keys = {}
+        for icon, tip, tool in (("select", "Selection mode (A)", "select"), ("blade", "Blade edit mode (B)", "blade")):
+            k = widgets.SmallKey(icon, tip, checkable=True)
+            k.clicked.connect(lambda _=False, t=tool: self.set_tool(t))
+            bar.addWidget(k)
+            self.tool_keys[tool] = k
+        bar.addSpacing(10)
+        self.snap_key = widgets.SmallKey("snap", "Snapping (N)", checkable=True)
+        self.snap_key.clicked.connect(lambda: self.set_snapping(self.snap_key.isChecked()))
+        bar.addWidget(self.snap_key)
+        self.link_key = widgets.SmallKey("link", "Linked selection (Ctrl+Shift+L)", checkable=True)
+        self.link_key.clicked.connect(lambda: self.set_linked(self.link_key.isChecked()))
+        bar.addWidget(self.link_key)
+        k = widgets.SmallKey("marker", "Add marker (M)")
+        k.clicked.connect(self.add_marker)
+        bar.addWidget(k)
+        bar.addSpacing(18)
+        self.tl_name = heading("Timeline 1")
+        bar.addWidget(self.tl_name)
+        self.tl_info = dim()
+        bar.addWidget(self.tl_info)
+        bar.addStretch(1)
+        k = widgets.SmallKey("zoomout", "Zoom out (Ctrl+-)")
+        k.clicked.connect(lambda: self.tl.zoom(1 / 1.5))
+        bar.addWidget(k)
+        self.zoom_slider = QSlider(Qt.Orientation.Horizontal)
+        self.zoom_slider.setRange(0, 100)
+        self.zoom_slider.setFixedWidth(140)
+        self.zoom_slider.valueChanged.connect(self._zoom_slid)
+        bar.addWidget(self.zoom_slider)
+        k = widgets.SmallKey("zoomin", "Zoom in (Ctrl+=)")
+        k.clicked.connect(lambda: self.tl.zoom(1.5))
+        bar.addWidget(k)
+        v.addLayout(bar)
+        self.tl = TimelineView(self.edit, peaks=lambda mid: self.analyser.peaks.get(mid))
+        self.tl.thumbs = lambda mid: self.analyser.thumbs.get(mid)
+        self.tl.seek.connect(self.seek)
+        self.tl.selection_changed.connect(self._selection_changed)
+        v.addWidget(self.tl, 1)
+        self.hbar = QScrollBar(Qt.Orientation.Horizontal)
+        self.hbar.valueChanged.connect(self._scrolled)
+        v.addWidget(self.hbar)
+        self._paint_timer = QTimer(self, interval=100)
+        self._paint_timer.timeout.connect(self._sync_scroll)
+        self._paint_timer.start()
+        return f
+
+    def _foot(self):
+        f = QFrame()
+        f.setObjectName("foot")
+        lay = QHBoxLayout(f)
+        lay.setContentsMargins(16, 2, 16, 2)
+        self.status_left, self.status_right = dim(), dim()
+        self.status_left.setMinimumWidth(340)
+        self.status_right.setMinimumWidth(340)
+        self.status_right.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        lay.addWidget(self.status_left)
+        lay.addStretch(1)
+        self.page_keys = []
+        for icon, name in PAGES:
+            k = PageKey(icon, name, name == "EDIT", enabled=name == "EDIT")
+            self.page_keys.append(k)
+            lay.addWidget(k)
+        lay.addStretch(1)
+        lay.addWidget(self.status_right)
+        self.foot = f
+        return f
+
+    # ================================================================ menus
+    def _act(self, menu, text, slot, keys=None, key=None, checkable=False):
+        a = QAction(text, self)
+        if keys:
+            a.setShortcuts([QKeySequence(k) for k in (keys if isinstance(keys, (list, tuple)) else [keys])])
+            a.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
+        a.setCheckable(checkable)
+        a.triggered.connect(lambda *_: slot())
+        menu.addAction(a)
+        if key:
+            self.acts[key] = a
+        return a
+
+    def _menus(self):
+        self.acts: dict[str, QAction] = {}
+        mb = self.menuBar()
+        m = mb.addMenu("&File")
+        self._act(m, "New Project", self.new_project, "Ctrl+N", "new")
+        self._act(m, "Open Project…", self.open_project, "Ctrl+O", "open")
+        self._act(m, "Save Project", self.save, "Ctrl+S", "save")
+        self._act(m, "Save Project As…", self.save_as, "Ctrl+Shift+S", "saveas")
+        m.addSeparator()
+        self._act(m, "Import Media…", self.import_media, "Ctrl+I", "import")
+        m.addSeparator()
+        self._act(m, "Exit", self.close, "Alt+F4")
+        m = mb.addMenu("&Edit")
+        self._act(m, "Undo", self.undo, "Ctrl+Z", "undo")
+        self._act(m, "Redo", self.redo, ["Ctrl+Shift+Z", "Ctrl+Y"], "redo")
+        m.addSeparator()
+        self._act(m, "Delete", lambda: self.delete(ripple=False), "Backspace", "delete")
+        self._act(m, "Ripple Delete", lambda: self.delete(ripple=True), ["Delete", "Shift+Backspace"], "ripple")
+        m.addSeparator()
+        self._act(m, "Select All", self.select_all, "Ctrl+A", "selectall")
+        self._act(m, "Deselect All", self.deselect, "Ctrl+Shift+A", "deselect")
+        m = mb.addMenu("&Timeline")
+        self._act(m, "Selection Mode", lambda: self.set_tool("select"), "A", "tool_select")
+        self._act(m, "Blade Edit Mode", lambda: self.set_tool("blade"), "B", "tool_blade")
+        m.addSeparator()
+        self._act(m, "Split Clip", self.split, ["Ctrl+B", "Ctrl+\\"], "split")
+        self._act(m, "Add Transition", self.add_transition, "Ctrl+T", "transition")
+        self._act(m, "Append to End of Timeline", self.append_selected, "Shift+F12", "append")
+        m.addSeparator()
+        self._act(m, "Snapping", lambda: self.set_snapping(self.acts["snap"].isChecked()), "N", "snap", True)
+        self._act(m, "Linked Selection", lambda: self.set_linked(self.acts["link"].isChecked()), "Ctrl+Shift+L",
+                  "link", True)
+        m.addSeparator()
+        self._act(m, "Add Video Track", lambda: self.edit(lambda p: p.add_track("video"), "Add track"), None,
+                  "addvideo")
+        self._act(m, "Add Audio Track", lambda: self.edit(lambda p: p.add_track("audio"), "Add track"), None,
+                  "addaudio")
+        self._act(m, "Add Marker", self.add_marker, "M", "marker")
+        m.addSeparator()
+        self._act(m, "Zoom In", lambda: self.tl.zoom(1.5), ["Ctrl+=", "Ctrl++"], "zoomin")
+        self._act(m, "Zoom Out", lambda: self.tl.zoom(1 / 1.5), "Ctrl+-", "zoomout")
+        self._act(m, "Zoom to Fit", self.tl.fit, "Shift+Z", "fit")
+        m = mb.addMenu("&Playback")
+        self._act(m, "Play / Stop", self.player.toggle, "Space", "play")
+        self._act(m, "Play Reverse", lambda: self.player.shuttle(-1), "J", "j")
+        self._act(m, "Stop", self.stop, "K", "k")
+        self._act(m, "Play Forward", lambda: self.player.shuttle(1), "L", "l")
+        m.addSeparator()
+        self._act(m, "Previous Frame", lambda: self.step(-1), "Left", "prev")
+        self._act(m, "Next Frame", lambda: self.step(1), "Right", "next")
+        self._act(m, "Previous Edit", lambda: self.jump_edit(-1), "Up", "prevedit")
+        self._act(m, "Next Edit", lambda: self.jump_edit(1), "Down", "nextedit")
+        self._act(m, "Go to Start", self.go_start, "Home", "start")
+        self._act(m, "Go to End", self.go_end, "End", "end")
+        m.addSeparator()
+        self._act(m, "Mark In", lambda: self.mark(0), "I", "markin")
+        self._act(m, "Mark Out", lambda: self.mark(1), "O", "markout")
+        self._act(m, "Clear In and Out", self.clear_marks, "Alt+X", "clearmarks")
+        self._act(m, "Loop", self.toggle_loop, "Ctrl+/", "loop", True)
+        m = mb.addMenu("&View")
+        fm = m.addMenu("Finish")
+        group = QActionGroup(self)
+        self.finish_acts = {}
+        for name in ("obsidian", "aurora"):
+            a = self._act(fm, name.upper(), lambda n=name: self.set_finish(n), checkable=True)
+            group.addAction(a)
+            self.finish_acts[name] = a
+        m = mb.addMenu("&Help")
+        self._act(m, "Check for Updates…", self.check_updates)
+        self._act(m, "About PR7-VE", self.about)
+        self.acts["snap"].setChecked(True)
+        self.acts["link"].setChecked(True)
+        self.snap_key.setChecked(True)
+        self.link_key.setChecked(True)
+        self.set_tool("select")
+
+    # ================================================================ the look
+    def stylesheet(self) -> str:
+        return theme.stylesheet() + f"""
+QWidget#central {{ background: {theme.BACKGROUND}; }}
+QFrame#pool, QFrame#viewer, QFrame#insp, QFrame#tl {{ background: {theme.DOCK_TOP};
+    border: 1px solid {theme.PANEL_EDGE}; border-radius: 8px; }}
+QFrame#foot {{ background: {theme.TAB_FRAME}; border-top: 1px solid {theme.PANEL_EDGE}; }}
+QListView {{ background: transparent; border: none; }}
+QPushButton#bin {{ background: {theme.BUTTON}; color: {theme.ON_DARK}; border: none; border-radius: 4px;
+    padding: 3px 8px; font-size: 10.5px; font-weight: 600; }}
+QPushButton#bin:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }}
+"""
+
+    def restyle(self):
+        self.setStyleSheet(self.stylesheet())
+        self.setPalette(theme.palette())
+        self.header.update()
+        for name, a in self.finish_acts.items():
+            a.setChecked(name == theme.FINISH)
+        self.update()
+
+    def set_finish(self, name: str):
+        theme.set_finish(name)
+        finish.set(theme.FINISH)
+        settings.set("finish", theme.FINISH)
+        self.restyle()
+
+    # ================================================================ the project
+    def _load_project(self, p: Project, path: Path | None = None):
+        self.player.stop()
+        self.history = History(p)
+        self.path = path
+        self.saved_at = 0
+        self.sources = {}
+        self.engine = mlt.Engine(p.width, p.height, p.fps)
+        self.player.fps = p.rate
+        self.analyser = Analyser(p.width, p.height, p.fps) if not self.analyser.sync else self.analyser
+        self.analyser.changed = lambda _id: (self.pool.view.viewport().update(), self.tl.update())
+        self.pool.analyser = self.analyser
+        for m in p.media.values():
+            if m.id not in self.analyser.thumbs and Path(m.path).exists():
+                self.analyser.add(m)
+        self.marks = [None, None]
+        self.tl.selected.clear()
+        self.pool.set_project(p)
+        self._rebuild()
+        self.player.seek(0)
+        self.tl.fit()
+
+    def _rebuild(self):
+        """The timeline built again from the project (after every change)."""
+        playing = self.player.speed if self.player.playing else 0
+        self.player.stop()
+        old = self.timeline
+        self.timeline = build.Timeline(self.engine, self.project, self.sources)
+        self.player.set_producer(self.timeline.producer, self.project.length)
+        if old is not None:
+            old.close()
+        self.tl.set_project(self.project)
+        if playing:
+            self.player.play(playing)
+        else:
+            self.player.show_current()
+        self._sync()
+
+    def edit(self, fn, label: str = "Edit"):
+        """Change the project as one Undo step."""
+        self.player.stop()
+        self.history.before()
+        try:
+            fn(self.project)
+        except EditError as e:
+            self.history.project = type(self.project).from_dict(self.history.undo_stack.pop())
+            self._say("warning", str(e))
+            self.tl.set_project(self.project)
+            return False
+        self._rebuild()
+        self._selection_changed()
+        return True
+
+    def undo(self):
+        if self.history.undo():
+            self._rebuild()
+            self._selection_changed()
+
+    def redo(self):
+        if self.history.redo():
+            self._rebuild()
+            self._selection_changed()
+
+    @property
+    def modified(self) -> bool:
+        return len(self.history.undo_stack) != self.saved_at
+
+    # ================================================================ files
+    def new_project(self):
+        if not self._may_leave():
+            return
+        self._load_project(Project(1920, 1080, (25, 1)))
+
+    def open_project(self, path=None):
+        if not self._may_leave():
+            return
+        path = path or self._ask("open_path")
+        if not path:
+            return
+        try:
+            p = Project.load(path)
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            self._say("error", f"PR7-VE can't open {Path(path).name}: {e}")
+            return
+        missing = [m.name for m in p.media.values() if not Path(m.path).exists()]
+        self._load_project(p, Path(path))
+        if missing:
+            self._say("warning", "These files aren't where the project expects them:\n" + "\n".join(missing))
+
+    def save(self) -> bool:
+        if self.path is None:
+            return self.save_as()
+        try:
+            self.project.save(self.path)
+        except OSError as e:
+            self._say("error", f"PR7-VE couldn't save {self.path.name}: {e}")
+            return False
+        self.saved_at = len(self.history.undo_stack)
+        settings.set("folder", str(self.path.parent))
+        self._sync()
+        return True
+
+    def save_as(self) -> bool:
+        path = self._ask("save_path")
+        if not path:
+            return False
+        path = Path(path)
+        if path.suffix.lower() != SUFFIX:
+            path = path.with_name(path.name + SUFFIX)
+        self.project.name = path.stem
+        self.path = path
+        return self.save()
+
+    def _may_leave(self) -> bool:
+        if not self.modified or (len(self.history.undo_stack) == 0 and self.path is None):
+            return True
+        a = self._ask("unsaved")
+        if a == "save":
+            return self.save()
+        return a == "discard"
+
+    def import_media(self, paths=None):
+        paths = paths if paths is not None else self._ask("media_paths")
+        if not paths:
+            return []
+        self.player.stop()
+        added, refused = [], []
+        info = {}
+        for path in paths:
+            try:
+                info[path] = build.probe(self.engine, path)
+            except OSError:
+                refused.append(Path(path).name)
+        if info:
+            def add(p):
+                for path, i in info.items():
+                    added.append(p.add_media(path, i))
+            self.edit(add, "Import media")
+            for m in added:
+                self.analyser.add(m)
+            self.pool.set_project(self.project)
+            settings.set("media_folder", str(Path(paths[0]).parent))
+        if refused:
+            self._say("warning", "PR7-VE can't read:\n" + "\n".join(refused))
+        return added
+
+    def append_media(self, media_id: str):
+        """Append at the end of the timeline (Resolve's Append to End of Timeline, Shift+F12)."""
+        p = self.project
+        v = next((t.id for t in p.video_tracks() if not t.locked), None)
+        a = next((t.id for t in p.audio_tracks() if not t.locked), None)
+        m = p.media[media_id]
+        end = p.length
+        out = int(round(5 * p.rate)) - 1 if m.still else None
+        made = []
+        if self.edit(lambda p: made.extend(p.place(media_id, v if m.video else None, a if m.audio else None, end,
+                                                    0, out)), "Append"):
+            self.tl.selected = {c.id for c in made}
+            self.seek(end)
+            self._selection_changed()
+
+    def append_selected(self):
+        for m in self.pool.selected():
+            self.append_media(m.id)
+
+    # ================================================================ timeline edits
+    def set_tool(self, tool: str):
+        self.tl.tool = tool
+        for t, k in self.tool_keys.items():
+            k.setChecked(t == tool)
+
+    def set_snapping(self, on: bool):
+        self.tl.snapping = on
+        self.snap_key.setChecked(on)
+        self.acts["snap"].setChecked(on)
+
+    def set_linked(self, on: bool):
+        self.tl.linked = on
+        self.link_key.setChecked(on)
+        self.acts["link"].setChecked(on)
+
+    def delete(self, ripple: bool):
+        ids = sorted(self.tl.selected)
+        if ids:
+            self.tl.selected.clear()
+            self.edit(lambda p: p.delete(ids, ripple), "Ripple delete" if ripple else "Delete")
+
+    def split(self):
+        """Cut at the playhead: the selected clips (and their linked ones), else every unlocked track."""
+        at = self.player.position
+        tracks = None
+        if self.tl.selected:
+            ids = self.project.linked(self.tl.selected) if self.tl.linked else self.tl.selected
+            tracks = {self.project.find(i)[0].id for i in ids}
+        self.edit(lambda p: p.blade(at, tracks), "Split")
+
+    def add_transition(self):
+        """A one-second cross dissolve: into each selected video clip, else at the cut nearest the playhead."""
+        p = self.project
+        length = int(round(p.rate))
+        targets = [i for i in self.tl.selected if p.find(i)[0].kind == "video"]
+        if not targets:
+            cuts = [(abs(c.start - self.player.position), c.id) for t in p.video_tracks() for c in t.clips
+                    if any(x.end == c.start for x in t.clips)]
+            if not cuts:
+                self._say("warning", "There's no cut between two clips to put a transition on.")
+                return
+            targets = [min(cuts)[1]]
+        made = []
+        self.edit(lambda p: made.extend(p.set_dissolve(i, length) for i in targets), "Add transition")
+        if made and not any(made):
+            self._say("warning", "The clips have no spare frames past the cut for a dissolve (handles). Trim them "
+                                 "shorter first.")
+
+    def add_marker(self):
+        at = self.player.position
+        self.edit(lambda p: p.markers.__setitem__(at, p.markers.get(at, "")), "Add marker")
+
+    def select_all(self):
+        self.tl.selected = {c.id for t in self.project.tracks for c in t.clips}
+        self._selection_changed()
+        self.tl.update()
+
+    def deselect(self):
+        self.tl.selected.clear()
+        self._selection_changed()
+        self.tl.update()
+
+    # ================================================================ the inspector
+    def _selected_pair(self):
+        p = self.project
+        sel = [p.find(i) for i in sorted(self.tl.selected)]
+        video = next((c for t, c in sel if t.kind == "video"), None)
+        audio = next((c for t, c in sel if t.kind == "audio"), None)
+        return video, audio
+
+    def _selection_changed(self):
+        video, audio = self._selected_pair()
+        self.inspector.show_clips(video, audio, self.project.width, self.project.height)
+        clip = video or audio
+        self.insp_name.setText(self.project.media[clip.media].name if clip else "")
+
+    def _knob_begin(self):
+        self.player.stop()
+        self.history.before()
+
+    def _knob_change(self, kind: str, key: str, value: float):
+        video, audio = self._selected_pair()
+        clip = video if kind == "video" else audio
+        if clip is None:
+            return
+        ids = [c.id for t in self.project.tracks for c in t.clips
+               if c.id in self.tl.selected and t.kind == kind] or [clip.id]
+        try:
+            self.project.set_props(ids, **{key: value})
+        except EditError as e:
+            self._say("warning", str(e))
+            return
+        self._knob_timer.start()
+
+    # ================================================================ playback
+    def _viewer_resized(self, w, h):
+        self.player.frame_size(w, h)
+        if not self.player.playing and self.timeline is not None:
+            self.player.show_current()
+
+    def _shown(self, img, position):
+        self.viewer.set_image(img)
+        self.tc.setText(timecode(position, self.project.rate))
+        self.scrubber.set(position, self.project.length, tuple(self.marks))
+        if self.player.playing:
+            self.tl.follow(position)
+        else:
+            self.tl.playhead = position
+            self.tl.update()
+
+    def _play_state(self, speed):
+        self.transport["play"].setChecked(speed > 0)
+        self._sync()
+
+    def seek(self, frame: int):
+        self.player.seek(frame)
+
+    def stop(self):
+        self.player.stop()
+        self.player.show_current()
+
+    def step(self, n: int):
+        self.seek(self.player.position + n)
+
+    def go_start(self):
+        self.seek(0)
+
+    def go_end(self):
+        self.seek(max(0, self.project.length - 1))
+
+    def jump_edit(self, direction: int):
+        pts = sorted({0, self.project.length} | {x for t in self.project.tracks for c in t.clips
+                                                 for x in (c.start, c.end)})
+        here = self.player.position
+        nxt = [x for x in pts if (x > here if direction > 0 else x < here)]
+        if nxt:
+            self.seek(min(nxt) if direction > 0 else max(nxt))
+
+    def mark(self, which: int):
+        self.marks[which] = self.player.position
+        if self.marks[0] is not None and self.marks[1] is not None and self.marks[0] > self.marks[1]:
+            self.marks[1 - which] = None
+        self._sync()
+        self.scrubber.set(self.player.position, self.project.length, tuple(self.marks))
+
+    def clear_marks(self):
+        self.marks = [None, None]
+        self._sync()
+        self.scrubber.set(self.player.position, self.project.length, tuple(self.marks))
+
+    def toggle_loop(self):
+        self.player.loop = not self.player.loop
+        self.acts["loop"].setChecked(self.player.loop)
+        self.transport["loop"].setChecked(self.player.loop)
+
+    # ================================================================ the timeline's zoom and scroll
+    def _zoom_slid(self, v: int):
+        # 0..100 -> 0.05..40 pixels per frame, logarithmic
+        ppf = 0.05 * (800 ** (v / 100))
+        if abs(ppf - self.tl.ppf) / self.tl.ppf > 0.01:
+            self.tl.zoom(ppf / self.tl.ppf)
+
+    def _sync_scroll(self):
+        import math
+        v = int(round(100 * math.log(self.tl.ppf / 0.05) / math.log(800)))
+        if v != self.zoom_slider.value():
+            self.zoom_slider.blockSignals(True)
+            self.zoom_slider.setValue(v)
+            self.zoom_slider.blockSignals(False)
+        total = max(self.project.length + self.tl.visible_frames() // 2, self.tl.visible_frames())
+        self.hbar.blockSignals(True)
+        self.hbar.setRange(0, max(0, total - self.tl.visible_frames()))
+        self.hbar.setPageStep(self.tl.visible_frames())
+        self.hbar.setValue(self.tl.first)
+        self.hbar.blockSignals(False)
+
+    def _scrolled(self, v: int):
+        self.tl.first = v
+        self.tl.update()
+
+    # ================================================================ status
+    def _sync(self):
+        p = self.project
+        name = self.path.stem if self.path else "Untitled"
+        self.header.subtitle = f"VIDEO EDITOR  ·  {name.upper()}"
+        self.header.update()
+        self.setWindowTitle(f"{name}{' *' if self.modified else ''}  ·  Paragon PR7-VE")
+        self.tl_info.setText(f"  {p.width} × {p.height} · {p.rate:g} FPS · {timecode(p.length, p.rate)}")
+        a, b = self.marks
+        self.marks_label.setText(("IN " + timecode(a, p.rate) if a is not None else "") +
+                                 ("   OUT " + timecode(b, p.rate) if b is not None else ""))
+        clips = sum(len(t.clips) for t in p.tracks)
+        self.status_left.setText(f"{len(p.media)} MEDIA · {clips} CLIPS · {len(p.tracks)} TRACKS")
+        self.status_right.setText(f"PLAYBACK {p.rate:g} FPS" + (f" · {self.player.speed:+g}×" if self.player.speed
+                                                                 else ""))
+
+    # ================================================================ asking
+    def _ask(self, kind: str, payload=None):
+        if kind in self.answers:
+            a = self.answers[kind]
+            return a(payload) if callable(a) else a
+        folder = settings.get("folder", str(Path.home()))
+        if kind == "open_path":
+            return QFileDialog.getOpenFileName(self, "Open project", folder, f"PR7-VE projects (*{SUFFIX})")[0]
+        if kind == "save_path":
+            return QFileDialog.getSaveFileName(self, "Save project", os.path.join(folder, self.project.name + SUFFIX),
+                                               f"PR7-VE projects (*{SUFFIX})")[0]
+        if kind == "media_paths":
+            return QFileDialog.getOpenFileNames(self, "Import media", settings.get("media_folder", folder),
+                                                MEDIA_FILTER)[0]
+        if kind == "unsaved":
+            box = QMessageBox(QMessageBox.Icon.Question, "PR7-VE", "Save the changes to this project?", parent=self)
+            save = box.addButton("SAVE", QMessageBox.ButtonRole.AcceptRole)
+            discard = box.addButton("DON'T SAVE", QMessageBox.ButtonRole.DestructiveRole)
+            box.addButton("CANCEL", QMessageBox.ButtonRole.RejectRole)
+            box.exec()
+            return {save: "save", discard: "discard"}.get(box.clickedButton(), "cancel")
+        return None
+
+    def _say(self, kind: str, text: str):
+        self.said.append((kind, text))
+        if "say" in self.answers:
+            self.answers["say"](kind, text)
+            return
+        icon = QMessageBox.Icon.Warning if kind in ("error", "warning") else QMessageBox.Icon.Information
+        QMessageBox(icon, "PR7-VE", text, parent=self).exec()
+
+    def check_updates(self):
+        from . import update_ui
+        update_ui.check(self, manual=True)
+
+    def about(self):
+        self._say("info", f"Paragon PR7-VE {__version__}\nA video editor that works the way DaVinci Resolve works.\n"
+                          "Its engine is MLT with FFmpeg (unmodified), as in Shotcut and Kdenlive.")
+
+    def closeEvent(self, e):
+        if not self._may_leave():
+            e.ignore()
+            return
+        self.player.stop()
+        super().closeEvent(e)

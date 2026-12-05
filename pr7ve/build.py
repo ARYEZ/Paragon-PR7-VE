@@ -45,6 +45,7 @@ class Timeline:
     def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None):
         self.engine, self.project = engine, project
         self.sources = sources if sources is not None else {}
+        self.made: list = []              # everything this build made (not the shared sources): closed with it
         self.producer = self._build()
 
     @property
@@ -76,8 +77,10 @@ class Timeline:
             first, last = clip.src_in - head, clip.src_out + tail
         wrap = self.engine.playlist()
         wrap.append(src, first, last)
+        self.made.append(wrap)
         for f in self.filters(track.kind, clip):
             wrap.attach(f)
+            self.made.append(f)
         return wrap
 
     def filters(self, kind: str, clip) -> list:
@@ -119,6 +122,7 @@ class Timeline:
 
     def _track(self, track) -> mlt.Playlist:
         pl = self.engine.playlist()
+        self.made.append(pl)
         clips = sorted(track.clips, key=lambda c: c.start)
         cursor = 0
         for i, c in enumerate(clips):
@@ -130,6 +134,7 @@ class Timeline:
             pl.append(self._clip(track, c, head, tail))
             if head:
                 pl.dissolve(pl.count - 2, head * 2)
+                self.made.append(pl.keep[-1])          # the luma transition
             cursor = c.end
         # 1 = no picture, 2 = no sound, 3 = neither: each track carries only its own kind
         hide = 3 if track.hidden else (2 if track.kind == "video" else 1)
@@ -139,17 +144,26 @@ class Timeline:
     def _build(self) -> mlt.Producer:
         eng, p = self.engine, self.project
         black = eng.colour("#000000", max(1, p.length))
+        self.made.append(black)
         tracks = [black]
         videos, audios = p.video_tracks(), p.audio_tracks()
         for t in videos + audios:
             tracks.append(self._track(t))
         tractor = eng.tractor(tracks)
         for i, t in enumerate(videos, start=1):
-            tractor.plant(eng.transition("affine", always_active=1, distort=0, fill=1), 0, i)
+            tr = eng.transition("affine", always_active=1, distort=0, fill=1)
+            tractor.plant(tr, 0, i)
+            self.made.append(tr)
         for i, t in enumerate(audios, start=1 + len(videos)):
-            tractor.plant(eng.transition("mix", always_active=1, sum=1), 0, i)
+            tr = eng.transition("mix", always_active=1, sum=1)
+            tractor.plant(tr, 0, i)
+            self.made.append(tr)
         tractor["out"] = max(0, p.length - 1)
         return tractor
 
     def close(self):
+        """Let go of this build (MLT counts references: what the new build shares, the sources, stays)."""
         self.producer.close()
+        for x in reversed(self.made):
+            x.close()
+        self.made.clear()

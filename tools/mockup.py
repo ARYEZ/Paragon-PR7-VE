@@ -23,8 +23,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QGrid
 from pr7ve import theme, widgets  # noqa: E402
 
 out = Path(sys.argv[1] if len(sys.argv) > 1 else "docs/mockup")
-out.mkdir(parents=True, exist_ok=True)
-app = QApplication([])
+app = QApplication.instance() or QApplication([])
 theme.load_fonts()
 app.setFont(QFont("Inter", 10))
 
@@ -1019,11 +1018,13 @@ def deliver_page():
 
 theme.set_finish("obsidian")
 style()
-shoot(edit_page(), "1_edit.png")
-theme.set_finish("aurora")
-style()
-shoot(color_page(), "2_color.png")
-theme.set_finish("obsidian")
-style()
-shoot(deliver_page(), "3_deliver.png")
-print("mock-up written to", out)
+if __name__ == "__main__":        # tools/screenshots.py imports this file for `scene`
+    out.mkdir(parents=True, exist_ok=True)
+    shoot(edit_page(), "1_edit.png")
+    theme.set_finish("aurora")
+    style()
+    shoot(color_page(), "2_color.png")
+    theme.set_finish("obsidian")
+    style()
+    shoot(deliver_page(), "3_deliver.png")
+    print("mock-up written to", out)

@@ -279,27 +279,34 @@ class Producer(Service):
         return frame
 
     def picture(self, position: int, width=None, height=None) -> Picture:
-        frame = self._frame(position)
-        try:
-            buf, fmt = _P(), ctypes.c_int(IMAGE_RGBA)
-            w, h = ctypes.c_int(width or self.engine.width), ctypes.c_int(height or self.engine.height)
-            if _lib.mlt_frame_get_image(frame, ctypes.byref(buf), ctypes.byref(fmt), ctypes.byref(w),
-                                        ctypes.byref(h), 0) or not buf or fmt.value != IMAGE_RGBA:
-                raise OSError(f"no picture at {position}")
-            return Picture(w.value, h.value, ctypes.string_at(buf, w.value * h.value * 4))
-        finally:
-            _lib.mlt_frame_close(frame)
+        return self.frame(position, width, height, sound=False)[0]
 
     def sound(self, position: int, frequency=48000, channels=2) -> Sound:
+        return self.frame(position, picture=False, frequency=frequency, channels=channels)[1]
+
+    def frame(self, position: int, width=None, height=None, picture=True, sound=True, frequency=48000,
+              channels=2) -> tuple[Picture | None, Sound | None]:
+        """One frame's picture (RGBA, scaled by MLT to width x height) and its sound (S16), decoded once:
+        playback asks for both."""
         frame = self._frame(position)
+        pic = snd = None
         try:
-            n = _lib.mlt_audio_calculate_frame_samples(ctypes.c_float(self.engine.fps), frequency, position)
-            buf, fmt = _P(), ctypes.c_int(AUDIO_S16)
-            fr, ch, sa = ctypes.c_int(frequency), ctypes.c_int(channels), ctypes.c_int(n)
-            if _lib.mlt_frame_get_audio(frame, ctypes.byref(buf), ctypes.byref(fmt), ctypes.byref(fr),
-                                        ctypes.byref(ch), ctypes.byref(sa)) or not buf:
-                raise OSError(f"no sound at {position}")
-            return Sound(fr.value, ch.value, sa.value, ctypes.string_at(buf, sa.value * ch.value * 2))
+            if picture:
+                buf, fmt = _P(), ctypes.c_int(IMAGE_RGBA)
+                w, h = ctypes.c_int(width or self.engine.width), ctypes.c_int(height or self.engine.height)
+                if _lib.mlt_frame_get_image(frame, ctypes.byref(buf), ctypes.byref(fmt), ctypes.byref(w),
+                                            ctypes.byref(h), 0) or not buf or fmt.value != IMAGE_RGBA:
+                    raise OSError(f"no picture at {position}")
+                pic = Picture(w.value, h.value, ctypes.string_at(buf, w.value * h.value * 4))
+            if sound:
+                n = _lib.mlt_audio_calculate_frame_samples(ctypes.c_float(self.engine.fps), frequency, position)
+                buf, fmt = _P(), ctypes.c_int(AUDIO_S16)
+                fr, ch, sa = ctypes.c_int(frequency), ctypes.c_int(channels), ctypes.c_int(n)
+                if _lib.mlt_frame_get_audio(frame, ctypes.byref(buf), ctypes.byref(fmt), ctypes.byref(fr),
+                                            ctypes.byref(ch), ctypes.byref(sa)) or not buf:
+                    raise OSError(f"no sound at {position}")
+                snd = Sound(fr.value, ch.value, sa.value, ctypes.string_at(buf, sa.value * ch.value * 2))
+            return pic, snd
         finally:
             _lib.mlt_frame_close(frame)
 
