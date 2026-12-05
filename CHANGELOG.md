@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0
+
+The AUDIO page (Shift+7), as Resolve's Fairlight page. What you hear is what renders: every setting is an MLT / SoX /
+FFmpeg filter in the timeline itself.
+
+- TIMELINE: the audio tracks in tall lanes, each clip with its waveform (drawn at the level it plays). Drag a clip's
+  volume line up or down; Alt+click the line for a volume point, drag points, double-click one away; drag the squares
+  at a clip's top corners, or Alt+drag from its edge, for a fade in / out. Selection, blade and trims are the EDIT
+  page's.
+- MIXER: a strip per track with its EQ and DYNAMICS (click to open them above), pan (drag up / down), the fader beside
+  its meters (double-click: 0 dB), M (mute) and S (solo), as keys too; MAIN with its own fader and meters.
+- EQ: high-pass (12 dB/octave), band 1 low shelf, bands 2-3 bells, band 4 high shelf. Drag a band's dot for frequency
+  and gain, the wheel over it for its width, double-click to flatten it; or drag the numbers below. The curve is
+  worked out with the same formulas the filters use, so it's what you hear. EQ ON / OFF per track.
+- DYNAMICS: a compressor per track (threshold, ratio, attack, release, make-up) with its curve and how much it's
+  turning down right now; MAIN's limiter with its ceiling (off by default, as in Resolve).
+- LOUDNESS: integrated, short-term and momentary loudness, true peak and range while you play (EBU R128 / ITU-R
+  BS.1770), with its history against the target (YouTube -14, EBU R128 -23, podcast -16 LUFS). RESET starts measuring
+  again; NORMALIZE TO measures the whole timeline as it renders and sets MAIN's fader to reach the target.
+- Every drag is one Undo step; playback carries on while you change things.
+
 ## 0.2.0
 
 The COLOR page (Shift+6), as Resolve's: every video clip gets its own grade, and what you see is what renders.

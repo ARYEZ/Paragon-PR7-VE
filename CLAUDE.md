@@ -1,7 +1,7 @@
 # Paragon PR7-VE: notes for Claude
 
 **Paragon PR7-VE** is the owner's personal video editor: Python (**PySide6** + **MLT 7** through ctypes) that **works the
-way DaVinci Resolve works** (EDIT, COLOR, AUDIO and DELIVER pages; 0.2.0 has EDIT, COLOR and DELIVER), in the Paragon family look
+way DaVinci Resolve works** (EDIT, COLOR, AUDIO and DELIVER pages), in the Paragon family look
 (PR7-Z ... PR7-BK, PR7-TM `ARYEZ/Paragon-PR7-TM`). Windows 10/11 x64 is the target; it runs on Linux for tests. The owner
 writes Python; explain the why.
 
@@ -39,7 +39,23 @@ writes Python; explain the why.
 - `pr7ve/color_page.py`: Wheel / Scrub / Curves / Scopes / ClipStrip widgets and `ColorPage`. A drag changes the props
   (`set_value`), shows `grade.apply` on the ungraded "before" frame (`Timeline(ungraded={id})`) at once, and the window
   rebuilds REBUILD_MS after the last change (`_grade_timer`). Split, copy / paste / = / reset, LUT list (`luts` setting).
-- `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
+- `pr7ve/audio.py` (no Qt): the AUDIO page's sound. Clip level = MLT's `volume` filter, `level` keyframed in dB
+  (`clip_level`: a key per frame in fades, one per point; offset by a dissolve's handle). Track EQ = **SoX through MLT's
+  `sox` filter**, one effect per filter (`eq_effects`: highpass / bass / equalizer / treble): zero delay, and
+  `eq_response` uses the same Audio EQ Cookbook formulas, so the page's curve is the sound (FFmpeg's biquads do nothing
+  in MLT 7.22, firequalizer delays the sound). Compressor = `avfilter.acompressor`, MAIN limiter = `avfilter.alimiter`
+  (`level` 0; off by default). Loudness = MLT's `loudness_meter` (`read_loudness`); `measure` renders the sound alone
+  with its own Engine (NORMALIZE, on a thread). build.py: `mixer(track)` (EQ, compressor, fader, panner, `audiolevel`
+  per audio track), `main(tractor)` (fader, limiter, audiolevel, loudness); `Timeline.levels()`; mute = hide, solo via
+  `project.audible`. Windows needs the `sox` and `normalize` modules (stage_engine.sh). Tests: a seek starts filters
+  from rest, so `steady_db` skips two frames; 8 kHz at 48 kHz peaks at 0.866 (`SAMPLE_PEAK_8K`).
+- `pr7ve/audio_page.py`: `AudioTimeline` (a TimelineView with HEAD / `lane_h` overridden; selection is the EDIT
+  timeline's via `edit_tl`; volume line, points, fades), `Strip`s, `EQGraph`, `Transfer`, `LoudnessView`, `Meters`
+  (fall / hold). Drags: `begin` (one Undo step) then `set_value(s)` / `set_clip` -> rebuild after REBUILD_MS; one-click
+  changes go through `live` (rebuild now, playing on). Meters come from the player thread: `player.probe` (the
+  window's `_probe` reads levels + the loudness meter) -> `metered`; `player.call(fn)` runs fn in that thread (RESET).
+  Removed strips are hidden before deleteLater (it waits for the event loop).
+- `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an
   error escape; `--probe-encoder NAME`, `--selftest OUT.json` (a clip written by the engine, imported, cut, dissolved,

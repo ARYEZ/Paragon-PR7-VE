@@ -15,7 +15,8 @@ from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QScrollBar,
                                QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import __version__, build, finish, mlt, settings, theme, widgets
+from . import __version__, audio, build, finish, mlt, settings, theme, widgets
+from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
 from .deliver_page import DeliverPage, folder_dialog
 from .inspector import Inspector
@@ -30,7 +31,7 @@ MEDIA_FILTER = ("Media (*.mp4 *.mov *.mkv *.avi *.mts *.m2ts *.mxf *.webm *.wmv 
                 "*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp);;All files (*)")
 # icon, name, Resolve's key, built yet
 PAGES = [("timeline", "EDIT", "Shift+4", True), ("wheels", "COLOR", "Shift+6", True),
-         ("volume", "AUDIO", "Shift+7", False), ("render", "DELIVER", "Shift+8", True)]
+         ("volume", "AUDIO", "Shift+7", True), ("render", "DELIVER", "Shift+8", True)]
 
 
 def panel(name: str) -> QFrame:
@@ -100,7 +101,9 @@ class MainWindow(QMainWindow):
         self.engine = mlt.Engine(p.width, p.height, p.fps)
         self.sources: dict = {}
         self.timeline: build.Timeline | None = None
+        self.loudness_meter = None              # MAIN's loudness meter: kept across rebuilds (the AUDIO page)
         self.player = Player(p.rate, audio=audio)
+        self.player.probe = self._probe
         self.analyser = Analyser(p.width, p.height, p.fps)
         self.analyser.changed = lambda _id: (self.pool.view.viewport().update(), self.tl.update())
         self._dragging_knob = False
@@ -153,6 +156,13 @@ class MainWindow(QMainWindow):
         self.color = ColorPage(self)
         hv.addWidget(self.color)
         self.pages.addWidget(holder)
+        holder = QWidget()
+        hv = QVBoxLayout(holder)
+        hv.setContentsMargins(10, 10, 10, 8)
+        self.audio = AudioPage(self)
+        hv.addWidget(self.audio)
+        self.pages.addWidget(holder)
+        self.player.metered.connect(self.audio.metered)
         self.viewer_head.insertWidget(self.viewer_head.count() - 1, self.color.split_key)
         self.color.split_key.hide()
         self._grade_timer = QTimer(self, singleShot=True, interval=REBUILD_MS)
@@ -372,7 +382,9 @@ class MainWindow(QMainWindow):
                   "addvideo")
         self._act(m, "Add Audio Track", lambda: self.edit(lambda p: p.add_track("audio"), "Add track"), None,
                   "addaudio")
-        self._act(m, "Add Marker", self.add_marker, "M", "marker")
+        self._act(m, "Add Marker", lambda: self.audio_key("mute") if self.page == "AUDIO" else self.add_marker(), "M",
+                  "marker")
+        self._act(m, "Solo Track", lambda: self.page == "AUDIO" and self.audio_key("solo"), "S", "solo")
         m.addSeparator()
         self._act(m, "Zoom In", lambda: self.tl.zoom(1.5), ["Ctrl+=", "Ctrl++"], "zoomin")
         self._act(m, "Zoom Out", lambda: self.tl.zoom(1 / 1.5), "Ctrl+-", "zoomout")
@@ -429,7 +441,7 @@ class MainWindow(QMainWindow):
         return theme.stylesheet() + f"""
 QWidget#central {{ background: {theme.BACKGROUND}; }}
 QFrame#pool, QFrame#viewer, QFrame#insp, QFrame#tl, QFrame#settings, QFrame#queue, QFrame#scopes, QFrame#strip,
-QFrame#primaries, QFrame#curves {{ background: {theme.DOCK_TOP};
+QFrame#primaries, QFrame#curves, QFrame#eq, QFrame#loud, QFrame#mixer {{ background: {theme.DOCK_TOP};
     border: 1px solid {theme.PANEL_EDGE}; border-radius: 8px; }}
 QFrame#foot {{ background: {theme.TAB_FRAME}; border-top: 1px solid {theme.PANEL_EDGE}; }}
 QListView {{ background: transparent; border: none; }}
@@ -470,6 +482,9 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         self.path = path
         self.saved_at = 0
         self.sources = {}
+        if self.loudness_meter is not None:
+            self.loudness_meter.close()               # it belongs to the old engine
+            self.loudness_meter = None
         self.engine = mlt.Engine(p.width, p.height, p.fps)
         self.player.fps = p.rate
         self.analyser = Analyser(p.width, p.height, p.fps) if not self.analyser.sync else self.analyser
@@ -492,13 +507,17 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         playing = self.player.speed if self.player.playing else 0
         self.player.stop()
         old = self.timeline
-        self.timeline = build.Timeline(self.engine, self.project, self.sources)
+        if self.loudness_meter is None:
+            self.loudness_meter = self.engine.filter("loudness_meter", calc_range=1, calc_true_peak=1)
+        self.timeline = build.Timeline(self.engine, self.project, self.sources, meter=self.loudness_meter)
         self.player.set_producer(self.timeline.producer, self.project.length)
         if hasattr(self, "color"):
             self.color.rebuilt()                      # the real frame replaces the COLOR page's preview
         if old is not None:
             old.close()
         self.tl.set_project(self.project)
+        if hasattr(self, "audio"):
+            self.audio.rebuilt()
         if playing:
             self.player.play(playing)
         else:
@@ -633,18 +652,26 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
             self.append_media(m.id)
 
     # ================================================================ timeline edits
+    def audio_key(self, what: str):
+        """M / S on the AUDIO page: mute / solo the chosen track."""
+        if self.audio.chosen != "main":
+            self.audio.toggle(self.audio.chosen, what)
+
     def set_tool(self, tool: str):
         self.tl.tool = tool
+        self.audio.tl.tool = tool
         for t, k in self.tool_keys.items():
             k.setChecked(t == tool)
 
     def set_snapping(self, on: bool):
         self.tl.snapping = on
+        self.audio.tl.snapping = on
         self.snap_key.setChecked(on)
         self.acts["snap"].setChecked(on)
 
     def set_linked(self, on: bool):
         self.tl.linked = on
+        self.audio.tl.linked = on
         self.link_key.setChecked(on)
         self.acts["link"].setChecked(on)
 
@@ -708,6 +735,8 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         self.inspector.show_clips(video, audio, self.project.width, self.project.height)
         clip = video or audio
         self.insp_name.setText(self.project.media[clip.media].name if clip else "")
+        if hasattr(self, "audio"):
+            self.audio.refresh()
 
     def _knob_begin(self):
         self.player.stop()
@@ -738,12 +767,21 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
             img = self.color.shown(img, position)
         self.viewer.set_image(img)
         self.tc.setText(timecode(position, self.project.rate))
+        self.audio.shown(position)
         self.scrubber.set(position, self.project.length, tuple(self.marks))
         if self.player.playing:
             self.tl.follow(position)
         else:
             self.tl.playhead = position
             self.tl.update()
+
+    def _probe(self, producer):
+        """The player's thread, after each frame played with sound: the meters (the timeline is the player's then)."""
+        tl = self.timeline
+        out = {"levels": tl.levels() if tl is not None and tl.producer is producer else {}}
+        if self.loudness_meter is not None:
+            out["loudness"] = audio.read_loudness(self.loudness_meter)
+        return out
 
     def _play_state(self, speed):
         self.transport["play"].setChecked(speed > 0)
@@ -817,14 +855,15 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
 
     # ================================================================ pages
     def show_page(self, name: str):
-        """EDIT / COLOR / DELIVER (AUDIO comes next): the one viewer moves into the page shown."""
+        """EDIT / COLOR / AUDIO / DELIVER: the one viewer moves into the page shown."""
         built = {n for _i, n, _k, b in PAGES if b}
         if name not in built:
             return
         self.page = name
-        slots = {"EDIT": self.edit_viewer_slot, "DELIVER": self.deliver.viewer_slot, "COLOR": self.color.viewer_slot}
+        slots = {"EDIT": self.edit_viewer_slot, "DELIVER": self.deliver.viewer_slot, "COLOR": self.color.viewer_slot,
+                 "AUDIO": self.audio.viewer_slot}
         slots[name].addWidget(self.viewer_panel)      # adding it elsewhere takes it out of the old slot
-        self.pages.setCurrentIndex({"EDIT": 0, "DELIVER": 1, "COLOR": 2}[name])
+        self.pages.setCurrentIndex({"EDIT": 0, "DELIVER": 1, "COLOR": 2, "AUDIO": 3}[name])
         self.color.split_key.setVisible(name == "COLOR")
         if name != "COLOR":
             self.viewer.split = None
@@ -838,6 +877,8 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
             k.update()
         if name == "DELIVER":
             self.deliver.fill()
+        if name == "AUDIO":
+            self.audio.fill()
         self._sync()
 
     # ================================================================ status
@@ -860,6 +901,10 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
             missing = self.timeline.problems if self.timeline is not None else []
             self.viewer_info.setText("LUT NOT FOUND: " + os.path.basename(missing[0].split(": ")[0])
                                      if missing else "")
+        elif self.page == "AUDIO":
+            self.status_left.setText(rendering or self.audio.status())
+            self.status_right.setText("M MUTE · S SOLO · ALT+DRAG A FADE")
+            self.viewer_info.setText("")
         elif self.page == "DELIVER":
             self.status_right.setText(self.deliver.settings.folder)
             self.viewer_info.setText(("RENDERING · " if rendering else "") +

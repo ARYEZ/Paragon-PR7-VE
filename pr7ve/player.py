@@ -5,6 +5,10 @@ for it before the window rebuilds the timeline or fetches a still frame. The thr
 skipped, never slowed, when decoding falls behind, as Resolve's viewer drops frames) and hands each frame and its
 sound to the GUI thread through a queued signal; the GUI writes the sound to a QAudioSink.
 
+While playing at 1x, each frame also brings its meters: the peaks MLT's `audiolevel` filters measured (per track and
+MAIN) and whatever `probe` reads in the player's thread (the window: the loudness meter). `call` runs a function on
+the timeline from the right thread (now when stopped, else between two frames).
+
 J / K / L (Resolve's): L plays forward, again for 2x / 4x / 8x; J the same backwards; K stops. Faster than 1x and
 backwards play no sound, as in Resolve.
 """
@@ -30,7 +34,8 @@ def to_image(pic) -> QImage:
 
 class Player(QObject):
     shown = Signal(QImage, int)          # a frame and its position
-    _played = Signal(QImage, int, bytes, int)      # frame, position (-1: the end), sound, which play
+    _played = Signal(QImage, int, bytes, object, int)      # frame, position (-1: the end), sound, meters, which play
+    metered = Signal(object)             # a played frame's meters (`probe`'s result)
     state = Signal(float)                # the speed: 0 = stopped
 
     def __init__(self, fps: float, audio: bool = True):
@@ -42,6 +47,9 @@ class Player(QObject):
         self.speed = 0.0
         self.size = (640, 360)
         self.loop = False
+        self.probe = None                    # probe(producer) -> meters, run in the player's thread
+        self._calls: list = []
+        self._calls_lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._halt = threading.Event()
         self._gen = 0
@@ -78,6 +86,20 @@ class Player(QObject):
         pic, _ = self.producer.frame(self.position, *self.size, sound=False)
         self.shown.emit(to_image(pic), self.position)
 
+    def call(self, fn):
+        """Run fn() on the timeline from the thread allowed to use it."""
+        if self._thread is None:
+            fn()
+        else:
+            with self._calls_lock:
+                self._calls.append(fn)
+
+    def _run_calls(self):
+        with self._calls_lock:
+            calls, self._calls = self._calls, []
+        for fn in calls:
+            fn()
+
     # ------------------------------------------------------------------ playing
     @property
     def playing(self) -> bool:
@@ -103,12 +125,14 @@ class Player(QObject):
             self._halt.set()
             self._thread.join()
             self._thread = None
+            self._run_calls()
         if self.sink is not None and self.out is not None:
             self.sink.stop()
             self.out = None
         if self.speed:
             self.speed = 0.0
             self.state.emit(0.0)
+            self.metered.emit(None)              # meters fall back to silence
 
     def toggle(self):
         self.stop() if self.playing else self.play(1.0)
@@ -138,12 +162,15 @@ class Player(QObject):
                 time.sleep(0.002)           # this frame is shown: wait for the next one's time
                 continue
             self.position = due
-            pic, snd = self.producer.frame(due, *self.size, sound=sound, frequency=RATE, channels=CHANNELS)
-            self._played.emit(to_image(pic), due, snd.s16 if snd else b"", gen)
+            self._run_calls()
+            pic, snd = self.producer.frame(due, *self.size, sound=sound, frequency=RATE, channels=CHANNELS,
+                                           levels=sound)
+            meters = self.probe(self.producer) if sound and self.probe else None
+            self._played.emit(to_image(pic), due, snd.s16 if snd else b"", meters, gen)
         if not self._halt.is_set():
-            self._played.emit(QImage(), -1, b"", gen)      # reached the end by itself
+            self._played.emit(QImage(), -1, b"", None, gen)      # reached the end by itself
 
-    def _show_played(self, img: QImage, position: int, pcm: bytes, gen: int):
+    def _show_played(self, img: QImage, position: int, pcm: bytes, meters, gen: int):
         if gen != self._gen or self._thread is None:
             return                                            # from a play that was stopped since
         if position < 0:
@@ -152,6 +179,8 @@ class Player(QObject):
             return
         if pcm and self.out is not None:
             self.out.write(pcm)
+        if meters is not None:
+            self.metered.emit(meters)
         self.shown.emit(img, position)
 
 

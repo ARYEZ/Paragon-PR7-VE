@@ -99,8 +99,51 @@ w.grab().save(str(out / "2_color_aurora.png"))
 theme.set_finish("obsidian")
 w.restyle()
 
-# DELIVER: one render done (real, small and quick), one waiting
+# AUDIO: the mock-up's mix: A1 with EQ and compression, the music on A2 ducked by volume points with fades, effects on
+# A3; two seconds really played so the meters and the loudness are the engine's
 c.split_key.click()
+sample.write(media / "door_close.mp4", [("#3A1E16", 75)], 1200, (320, 180))
+w.edit(lambda p: p.add_track("audio"))
+a1, a2, a3 = (t.id for t in w.project.audio_tracks())
+door = w.import_media([str(media / "door_close.mp4")])[0]
+w.tl.place(door.id, a3, 200)
+music = w.project.track(a2).clips[0]
+fps = int(w.project.rate)
+w.edit(lambda p: p.set_props([music.id], fade_in=3 * fps, fade_out=2 * fps,
+                             points=((4 * fps, 0.0), (5 * fps, -9.0), (9 * fps, -9.0), (10 * fps, 0.0))))
+w.edit(lambda p: p.set_track_props(a1, eq_hp=80.0, eq1_freq=180.0, eq1_gain=-3.0, eq3_freq=3200.0, eq3_gain=2.5,
+                                   eq3_q=1.4, eq4_freq=10000.0, eq4_gain=1.5, comp_on=True, comp_threshold=-24.0,
+                                   comp_ratio=3.0))
+w.edit(lambda p: p.set_track_props(a2, fader=-2.0, pan=-0.2, eq_hp=60.0, eq2_freq=900.0, eq2_gain=-2.0))
+w.edit(lambda p: p.set_track_props(a3, fader=-4.5, pan=0.35))
+w.show_page("AUDIO")
+au = w.audio
+au.choose(a2, "EQ")
+w.tl.selected = {music.id}
+w._selection_changed()
+w.seek(6 * fps)
+w.player.play(1.0)
+import time  # noqa: E402
+end = time.time() + 2.0
+while time.time() < end:
+    app.processEvents()
+    time.sleep(0.01)
+w.player._halt.set()                     # freeze the meters where they are (no stop: that drops them)
+w.player._thread.join()
+app.processEvents()
+au.tl.fit()
+app.processEvents()
+w.grab().save(str(out / "4_audio.png"))
+theme.set_finish("aurora")
+w.restyle()
+app.processEvents()
+w.grab().save(str(out / "4_audio_aurora.png"))
+theme.set_finish("obsidian")
+w.restyle()
+w.player._thread = None
+w.player.stop()
+
+# DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
 d = w.deliver
 w.show_page("DELIVER")

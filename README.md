@@ -10,7 +10,10 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
 - **COLOR**: Resolve's primaries for each clip: LIFT / GAMMA / GAIN / OFFSET wheels with master sliders, temperature,
   tint, contrast and pivot, saturation, luma and R / G / B curves, a .cube LUT; scopes (waveform, histogram,
   vectorscope), split before / after, the clip strip, copy / paste a grade (Ctrl+C / Ctrl+V, = for the clip before).
-- The AUDIO page is next.
+- **AUDIO**: Fairlight's page: tall audio lanes with each clip's waveform, volume line, volume points and fades; a
+  mixer with a strip per track (EQ, dynamics, pan, fader, meters, mute / solo) and MAIN (fader, limiter); a 4-band
+  EQ with a high-pass you drag on its curve; a compressor; loudness (integrated, short-term, momentary, true peak,
+  range) against YouTube / EBU R128 / podcast targets, and NORMALIZE to the target.
 
 Its engine is MLT with FFmpeg (unmodified), as in Shotcut and Kdenlive. Install with `PR7-VE-Setup-<version>.exe`
 from the releases (per user, no administrator rights), or with PR7-U together with the rest of the family.

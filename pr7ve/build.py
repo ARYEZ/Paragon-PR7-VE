@@ -43,7 +43,7 @@ class Timeline:
     read twice, the media producers are kept in `sources` between builds)."""
 
     def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None, ungraded=(),
-                 meter: bool = False):
+                 meter=False):
         self.engine, self.project = engine, project
         self.meter = meter
         self.loudness = None              # MAIN's loudness_meter (meter=True)
@@ -182,12 +182,16 @@ class Timeline:
         if lim:
             fs.append(eng.filter("avfilter.alimiter", **lim))
         fs.append(eng.filter("audiolevel", dbpeak=1, iec_scale=0))
-        if self.meter:
-            self.loudness = eng.filter("loudness_meter", calc_range=1, calc_true_peak=1)
-            fs.append(self.loudness)
         for f in fs:
             tractor.attach(f)
             self.made.append(f)
+        if self.meter is True:
+            self.loudness = eng.filter("loudness_meter", calc_range=1, calc_true_peak=1)
+            tractor.attach(self.loudness)
+            self.made.append(self.loudness)
+        elif self.meter:                 # the window's own meter: it keeps measuring across rebuilds
+            self.loudness = self.meter
+            tractor.attach(self.loudness)
 
     def _build(self) -> mlt.Producer:
         eng, p = self.engine, self.project

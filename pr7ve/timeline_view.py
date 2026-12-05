@@ -41,6 +41,11 @@ def timecode(frames: int, fps: float) -> str:
 class TimelineView(QWidget):
     selection_changed = Signal()
     seek = Signal(int)
+    HEAD = HEAD                              # the track heads' width (the AUDIO page's are wider)
+
+    def lane_h(self) -> float:
+        """One track's height (the AUDIO page's lanes share the height)."""
+        return LANE
 
     def __init__(self, edit, peaks=None):
         super().__init__()
@@ -60,7 +65,7 @@ class TimelineView(QWidget):
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setMinimumHeight(RULER + 2 * LANE + 10)
+        self.setMinimumHeight(RULER + 2 * self.lane_h() + 10)
 
     # ------------------------------------------------------------------ geometry
     def set_project(self, project: Project):
@@ -75,16 +80,16 @@ class TimelineView(QWidget):
         return list(reversed(p.video_tracks())) + p.audio_tracks() if p else []
 
     def lane_rect(self, i: int) -> QRectF:
-        return QRectF(0, RULER + 3 + i * LANE, self.width(), LANE - 3)
+        return QRectF(0, RULER + 3 + i * self.lane_h(), self.width(), self.lane_h() - 3)
 
     def x_of(self, frame: float) -> float:
-        return HEAD + (frame - self.first) * self.ppf
+        return self.HEAD + (frame - self.first) * self.ppf
 
     def frame_at(self, x: float) -> int:
-        return max(0, int(round((x - HEAD) / self.ppf + self.first)))
+        return max(0, int(round((x - self.HEAD) / self.ppf + self.first)))
 
     def lane_at(self, y: float) -> Track | None:
-        i = int((y - RULER - 3) // LANE)
+        i = int((y - RULER - 3) // self.lane_h())
         lanes = self.lanes()
         return lanes[i] if 0 <= i < len(lanes) and y >= RULER else None
 
@@ -95,7 +100,7 @@ class TimelineView(QWidget):
     def hit(self, pos: QPointF):
         """(track, clip, part) under the pointer; part is "in" / "out" near an edge, else "body"."""
         for i, t in enumerate(self.lanes()):
-            if not self.lane_rect(i).contains(pos) or pos.x() < HEAD:
+            if not self.lane_rect(i).contains(pos) or pos.x() < self.HEAD:
                 continue
             for c in t.clips:
                 r = self.clip_rect(i, c)
@@ -110,19 +115,19 @@ class TimelineView(QWidget):
         return None, None, None
 
     def visible_frames(self) -> int:
-        return int((self.width() - HEAD - 10) / self.ppf)
+        return int((self.width() - self.HEAD - 10) / self.ppf)
 
     def zoom(self, factor: float, around: int | None = None):
         around = self.playhead if around is None else around
         x = self.x_of(around)
         self.ppf = max(0.05, min(40.0, self.ppf * factor))
-        self.first = max(0, int(round(around - (x - HEAD) / self.ppf)))
+        self.first = max(0, int(round(around - (x - self.HEAD) / self.ppf)))
         self.update()
 
     def fit(self):
         """Zoom so the whole timeline shows (Shift+Z)."""
         if self.project:
-            self.ppf = max(0.05, min(40.0, (self.width() - HEAD - 20) / max(25, self.project.length)))
+            self.ppf = max(0.05, min(40.0, (self.width() - self.HEAD - 20) / max(25, self.project.length)))
             self.first = 0
             self.update()
 
@@ -154,11 +159,11 @@ class TimelineView(QWidget):
         if self.project is None:
             return
         pos = e.position()
-        if pos.y() < RULER and pos.x() >= HEAD:
+        if pos.y() < RULER and pos.x() >= self.HEAD:
             self._drag = {"kind": "scrub"}
             self.seek.emit(self.frame_at(pos.x()))
             return
-        if pos.x() < HEAD:
+        if pos.x() < self.HEAD:
             self._head_click(pos)
             return
         t, c, part = self.hit(pos)
@@ -215,7 +220,7 @@ class TimelineView(QWidget):
             else:
                 raw = snapped - first
             d["delta"] = max(-first, raw)
-            d["tracks"] = -int(round((pos.y() - d["y"]) / LANE))
+            d["tracks"] = -int(round((pos.y() - d["y"]) / self.lane_h()))
         else:
             edge = c.start if d["kind"] == "in" else c.end
             d["delta"] = self.snap(edge + raw, {c.id}) - edge
@@ -256,7 +261,7 @@ class TimelineView(QWidget):
             return
         i = self.lanes().index(t)
         lane = self.lane_rect(i)
-        head = QRectF(4, lane.top(), HEAD - 10, lane.height())
+        head = QRectF(4, lane.top(), self.HEAD - 10, lane.height())
         lock = QRectF(head.right() - 24, head.center().y() - 9, 18, 18)
         eye = QRectF(head.right() - 48, head.center().y() - 9, 18, 18)
         if lock.adjusted(-3, -3, 3, 3).contains(pos):
@@ -327,10 +332,10 @@ class TimelineView(QWidget):
         drag = self._drag if self._drag and self._drag.get("moved") else None
         for i, t in enumerate(self.lanes()):
             lane = self.lane_rect(i)
-            p.fillRect(QRectF(HEAD, lane.top(), self.width() - HEAD, lane.height()),
+            p.fillRect(QRectF(self.HEAD, lane.top(), self.width() - self.HEAD, lane.height()),
                        QColor(theme.ALT_ROW if t.kind == "video" else theme.DOCK_TOP))
             p.save()
-            p.setClipRect(QRectF(HEAD, lane.top(), self.width() - HEAD, lane.height()))
+            p.setClipRect(QRectF(self.HEAD, lane.top(), self.width() - self.HEAD, lane.height()))
             for c in t.clips:
                 r = self.clip_rect(i, c)
                 if drag and c.id in self.selected and drag["kind"] == "move":
@@ -363,7 +368,7 @@ class TimelineView(QWidget):
         self._markers_and_playhead(p)
 
     def _ruler(self, p):
-        p.fillRect(QRectF(HEAD, 0, self.width() - HEAD, RULER), QColor(theme.TAB_FRAME))
+        p.fillRect(QRectF(self.HEAD, 0, self.width() - self.HEAD, RULER), QColor(theme.TAB_FRAME))
         fps = self.project.rate
         # a label every step seconds so they don't run into each other
         step = next(s for s in (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600) if s * fps * self.ppf >= 90)
@@ -374,7 +379,7 @@ class TimelineView(QWidget):
             frame = int(round(k * tick))
             x = self.x_of(frame)
             big = k % 5 == 0
-            if x >= HEAD:
+            if x >= self.HEAD:
                 p.setPen(QPen(QColor(theme.TEXT_DIM), 1))
                 p.drawLine(QPointF(x, RULER - (10 if big else 4)), QPointF(x, RULER))
                 if big and x + 80 < self.width():
@@ -382,8 +387,8 @@ class TimelineView(QWidget):
             k += 1
 
     def _head(self, p, t, lane):
-        p.fillRect(QRectF(0, lane.top(), HEAD, lane.height()), QColor(theme.DOCK_BOTTOM))
-        head = QRectF(4, lane.top(), HEAD - 10, lane.height())
+        p.fillRect(QRectF(0, lane.top(), self.HEAD, lane.height()), QColor(theme.DOCK_BOTTOM))
+        head = QRectF(4, lane.top(), self.HEAD - 10, lane.height())
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(theme.WIDGET))
         p.drawRoundedRect(head, 5, 5)
@@ -485,13 +490,13 @@ class TimelineView(QWidget):
     def _markers_and_playhead(self, p):
         for f in self.project.markers:
             mx = self.x_of(f)
-            if mx >= HEAD:
+            if mx >= self.HEAD:
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor(PINK))
                 p.drawPolygon([QPointF(mx - 5, 3), QPointF(mx + 5, 3), QPointF(mx + 5, 11), QPointF(mx, 16),
                                QPointF(mx - 5, 11)])
         x = self.x_of(self.playhead)
-        if x < HEAD:
+        if x < self.HEAD:
             return
         p.setPen(QPen(QColor(ORANGE), 1.6))
         p.drawLine(QPointF(x, RULER - 2), QPointF(x, self.height()))
