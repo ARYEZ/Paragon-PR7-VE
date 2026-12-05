@@ -1,6 +1,8 @@
 """The EDIT page's timeline: ruler, track heads and clips, painted as in the mock-up, edited with the mouse as in
 Resolve: click selects (with the linked clip while Linked selection is on), drag moves (overwriting where it lands),
-dragging a clip's edge trims it, the blade tool cuts, the ruler moves the playhead. Snapping pulls drags to clip
+dragging a clip's edge trims it, the blade tool cuts, the ruler moves the playhead. As PR7-S: RANGE (2) drags a
+stretch of time over the tracks (Backspace empties it, Delete takes the time out), GLUE (4) joins a clip to the piece
+cut from it after it (Alt: to every one after it). Snapping pulls drags to clip
 edges, the playhead and markers within SNAP_PX.
 
 Every change goes through `edit(fn, label)`, which the window gives: it takes an Undo snapshot, calls fn(project),
@@ -55,7 +57,8 @@ class TimelineView(QWidget):
         self.project: Project | None = None
         self.selected: set[str] = set()
         self.playhead = 0
-        self.tool = "select"                 # select | blade
+        self.tool = "select"                 # select | range | blade | glue (keys 1 to 4, as PR7-S; A and B too)
+        self.range: tuple[int, int, frozenset] | None = None    # RANGE: (first frame, frame after, track ids)
         self.snapping = True
         self.linked = True
         self.ppf = 4.0                       # pixels per frame
@@ -166,6 +169,14 @@ class TimelineView(QWidget):
         if pos.x() < self.HEAD:
             self._head_click(pos)
             return
+        if self.tool == "range":                         # a new range from here (a click alone clears it)
+            lane = self.lane_at(pos.y())
+            self.range = None
+            if lane is not None:
+                self._drag = {"kind": "range", "a": self.snap(self.frame_at(pos.x())),
+                              "lane": self.lanes().index(lane), "x": pos.x(), "moved": False}
+            self.update()
+            return
         t, c, part = self.hit(pos)
         if c is None:
             if not e.modifiers() & Qt.KeyboardModifier.ControlModifier:
@@ -178,6 +189,10 @@ class TimelineView(QWidget):
             ids = self.project.linked([c.id]) if self.linked else [c.id]
             tracks = {self.project.find(i)[0].id for i in ids}
             self.edit(lambda p: p.blade(at, tracks), "Blade")
+            return
+        if self.tool == "glue":                          # join it to the next piece (Alt: to all after it)
+            alt = bool(e.modifiers() & Qt.KeyboardModifier.AltModifier)
+            self.edit(lambda p, i=c.id, linked=self.linked: p.glue(i, linked, alt), "Glue")
             return
         ids = set(self.project.linked([c.id]) if self.linked else [c.id])
         if e.modifiers() & Qt.KeyboardModifier.ControlModifier:
@@ -196,6 +211,10 @@ class TimelineView(QWidget):
             t, c, part = self.hit(pos) if self.project else (None, None, None)
             if self.tool == "blade" and c is not None:
                 self.setCursor(Qt.CursorShape.IBeamCursor)
+            elif self.tool == "glue" and c is not None:
+                self.setCursor(Qt.CursorShape.PointingHandCursor)
+            elif self.tool == "range" and t is not None:
+                self.setCursor(Qt.CursorShape.CrossCursor)
             elif part in ("in", "out"):
                 self.setCursor(Qt.CursorShape.SizeHorCursor)
             else:
@@ -203,6 +222,9 @@ class TimelineView(QWidget):
             return
         if d["kind"] == "scrub":
             self.seek.emit(self.frame_at(pos.x()))
+            return
+        if d["kind"] == "range":
+            self._range_drag(d, pos)
             return
         raw = int(round((pos.x() - d["x"]) / self.ppf))
         if abs(pos.x() - d["x"]) > 3:
@@ -239,6 +261,23 @@ class TimelineView(QWidget):
             clip, edge, delta = d["clip"], d["kind"], d["delta"]
             self.edit(lambda p: p.trim(clip, edge, delta), "Trim")
         self.update()
+
+    def _range_drag(self, d, pos):
+        """The range from where the drag began to the pointer, over the lanes between (PR7-S's RANGE)."""
+        if abs(pos.x() - d["x"]) > 3:
+            d["moved"] = True
+        lanes = self.lanes()
+        i = int((pos.y() - RULER - 3) // self.lane_h())
+        i = max(0, min(len(lanes) - 1, i))
+        lo, hi = sorted((d["lane"], i))
+        a, b = sorted((d["a"], self.snap(self.frame_at(pos.x()))))
+        self.range = (a, b, frozenset(t.id for t in lanes[lo:hi + 1])) if d["moved"] and b > a else None
+        self.update()
+
+    def clear_range(self) -> bool:
+        had, self.range = self.range is not None, None
+        self.update()
+        return had
 
     def mouseDoubleClickEvent(self, e):
         if e.position().y() < RULER:
@@ -365,7 +404,28 @@ class TimelineView(QWidget):
                 p.drawRoundedRect(r, 4, 4)
             p.restore()
             self._head(p, t, lane)
+        self._range_band(p)
         self._markers_and_playhead(p)
+
+    def _range_band(self, p):
+        """The RANGE tool's stretch, shaded over its tracks (and marked on the ruler)."""
+        if self.range is None:
+            return
+        a, b, ids = self.range
+        x0, x1 = max(self.HEAD, self.x_of(a)), self.x_of(b)
+        if x1 <= x0:
+            return
+        p.save()
+        p.setClipRect(QRectF(self.HEAD, 0, self.width() - self.HEAD, self.height()))
+        p.fillRect(QRectF(x0, RULER - 5, x1 - x0, 5), QColor(ORANGE))
+        for i, t in enumerate(self.lanes()):
+            if t.id in ids:
+                lane = self.lane_rect(i)
+                p.fillRect(QRectF(x0, lane.top(), x1 - x0, lane.height()), QColor(255, 122, 26, 60))
+                p.setPen(QPen(QColor(ORANGE), 1.2))
+                p.drawLine(QPointF(self.x_of(a), lane.top()), QPointF(self.x_of(a), lane.bottom()))
+                p.drawLine(QPointF(x1, lane.top()), QPointF(x1, lane.bottom()))
+        p.restore()
 
     def _ruler(self, p):
         p.fillRect(QRectF(self.HEAD, 0, self.width() - self.HEAD, RULER), QColor(theme.TAB_FRAME))

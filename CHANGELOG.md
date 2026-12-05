@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.2
+
+The timeline's tools answer PR7-S's keys, and PR7-S's RANGE and GLUE tools are here.
+
+- **1 SELECT, 2 RANGE, 3 BLADE, 4 GLUE** (Timeline menu, and four keys over the timeline). Resolve's A (selection)
+  and B (blade) still work.
+- **RANGE**: drag across the tracks to mark a stretch of time on the ones you cross (shaded, and marked on the ruler).
+  Backspace empties it and leaves the gap; Delete (or Shift+Backspace) takes the time out and closes the gap; Esc
+  clears it. It works on the AUDIO page's timeline too.
+- **GLUE**: click a clip to join it to the next one, when that is the piece cut from it (the same recording carrying
+  straight on, with the same settings, so nothing is lost); its linked sound is glued with it. Alt-click glues every
+  piece after it. Fades and volume points of both pieces are kept.
+- Fixed: after Undo or opening a project, a new cut could be given the link of another clip pair, so clicking one
+  piece also selected (and moved or deleted) pieces it had nothing to do with.
+
 ## 0.3.1
 
 - **The header shows the PR7-VE mark alone**, at the left where the word PARAGON was: PARAGON is off every family app's header (the owner's choice). The window's title, the installer and the app's name are unchanged.

@@ -478,6 +478,14 @@ def _icon_path(name: str) -> QPainterPath:
     elif name == "blade":          # PR7-VE: a razor blade across a cut line
         p.moveTo(12, 2.5); p.lineTo(12, 21.5); p.addRoundedRect(QRectF(5, 7, 14, 7), 1.5, 1.5)
         p.addEllipse(QRectF(10.5, 9, 3, 3))
+    elif name == "range":          # PR7-VE: a stretch of time between two edges, arrows out to them (PR7-S's RANGE)
+        p.moveTo(4, 5); p.lineTo(4, 19); p.moveTo(20, 5); p.lineTo(20, 19); p.moveTo(7, 12); p.lineTo(17, 12)
+        p.moveTo(9.5, 9.5); p.lineTo(7, 12); p.lineTo(9.5, 14.5); p.moveTo(14.5, 9.5); p.lineTo(17, 12)
+        p.lineTo(14.5, 14.5)
+    elif name == "glue":           # PR7-VE: two pieces pushed together over their cut (PR7-S's GLUE)
+        p.addRoundedRect(QRectF(2.5, 8, 9.5, 8), 1.5, 1.5); p.addRoundedRect(QRectF(12, 8, 9.5, 8), 1.5, 1.5)
+        p.moveTo(12, 3); p.lineTo(12, 6); p.moveTo(9.5, 4); p.lineTo(12, 6); p.lineTo(14.5, 4)
+        p.moveTo(12, 18); p.lineTo(12, 21)
     elif name == "trim":           # [ ] with arrows: ripple trim
         p.moveTo(9, 4); p.lineTo(6, 4); p.lineTo(6, 20); p.lineTo(9, 20); p.moveTo(15, 4); p.lineTo(18, 4)
         p.lineTo(18, 20); p.lineTo(15, 20); p.moveTo(9.5, 12); p.lineTo(14.5, 12); p.moveTo(12, 9.5); p.lineTo(14.5, 12)
