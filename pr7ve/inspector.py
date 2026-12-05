@@ -5,7 +5,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QHBoxLayout, QInputDialog, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QInputDialog, QLabel, QPushButton, QScrollArea, QVBoxLayout,
+                               QWidget)
 
 from . import theme
 from .project import SOUND, TRANSFORM
@@ -112,10 +113,36 @@ class Inspector(QWidget):
 
     def __init__(self):
         super().__init__()
+        from .title_panel import TitlePanel
         self.knobs: dict[tuple[str, str], Knob] = {}
+        self.tab = "TITLE"                     # a title's tabs: TITLE (its text and look) or VIDEO (transform)
+        self.is_title = False
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(10)
+        self.tab_row = QWidget()
+        tr = QHBoxLayout(self.tab_row)
+        tr.setContentsMargins(0, 0, 0, 0)
+        tr.setSpacing(6)
+        self.tab_keys = {}
+        for name in ("TITLE", "VIDEO"):
+            k = QPushButton(name)
+            k.setObjectName("bin")
+            k.setCheckable(True)
+            k.setCursor(Qt.CursorShape.PointingHandCursor)
+            k.clicked.connect(lambda _=False, n=name: self.show_tab(n))
+            tr.addWidget(k)
+            self.tab_keys[name] = k
+        tr.addStretch(1)
+        v.addWidget(self.tab_row)
+        self.title = TitlePanel()
+        self.title_scroll = QScrollArea()
+        self.title_scroll.setWidgetResizable(True)
+        self.title_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.title_scroll.setObjectName("jobs")          # see-through, as the other pages' scrolling lists
+        self.title_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.title_scroll.setWidget(self.title)
+        v.addWidget(self.title_scroll, 1)
         self.name = QLabel("")
         self.name.setProperty("role", "dim")
         self.empty = QLabel("Select a clip on the timeline.")
@@ -146,14 +173,33 @@ class Inspector(QWidget):
                 bl.addLayout(sec)
             v.addWidget(box)
             self.groups[kind] = box
-        v.addStretch(1)
+        self.stretch = QWidget()
+        v.addWidget(self.stretch, 1)
         self.show_clips(None, None)
 
-    def show_clips(self, video, audio, width=1920, height=1080):
-        """The selected video clip and audio clip (either may be None)."""
+    def show_tab(self, name: str):
+        self.tab = name
+        self._shown()
+
+    def _shown(self):
+        title_tab = self.is_title and self.tab == "TITLE"
+        self.tab_row.setVisible(self.is_title)
+        for n, k in self.tab_keys.items():
+            k.setChecked(n == self.tab)
+        self.title_scroll.setVisible(title_tab)
+        self.stretch.setVisible(not title_tab)
+        self.groups["video"].setVisible(self._video and not title_tab)
+        self.groups["audio"].setVisible(self._audio and not self.is_title)
+
+    def show_clips(self, video, audio, width=1920, height=1080, title=None):
+        """The selected video clip and audio clip (either may be None); `title`: the video clip's TITLE values when
+        it's a title."""
         self.empty.setVisible(video is None and audio is None)
-        self.groups["video"].setVisible(video is not None)
-        self.groups["audio"].setVisible(audio is not None)
+        self._video, self._audio = video is not None, audio is not None
+        self.is_title = title is not None
+        if title is not None:
+            self.title.set_clip(title, video.frames, width, height)
+        self._shown()
         for kind, clip in (("video", video), ("audio", audio)):
             if clip is None:
                 continue

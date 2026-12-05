@@ -12,17 +12,19 @@ from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
-from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QScrollBar,
-                               QSlider, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
+                               QPushButton, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import __version__, audio, build, finish, mlt, settings, theme, widgets
+from . import __version__, audio, build, finish, mlt, settings, theme, titles, widgets
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
 from .deliver_page import DeliverPage, folder_dialog
+from .effects import EffectsLibrary
 from .inspector import Inspector
 from .player import Player, Scrubber, Viewer
 from .pool import Analyser, MediaPool
-from .project import SUFFIX, EditError, History, Project
+from .project import SUFFIX, TITLE_NAMES, EditError, History, Project
 from .timeline_view import ORANGE, TimelineView, timecode
 from .deliver import output_size as deliver_size
 
@@ -181,17 +183,39 @@ class MainWindow(QMainWindow):
         v.setContentsMargins(12, 10, 12, 10)
         v.setSpacing(8)
         row = QHBoxLayout()
-        row.addWidget(heading("Media pool"))
+        row.setSpacing(14)
+        self.left_tabs = {}
+        for name in ("MEDIA POOL", "EFFECTS"):       # Resolve's Media Pool / Effects library, one panel
+            k = QPushButton(name)
+            k.setObjectName("paneltab")
+            k.setCheckable(True)
+            k.setCursor(Qt.CursorShape.PointingHandCursor)
+            k.clicked.connect(lambda _=False, n=name: self.show_left(n))
+            row.addWidget(k)
+            self.left_tabs[name] = k
         row.addStretch(1)
-        k = widgets.SmallKey("open", "Import media (Ctrl+I)")
-        k.clicked.connect(self.import_media)
-        row.addWidget(k)
+        self.import_key = widgets.SmallKey("open", "Import media (Ctrl+I)")
+        self.import_key.clicked.connect(self.import_media)
+        row.addWidget(self.import_key)
         v.addLayout(row)
+        self.left = QStackedWidget()
         self.pool = MediaPool()
         self.pool.analyser = self.analyser
         self.pool.append.connect(self.append_media)
-        v.addWidget(self.pool, 1)
+        self.left.addWidget(self.pool)
+        self.effects = EffectsLibrary()
+        self.effects.place.connect(self.place_title)
+        self.effects.dissolve.connect(self.add_transition)
+        self.left.addWidget(self.effects)
+        v.addWidget(self.left, 1)
+        self.show_left("MEDIA POOL")
         return f
+
+    def show_left(self, name: str):
+        for n, k in self.left_tabs.items():
+            k.setChecked(n == name)
+        self.left.setCurrentWidget(self.pool if name == "MEDIA POOL" else self.effects)
+        self.import_key.setVisible(name == "MEDIA POOL")
 
     def _viewer_panel(self):
         f = panel("viewer")
@@ -207,6 +231,8 @@ class MainWindow(QMainWindow):
         v.addLayout(row)
         self.viewer = Viewer()
         self.viewer.resized.connect(self._viewer_resized)
+        self.viewer.box_begin.connect(self._box_begin)
+        self.viewer.box_moved.connect(self._box_moved)
         v.addWidget(self.viewer, 1)
         self.scrubber = Scrubber()
         self.scrubber.moved.connect(self.seek)
@@ -255,6 +281,9 @@ class MainWindow(QMainWindow):
         self.inspector = Inspector()
         self.inspector.begin.connect(self._knob_begin)
         self.inspector.change.connect(self._knob_change)
+        self.inspector.title.begin.connect(self._knob_begin)
+        self.inspector.title.change.connect(self._title_change)
+        self.inspector.title.pick.connect(self._pick_colour)
         v.addWidget(self.inspector, 1)
         self._knob_timer = QTimer(self, singleShot=True, interval=40)
         self._knob_timer.timeout.connect(self._rebuild)
@@ -305,6 +334,7 @@ class MainWindow(QMainWindow):
         self.tl.thumbs = lambda mid: self.analyser.thumbs.get(mid)
         self.tl.seek.connect(self.seek)
         self.tl.selection_changed.connect(self._selection_changed)
+        self.tl.edit_title.connect(self.edit_title)
         v.addWidget(self.tl, 1)
         self.hbar = QScrollBar(Qt.Orientation.Horizontal)
         self.hbar.valueChanged.connect(self._scrolled)
@@ -455,6 +485,10 @@ QListView {{ background: transparent; border: none; }}
 QPushButton#bin {{ background: {theme.BUTTON}; color: {theme.ON_DARK}; border: none; border-radius: 4px;
     padding: 3px 8px; font-size: 10.5px; font-weight: 600; }}
 QPushButton#bin:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }}
+QPlainTextEdit#titletext {{ font-family: "Inter"; font-size: 13px; }}
+QPushButton#paneltab {{ background: transparent; color: {theme.TEXT_DIM}; border: none; padding: 2px 0;
+    font-size: 12px; font-weight: 600; letter-spacing: 0.5px; }}
+QPushButton#paneltab:checked {{ color: {theme.TEXT}; border-bottom: 2px solid {theme.ACCENT}; }}
 QPushButton#preset {{ background: {theme.BUTTON}; color: {theme.ON_DARK}; border: none; border-radius: 6px;
     font-size: 10.5px; font-weight: 600; }}
 QPushButton#preset:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }}
@@ -522,6 +556,7 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
             self.color.rebuilt()                      # the real frame replaces the COLOR page's preview
         if old is not None:
             old.close()
+        build.prune(self.sources, self.timeline)
         self.tl.set_project(self.project)
         if hasattr(self, "audio"):
             self.audio.rebuilt()
@@ -758,11 +793,90 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
 
     def _selection_changed(self):
         video, audio = self._selected_pair()
-        self.inspector.show_clips(video, audio, self.project.width, self.project.height)
+        title = self.selected_title()
+        self.inspector.show_clips(video, audio, self.project.width, self.project.height,
+                                  title=titles.values(title) if title is not None and title is video else None)
         clip = video or audio
-        self.insp_name.setText(self.project.media[clip.media].name if clip else "")
+        self.insp_name.setText(self.clip_name(clip) if clip else "")
+        self._title_box()
         if hasattr(self, "audio"):
             self.audio.refresh()
+        self._sync()
+
+    def clip_name(self, clip) -> str:
+        if self.project.is_title(clip):
+            return TITLE_NAMES.get(str(clip.get("kind")), "Title").upper()
+        return self.project.media[clip.media].name
+
+    # ================================================================ titles
+    def selected_title(self):
+        """The one selected title clip (None unless exactly one video clip, a title, is selected)."""
+        video, _audio = self._selected_pair()
+        return video if video is not None and self.project.is_title(video) else None
+
+    def title_track(self) -> str | None:
+        """Where a double-clicked title goes: the top unlocked video track."""
+        tracks = [t for t in self.project.video_tracks() if not t.locked]
+        return tracks[-1].id if tracks else None
+
+    def place_title(self, kind: str):
+        """A title from the Effects library at the playhead (double-click), on the top video track."""
+        t = self.title_track()
+        if t is None:
+            self._say("warning", "Every video track is locked.")
+            return
+        self.tl.place_title(kind, t, self.player.position)
+
+    def edit_title(self, clip_id: str):
+        """Double-click on a title: the inspector's TITLE tab, its text ready to type over."""
+        self.inspector.show_tab("TITLE")
+        self.inspector.title.focus_text()
+
+    def _title_change(self, key: str, value):
+        clip = self.selected_title()
+        if clip is None:
+            return
+        try:
+            self.project.set_props([clip.id], **{key: value})
+        except EditError as e:
+            self._say("warning", str(e))
+            return
+        self._title_box()
+        self.tl.update()
+        self._knob_timer.start()
+
+    def _pick_colour(self, key: str):
+        clip = self.selected_title()
+        if clip is None:
+            return
+        colour = self._ask("colour", str(clip.get(key) or "#FFFFFF"))
+        if colour:
+            self.inspector.title._set(key, str(colour).upper())
+
+    def _title_box(self):
+        """The viewer's dashed box around the selected title while the playhead is on it (not for a roll)."""
+        clip = self.selected_title()
+        p = self.project
+        show = (clip is not None and self.page == "EDIT" and not clip.get("scroll")
+                and clip.start <= self.player.position < clip.end)
+        self.viewer.set_box(titles.box(clip, p.width, p.height) if show else None, (p.width, p.height))
+
+    def _box_begin(self):
+        clip = self.selected_title()
+        if clip is None:
+            return
+        self._knob_begin()
+        self._box_from = (float(clip.get("tx")), float(clip.get("ty")))
+
+    def _box_moved(self, dx: float, dy: float):
+        clip = self.selected_title()
+        if clip is None:
+            return
+        tx, ty = self._box_from
+        self.project.set_props([clip.id], tx=round(tx + dx), ty=round(ty - dy))     # the title's Y goes up
+        self.inspector.title.set_clip(titles.values(clip), clip.frames, self.project.width, self.project.height)
+        self._title_box()
+        self._knob_timer.start()
 
     def _knob_begin(self):
         self.player.stop()
@@ -789,6 +903,8 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
             self.player.show_current()
 
     def _shown(self, img, position):
+        if self.selected_title() is not None:
+            self._title_box()
         if self.page == "COLOR":
             img = self.color.shown(img, position)
         self.viewer.set_image(img)
@@ -918,9 +1034,13 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         a, b = self.marks
         self.marks_label.setText(("IN " + timecode(a, p.rate) if a is not None else "") +
                                  ("   OUT " + timecode(b, p.rate) if b is not None else ""))
-        clips = sum(len(t.clips) for t in p.tracks)
+        clips = sum(1 for t in p.tracks for c in t.clips if not p.is_title(c))
+        n_titles = sum(1 for t in p.tracks for c in t.clips if p.is_title(c))
         rendering = self.deliver.status()
-        self.status_left.setText(rendering or f"{len(p.files())} MEDIA · {clips} CLIPS · {len(p.tracks)} TRACKS")
+        count = f"{len(p.files())} MEDIA · {clips} CLIP{'S' if clips != 1 else ''}"
+        if n_titles:
+            count += f" · {n_titles} TITLE{'S' if n_titles != 1 else ''}"
+        self.status_left.setText(rendering or f"{count} · {len(p.tracks)} TRACKS")
         if self.page == "COLOR":
             self.status_left.setText(rendering or self.color.status())
             self.status_right.setText("COPY GRADE · CTRL+C / CTRL+V")
@@ -936,9 +1056,14 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
             self.viewer_info.setText(("RENDERING · " if rendering else "") +
                                      "{} × {}".format(*deliver_size(self.deliver.settings, p)))
         else:
-            self.status_right.setText(f"PLAYBACK {p.rate:g} FPS" + (f" · {self.player.speed:+g}×" if self.player.speed
-                                                                     else ""))
-            self.viewer_info.setText("")
+            title = self.selected_title()
+            if title is not None and not self.player.playing:
+                self.status_right.setText("DOUBLE-CLICK A TITLE TO EDIT ITS TEXT")
+                self.viewer_info.setText(self.clip_name(title) + " · FIT")
+            else:
+                self.status_right.setText(f"PLAYBACK {p.rate:g} FPS" + (f" · {self.player.speed:+g}×"
+                                                                         if self.player.speed else ""))
+                self.viewer_info.setText("")
 
     # ================================================================ asking
     def _ask(self, kind: str, payload=None):
@@ -954,6 +1079,9 @@ QWidget#rows, QScrollArea#jobs, QScrollArea#jobs > QWidget {{ background: transp
         if kind == "media_paths":
             return QFileDialog.getOpenFileNames(self, "Import media", settings.get("media_folder", folder),
                                                 MEDIA_FILTER)[0]
+        if kind == "colour":
+            c = QColorDialog.getColor(QColor(payload or "#FFFFFF"), self, "Title colour")
+            return c.name() if c.isValid() else None
         if kind == "lut_file":
             return QFileDialog.getOpenFileName(self, "Choose a LUT", settings.get("lut_folder", folder),
                                                "LUTs (*.cube);;All files (*)")[0]

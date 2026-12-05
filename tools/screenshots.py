@@ -143,6 +143,28 @@ w.restyle()
 w.player._thread = None
 w.player.stop()
 
+# TITLES: the mock-up's state: the Effects library open, a lower third on its own track, selected, its box in the viewer
+w.show_page("EDIT")
+w.show_left("EFFECTS")
+w.edit(lambda p: p.add_track("video"))
+top = w.project.video_tracks()[-1].id
+w.tl.place_title("lower_left", top, 90)
+t = w.project.track(top).clips[0]
+w.edit(lambda p: p.set_props([t.id], text="Ana Lopez\nMaid of honour"))
+w.tl.selected = {t.id}
+w._selection_changed()
+w._rebuild()
+w.seek(140)
+app.processEvents()
+w.grab().save(str(out / "5_titles.png"))
+theme.set_finish("aurora")
+w.restyle()
+app.processEvents()
+w.grab().save(str(out / "5_titles_aurora.png"))
+theme.set_finish("obsidian")
+w.restyle()
+w.show_left("MEDIA POOL")
+
 # DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
 d = w.deliver

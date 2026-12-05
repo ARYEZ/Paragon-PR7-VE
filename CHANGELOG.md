@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.0
+
+Titles, as Resolve's Effects library and Text+ titles.
+
+- **EFFECTS** beside the media pool (MEDIA POOL | EFFECTS): TRANSITIONS, TITLES and GENERATORS as tiles, each tile
+  the title itself; search looks through every tab. Drag a tile onto a video track (five seconds), or double-click it
+  to put it at the playhead on the top video track. The cross dissolve's tile goes on the selected cut (Ctrl+T).
+- Titles: text, scrolling credits (rising from below the frame until they've left the top), lower thirds left /
+  middle / right (a box with a red rule), a title card, and a solid colour generator.
+- The inspector's **TITLE** tab (and VIDEO for the transform): the text, font, style, colour (eight swatches and "…"
+  for any colour), size, tracking, line spacing, alignment, position, background box (opacity, corner) and drop
+  shadow (distance, softness), fade in / out. A typing spell or a slider drag is one Undo step.
+- The **viewer** shows the selected title's box dashed in orange: drag it to move the title.
+- On the timeline a title is a gradient bar with "T" and its first line; **double-click** it to edit the text. Blade,
+  trims, moves and Undo work on titles as on clips. The status line counts titles.
+- Fixed: a photo (or any picture) could show white in the viewer on Windows when the timeline started past its
+  first frame.
+
 ## 0.3.2
 
 The timeline's tools answer PR7-S's keys, and PR7-S's RANGE and GLUE tools are here.

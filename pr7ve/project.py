@@ -64,9 +64,11 @@ TITLE_KINDS = {
     "lower_right": {"text": "Name\nSecond line", "size": 58.0, "align": "right", "two_tone": True, "bg": 75.0,
                     "rule": True, "tx": 0.43, "ty": -0.30},
     "card": {"text": "Our day", "size": 120.0, "card": "#1A1214", "rule": True},
+    "solid": {"text": "", "card": "#1A1214"},              # GENERATORS' solid colour: a card with no text
 }
 TITLE_NAMES = {"text": "Text", "scroll": "Scroll", "lower_left": "Lower third · left",
-               "lower_middle": "Lower third · middle", "lower_right": "Lower third · right", "card": "Title card"}
+               "lower_middle": "Lower third · middle", "lower_right": "Lower third · right", "card": "Title card",
+               "solid": "Solid color"}
 TITLE_MEDIA = "title"            # the built-in media every title clip uses (a picture with no file: any length)
 GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1.0), "offset": (0.0, 0.0, 0.0),
          "contrast": 1.0, "pivot": 0.435, "saturation": 1.0, "temperature": 0.0, "tint": 0.0,
@@ -243,7 +245,8 @@ class Project:
         for key, size in (("tx", self.width), ("ty", self.height)):
             if key in v:
                 v[key] = round(v[key] * size, 1)
-        v["size"] = round(v["size"] * self.height / 1080, 1)
+        if "size" in v:                    # a generator (solid colour) has no text
+            v["size"] = round(v["size"] * self.height / 1080, 1)
         return v
 
     def add_title(self, kind: str, track_id: str, start: int, frames: int | None = None) -> Clip:

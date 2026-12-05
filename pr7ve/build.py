@@ -40,16 +40,22 @@ def probe(engine: mlt.Engine, path) -> dict:
 
 def still(engine: mlt.Engine, path: str) -> mlt.Producer:
     """A picture for STILL_FRAMES. FFmpeg (`avformat`, Windows' only picture reader) sees a picture as a one-frame
-    video: asked for any frame but the first one first, it hands back white from then on. MLT's `hold` producer asks
-    it for frame 0 only and repeats that (alpha kept)."""
+    video: asked for any frame but the first one first, it hands back white from then on. Asked for frame 0 once, it
+    keeps that picture and gives it for every frame at any size, alpha kept. (MLT's `hold` producer isn't the answer:
+    asked at a size other than the engine's, as the viewer does, it gives an empty picture.)"""
     p = engine.media(path)
-    if (p["mlt_service"] or "") == "avformat":
-        p.close()
-        res = path if path.startswith("avformat:") else f"avformat:{path}"
-        p = engine.media(f"hold:{res}")
     p["length"] = STILL_FRAMES
     p["out"] = STILL_FRAMES - 1
+    if (p["mlt_service"] or "") == "avformat":
+        p.picture(0, 16, 16)
     return p
+
+
+def prune(sources: dict, timeline: "Timeline") -> None:
+    """Close the title pictures `timeline` doesn't use (each edit of a title's text or look makes a new one).
+    Call it after the previous build was closed."""
+    for key in [k for k in sources if k[0] == "title" and k not in timeline.title_keys]:
+        sources.pop(key).close()
 
 
 class Timeline:
@@ -66,6 +72,7 @@ class Timeline:
         self.ungraded = set(ungraded)     # clips shown without their grade (the COLOR page's "before")
         self.problems: list[str] = []     # what couldn't be applied (a LUT file gone)
         self.made: list = []              # everything this build made (not the shared sources): closed with it
+        self.title_keys: set = set()      # the title pictures this build uses (`prune` closes the others)
         self.producer = self._build()
 
     @property
@@ -96,6 +103,7 @@ class Timeline:
 
     def picture(self, path: str) -> mlt.Producer:
         key = ("title", path)
+        self.title_keys.add(key)
         if key not in self.sources:
             self.sources[key] = still(self.engine, f"avformat:{path}")
         return self.sources[key]

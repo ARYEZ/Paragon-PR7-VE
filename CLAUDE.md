@@ -57,6 +57,17 @@ writes Python; explain the why.
   changes go through `live` (rebuild now, playing on). Meters come from the player thread: `player.probe` (the
   window's `_probe` reads levels + the loudness meter) -> `metered`; `player.call(fn)` runs fn in that thread (RESET).
   Removed strips are hidden before deleteLater (it waits for the event loop).
+- **Titles**: `pr7ve/titles.py` draws a title with Qt (QtGui only) into a transparent PNG at the engine's size, cached
+  by content hash in PR7VE_TITLES / temp (`image_file`; `CACHE_VERSION`); a scroll is drawn once and cut into
+  frame-sized pages (`scroll_files`). build.py reads the PNG with FFmpeg (`picture`, as on Windows, whose engine has
+  no Qt module); `scroll` = a see-through base plus one lane per page, each slid by its own affine filter (keyframes
+  local to the page's first frame); fades = brightness alpha keys; `prune` closes pictures a new build doesn't use.
+  **Stills (`build.still`)**: FFmpeg sees a picture as a one-frame video and gives white once asked for any frame but
+  0 first, so `still` reads frame 0 at once; MLT's `hold` producer is no fix (an empty picture at any size but the
+  engine's, i.e. in the viewer). Project: `TITLE_KINDS` / `title_preset` (positions as fractions; "solid" is a
+  generator with no text), `add_title`, title clips are `media == TITLE_MEDIA`. Window: `effects.py` (the Effects
+  library; tiles drawn by `titles.render`; TITLE_MIME drags), `title_panel.py` (the inspector's TITLE tab; one typing
+  spell = one Undo step), the viewer's dashed box (`Viewer.set_box`, `box_moved`), `tl.edit_title` on double-click.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

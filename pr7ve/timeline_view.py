@@ -20,6 +20,7 @@ from . import theme, widgets
 from .project import Clip, Project, Track
 
 MEDIA_MIME = "application/x-pr7ve-media"
+TITLE_MIME = "application/x-pr7ve-title"      # a title from the Effects library: the kind (project.TITLE_KINDS)
 ORANGE, PEACH, PINK = "#FF7A1A", "#F4B49A", "#F06292"
 HEAD, RULER, LANE, EDGE, SNAP_PX = 118, 26, 58, 6, 8
 
@@ -43,6 +44,7 @@ def timecode(frames: int, fps: float) -> str:
 class TimelineView(QWidget):
     selection_changed = Signal()
     seek = Signal(int)
+    edit_title = Signal(str)                 # a title clip double-clicked: edit its text
     HEAD = HEAD                              # the track heads' width (the AUDIO page's are wider)
 
     def lane_h(self) -> float:
@@ -283,7 +285,11 @@ class TimelineView(QWidget):
         if e.position().y() < RULER:
             return
         t, c, part = self.hit(e.position())
-        if c is not None and part == "body":
+        if c is not None and self.project.is_title(c):
+            self.selected = {c.id}
+            self.selection_changed.emit()
+            self.edit_title.emit(c.id)
+        elif c is not None and part == "body":
             self.seek.emit(c.start)
 
     def wheelEvent(self, e):
@@ -311,11 +317,24 @@ class TimelineView(QWidget):
 
     # ------------------------------------------------------------------ dropping media from the pool
     def dragEnterEvent(self, e):
-        if e.mimeData().hasFormat(MEDIA_MIME):
+        if e.mimeData().hasFormat(MEDIA_MIME) or e.mimeData().hasFormat(TITLE_MIME):
             e.acceptProposedAction()
 
     def dragMoveEvent(self, e):
-        if not e.mimeData().hasFormat(MEDIA_MIME) or self.project is None:
+        if self.project is None:
+            return
+        if e.mimeData().hasFormat(TITLE_MIME):              # a title: video tracks only, five seconds (Resolve)
+            t = self.lane_at(e.position().y())
+            if t is None or t.kind != "video" or t.locked:
+                self._drop = None
+                e.ignore()
+                self.update()
+                return
+            self._drop = (t.id, self.snap(self.frame_at(e.position().x())), int(round(5 * self.project.rate)))
+            e.acceptProposedAction()
+            self.update()
+            return
+        if not e.mimeData().hasFormat(MEDIA_MIME):
             return
         media_id = bytes(e.mimeData().data(MEDIA_MIME)).decode()
         t = self.lane_at(e.position().y())
@@ -339,6 +358,10 @@ class TimelineView(QWidget):
         drop, self._drop = self._drop, None
         if drop is None:
             return
+        if e.mimeData().hasFormat(TITLE_MIME):
+            self.place_title(bytes(e.mimeData().data(TITLE_MIME)).decode(), drop[0], drop[1])
+            e.acceptProposedAction()
+            return
         media_id = bytes(e.mimeData().data(MEDIA_MIME)).decode()
         self.place(media_id, drop[0], drop[1])
         e.acceptProposedAction()
@@ -359,6 +382,14 @@ class TimelineView(QWidget):
         self.edit(lambda p: made.extend(p.place(media_id, video, audio, at, 0, out)), "Place clip")
         self.selected = {c.id for c in made}
         self.selection_changed.emit()
+
+    def place_title(self, kind: str, track_id: str, at: int):
+        """A title from the Effects library dropped on a video track (overwriting what's there), then selected."""
+        made = []
+        self.edit(lambda p: made.append(p.add_title(kind, track_id, at)), "Add title")
+        if made:
+            self.selected = {made[0].id}
+            self.selection_changed.emit()
 
     # ------------------------------------------------------------------ painting
     def paintEvent(self, _):
@@ -486,6 +517,24 @@ class TimelineView(QWidget):
         path = QPainterPath()
         path.addRoundedRect(r, 4, 4)
         p.setClipPath(path, Qt.ClipOperation.IntersectClip)
+        if self.project.is_title(c):                         # the mock-up's title: a gradient bar, "T" and its text
+            bar = QRectF(r.left(), r.top(), r.width(), min(r.height(), 26))
+            p.fillRect(r, theme.family_gradient(r.left(), 0, r.right(), 0, brightness=theme.DIM))
+            p.fillRect(bar, theme.family_gradient(bar.left(), 0, bar.right(), 0))
+            p.setPen(QColor("#FFFFFF"))
+            p.setFont(font(12, True))
+            p.drawText(QRectF(bar.left() + 8, bar.top(), 16, bar.height()), Qt.AlignmentFlag.AlignVCenter, "T")
+            p.setFont(font(11, True))
+            text = (str(c.get("text")).split("\n")[0] or m.name).upper()
+            p.drawText(QRectF(bar.left() + 22, bar.top(), max(0.0, bar.width() - 26), bar.height()),
+                       Qt.AlignmentFlag.AlignVCenter, p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight,
+                                                                                 int(max(0.0, bar.width() - 26))))
+            p.restore()
+            if c.id in self.selected or lifted:
+                p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2.5))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(r, 4, 4)
+            return
         if t.kind == "video":
             g = theme.family_gradient(r.left(), r.top(), r.right(), r.bottom(), brightness=theme.DIM)
             p.fillRect(r, g)

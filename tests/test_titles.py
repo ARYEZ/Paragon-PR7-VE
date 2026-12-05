@@ -157,13 +157,14 @@ def test_pictures_are_cached_by_look(qapp):
 
 def test_ffmpeg_picture_holds_past_its_first_frame(eng, tmp_path, qapp):
     """Windows' engine reads pictures with FFmpeg, which hands back white when frame 0 isn't asked for first:
-    `build.still` holds frame 0."""
+    `build.still` reads frame 0 first; asked at another size (the viewer's) it's still there."""
     from PySide6.QtGui import QColor, QImage
     img = QImage(W, H, QImage.Format.Format_ARGB32)
     img.fill(QColor("#CD6619"))
     path = tmp_path / "orange.png"
     img.save(str(path))
     p = build.still(eng, f"avformat:{path}")
-    assert p["mlt_service"] == "hold" and p.length == build.STILL_FRAMES
+    assert p["mlt_service"] == "avformat" and p.length == build.STILL_FRAMES
     for n in (40, 3, 0, 500):
         assert close_to(p.picture(n).pixel(10, 10), (0xCD, 0x66, 0x19), 6), n
+        assert close_to(p.picture(n, W * 3, H * 3).pixel(30, 30), (0xCD, 0x66, 0x19), 6), n

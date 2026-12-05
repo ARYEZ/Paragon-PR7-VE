@@ -188,13 +188,48 @@ class Viewer(QWidget):
     """The picture letterboxed in black with the safe-area corners (the mock-up's viewer)."""
 
     resized = Signal(int, int)
+    box_begin = Signal()                     # a drag of the title's box starts (one Undo step)
+    box_moved = Signal(float, float)         # ... and moves: by so many project pixels (right, down) since the press
 
     def __init__(self, aspect: float = 16 / 9):
         super().__init__()
         self.aspect = aspect
         self.image = QImage()
         self.split: float | None = None      # the COLOR page's before / after: where the line is (0..1), None = off
+        self.box: QRectF | None = None       # the selected title's box in project pixels (dashed, dragged to move)
+        self.project_size = (1920, 1080)
+        self._press = None
         self.setMinimumSize(320, 180)
+
+    def set_box(self, box: QRectF | None, project_size=(1920, 1080)):
+        self.box, self.project_size = box, project_size
+        self.update()
+
+    def box_on_screen(self) -> QRectF | None:
+        if self.box is None:
+            return None
+        r = self.picture_rect()
+        k = r.width() / max(1, self.project_size[0])
+        return QRectF(r.left() + self.box.left() * k, r.top() + self.box.top() * k, self.box.width() * k,
+                      self.box.height() * k)
+
+    def mousePressEvent(self, e):
+        b = self.box_on_screen()
+        if b is not None and e.button() == Qt.MouseButton.LeftButton and b.adjusted(-6, -6, 6, 6).contains(e.position()):
+            self._press = e.position()
+            self.box_begin.emit()
+            self.setCursor(Qt.CursorShape.SizeAllCursor)
+
+    def mouseMoveEvent(self, e):
+        if self._press is not None:
+            k = self.project_size[0] / max(1.0, self.picture_rect().width())
+            d = e.position() - self._press
+            self.box_moved.emit(d.x() * k, d.y() * k)
+
+    def mouseReleaseEvent(self, e):
+        if self._press is not None:
+            self._press = None
+            self.unsetCursor()
 
     def picture_rect(self) -> QRectF:
         w = min(self.width(), self.height() * self.aspect)
@@ -229,6 +264,16 @@ class Viewer(QWidget):
             p.drawText(QRectF(r.left() + 14, r.top() + 10, r.width() / 2, 20), Qt.AlignmentFlag.AlignLeft, "BEFORE")
             p.drawText(QRectF(r.right() - 14 - r.width() / 2, r.top() + 10, r.width() / 2, 20),
                        Qt.AlignmentFlag.AlignRight, "AFTER")
+        b = self.box_on_screen()
+        if b is not None:                    # the mock-up's dashed box with orange corner handles
+            pen = QPen(QColor("#FF7A1A"), 1.2, Qt.PenStyle.DashLine)
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRect(b)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#FF7A1A"))
+            for c in (b.topLeft(), b.topRight(), b.bottomLeft(), b.bottomRight()):
+                p.drawRect(QRectF(c.x() - 3, c.y() - 3, 6, 6))
         p.setPen(QPen(QColor(255, 255, 255, 60), 1))
         safe = r.adjusted(r.width() * .05, r.height() * .05, -r.width() * .05, -r.height() * .05)
         for corner, dx, dy in ((safe.topLeft(), 1, 1), (safe.topRight(), -1, 1), (safe.bottomLeft(), 1, -1),
