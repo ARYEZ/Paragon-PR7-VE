@@ -9,6 +9,9 @@ QT_SCALE_FACTOR=2 python tools/mockup.py OUT_DIR
                 Inspector's TITLE tab (OBSIDIAN)
 6_keyframes.png EDIT page with keyframes: a push-in on A002_C001 (zoom, position, a fade out): the inspector's
                 keyframe keys, the motion path in the viewer, the clip's keyframe lane with the easing menu (OBSIDIAN)
+7_speed.png     EDIT page with speed: A002_C001's retime controls (Ctrl+R): speed points cutting it into 100 % / 50 %
+                / 200 % / FREEZE / 100 % segments, a segment's ▾ menu open; the inspector's SPEED section (OBSIDIAN)
+7_speed_dialog.png  Change Clip Speed (R) over the EDIT page (OBSIDIAN)
 """
 import math
 import os
@@ -2136,6 +2139,308 @@ def keyframes_page():
                   "[ / ] PREVIOUS / NEXT KEYFRAME", size=(1640, 1060))
 
 
+# ----------------------------------------------------------------------------------------------- 7. SPEED
+# A002_C001 (21 s to 41 s on the timeline) retimed: (start s, end s, speed %), 0 = a freeze frame
+SEGMENTS = [(21.0, 24.0, 100), (24.0, 31.0, 50), (31.0, 35.0, 200), (35.0, 38.0, 0), (38.0, 41.0, 100)]
+
+
+def toggle_row(label, on):
+    """A label and the family's switch (on = the gradient)."""
+    row = QHBoxLayout()
+    row.setSpacing(4)
+    lab = QLabel(label)
+    lab.setStyleSheet(f"QLabel {{ color: {theme.TEXT_DIM}; font-size: 10px; font-weight: 600; }}")
+    row.addWidget(lab)
+    row.addStretch(1)
+    sw = QLabel()
+    sw.setFixedSize(30, 16)
+    sw.setStyleSheet(f"QLabel {{ background: {theme.qss_gradient() if on else theme.PANEL_EDGE}; border-radius: 8px; }}")
+    row.addWidget(sw)
+    return row
+
+
+def value_row(label, value):
+    row = QHBoxLayout()
+    lab = QLabel(label)
+    lab.setStyleSheet(f"QLabel {{ color: {theme.TEXT_DIM}; font-size: 10px; font-weight: 600; }}")
+    row.addWidget(lab)
+    row.addStretch(1)
+    v = QLabel(value)
+    v.setStyleSheet(f"QLabel {{ color: {theme.TEXT}; font-size: 11px; }}")
+    row.addWidget(v)
+    return row
+
+
+def speed_inspector():
+    f = panel("insp")
+    v = QVBoxLayout(f)
+    v.setContentsMargins(14, 10, 14, 10)
+    v.setSpacing(10)
+    top = QHBoxLayout()
+    top.addWidget(heading("Inspector"))
+    top.addStretch(1)
+    top.addWidget(dim("A002_C001.mov"))
+    v.addLayout(top)
+    v.addLayout(tab_row(("VIDEO", "AUDIO", "FILE"), "VIDEO"))
+    v.addLayout(key_section("Transform", [KeyKnob("Zoom", "1.000", .23), KeyKnob("Position X", "0.0", .5),
+                                          KeyKnob("Position Y", "0.0", .5), KeyKnob("Rotation", "0.0°", .5)]))
+    box = QVBoxLayout()
+    box.setSpacing(6)
+    h = QHBoxLayout()
+    lab = QLabel("SPEED")
+    lab.setStyleSheet(f"QLabel {{ color: {theme.TEXT}; font-size: 11px; font-weight: 600; }}")
+    h.addWidget(lab)
+    h.addStretch(1)
+    tag = QLabel("RETIMED · 5 SEGMENTS")
+    tag.setStyleSheet(f"QLabel {{ color: {ORANGE}; font-size: 9.5px; font-weight: 600; }}")
+    h.addWidget(tag)
+    box.addLayout(h)
+    box.addWidget(Knob("Speed", "50.0 %", .25, False))         # the segment under the playhead
+    box.addLayout(value_row("FRAMES PER SECOND", "12.5"))
+    box.addLayout(value_row("CLIP DURATION", "00:00:20:00"))
+    box.addLayout(toggle_row("REVERSE", False))
+    box.addLayout(toggle_row("PITCH CORRECTION", True))
+    box.addLayout(toggle_row("RIPPLE SEQUENCE", True))
+    v.addLayout(box)
+    v.addLayout(key_section("Audio", [KeyKnob("Volume", "0.0 dB", .75), KeyKnob("Pan", "C", .5)]))
+    hint = QLabel("SPEED CHANGES THE SEGMENT UNDER THE PLAYHEAD. CTRL+R SHOWS THE RETIME CONTROLS ON THE CLIP: "
+                  "ADD SPEED POINTS TO SPLIT IT, DRAG A POINT TO MOVE IT, ▾ FOR A SEGMENT'S SPEED.")
+    hint.setWordWrap(True)
+    hint.setStyleSheet(f"QLabel {{ color: {theme.TEXT_DIM}; font-size: 10px; }}")
+    v.addWidget(hint)
+    v.addStretch(1)
+    return f
+
+
+class SpeedTimeline(Timeline):
+    """The EDIT timeline with A002_C001's retime controls shown: the speed bar on the clip (speed points as handles,
+    each segment's speed and ▾), chevrons over the picture (denser = faster, a pause bar for a freeze), the sound
+    under it retimed with it; the ▾ menu of the 50 % segment open unless `menus` is off."""
+    menus = True
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        unit = (self.height() - self.RULER - 6) / len(TRACKS)
+        v1 = QRectF(0, self.RULER + 3 + unit, self.width(), unit - 3)
+        a1 = QRectF(0, self.RULER + 3 + 2 * unit, self.width(), unit - 3)
+        r = QRectF(self.x_of(21 * FPS) + 1, v1.top() + 3, self.x_of(41 * FPS) - self.x_of(21 * FPS) - 2,
+                   v1.height() - 6)
+        # the clip redrawn: name bar, the speed bar, then the picture with chevrons
+        p.save()
+        clip = QPainterPath()
+        clip.addRoundedRect(r, 4, 4)
+        p.setClipPath(clip)
+        p.fillRect(r, QColor("#2A1A20"))
+        bar = QRectF(r.left(), r.top() + 16, r.width(), 18)
+        body = QRectF(r.left(), bar.bottom(), r.width(), r.bottom() - bar.bottom())
+        tw = body.height() * 16 / 9
+        x = body.left()
+        while x < body.right():
+            scene(p, QRectF(x, body.top(), tw, body.height()), 0.55)
+            x += tw + 1
+        p.fillRect(QRectF(r.left(), r.top(), r.width(), 16), QColor(20, 12, 16, 220))
+        p.setPen(QColor("#FFFFFF"))
+        p.setFont(font(10, True))
+        p.drawText(QRectF(r.left() + 6, r.top(), r.width() - 8, 16), Qt.AlignmentFlag.AlignVCenter,
+                   "A002_C001.mov  ·  RETIMED")
+        p.fillRect(bar, QColor(theme.TAB_FRAME))
+        for a, b, speed in SEGMENTS:
+            seg = QRectF(self.x_of(a * FPS), bar.top(), self.x_of(b * FPS) - self.x_of(a * FPS), bar.height())
+            chosen = speed == 50
+            if chosen:
+                p.fillRect(seg, theme.family_gradient(seg.left(), 0, seg.right(), 0, brightness=theme.DIM))
+            p.setPen(QColor(PINK if speed == 0 else (ORANGE if speed != 100 else theme.TEXT)))
+            p.setFont(font(10, True))
+            p.drawText(seg.adjusted(6, 0, -16, 0), Qt.AlignmentFlag.AlignVCenter,
+                       "FREEZE" if speed == 0 else f"{speed} %")
+            p.setPen(QColor(theme.TEXT_DIM if not chosen else "#FFFFFF"))
+            p.drawText(seg.adjusted(0, 0, -5, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, "▾")
+            # over the picture: chevrons, closer together the faster it plays; a freeze is two bars
+            band = QRectF(seg.left(), body.bottom() - 16, seg.width(), 12)
+            p.fillRect(band, QColor(20, 12, 16, 150))
+            p.setPen(QPen(QColor(PINK if speed == 0 else ORANGE), 1.4))
+            if speed == 0:
+                cx = band.center().x()
+                for dx in (-3, 3):
+                    p.drawLine(QPointF(cx + dx, band.top() + 2), QPointF(cx + dx, band.bottom() - 2))
+            else:
+                step = 28 * 100 / speed
+                cx = band.left() + step / 2
+                while cx < band.right() - 4:
+                    p.drawPolyline([QPointF(cx - 2.5, band.top() + 2.5), QPointF(cx + 2.5, band.center().y()),
+                                    QPointF(cx - 2.5, band.bottom() - 2.5)])
+                    cx += step
+        p.restore()
+        # speed points: a handle on the bar's top at each cut
+        for a, _b, _s in SEGMENTS[1:]:
+            x = self.x_of(a * FPS)
+            p.setPen(QPen(QColor("#FFFFFF"), 1.2))
+            p.drawLine(QPointF(x, bar.top()), QPointF(x, r.bottom()))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#FFFFFF"))
+            p.drawPolygon([QPointF(x - 5, bar.top()), QPointF(x + 5, bar.top()), QPointF(x, bar.top() + 6)])
+        p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2.5))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, 4, 4)
+        # the sound under it follows each segment (pitch corrected): the segments' cuts marked on it
+        ar = QRectF(r.left(), a1.top() + 3, r.width(), a1.height() - 6)
+        for a, _b, _s in SEGMENTS[1:]:
+            x = self.x_of(a * FPS)
+            p.setPen(QPen(QColor(255, 255, 255, 140), 1, Qt.PenStyle.DashLine))
+            p.drawLine(QPointF(x, ar.top() + 16), QPointF(x, ar.bottom()))
+        # the 50 % segment's ▾ menu
+        if not self.menus:
+            return
+        seg = QRectF(self.x_of(24 * FPS), bar.top(), self.x_of(31 * FPS) - self.x_of(24 * FPS), bar.height())
+        items = ["CHANGE SPEED  ›", "REVERSE SEGMENT", "FREEZE FRAME", "RESET TO 100 %", "",
+                 "ADD SPEED POINT", "REMOVE SPEED POINT", "", "✓  RIPPLE SEQUENCE", "✓  PITCH CORRECTION"]
+        m = QRectF(seg.right() - 200, bar.bottom() + 2, 200, 8 + sum(9 if not it else 22 for it in items))
+        self.menu(p, m, items, "CHANGE SPEED  ›")
+        speeds = ["10 %", "25 %", "50 %", "75 %", "100 %", "150 %", "200 %", "400 %", "", "OTHER…  R"]
+        sm = QRectF(m.right() + 2, m.top(), 150, 8 + sum(9 if not it else 22 for it in speeds))
+        self.menu(p, sm, speeds, "50 %", check="50 %")
+        x = self.x_of(self.playhead)
+        p.setPen(QPen(QColor(ORANGE), 1.6))
+        p.drawLine(QPointF(x, v1.top()), QPointF(x, v1.bottom()))
+
+    def menu(self, p, m, items, lit, check=None):
+        p.setPen(QPen(QColor(theme.PANEL_EDGE), 1))
+        p.setBrush(QColor(theme.TAB_FRAME))
+        p.drawRoundedRect(m, 6, 6)
+        y = m.top() + 4
+        for it in items:
+            if not it:
+                p.setPen(QPen(QColor(theme.PANEL_EDGE), 1))
+                p.drawLine(QPointF(m.left() + 8, y + 4), QPointF(m.right() - 8, y + 4))
+                y += 9
+                continue
+            row = QRectF(m.left() + 4, y, m.width() - 8, 22)
+            if it == lit:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(theme.family_gradient(row.left(), 0, row.right(), 0))
+                p.drawRoundedRect(row, 4, 4)
+            p.setPen(QColor("#FFFFFF" if it == lit else theme.ON_DARK))
+            p.setFont(font(10, True))
+            p.drawText(row.adjusted(22, 0, -8, 0), Qt.AlignmentFlag.AlignVCenter, it.replace("✓  ", ""))
+            if it.startswith("✓") or it == check:
+                p.drawText(row.adjusted(6, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, "✓")
+            y += 22
+
+
+class SpeedPicture(Picture):
+    """The viewer at 27 s: the shot in slow motion (50 %), the speed in the corner."""
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w = min(self.width(), self.height() * 16 / 9)
+        r = QRectF((self.width() - w) / 2, (self.height() - w * 9 / 16) / 2, w, w * 9 / 16)
+        tag = QRectF(r.right() - 84, r.top() + 12, 70, 22)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 170))
+        p.drawRoundedRect(tag, 4, 4)
+        p.setPen(QColor(ORANGE))
+        p.setFont(font(11, True))
+        p.drawText(tag, Qt.AlignmentFlag.AlignCenter, "50 %")
+
+
+def speed_body(playhead_s=27.0, menus=True):
+    body = QWidget()
+    v = QVBoxLayout(body)
+    v.setContentsMargins(0, 0, 0, 0)
+    v.setSpacing(8)
+    top = QHBoxLayout()
+    top.setSpacing(8)
+    pool = media_pool()
+    pool.setFixedWidth(318)
+    top.addWidget(pool)
+    top.addWidget(viewer("Timeline viewer", tc(int(playhead_s * FPS)), SpeedPicture(0.55),
+                         "A002_C001.mov · 50 % · 12.5 FPS"), 1)
+    ins = speed_inspector()
+    ins.setFixedWidth(350)
+    top.addWidget(ins)
+    v.addLayout(top, 11)
+    tl = panel("tl")
+    tv = QVBoxLayout(tl)
+    tv.setContentsMargins(10, 8, 10, 8)
+    tv.setSpacing(6)
+    tv.addLayout(timeline_bar())
+    t = SpeedTimeline()
+    t.menus = menus
+    t.playhead = int(playhead_s * FPS)
+    tv.addWidget(t, 1)
+    v.addWidget(tl, 11)
+    return body
+
+
+def speed_page():
+    return window("VIDEO EDITOR  ·  WEDDING FILM", speed_body(), "EDIT", "6 CLIPS · A002_C001.mov RETIMED · 5 SEGMENTS",
+                  "R CHANGE CLIP SPEED · CTRL+R RETIME CONTROLS", size=(1640, 1060))
+
+
+def speed_dialog():
+    """Resolve's Change Clip Speed (R), in the family's dialog look."""
+    d = QFrame()
+    d.setObjectName("dlg")
+    d.setStyleSheet(f"QFrame#dlg {{ background: {theme.DOCK_TOP}; border: 1px solid {theme.PANEL_EDGE}; "
+                    f"border-radius: 10px; }}")
+    v = QVBoxLayout(d)
+    v.setContentsMargins(20, 16, 20, 16)
+    v.setSpacing(10)
+    v.addWidget(heading("Change clip speed"))
+    sub = dim("A002_C001.mov · the whole clip: its 5 segments become one")
+    sub.setWordWrap(True)
+    v.addWidget(sub)
+    grid = QGridLayout()
+    grid.setHorizontalSpacing(12)
+    grid.setVerticalSpacing(8)
+    for i, (label, value) in enumerate((("SPEED", "50.0 %"), ("FRAMES PER SECOND", "12.5"),
+                                        ("DURATION", "00:00:40:00"))):
+        grid.addWidget(field(label), i, 0)
+        e = QLineEdit(value)
+        e.setFixedWidth(150)
+        if i == 0:
+            e.setStyleSheet(f"QLineEdit {{ border: 1px solid {ORANGE}; }}")
+        grid.addWidget(e, i, 1)
+    v.addLayout(grid)
+    for label, on in (("REVERSE SPEED", False), ("FREEZE FRAME", False), ("RIPPLE SEQUENCE", True),
+                      ("PITCH CORRECTION", True)):
+        v.addLayout(toggle_row(label, on))
+    note = QLabel("RIPPLE SEQUENCE MOVES THE CLIPS AFTER IT: AT 50 % THE CLIP TAKES 20 S MORE.")
+    note.setWordWrap(True)
+    note.setStyleSheet(f"QLabel {{ color: {theme.TEXT_DIM}; font-size: 10px; }}")
+    v.addWidget(note)
+    keys = QHBoxLayout()
+    keys.addStretch(1)
+    cancel = QPushButton("CANCEL")
+    change = QPushButton("CHANGE")
+    change.setProperty("kind", "primary")
+    change.setStyleSheet(f"QPushButton {{ background: {theme.qss_gradient()}; color: #FFFFFF; border: none; "
+                         f"border-radius: 5px; padding: 6px 16px; font-weight: 600; }}")
+    keys.addWidget(cancel)
+    keys.addWidget(change)
+    v.addLayout(keys)
+    d.setFixedWidth(380)
+    return d
+
+
+def speed_dialog_page():
+    """The EDIT page dimmed, the dialog in the middle (as Qt shows a modal dialog over the window)."""
+    w = window("VIDEO EDITOR  ·  WEDDING FILM", speed_body(menus=False), "EDIT", "6 CLIPS · A002_C001.mov RETIMED · 5 SEGMENTS",
+               "R CHANGE CLIP SPEED · CTRL+R RETIME CONTROLS", size=(1640, 1060))
+    shade = QWidget(w)
+    shade.setStyleSheet("background: rgba(0, 0, 0, 120);")
+    shade.setGeometry(0, 0, 1640, 1060)
+    dlg = speed_dialog()
+    dlg.setParent(w)
+    dlg.adjustSize()
+    dlg.move((1640 - dlg.width()) // 2, (1060 - dlg.height()) // 2 - 80)
+    return w
+
+
 theme.set_finish("obsidian")
 style()
 if __name__ == "__main__":        # tools/screenshots.py imports this file for `scene`
@@ -2150,4 +2455,6 @@ if __name__ == "__main__":        # tools/screenshots.py imports this file for `
     shoot(audio_page(), "4_audio.png")
     shoot(titles_page(), "5_titles.png")
     shoot(keyframes_page(), "6_keyframes.png")
+    shoot(speed_page(), "7_speed.png")
+    shoot(speed_dialog_page(), "7_speed_dialog.png")
     print("mock-up written to", out)
