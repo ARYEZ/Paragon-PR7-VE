@@ -1,0 +1,349 @@
+"""The MLT engine (Shotcut's and Kdenlive's) through ctypes, no Qt.
+
+PR7-Z's rule: no media code of our own. MLT decodes (FFmpeg), plays the timeline, mixes, renders. Its C API is plain C,
+so ctypes reaches it from any CPython: no SWIG bindings to build, and the same code runs on Windows (MSYS2's MLT DLLs)
+and Linux (Debian's libmlt-7). Every object here owns one MLT handle and closes it once.
+"""
+from __future__ import annotations
+
+import ctypes
+import ctypes.util
+import os
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+IMAGE_RGBA = 2          # mlt_image_format.mlt_image_rgba
+AUDIO_S16 = 1           # mlt_audio_format.mlt_audio_s16
+
+_P = ctypes.c_void_p
+_lib = None
+
+
+class EngineMissing(RuntimeError):
+    pass
+
+
+def engine_dir() -> Path | None:
+    """Where a bundled MLT is: PR7VE_MLT, else <app>/engine (the Windows build ships it there), else None (system)."""
+    env = os.environ.get("PR7VE_MLT")
+    if env:
+        return Path(env)
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    d = base / "engine"
+    return d if (d / "bin").is_dir() else None
+
+
+def _library_path(root: Path | None) -> str:
+    if root is not None:
+        names = ["libmlt-7.dll", "libmlt-7.so.7", "libmlt-7.so"]
+        for folder in (root / "bin", root / "lib", root):
+            for n in names:
+                if (folder / n).exists():
+                    return str(folder / n)
+        raise EngineMissing(f"no libmlt-7 in {root}")
+    found = ctypes.util.find_library("mlt-7")
+    if not found:
+        raise EngineMissing("MLT 7 isn't installed (Debian: libmlt7, or the bundled engine folder)")
+    return found
+
+
+def _sig(name, res, *args):
+    f = getattr(_lib, name)
+    f.restype, f.argtypes = res, list(args)
+
+
+def _load():
+    global _lib
+    if _lib is not None:
+        return _lib
+    root = engine_dir()
+    if root is not None:
+        # MLT finds its modules and data (profiles, presets, luma wipes) through these.
+        modules = next((d for d in (root / "lib" / "mlt-7", root / "lib" / "mlt") if d.is_dir()), root / "lib" / "mlt")
+        data = next((d for d in (root / "share" / "mlt-7", root / "share" / "mlt") if d.is_dir()), root / "share" / "mlt")
+        os.environ.setdefault("MLT_REPOSITORY", str(modules))
+        os.environ.setdefault("MLT_DATA", str(data))
+        os.environ.setdefault("MLT_PROFILES_PATH", str(data / "profiles"))
+        if os.name == "nt":
+            os.add_dll_directory(str(root / "bin"))
+            os.environ["PATH"] = str(root / "bin") + os.pathsep + os.environ.get("PATH", "")
+    _lib = ctypes.CDLL(_library_path(root))
+    I, D, S = ctypes.c_int, ctypes.c_double, ctypes.c_char_p
+    _sig("mlt_factory_init", _P, S)
+    _sig("mlt_profile_load_string", _P, S)
+    _sig("mlt_profile_close", None, _P)
+    _sig("mlt_profile_fps", D, _P)
+    _sig("mlt_factory_producer", _P, _P, S, S)
+    _sig("mlt_factory_transition", _P, _P, S, S)
+    _sig("mlt_factory_filter", _P, _P, S, S)
+    _sig("mlt_factory_consumer", _P, _P, S, S)
+    _sig("mlt_producer_properties", _P, _P)
+    _sig("mlt_producer_service", _P, _P)
+    _sig("mlt_producer_get_length", I, _P)
+    _sig("mlt_producer_get_playtime", I, _P)
+    _sig("mlt_producer_seek", I, _P, I)
+    _sig("mlt_producer_set_in_and_out", I, _P, I, I)
+    _sig("mlt_producer_attach", I, _P, _P)
+    _sig("mlt_producer_close", None, _P)
+    _sig("mlt_playlist_new", _P, _P)
+    _sig("mlt_playlist_producer", _P, _P)
+    _sig("mlt_playlist_append_io", I, _P, _P, I, I)
+    _sig("mlt_playlist_blank", I, _P, I)
+    _sig("mlt_playlist_mix", I, _P, I, I, _P)
+    _sig("mlt_playlist_count", I, _P)
+    _sig("mlt_playlist_close", None, _P)
+    _sig("mlt_tractor_new", _P)
+    _sig("mlt_tractor_producer", _P, _P)
+    _sig("mlt_tractor_set_track", I, _P, _P, I)
+    _sig("mlt_tractor_field", _P, _P)
+    _sig("mlt_field_plant_transition", I, _P, _P, I, I)
+    _sig("mlt_tractor_close", None, _P)
+    _sig("mlt_transition_properties", _P, _P)
+    _sig("mlt_transition_close", None, _P)
+    _sig("mlt_filter_properties", _P, _P)
+    _sig("mlt_filter_close", None, _P)
+    _sig("mlt_properties_set", I, _P, S, S)
+    _sig("mlt_properties_get", S, _P, S)
+    _sig("mlt_properties_set_int", I, _P, S, I)
+    _sig("mlt_service_get_frame", I, _P, ctypes.POINTER(_P), I)
+    _sig("mlt_frame_get_image", I, _P, ctypes.POINTER(_P), ctypes.POINTER(I), ctypes.POINTER(I),
+         ctypes.POINTER(I), I)
+    _sig("mlt_frame_get_audio", I, _P, ctypes.POINTER(_P), ctypes.POINTER(I), ctypes.POINTER(I),
+         ctypes.POINTER(I), ctypes.POINTER(I))
+    _sig("mlt_frame_close", None, _P)
+    _sig("mlt_audio_calculate_frame_samples", I, ctypes.c_float, I, ctypes.c_int64)
+    _sig("mlt_consumer_connect", I, _P, _P)
+    _sig("mlt_consumer_properties", _P, _P)
+    _sig("mlt_consumer_start", I, _P)
+    _sig("mlt_consumer_stop", I, _P)
+    _sig("mlt_consumer_is_stopped", I, _P)
+    _sig("mlt_consumer_close", None, _P)
+    if not _lib.mlt_factory_init(None):
+        raise EngineMissing("MLT found no modules (MLT_REPOSITORY)")
+    return _lib
+
+
+def _b(s) -> bytes | None:
+    return None if s is None else str(s).encode("utf-8")
+
+
+@dataclass
+class Picture:
+    width: int
+    height: int
+    rgba: bytes
+
+    def pixel(self, x: int, y: int) -> tuple[int, int, int, int]:
+        i = (y * self.width + x) * 4
+        return tuple(self.rgba[i:i + 4])
+
+
+@dataclass
+class Sound:
+    frequency: int
+    channels: int
+    samples: int
+    s16: bytes        # interleaved signed 16-bit
+
+
+class Engine:
+    """One project's frame size and rate (an MLT profile) and the things made with it."""
+
+    def __init__(self, width=1920, height=1080, fps=(25, 1), aspect=(16, 9)):
+        lib = _load()
+        # a description is required: MLT copies the profile (the loader, blanks) with strdup(description)
+        text = (f"description=PR7-VE {width}x{height}\nwidth={width}\nheight={height}\nprogressive=1\nsample_aspect_num=1\nsample_aspect_den=1\n"
+                f"display_aspect_num={aspect[0]}\ndisplay_aspect_den={aspect[1]}\n"
+                f"frame_rate_num={fps[0]}\nframe_rate_den={fps[1]}\ncolorspace=709\n")
+        self.profile = lib.mlt_profile_load_string(text.encode())
+        if not self.profile:
+            raise EngineMissing("MLT refused the profile")
+        self.width, self.height = width, height
+        self.fps = lib.mlt_profile_fps(self.profile)
+
+    # producers
+    def media(self, path) -> "Producer":
+        p = _lib.mlt_factory_producer(self.profile, None, _b(path))     # the loader picks avformat / qimage ...
+        if not p:
+            raise OSError(f"MLT can't read {path}")
+        return Producer(self, p)
+
+    def colour(self, colour: str, length: int) -> "Producer":
+        # through the loader ("service:resource"), which adds MLT's normalisers: they convert pictures to the
+        # format asked for (a dissolve works in YUV and would otherwise hand back YUV for an RGBA request)
+        p = Producer(self, _lib.mlt_factory_producer(self.profile, None, _b(f"color:{colour}")))
+        p["length"] = length
+        p["out"] = length - 1
+        return p
+
+    def tone(self, frequency: int, length: int) -> "Producer":
+        p = Producer(self, _lib.mlt_factory_producer(self.profile, None, b"tone:"))
+        p["frequency"] = frequency
+        p["length"] = length
+        p["out"] = length - 1
+        return p
+
+    def transition(self, service: str, resource=None, **props) -> "Service":
+        t = _lib.mlt_factory_transition(self.profile, _b(service), _b(resource))
+        if not t:
+            raise EngineMissing(f"no MLT transition {service}")
+        s = Service(_lib.mlt_transition_properties(t), t, _lib.mlt_transition_close)
+        for k, v in props.items():
+            s[k] = v
+        return s
+
+    def filter(self, service: str, resource=None, **props) -> "Service":
+        f = _lib.mlt_factory_filter(self.profile, _b(service), _b(resource))
+        if not f:
+            raise EngineMissing(f"no MLT filter {service}")
+        s = Service(_lib.mlt_filter_properties(f), f, _lib.mlt_filter_close)
+        for k, v in props.items():
+            s[k] = v
+        return s
+
+    def playlist(self) -> "Playlist":
+        return Playlist(self)
+
+    def tractor(self, tracks: list["Producer"]) -> "Producer":
+        """Tracks stacked: index 0 at the bottom. Compositing / audio mixing is planted with `plant`."""
+        t = _lib.mlt_tractor_new()
+        for i, track in enumerate(tracks):
+            _lib.mlt_tractor_set_track(t, track.producer_handle, i)
+        p = Producer(self, _lib.mlt_tractor_producer(t), owner=t, close=_lib.mlt_tractor_close)
+        p.keep = list(tracks)
+        p.tractor_handle = t
+        return p
+
+    def close(self):
+        if self.profile:
+            _lib.mlt_profile_close(self.profile)
+            self.profile = None
+
+
+class Service:
+    def __init__(self, props, handle, close):
+        self.props, self.handle, self._close = props, handle, close
+
+    def __setitem__(self, key, value):
+        _lib.mlt_properties_set(self.props, _b(key), _b(value))
+
+    def __getitem__(self, key):
+        v = _lib.mlt_properties_get(self.props, _b(key))
+        return None if v is None else v.decode("utf-8", "replace")
+
+    def close(self):
+        if self.handle:
+            self._close(self.handle)
+            self.handle = None
+
+
+class Producer(Service):
+    def __init__(self, engine: Engine, handle, owner=None, close=None):
+        if not handle:
+            raise OSError("MLT made no producer")
+        self.engine = engine
+        self.producer_handle = handle
+        super().__init__(_lib.mlt_producer_properties(handle), owner or handle, close or _lib.mlt_producer_close)
+        self.keep = []
+
+    @property
+    def length(self) -> int:
+        return _lib.mlt_producer_get_playtime(self.producer_handle)
+
+    def attach(self, f: Service):
+        _lib.mlt_producer_attach(self.producer_handle, f.handle)
+        self.keep.append(f)
+
+    def plant(self, transition: Service, a_track: int, b_track: int):
+        """A transition between two of a tractor's tracks (composite, mix) for its whole length."""
+        transition["a_track"] = a_track
+        transition["b_track"] = b_track
+        _lib.mlt_field_plant_transition(_lib.mlt_tractor_field(self.tractor_handle), transition.handle,
+                                        a_track, b_track)
+        self.keep.append(transition)
+
+    def _frame(self, position: int):
+        _lib.mlt_producer_seek(self.producer_handle, position)
+        frame = _P()
+        _lib.mlt_service_get_frame(_lib.mlt_producer_service(self.producer_handle), ctypes.byref(frame), 0)
+        if not frame:
+            raise OSError(f"no frame at {position}")
+        return frame
+
+    def picture(self, position: int, width=None, height=None) -> Picture:
+        frame = self._frame(position)
+        try:
+            buf, fmt = _P(), ctypes.c_int(IMAGE_RGBA)
+            w, h = ctypes.c_int(width or self.engine.width), ctypes.c_int(height or self.engine.height)
+            if _lib.mlt_frame_get_image(frame, ctypes.byref(buf), ctypes.byref(fmt), ctypes.byref(w),
+                                        ctypes.byref(h), 0) or not buf or fmt.value != IMAGE_RGBA:
+                raise OSError(f"no picture at {position}")
+            return Picture(w.value, h.value, ctypes.string_at(buf, w.value * h.value * 4))
+        finally:
+            _lib.mlt_frame_close(frame)
+
+    def sound(self, position: int, frequency=48000, channels=2) -> Sound:
+        frame = self._frame(position)
+        try:
+            n = _lib.mlt_audio_calculate_frame_samples(ctypes.c_float(self.engine.fps), frequency, position)
+            buf, fmt = _P(), ctypes.c_int(AUDIO_S16)
+            fr, ch, sa = ctypes.c_int(frequency), ctypes.c_int(channels), ctypes.c_int(n)
+            if _lib.mlt_frame_get_audio(frame, ctypes.byref(buf), ctypes.byref(fmt), ctypes.byref(fr),
+                                        ctypes.byref(ch), ctypes.byref(sa)) or not buf:
+                raise OSError(f"no sound at {position}")
+            return Sound(fr.value, ch.value, sa.value, ctypes.string_at(buf, sa.value * ch.value * 2))
+        finally:
+            _lib.mlt_frame_close(frame)
+
+    def render(self, path, progress=None, **props) -> None:
+        """Encode the whole producer to `path` with FFmpeg (MLT's avformat consumer); blocks until done."""
+        c = _lib.mlt_factory_consumer(self.engine.profile, b"avformat", _b(path))
+        if not c:
+            raise EngineMissing("no avformat consumer")
+        cp = _lib.mlt_consumer_properties(c)
+        settings = {"real_time": -1, "terminate_on_pause": 1, "vcodec": "libx264", "acodec": "aac",
+                    "preset": "veryfast", "crf": 20, "frequency": 48000, "channels": 2}
+        settings.update(props)
+        for k, v in settings.items():
+            _lib.mlt_properties_set(cp, _b(k), _b(v))
+        _lib.mlt_producer_seek(self.producer_handle, 0)
+        self["speed"] = 1      # a paused producer (after picture / sound) would end the render at once
+        _lib.mlt_consumer_connect(c, _lib.mlt_producer_service(self.producer_handle))
+        try:
+            if _lib.mlt_consumer_start(c):
+                raise OSError(f"can't start writing {path}")
+            while not _lib.mlt_consumer_is_stopped(c):
+                if progress:
+                    progress(int(self["_position"] or 0), self.length)
+                time.sleep(0.05)
+        finally:
+            _lib.mlt_consumer_stop(c)
+            _lib.mlt_consumer_close(c)
+
+
+class Playlist(Producer):
+    """One track: clips one after another (with gaps and dissolves)."""
+
+    def __init__(self, engine: Engine):
+        self._pl = _lib.mlt_playlist_new(engine.profile)
+        super().__init__(engine, _lib.mlt_playlist_producer(self._pl), owner=self._pl, close=_lib.mlt_playlist_close)
+
+    def append(self, clip: Producer, start=0, end=None):
+        """The clip from frame `start` to `end` (inclusive, MLT's in / out)."""
+        _lib.mlt_playlist_append_io(self._pl, clip.producer_handle, start, clip.length - 1 if end is None else end)
+        self.keep.append(clip)
+
+    def gap(self, frames: int):
+        _lib.mlt_playlist_blank(self._pl, frames - 1)
+
+    def dissolve(self, clip_index: int, frames: int):
+        """Cross dissolve from clip `clip_index` into the next one, `frames` long (the two overlap)."""
+        luma = self.engine.transition("luma")
+        _lib.mlt_playlist_mix(self._pl, clip_index, frames, luma.handle)
+        self.keep.append(luma)
+
+    @property
+    def count(self) -> int:
+        return _lib.mlt_playlist_count(self._pl)

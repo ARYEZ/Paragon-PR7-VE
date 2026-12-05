@@ -1,0 +1,59 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: MLT and FFmpeg (Ubuntu's)
+        run: sudo apt-get update && sudo apt-get install -y libmlt7 melt ffmpeg
+      - run: python -m pip install pytest
+      - run: python -m pytest -v
+
+  windows-engine:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-mlt
+            mingw-w64-ucrt-x86_64-ffmpeg
+            mingw-w64-ucrt-x86_64-ntldd
+      - name: Which MLT
+        shell: msys2 {0}
+        run: pacman -Q mingw-w64-ucrt-x86_64-mlt mingw-w64-ucrt-x86_64-ffmpeg; ls /ucrt64/lib/mlt-7
+      - name: Stage the engine folder
+        shell: msys2 {0}
+        run: tools/stage_engine.sh engine
+      - run: python -m pip install pytest
+      - name: Engine tests with python.org's Python (no MSYS2 on PATH)
+        shell: pwsh
+        env:
+          PR7VE_MLT: ${{ github.workspace }}\engine
+        run: |
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'msys' }) -join ';'
+          python -m pytest -v -rs
+      - name: Read back with ffprobe too
+        shell: pwsh
+        env:
+          PR7VE_MLT: ${{ github.workspace }}\engine
+        run: |
+          $env:PATH = "${{ github.workspace }}\engine\bin;" + $env:PATH
+          python -m pytest -v -k render
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-windows
+          path: engine
