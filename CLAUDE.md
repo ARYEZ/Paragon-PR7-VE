@@ -92,6 +92,20 @@ writes Python; explain the why.
   `speed_dialog.SpeedDialog` (`_ask("change_speed")`), `Inspector.speed` (`SpeedPanel`, `_speed_info`); Ripple
   Sequence remembered as the `speed_ripple` setting. The inspector sits in a QScrollArea (its sections never squeeze
   the timeline).
+- **Transitions**: `pr7ve/transitions.py` (no Qt, no MLT): a transition belongs to the clip coming in: `Clip.dissolve`
+  = its length (the name kept for old files), `tr_*` props (`DEFAULTS`: kind, align, ease, angle, feather, color,
+  reverse; audio kinds "+3" / "0" / "-3"). `split(align)` -> frames before / after the cut; `Project.transition_span`
+  shortens it to the handles there; `set_transition` / `remove_transition`. build.py: head / tail from the spans, then
+  `Playlist.mix` with `mix_transition`: wipes = `luma` with a 16-bit PGM map (`map_file`, cached in PR7VE_LUMAS / temp;
+  ease baked into the greys, feather = softness), dissolve = luma (eased: an `affine` opacity fade), dip = affine
+  filters over a colour background + a dissolve, push / slide = an `affine` rect (push also moves A out), audio = `mix`
+  plus per-frame `volume` keys (`gains`). **MLT's affine filter ping-pongs its keyframes after the last key unless
+  `transition.repeat_off=1`** (0.5.0's keyframed transforms had it; set on every affine with keys). Window:
+  `effects.py` TRANSITIONS tiles (TRANSITION_MIME drags, ★ = the standard: settings `standard_transition` /
+  `standard_audio_transition`), `TimelineView.transition_rect` / `transition_hit` / `cut_near` (drops within DROP_PX),
+  `tr_selected`, end drags; `transition_panel.py` (the inspector's TRANSITION section); `MainWindow.add_transition`
+  (Ctrl+T both, Alt+T video, Shift+T audio: the Timeline menu's mnemonic is "T&imeline" so Alt+T isn't eaten),
+  `transition_menu` (`_ask("transition_menu")`, `"transition_duration"`), `tr_clipboard`.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

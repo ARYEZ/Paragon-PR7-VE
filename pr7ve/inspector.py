@@ -6,7 +6,9 @@ Keyframes (Resolve's): each row ends in ◀ ◆ ▶. ◆ adds or removes a key a
 orange = keys elsewhere), ◀ / ▶ go to the previous / next key, a right-click on ◆ opens the easing menu.
 
 SPEED (Resolve's): the speed of the segment under the playhead (a drag shows the new speed, letting go applies it), its
-frames per second, the clip's duration, and switches for Reverse (that segment), Pitch Correction and Ripple Sequence."""
+frames per second, the clip's duration, and switches for Reverse (that segment), Pitch Correction and Ripple Sequence.
+
+A transition chosen on the timeline shows only its TRANSITION section (transition_panel.py)."""
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
@@ -50,6 +52,7 @@ class Knob(QWidget):
     done = Signal()                  # a drag let go, or a value typed / put back
 
     KEYS_W = 62                      # room for ◀ ◆ ▶ at the right
+    NUM_W = 80                       # room for the number (a knob with a longer text sets its own)
 
     def __init__(self, label, low, high, default, fmt, keys=True):
         super().__init__()
@@ -63,7 +66,7 @@ class Knob(QWidget):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def track(self) -> QRectF:
-        return QRectF(96, self.height() / 2 - 2, max(20.0, self.width() - 96 - 80 - self.KEYS_W), 4)
+        return QRectF(96, self.height() / 2 - 2, max(20.0, self.width() - 96 - self.NUM_W - self.KEYS_W), 4)
 
     def key_x(self, which: str) -> float:
         """The centre of ◀ ("prev"), ◆ ("key") or ▶ ("next")."""
@@ -154,7 +157,7 @@ class Knob(QWidget):
         p.drawEllipse(QPointF(fill.right(), t.center().y()), 5, 5)
         p.setPen(QColor(ORANGE if self.value != self.default or self.state != "off" else theme.TEXT))
         p.setFont(font(11))
-        p.drawText(QRectF(t.right() + 8, 0, 72, self.height()),
+        p.drawText(QRectF(t.right() + 8, 0, self.NUM_W - 8, self.height()),
                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, self.fmt(self.value))
         cy = self.height() / 2
         if not self.keys:
@@ -327,6 +330,11 @@ class Inspector(QWidget):
         self.speed = SpeedPanel()
         self.speed.setVisible(False)
         v.addWidget(self.speed)
+        from .transition_panel import TransitionPanel
+        self.transition = TransitionPanel()
+        self.transition.setVisible(False)
+        self._transition = False
+        v.addWidget(self.transition)
         v.addWidget(self.hint)
         self.stretch = QWidget()
         v.addWidget(self.stretch, 1)
@@ -338,6 +346,12 @@ class Inspector(QWidget):
 
     def _shown(self):
         title_tab = self.is_title and self.tab == "TITLE"
+        self.transition.setVisible(self._transition)
+        if self._transition:                   # a transition: its section alone
+            for w in (self.tab_row, self.title_scroll, self.empty, self.hint, self.speed, *self.groups.values()):
+                w.setVisible(False)
+            self.stretch.setVisible(True)
+            return
         self.tab_row.setVisible(self.is_title)
         for n, k in self.tab_keys.items():
             k.setChecked(n == self.tab)
@@ -350,6 +364,7 @@ class Inspector(QWidget):
     def show_clips(self, video, audio, width=1920, height=1080, title=None, at=None):
         """The selected video clip and audio clip (either may be None); `title`: the video clip's TITLE values when
         it's a title; `at`: the playhead (timeline frame), for animated values and the keys' states."""
+        self._transition = False
         self.empty.setVisible(video is None and audio is None)
         self._video, self._audio = video is not None, audio is not None
         self.is_title = title is not None
@@ -367,6 +382,13 @@ class Inspector(QWidget):
                         knob.low, knob.high = -float(height), float(height)
         self._clips = (video, audio)
         self.update_values(at)
+
+    def show_transition(self, info: dict):
+        """A transition instead of clips (info: TransitionPanel.show_info's)."""
+        self._transition = True
+        self._clips = (None, None)
+        self.transition.show_info(info)
+        self._shown()
 
     def update_values(self, at=None):
         """The values playing at `at` (a timeline frame) and the ◀ ◆ ▶ states: called as the playhead moves."""

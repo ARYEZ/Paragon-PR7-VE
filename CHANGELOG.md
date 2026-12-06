@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.0
+
+Transitions, as Resolve's Video and Audio Transitions.
+
+- **Video**: Cross Dissolve, Dip to Color, Edge Wipe, Clock Wipe, Iris, Barn Door, Push and Slide. **Audio**: Cross
+  Fade +3 dB (equal power, the standard), 0 dB and -3 dB.
+- Drag one from the Effects library's TRANSITIONS onto a cut (the cut lights up), or double-click its tile for the cut
+  nearest the playhead. **Ctrl+T** puts the standard transitions (★) on picture and sound; **Alt+T** picture only,
+  **Shift+T** sound only. Right-click a transition: duration, alignment, set as standard, copy / paste, delete.
+- On the timeline a transition is a box over the cut: click it to choose it, drag an end to change its length,
+  Delete removes it (the clips stay).
+- The inspector's **TRANSITION** section: type, duration (seconds and frames), alignment (**start on edit**, **center
+  on edit**, **end on edit**), ease (none, in, out, in and out), and each type's own settings: angle and feather for
+  wipes, angle for push / slide, the colour for a dip, reverse.
+- A transition needs spare frames past the cut on both clips (handles); it's shortened to what there is.
+- Fixed: after a keyframed transform's last key the clip could swing back instead of holding still (MLT's affine filter
+  repeats its keys unless told not to).
+- The Timeline menu is now T**i**meline (Alt+I) so Alt+T reaches the transition key.
+
 ## 0.6.0
 
 Speed, as Resolve's Change Clip Speed and retime controls.

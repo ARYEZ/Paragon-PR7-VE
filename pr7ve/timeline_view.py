@@ -14,6 +14,11 @@ speed (its speed and ▾: a click opens the segment's menu, `speed_menu`), white
 move it), chevrons over the picture (closer together = faster, two bars = a freeze). A retimed clip's name says its
 speed (or RETIMED for several).
 
+Transitions (Resolve's): a box across the cut (its name and a diagonal; on audio tracks the cross fade's two curves).
+Click it to choose it (`tr_selected`: the inspector shows it), drag an end to change its length, right-click it for
+its menu (`transition_menu`). A transition tile dragged from the Effects library lands on the cut nearest the pointer
+(`transition_dropped`).
+
 Every change goes through `edit(fn, label)`, which the window gives: it takes an Undo snapshot, calls fn(project),
 rebuilds the timeline. The view itself never changes the project.
 """
@@ -26,11 +31,13 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
 from . import keys as keyframes
-from . import speed, theme, widgets
+from . import speed, theme, transitions, widgets
 from .project import Clip, Project, Track
 
 MEDIA_MIME = "application/x-pr7ve-media"
 TITLE_MIME = "application/x-pr7ve-title"      # a title from the Effects library: the kind (project.TITLE_KINDS)
+TRANSITION_MIME = "application/x-pr7ve-transition"   # a transition from the Effects library: its kind
+DROP_PX = 30                                   # how near a cut a dropped transition must land
 ORANGE, PEACH, PINK = "#FF7A1A", "#F4B49A", "#F06292"
 HEAD, RULER, LANE, EDGE, SNAP_PX = 118, 26, 58, 6, 8
 LANE_MIN = 34
@@ -63,6 +70,8 @@ class TimelineView(QWidget):
     edit_title = Signal(str)                 # a title clip double-clicked: edit its text
     key_menu = Signal(str, object, int, object)   # right-click on a key: clip id, its params, frame in the clip, QPoint
     speed_menu = Signal(str, int, object)    # a click on a speed segment: clip id, a timeline frame in it, global QPoint
+    transition_menu = Signal(str, object)    # right-click on a transition: the clip it goes into, global QPoint
+    transition_dropped = Signal(str, str)    # a transition tile dropped on a cut: the clip after it, the kind
     HEAD = HEAD                              # the track heads' width (the AUDIO page's are wider)
 
     def lane_h(self) -> float:
@@ -93,6 +102,8 @@ class TimelineView(QWidget):
         self.keys_open: str | None = None    # the clip whose KEYFRAMES lane is open
         self.key_sel: tuple | None = None    # the chosen key there: (clip id, row label, frame in the clip)
         self.retime_ids: set[str] = set()    # clips showing the retime controls (Ctrl+R)
+        self.tr_selected: str | None = None  # the chosen transition: the clip it goes into
+        self._tr_drop = None                 # (track id, clip id) while a transition tile is over a cut
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -259,6 +270,47 @@ class TimelineView(QWidget):
             return t, None, None
         return None, None, None
 
+    def transition_rect(self, i: int, t: Track, c: Clip, frames: int | None = None) -> QRectF | None:
+        """The box of the transition into `c` (under the clip's name bar), or None; `frames`: a length being dragged."""
+        if frames is None:
+            before, after = self.project.transition_span(t, c)
+        else:
+            before, after = transitions.split(c.get("tr_align"), frames)
+        if not before + after:
+            return None
+        lane = self.lane_rect(i)
+        top = lane.top() + 3 + (NAME_H if lane.height() > 2 * NAME_H + 6 else 0)
+        x0, x1 = self.x_of(c.start - before), self.x_of(c.start + after)
+        if x1 - x0 < 10:
+            mid = (x0 + x1) / 2
+            x0, x1 = mid - 5, mid + 5
+        return QRectF(x0, top, x1 - x0, lane.bottom() - 3 - top)
+
+    def transition_hit(self, pos: QPointF):
+        """(track, clip it goes into, "left" | "right" end or "body") under the pointer, or None."""
+        for i, t in enumerate(self.lanes()):
+            if not self.lane_rect(i).contains(pos) or pos.x() < self.HEAD:
+                continue
+            for c in t.clips:
+                r = self.transition_rect(i, t, c)
+                if r is not None and r.adjusted(-3, 0, 3, 0).contains(pos):
+                    if abs(pos.x() - r.left()) <= 5:
+                        return t, c, "left"
+                    if abs(pos.x() - r.right()) <= 5:
+                        return t, c, "right"
+                    return t, c, "body"
+        return None
+
+    def cut_near(self, t: Track, x: float) -> Clip | None:
+        """The clip whose start is the cut (with a clip right before it) nearest x, within DROP_PX."""
+        best = None
+        for c in t.clips:
+            if any(o.end == c.start for o in t.clips):
+                d = abs(self.x_of(c.start) - x)
+                if d <= DROP_PX and (best is None or d < best[0]):
+                    best = (d, c)
+        return best[1] if best else None
+
     def visible_frames(self) -> int:
         return int((self.width() - self.HEAD - 10) / self.ppf)
 
@@ -337,6 +389,23 @@ class TimelineView(QWidget):
                     frame = c.start + at if part == "point" else at
                     self.speed_menu.emit(c.id, min(c.end - 1, max(c.start, frame)), self.mapToGlobal(pos.toPoint()))
                 return
+        if self.tool == "select":
+            th = self.transition_hit(pos)
+            if th is not None:
+                t, c, part = th
+                self.tr_selected = c.id
+                self.selected.clear()
+                self.selection_changed.emit()
+                if e.button() == Qt.MouseButton.RightButton:
+                    self.transition_menu.emit(c.id, self.mapToGlobal(pos.toPoint()))
+                elif part != "body":
+                    n = self.project.dissolve_frames(t, c)
+                    self._drag = {"kind": "trend", "clip": c.id, "x": pos.x(), "frames": n, "to": n, "moved": False}
+                self.update()
+                return
+        if self.tr_selected is not None:
+            self.tr_selected = None
+            self.selection_changed.emit()
         if self.tool == "range":                         # a new range from here (a click alone clears it)
             lane = self.lane_at(pos.y())
             self.range = None
@@ -402,6 +471,16 @@ class TimelineView(QWidget):
         if d["kind"] == "range":
             self._range_drag(d, pos)
             return
+        if d["kind"] == "trend":                         # a transition's end: its new length
+            c = self.project.find(d["clip"])[1]
+            edge = int(round((pos.x() - self.x_of(0)) / self.ppf))
+            align = c.get("tr_align")
+            n = edge - c.start if align == "start" else c.start - edge if align == "end" else 2 * abs(edge - c.start)
+            to = max(2, n)
+            if to != d["to"]:
+                d["to"], d["moved"] = to, True
+            self.update()
+            return
         if d["kind"] == "speedpoint":
             c = self.project.find(d["clip"])[1]
             to = max(1, min(c.frames - 1, d["rel"] + int(round((pos.x() - d["x"]) / self.ppf))))
@@ -447,6 +526,12 @@ class TimelineView(QWidget):
                             p.move_key(clip, x, a, b)
                 self.key_sel = (clip, d["label"], b)
                 self.edit(move, "Move keyframe")
+            self.update()
+            return
+        if d["kind"] == "trend":
+            if d["to"] != d["frames"]:
+                clip, to = d["clip"], d["to"]
+                self.edit(lambda p: p.set_transition(clip, to), "Transition length")
             self.update()
             return
         if d["kind"] == "speedpoint":
@@ -537,11 +622,24 @@ class TimelineView(QWidget):
 
     # ------------------------------------------------------------------ dropping media from the pool
     def dragEnterEvent(self, e):
-        if e.mimeData().hasFormat(MEDIA_MIME) or e.mimeData().hasFormat(TITLE_MIME):
+        md = e.mimeData()
+        if md.hasFormat(MEDIA_MIME) or md.hasFormat(TITLE_MIME) or md.hasFormat(TRANSITION_MIME):
             e.acceptProposedAction()
 
     def dragMoveEvent(self, e):
         if self.project is None:
+            return
+        if e.mimeData().hasFormat(TRANSITION_MIME):         # onto a cut on a track of its kind
+            kind = bytes(e.mimeData().data(TRANSITION_MIME)).decode()
+            t = self.lane_at(e.position().y())
+            want = "audio" if kind in transitions.AUDIO_KINDS else "video"
+            c = self.cut_near(t, e.position().x()) if t is not None and t.kind == want and not t.locked else None
+            self._tr_drop = (t.id, c.id) if c is not None else None
+            if c is None:
+                e.ignore()
+            else:
+                e.acceptProposedAction()
+            self.update()
             return
         if e.mimeData().hasFormat(TITLE_MIME):              # a title: video tracks only, five seconds (Resolve)
             t = self.lane_at(e.position().y())
@@ -571,10 +669,17 @@ class TimelineView(QWidget):
         self.update()
 
     def dragLeaveEvent(self, e):
-        self._drop = None
+        self._drop = self._tr_drop = None
         self.update()
 
     def dropEvent(self, e):
+        if e.mimeData().hasFormat(TRANSITION_MIME):
+            drop, self._tr_drop = self._tr_drop, None
+            if drop is not None:
+                self.transition_dropped.emit(drop[1], bytes(e.mimeData().data(TRANSITION_MIME)).decode())
+                e.acceptProposedAction()
+            self.update()
+            return
         drop, self._drop = self._drop, None
         if drop is None:
             return
@@ -642,11 +747,18 @@ class TimelineView(QWidget):
                     else:
                         r = r.adjusted(0, 0, drag["delta"] * self.ppf, 0)
                 self._clip(p, t, c, r)
-            if t.kind == "video":
-                for c in t.clips:
-                    n = self.project.dissolve_frames(t, c)
-                    if n:
-                        self._bowtie(p, lane, c.start - n // 2, c.start + n // 2)
+            for c in t.clips:
+                frames = drag["to"] if drag and drag["kind"] == "trend" and drag["clip"] == c.id else None
+                r = self.transition_rect(i, t, c, frames)
+                if r is not None:
+                    self._transition(p, t, c, r, c.id == self.tr_selected)
+            if self._tr_drop and self._tr_drop[0] == t.id:
+                c = self.project.find(self._tr_drop[1])[1]
+                half = self.project.rate / 2
+                r = QRectF(self.x_of(c.start - half), lane.top() + 3, self.project.rate * self.ppf, lane.height() - 6)
+                p.setPen(QPen(QColor(ORANGE), 1.5, Qt.PenStyle.DashLine))
+                p.setBrush(QColor(255, 122, 26, 50))
+                p.drawRoundedRect(r, 4, 4)
             if self._drop and self._drop[0] == t.id:
                 _tid, at, n = self._drop
                 r = QRectF(self.x_of(at), lane.top() + 3, n * self.ppf, lane.height() - 6)
@@ -932,17 +1044,42 @@ class TimelineView(QWidget):
         colour.setAlphaF(0.85)
         p.fillPath(wave, colour)
 
-    def _bowtie(self, p, lane, a, b):
-        x0, x1 = self.x_of(a), self.x_of(b)
-        bow = QPainterPath()
-        bow.moveTo(x0, lane.top() + 3)
-        bow.lineTo(x1, lane.bottom() - 3)
-        bow.lineTo(x1, lane.top() + 3)
-        bow.lineTo(x0, lane.bottom() - 3)
-        bow.closeSubpath()
-        p.fillPath(bow, QColor(0, 0, 0, 140))
-        p.setPen(QPen(QColor("#FFFFFF"), 1.2))
-        p.drawPath(bow)
+    def _transition(self, p, t, c, box: QRectF, chosen: bool):
+        """A transition's box: dark, its name and a diagonal (video) or the cross fade's curves (audio); chosen: the
+        family gradient round it and its ends to drag."""
+        p.save()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(20, 12, 16, 235))
+        p.drawRoundedRect(box, 4, 4)
+        if t.kind == "audio":
+            kind = transitions.kind_of(c, True)
+            for side, colour in ((0, PEACH), (1, ORANGE)):
+                pts = []
+                for k in range(21):
+                    g = transitions.gains(kind, k / 20)[side]
+                    pts.append(QPointF(box.left() + 3 + k / 20 * (box.width() - 6),
+                                       box.bottom() - 3 - g * (box.height() - 6)))
+                p.setPen(QPen(QColor(colour), 1.3))
+                p.drawPolyline(pts)
+        else:
+            p.setPen(QPen(QColor(255, 255, 255, 120), 1))
+            p.drawLine(box.bottomLeft() + QPointF(3, -3), box.topRight() + QPointF(-3, 3))
+            name = transitions.name(transitions.kind_of(c, False)).upper()
+            p.setFont(font(8.5, True))
+            text = p.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, int(box.width() - 6))
+            if box.width() > 40 and text != "…":
+                p.setPen(QColor("#FFFFFF" if chosen else theme.ON_DARK))
+                p.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
+        p.setPen(QPen(theme.family_gradient(box.left(), 0, box.right(), 0), 2.2) if chosen
+                 else QPen(QColor(theme.TEXT_DIM), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(box, 4, 4)
+        if chosen:                                   # its ends: drag to change the length
+            for x in (box.left(), box.right()):
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(ORANGE))
+                p.drawRoundedRect(QRectF(x - 2, box.center().y() - 8, 4, 16), 2, 2)
+        p.restore()
 
     def _markers_and_playhead(self, p):
         for f in self.project.markers:

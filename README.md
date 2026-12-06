@@ -27,6 +27,11 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   Ripple Sequence and Pitch Correction; retime controls (Ctrl+R): speed points on the clip, each segment's own speed
   from its ▾ menu (presets 10 % to 400 %, reverse, freeze frame), drag a point to move it; the inspector's SPEED
   section for the segment under the playhead.
+- **TRANSITIONS**: cross dissolve, dip to colour, edge / clock wipe, iris, barn door, push, slide, and audio cross fades
+  (+3 / 0 / -3 dB). Drag one from the Effects library onto a cut, or Ctrl+T (the standard transition, ★) on the cut
+  nearest the playhead (Alt+T picture only, Shift+T sound only). Drag a transition's end on the timeline to change its
+  length; the inspector sets its type, duration, alignment (start / center / end on the edit), ease, angle, feather,
+  colour and reverse; right-click it for duration, alignment, standard, copy / paste, delete.
 
 Its engine is MLT with FFmpeg (unmodified), as in Shotcut and Kdenlive. Install with `PR7-VE-Setup-<version>.exe`
 from the releases (per user, no administrator rights), or with PR7-U together with the rest of the family.

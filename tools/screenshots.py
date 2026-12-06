@@ -224,6 +224,34 @@ theme.set_finish("obsidian")
 w.restyle()
 w.tl.retime_ids.clear()
 
+# TRANSITIONS: the mock-up's state: an edge wipe at 30 degrees chosen (the inspector's TRANSITION section, the viewer
+# halfway through it), a dissolve, a dip and a push on V1's other cuts, the Effects library on TRANSITIONS
+from pr7ve import transitions  # noqa: E402
+v1 = w.project.track("v1")
+cuts = [c for c in v1.clips if any(x.end == c.start for x in v1.clips)]
+for c, k in zip(cuts, ("edge", "dissolve", "dip", "push")):
+    w.edit(lambda p, c=c, k=k: p.set_transition(c.id, 25, **{**transitions.DEFAULTS, "tr_kind": k,
+                                                              "tr_angle": 30.0 if k == "edge" else 0.0}), "Transition")
+    for i in w.project.linked([c.id]):
+        if w.project.find(i)[0].kind == "audio" and any(x.end == w.project.find(i)[1].start
+                                                         for x in w.project.find(i)[0].clips):
+            w.edit(lambda p, i=i: p.set_transition(i, 25), "Cross fade")
+w.show_left("EFFECTS")
+w.effects.show_tab("TRANSITIONS")
+w.choose_transition(cuts[0].id)
+w.seek(cuts[0].start + 1)
+app.processEvents()
+w._selection_changed()
+w.grab().save(str(out / "8_transitions.png"))
+theme.set_finish("aurora")
+w.restyle()
+app.processEvents()
+w.grab().save(str(out / "8_transitions_aurora.png"))
+theme.set_finish("obsidian")
+w.restyle()
+w.choose_transition(None)
+w.show_left("MEDIA POOL")
+
 # DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
 d = w.deliver

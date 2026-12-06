@@ -16,7 +16,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import __version__, audio, build, finish, mlt, settings, speed, theme, titles, widgets
+from . import __version__, audio, build, finish, mlt, settings, speed, theme, titles, transitions, widgets
 from . import keys as keyframes
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -207,7 +207,15 @@ class MainWindow(QMainWindow):
         self.left.addWidget(self.pool)
         self.effects = EffectsLibrary()
         self.effects.place.connect(self.place_title)
-        self.effects.dissolve.connect(self.add_transition)
+        self.effects.transition.connect(lambda kind: self.add_transition(kind=kind))
+        self.standard = {"video": settings.get("standard_transition", "dissolve"),
+                         "audio": settings.get("standard_audio_transition", transitions.AUDIO_DEFAULT)}
+        if self.standard["video"] not in transitions.KINDS:
+            self.standard["video"] = "dissolve"
+        if self.standard["audio"] not in transitions.AUDIO_KINDS:
+            self.standard["audio"] = transitions.AUDIO_DEFAULT
+        self.effects.set_standard(self.standard["video"], self.standard["audio"])
+        self.tr_clipboard = None                 # a copied transition: (track kind, tr_* props, frames)
         self.left.addWidget(self.effects)
         v.addWidget(self.left, 1)
         self.show_left("MEDIA POOL")
@@ -293,6 +301,9 @@ class MainWindow(QMainWindow):
         self.inspector.speed.reverse.connect(lambda _on: self.retime("reverse", None))
         self.inspector.speed.pitch.connect(self.set_pitch)
         self.inspector.speed.ripple.connect(self.set_ripple)
+        self.inspector.transition.options.connect(lambda opts: self.set_transition(**opts))
+        self.inspector.transition.length.connect(lambda n: self.set_transition(frames=n))
+        self.inspector.transition.pick.connect(self._pick_transition_colour)
         scroll = QScrollArea()                  # Resolve's inspector scrolls: its sections never squeeze the timeline
         scroll.setObjectName("inspscroll")
         scroll.setWidgetResizable(True)
@@ -352,6 +363,8 @@ class MainWindow(QMainWindow):
         self.tl.edit_title.connect(self.edit_title)
         self.tl.key_menu.connect(lambda cid, ps, rel, where: self.ease_menu(cid, ps, rel, where))
         self.tl.speed_menu.connect(self.speed_menu)
+        self.tl.transition_menu.connect(self.transition_menu)
+        self.tl.transition_dropped.connect(self.drop_transition)
         v.addWidget(self.tl, 1)
         self.hbar = QScrollBar(Qt.Orientation.Horizontal)
         self.hbar.valueChanged.connect(self._scrolled)
@@ -416,7 +429,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         self._act(m, "Select All", self.select_all, "Ctrl+A", "selectall")
         self._act(m, "Deselect All", self.deselect, "Ctrl+Shift+A", "deselect")
-        m = mb.addMenu("&Timeline")
+        m = mb.addMenu("T&imeline")               # Alt+T is Resolve's Add Video Only Transition
         # the tools on PR7-S's number keys (1 to 4), Resolve's A and B as well
         self._act(m, "Selection Mode", lambda: self.set_tool("select"), ["1", "A"], "tool_select")
         self._act(m, "Range Selection Mode", lambda: self.set_tool("range"), "2", "tool_range")
@@ -426,6 +439,8 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         self._act(m, "Split Clip", self.split, ["Ctrl+B", "Ctrl+\\"], "split")
         self._act(m, "Add Transition", self.add_transition, "Ctrl+T", "transition")
+        self._act(m, "Add Video Only Transition", lambda: self.add_transition("video"), "Alt+T", "transition_video")
+        self._act(m, "Add Audio Only Transition", lambda: self.add_transition("audio"), "Shift+T", "transition_audio")
         self._act(m, "Change Clip Speed…", self.change_speed, "R", "speed")
         self._act(m, "Retime Controls", self.toggle_retime, "Ctrl+R", "retime")
         self._act(m, "Append to End of Timeline", self.append_selected, "Shift+F12", "append")
@@ -750,6 +765,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.audio.tl.clear_range()
 
     def delete(self, ripple: bool):
+        if self.shown_tl() is self.tl and self.tl.tr_selected is not None:     # the chosen transition
+            cid, self.tl.tr_selected = self.tl.tr_selected, None
+            self.edit(lambda p: p.remove_transition(cid), "Delete transition")
+            return
         rng = self.shown_tl().range
         if rng is not None:                            # RANGE: empty it (Backspace) or take the time out (Delete)
             a, b, ids = rng
@@ -773,23 +792,163 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             tracks = {self.project.find(i)[0].id for i in ids}
         self.edit(lambda p: p.blade(at, tracks), "Split")
 
-    def add_transition(self):
-        """A one-second cross dissolve: into each selected video clip, else at the cut nearest the playhead."""
+    # ================================================================ transitions
+    def _cut_clips(self, ids, kinds) -> list[str]:
+        """Of `ids`, the clips on `kinds` tracks that have a clip right before them (a cut to put a transition on)."""
+        out = []
+        for i in ids:
+            t, c = self.project.find(i)
+            if t.kind in kinds and not t.locked and any(x.end == c.start for x in t.clips):
+                out.append(i)
+        return sorted(out)
+
+    def add_transition(self, which: str = "both", kind: str | None = None):
+        """Resolve's Ctrl+T (video and audio) / Alt+T (video only) / Shift+T (audio only): the standard transition,
+        one second, into each selected clip (with its linked one for Ctrl+T), else on the cut nearest the playhead. A
+        tile double-clicked in the Effects library (`kind`) goes on in the same way, on tracks of its kind."""
         p = self.project
-        length = int(round(p.rate))
-        targets = [i for i in self.tl.selected if p.find(i)[0].kind == "video"]
+        kinds = {"both": ("video", "audio"), "video": ("video",), "audio": ("audio",)}[which]
+        if kind is not None:
+            kinds = ("audio",) if kind in transitions.AUDIO_KINDS else ("video",)
+        sel = set(self.tl.selected) | ({self.tl.tr_selected} if self.tl.tr_selected else set())
+        if sel and len(kinds) == 2:
+            sel = set(p.linked(sel))
+        targets = self._cut_clips(sel, kinds)
         if not targets:
-            cuts = [(abs(c.start - self.player.position), c.id) for t in p.video_tracks() for c in t.clips
-                    if any(x.end == c.start for x in t.clips)]
+            cuts = [(abs(c.start - self.player.position), c.id) for t in p.tracks if t.kind in kinds
+                    for c in t.clips if any(x.end == c.start for x in t.clips) and not t.locked]
             if not cuts:
                 self._say("warning", "There's no cut between two clips to put a transition on.")
                 return
-            targets = [min(cuts)[1]]
+            near = min(cuts)[1]
+            targets = self._cut_clips(p.linked([near]), kinds) if len(kinds) == 2 else [near]
+        length = int(round(p.rate))
         made = []
-        self.edit(lambda p: made.extend(p.set_dissolve(i, length) for i in targets), "Add transition")
-        if made and not any(made):
-            self._say("warning", "The clips have no spare frames past the cut for a dissolve (handles). Trim them "
+
+        def put(p):
+            for i in targets:
+                k = kind or self.standard[p.find(i)[0].kind]
+                made.append((i, p.set_transition(i, length, **{**transitions.DEFAULTS, "tr_kind": k})))
+        if not self.edit(put, "Add transition"):
+            return
+        if made and not any(n for _i, n in made):
+            self._say("warning", "The clips have no spare frames past the cut for a transition (handles). Trim them "
                                  "shorter first.")
+            return
+        shown = [i for i, n in made if n]
+        if shown:
+            self.choose_transition(shown[0])
+
+    def choose_transition(self, clip_id: str | None):
+        """Make the transition into this clip the chosen one (the inspector shows it)."""
+        self.tl.tr_selected = clip_id
+        if clip_id is not None:
+            self.tl.selected.clear()
+        self.tl.update()
+        self._selection_changed()
+
+    def chosen_transition(self):
+        """(track, clip) of the chosen transition, or None (also when it has gone)."""
+        cid = self.tl.tr_selected
+        if cid is None:
+            return None
+        try:
+            t, c = self.project.find(cid)
+        except KeyError:
+            t = c = None
+        if c is None or not self.project.dissolve_frames(t, c):
+            self.tl.tr_selected = None
+            return None
+        return t, c
+
+    def drop_transition(self, clip_id: str, kind: str):
+        """A transition tile dropped on a cut: that kind there (a transition already there keeps its length)."""
+        t, c = self.project.find(clip_id)
+        frames = self.project.dissolve_frames(t, c) or int(round(self.project.rate))
+        made = []
+        if not self.edit(lambda p: made.append(p.set_transition(clip_id, frames, **{**transitions.DEFAULTS,
+                                                                                     "tr_kind": kind})),
+                         "Add transition"):
+            return
+        if not made[0]:
+            self._say("warning", "The clips have no spare frames past the cut for a transition (handles). Trim them "
+                                 "shorter first.")
+            return
+        self.choose_transition(clip_id)
+
+    def set_transition(self, frames: int | None = None, **opts):
+        """The chosen transition's length and / or settings (the inspector's TRANSITION section)."""
+        chosen = self.chosen_transition()
+        if chosen is None:
+            return
+        cid = chosen[1].id
+        self.edit(lambda p: p.set_transition(cid, frames, **opts), "Transition")
+
+    def _pick_transition_colour(self):
+        chosen = self.chosen_transition()
+        if chosen is None:
+            return
+        colour = self._ask("colour", chosen[1].get("tr_color"))
+        if colour:
+            self.set_transition(tr_color=str(colour).upper())
+
+    def transition_menu(self, clip_id: str, where):
+        """Right-click on a transition: Resolve's menu."""
+        t, c = self.project.find(clip_id)
+        audio = t.kind == "audio"
+        kind = transitions.kind_of(c, audio)
+        info = {"kind": kind, "audio": audio, "align": c.get("tr_align"), "standard": self.standard[t.kind] == kind,
+                "paste": self.tr_clipboard is not None and self.tr_clipboard[0] == t.kind, "where": where,
+                "frames": self.project.dissolve_frames(t, c)}
+        choice = self._ask("transition_menu", info)
+        if not choice:
+            return
+        if choice == "duration":
+            n = self._ask("transition_duration", info["frames"])
+            if n:
+                self.edit(lambda p: p.set_transition(clip_id, int(n)), "Transition length")
+        elif isinstance(choice, tuple) and choice[0] == "align":
+            self.edit(lambda p: p.set_transition(clip_id, align=choice[1]), "Transition alignment")
+        elif choice == "standard":
+            self.standard[t.kind] = kind
+            settings.set("standard_audio_transition" if audio else "standard_transition", kind)
+            self.effects.set_standard(self.standard["video"], self.standard["audio"])
+            self._say("info", f"{transitions.name(kind)} is now the standard transition.")
+        elif choice == "copy":
+            self.tr_clipboard = (t.kind, {k: c.get(k) for k in transitions.DEFAULTS}, info["frames"])
+        elif choice == "paste" and info["paste"]:
+            _k, opts, n = self.tr_clipboard
+            self.edit(lambda p: p.set_transition(clip_id, n, **opts), "Paste transition")
+        elif choice == "delete":
+            self.tl.tr_selected = None
+            self.edit(lambda p: p.remove_transition(clip_id), "Delete transition")
+
+    def _transition_info(self):
+        """The inspector's TRANSITION section for the chosen transition."""
+        chosen = self.chosen_transition()
+        if chosen is None:
+            return
+        t, c = chosen
+        a = next(x for x in t.clips if x.end == c.start)
+        self.inspector.show_transition({
+            "audio": t.kind == "audio", "kind": transitions.kind_of(c, t.kind == "audio"),
+            "frames": self.project.dissolve_frames(t, c), "align": c.get("tr_align"), "ease": c.get("tr_ease"),
+            "angle": c.get("tr_angle"), "feather": c.get("tr_feather"), "color": c.get("tr_color"),
+            "reverse": c.get("tr_reverse"), "rate": self.project.rate,
+            "between": f"{self.clip_name(a)} → {self.clip_name(c)}"})
+        self.insp_name.setText(transitions.name(transitions.kind_of(c, t.kind == "audio")).upper())
+
+    def transition_status(self):
+        """(left, right, viewer) status texts while a transition is chosen, else None."""
+        chosen = self.chosen_transition()
+        if chosen is None:
+            return None
+        t, c = chosen
+        name = transitions.name(transitions.kind_of(c, t.kind == "audio")).upper()
+        secs = f"{self.project.dissolve_frames(t, c) / self.project.rate:.1f} S"
+        align = transitions.ALIGN_NAMES[c.get("tr_align")].upper()
+        return (f"{name} {secs}", "CTRL+T STANDARD TRANSITION · ALT+T VIDEO ONLY · SHIFT+T AUDIO ONLY",
+                f"{name} · {secs} · {align}")
 
     def add_marker(self):
         at = self.player.position
@@ -824,6 +983,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.insp_name.setText(self.clip_name(clip) if clip else "")
         self._title_box()
         self._speed_info()
+        if self.tl.tr_selected is not None:
+            self._transition_info()
         if hasattr(self, "audio"):
             self.audio.refresh()
         self._sync()
@@ -1315,7 +1476,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         else:
             title = self.selected_title()
             retimed = None if self.player.playing else self.speed_status()
-            if retimed is not None:
+            chosen = None if self.player.playing else self.transition_status()
+            if chosen is not None:
+                left, right, viewer = chosen
+                self.status_left.setText(rendering or f"{count} · {left}")
+                self.status_right.setText(right)
+                self.viewer_info.setText(viewer)
+            elif retimed is not None:
                 left, right, viewer = retimed
                 self.status_left.setText(rendering or f"{count} · {left}")
                 self.status_right.setText(right)
@@ -1392,6 +1559,31 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 a.setChecked(payload[key])
                 acts[a] = key
             return acts.get(menu.exec(payload["where"]))
+        if kind == "transition_menu":                # Resolve's menu on a transition
+            from PySide6.QtWidgets import QMenu
+            menu = QMenu(self)
+            acts = {menu.addAction("CHANGE DURATION…"): "duration"}
+            sub = menu.addMenu("ALIGNMENT")
+            for a in transitions.ALIGNS:
+                act = sub.addAction(transitions.ALIGN_NAMES[a].upper())
+                act.setCheckable(True)
+                act.setChecked(a == payload["align"])
+                acts[act] = ("align", a)
+            act = menu.addAction("SET AS STANDARD TRANSITION")
+            act.setEnabled(not payload["standard"])
+            acts[act] = "standard"
+            menu.addSeparator()
+            acts[menu.addAction("COPY")] = "copy"
+            act = menu.addAction("PASTE")
+            act.setEnabled(payload["paste"])
+            acts[act] = "paste"
+            menu.addSeparator()
+            acts[menu.addAction("DELETE")] = "delete"
+            return acts.get(menu.exec(payload["where"]))
+        if kind == "transition_duration":
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getInt(self, "Change duration", "FRAMES", int(payload), 2, 100000)
+            return value if ok else None
         if kind == "speed_value":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getDouble(self, "Change speed", "SPEED %", float(payload), speed.MIN,
