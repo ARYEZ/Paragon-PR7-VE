@@ -341,6 +341,28 @@ theme.set_finish("obsidian")
 w.restyle()
 w.edit(lambda p: markers.clear(p), "Markers")
 
+# SUBTITLES: an ST1 track on top of the timeline with its captions, the one under the playhead burned into the viewer
+from pr7ve import subtitles  # noqa: E402
+_srt = ("1\n00:00:00,500 --> 00:00:02,400\nWe met on a rainy Tuesday.\n\n"
+        "2\n00:00:02,800 --> 00:00:05,600\nShe was holding two umbrellas\nand neither of them was hers.\n\n"
+        "3\n00:00:06,200 --> 00:00:08,400\nI asked if I could borrow one.\n\n"
+        "4\n00:00:09,000 --> 00:00:11,000\nShe never asked for it back.\n\n")
+w.edit(lambda p: subtitles.import_srt(p, _srt), "Import subtitle")
+w.seek(int(_rate * 4))
+w.tl.selected = {subtitles.tracks(w.project)[0].clips[1].id}
+w._selection_changed()
+app.processEvents()
+w._sync()
+app.processEvents()
+w.grab().save(str(out / "13_subtitles.png"))
+theme.set_finish("aurora")
+w.restyle()
+app.processEvents()
+w.grab().save(str(out / "13_subtitles_aurora.png"))
+theme.set_finish("obsidian")
+w.restyle()
+w.edit(lambda p: p.tracks.remove(subtitles.tracks(p)[0]), "Remove subtitles")
+
 # DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
 d = w.deliver

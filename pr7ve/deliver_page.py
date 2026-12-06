@@ -209,7 +209,8 @@ class DeliverPage(QWidget):
                                      [(deliver.size_text(w, h), f"{w}x{h}") for w, h in SIZES if w])),
                 ("Frame rate", combo("rate", [("", "timeline")])),
                 ("Encoder", combo("hardware", [("Hardware (NVENC) when there", "hw"), ("Software", "sw")])),
-                ("Audio", combo("audio", [(text, k) for k, text in AUDIO.items()]))]
+                ("Audio", combo("audio", [(text, k) for k, text in AUDIO.items()])),
+                ("Subtitles", combo("subtitles", [(text, k) for k, text in deliver.SUBTITLE_MODES.items()]))]
         for i, (label, w) in enumerate(rows):
             g.addWidget(_field(label), i, 0)
             if isinstance(w, QHBoxLayout):
@@ -301,6 +302,7 @@ class DeliverPage(QWidget):
         c["rate"].setItemText(0, f"{p.rate:g} (timeline)")
         c["hardware"].setCurrentIndex(0 if s.hardware else 1)
         c["audio"].setCurrentIndex(c["audio"].findData(s.audio))
+        c["subtitles"].setCurrentIndex(max(0, c["subtitles"].findData(s.subtitles)))
         audio_only = s.video is None
         for key in ("size", "rate", "hardware"):
             c[key].setEnabled(not audio_only)

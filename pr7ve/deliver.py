@@ -55,6 +55,7 @@ class Settings:
     use_proxies: bool = False         # Resolve's "Use proxy media": off = the camera originals (proxies only stand in
                                       # for originals that are offline, and the job says so)
     chapters: bool = False            # YouTube chapters from the markers: "<name> - chapters.txt" beside the file
+    subtitles: str = "off"            # Resolve's Subtitle Settings: "off" | "file" (an .srt beside it) | "burn" (in the picture)
 
     @property
     def ext(self) -> str:
@@ -275,6 +276,21 @@ def make_job(project: Project, s: Settings, marks=(None, None)) -> Job:
     return Job(replace(s), project.to_dict(), first, last, s.path.name, describe(s, project))
 
 
+SUBTITLE_MODES = {"off": "Off", "file": "Export as a separate file (.srt)", "burn": "Burn into video"}
+
+
+def subtitle_files(project, final: Path) -> list[tuple[str, Path]]:
+    """(track id, file) per subtitle track with captions: "<name>.srt" for the first, "<name> - ST2.srt" ... after
+    (players and YouTube pick up an .srt named like the video)."""
+    from . import subtitles
+    out = []
+    for t in subtitles.tracks(project):
+        if t.clips:
+            name = final.stem + ".srt" if not out else f"{final.stem} - {t.name}.srt"
+            out.append((t.id, final.with_name(name)))
+    return out
+
+
 def chapters_file(final: Path) -> Path:
     """Where DELIVER writes the YouTube chapters for a render: beside it, "<name> - chapters.txt"."""
     return final.with_name(final.stem + " - chapters.txt")
@@ -306,7 +322,7 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
         if used and not s.use_proxies:
             names = ", ".join(project.media[m].name for m in used)
             job.note = (job.note + " " if job.note else "") + f"From proxies (originals offline): {names}."
-        tl = build.Timeline(eng, project, proxies=used)
+        tl = build.Timeline(eng, project, proxies=used, subtitles=s.subtitles == "burn")
         tl.producer.set_range(job.first, job.last)
 
         def step(done, total):
@@ -328,6 +344,11 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
             problems = markers.chapter_problems(project, job.first, job.last + 1)
             if problems:
                 job.note = (job.note + " " if job.note else "") + " ".join(problems)
+        if s.subtitles == "file":
+            from . import subtitles
+            for tid, path in subtitle_files(project, final):
+                path.write_text(subtitles.export_srt(project, tid, job.first, job.last + 1), encoding="utf-8",
+                                newline="\r\n")
         job.done, job.state = job.frames, "done"
     except (OSError, mlt.EngineMissing) as e:
         job.state, job.note = "failed", str(e)

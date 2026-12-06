@@ -49,6 +49,10 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   drag to move, double-click to edit, right-click for colours and Delete; Shift+Up / Shift+Down jump between them.
   File > Export Markers as YouTube Chapters (a list for the video's description) or as CSV; DELIVER can write the
   chapters beside the render.
+- **SUBTITLES**: subtitle tracks (ST1 ...) above the video tracks. Timeline > Add Subtitle puts a caption at the
+  playhead; double-click one to change its words. File > Import Subtitle reads an .srt, Export Subtitle writes one.
+  Captions are drawn in the viewer, and DELIVER can leave them out, write them as an .srt beside the file or burn them
+  into the picture.
 
 Its engine is MLT with FFmpeg (unmodified), as in Shotcut and Kdenlive. Install with `PR7-VE-Setup-<version>.exe`
 from the releases (per user, no administrator rights), or with PR7-U together with the rest of the family.

@@ -75,8 +75,9 @@ class Timeline:
     read twice, the media producers are kept in `sources` between builds)."""
 
     def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None, ungraded=(),
-                 meter=False, proxies: dict | None = None):
+                 meter=False, proxies: dict | None = None, subtitles: bool = True):
         self.engine, self.project = engine, project
+        self.subtitles = subtitles        # burn the visible subtitle tracks in (the viewer; DELIVER's "burn into video")
         self.proxies = dict(proxies or {})
         self.meter = meter
         self.loudness = None              # MAIN's loudness_meter (meter=True)
@@ -136,7 +137,7 @@ class Timeline:
 
     def _clip(self, track, clip, head: int, tail: int) -> mlt.Producer:
         m = self.project.media[clip.media]
-        if m.kind == "title":
+        if m.kind in ("title", "subtitle"):          # a caption is drawn as a title (subtitles.burn_tracks)
             from . import titles
             v = titles.values(clip)
             n = clip.frames + head + tail
@@ -513,6 +514,9 @@ class Timeline:
         self.made.append(black)
         tracks = [black]
         videos, audios = p.video_tracks(), p.audio_tracks()
+        if self.subtitles:                           # captions over every picture, ST1 lowest (Resolve's)
+            from . import subtitles
+            videos = videos + subtitles.burn_tracks(p)
         for t in videos + audios:
             self.track_index[t.id] = len(tracks)
             tracks.append(self._track(t))

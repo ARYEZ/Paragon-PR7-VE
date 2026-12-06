@@ -50,7 +50,7 @@ KEY_ROW, KEY_PAD, KEY_TOP = 26, 6, 18          # the KEYFRAMES lane: its heading
 NAME_H, SPEED_H = 16, 18                       # a clip's name bar, the retime controls' speed bar under it
 KEY_ROWS = {"video": [("ZOOM", ("zoom",)), ("POSITION", ("x", "y")), ("ROTATION", ("rotation",)),
                       ("OPACITY", ("opacity",))],
-            "audio": [("VOLUME", ("volume",)), ("PAN", ("pan",))]}
+            "audio": [("VOLUME", ("volume",)), ("PAN", ("pan",))], "subtitle": []}
 
 
 def font(px, bold=False):
@@ -73,6 +73,7 @@ class TimelineView(QWidget):
     selection_changed = Signal()
     seek = Signal(int)
     edit_title = Signal(str)                 # a title clip double-clicked: edit its text
+    edit_caption = Signal(str)               # a caption double-clicked: edit its words
     key_menu = Signal(str, object, int, object)   # right-click on a key: clip id, its params, frame in the clip, QPoint
     speed_menu = Signal(str, int, object)    # a click on a speed segment: clip id, a timeline frame in it, global QPoint
     transition_menu = Signal(str, object)    # right-click on a transition: the clip it goes into, global QPoint
@@ -126,9 +127,12 @@ class TimelineView(QWidget):
         self.update()
 
     def lanes(self) -> list[Track]:
-        """Top to bottom: video tracks highest first, then audio tracks A1 first (Resolve's order)."""
+        """Top to bottom: subtitle tracks, video tracks highest first, then audio tracks A1 first (Resolve's order)."""
         p = self.project
-        return list(reversed(p.video_tracks())) + p.audio_tracks() if p else []
+        if not p:
+            return []
+        subs = [t for t in p.tracks if t.kind == "subtitle"]
+        return list(reversed(subs)) + list(reversed(p.video_tracks())) + p.audio_tracks()
 
     # the KEYFRAMES lane
     def key_clip(self):
@@ -685,7 +689,11 @@ class TimelineView(QWidget):
         if e.position().y() < RULER:
             return
         t, c, part = self.hit(e.position())
-        if c is not None and self.project.is_title(c):
+        if c is not None and t.kind == "subtitle":
+            self.selected = {c.id}
+            self.selection_changed.emit()
+            self.edit_caption.emit(c.id)
+        elif c is not None and self.project.is_title(c):
             self.selected = {c.id}
             self.selection_changed.emit()
             self.edit_title.emit(c.id)
@@ -752,7 +760,7 @@ class TimelineView(QWidget):
         media_id = bytes(e.mimeData().data(MEDIA_MIME)).decode()
         t = self.lane_at(e.position().y())
         m = self.project.media.get(media_id)
-        if t is None or m is None:
+        if t is None or m is None or t.kind == "subtitle":        # pictures and sound never go on a subtitle track
             self._drop = None
             e.ignore()
             return
@@ -834,7 +842,7 @@ class TimelineView(QWidget):
         for i, t in enumerate(self.lanes()):
             lane = self.lane_rect(i)
             p.fillRect(QRectF(self.HEAD, lane.top(), self.width() - self.HEAD, lane.height()),
-                       QColor(theme.ALT_ROW if t.kind == "video" else theme.DOCK_TOP))
+                       QColor(theme.DOCK_TOP if t.kind == "audio" else theme.ALT_ROW))
             p.save()
             p.setClipRect(QRectF(self.HEAD, lane.top(), self.width() - self.HEAD, lane.height()))
             for c in t.clips:
@@ -996,7 +1004,7 @@ class TimelineView(QWidget):
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(QRectF(lock.left() + 3, lock.top() + 8, 12, 9), 1.5, 1.5)
         p.drawArc(QRectF(lock.left() + 5, lock.top() + 2, 8, 10), 0, 180 * 16)
-        if t.kind == "video":
+        if t.kind != "audio":
             p.setPen(QPen(on if t.hidden else off, 1.4))
             path = QPainterPath()
             path.moveTo(eye.left() + 1, eye.center().y())
@@ -1012,6 +1020,17 @@ class TimelineView(QWidget):
                 p.setPen(QPen(on, 1.4))
                 p.drawLine(eye.topLeft() + QPointF(2, 2), eye.bottomRight() - QPointF(2, 2))
 
+    def _caption(self, p, c, r):
+        from . import subtitles
+        p.fillRect(r, QColor("#1E1418"))
+        p.fillRect(QRectF(r.left(), r.top(), 3, r.height()), QColor(ORANGE))
+        words = " / ".join(x for x in subtitles.text(c).split("\n") if x.strip())
+        p.setPen(QColor("#FFFFFF"))
+        p.setFont(font(11))
+        box = r.adjusted(8, 2, -4, -2)
+        p.drawText(box, Qt.AlignmentFlag.AlignVCenter,
+                   p.fontMetrics().elidedText(words, Qt.TextElideMode.ElideRight, int(max(0.0, box.width()))))
+
     def _clip(self, p, t, c, r, ghost=False, lifted=False):
         m = self.project.media[c.media]
         p.save()
@@ -1020,6 +1039,14 @@ class TimelineView(QWidget):
         path = QPainterPath()
         path.addRoundedRect(r, 4, 4)
         p.setClipPath(path, Qt.ClipOperation.IntersectClip)
+        if t.kind == "subtitle":                             # a caption: onyx with an orange edge and its words
+            self._caption(p, c, r)
+            p.restore()
+            if c.id in self.selected or lifted:
+                p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2.5))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(r, 4, 4)
+            return
         if self.project.is_title(c):                         # the mock-up's title: a gradient bar, "T" and its text
             bar = QRectF(r.left(), r.top(), r.width(), min(r.height(), 26))
             p.fillRect(r, theme.family_gradient(r.left(), 0, r.right(), 0, brightness=theme.DIM))

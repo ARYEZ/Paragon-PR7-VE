@@ -221,7 +221,8 @@ class Project:
 
     def add_track(self, kind: str) -> Track:
         n = len([t for t in self.tracks if t.kind == kind]) + 1
-        t = Track(self.new_id("v" if kind == "video" else "a"), kind, f"{'V' if kind == 'video' else 'A'}{n}")
+        prefix, name = {"video": ("v", "V"), "audio": ("a", "A"), "subtitle": ("s", "ST")}[kind]
+        t = Track(self.new_id(prefix), kind, f"{name}{n}")
         self.tracks.append(t)
         return t
 

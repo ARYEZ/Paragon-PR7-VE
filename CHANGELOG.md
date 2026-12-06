@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.12.0
+
+Resolve's subtitles.
+
+- **Subtitle tracks** (ST1, ST2 ...) sit above the video tracks. Timeline > Add Subtitle Track adds one;
+  **Timeline > Add Subtitle** puts a three-second caption at the playhead (on a new ST1 when there's none) and asks
+  for its words. **Double-click** a caption to change them; a line break starts a second line.
+- Captions are ordinary clips: move, trim, blade, ripple, Trim Edit mode, copy / paste and Undo work on them, and an
+  insert or ripple delete keeps them in sync with the picture. The eye hides a track, the lock locks it.
+- The viewer shows the captions under the playhead: Inter, white on an onyx box, centred near the bottom (two lines
+  grow upwards).
+- **File > Import Subtitle** reads a SubRip (.srt) file onto a new track (UTF-8 or Windows' own encoding; italics tags
+  dropped). **File > Export Subtitle** writes the chosen caption's track (else the first) as .srt.
+- PR7-VE says which captions are hard to read: more than two lines, a line over 42 characters, or less than 0.8 s on
+  screen (said, never refused).
+- **DELIVER > Subtitles**: Off, **Export as a separate file** ("film.srt" beside "film.mp4"; "film - ST2.srt" for more
+  tracks, timed from the render's first frame) or **Burn into video**.
+
 ## 0.11.0
 
 Resolve's Trim Edit mode (T, a new key on the timeline's toolbar).

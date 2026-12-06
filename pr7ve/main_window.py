@@ -17,8 +17,8 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import (__version__, audio, build, edits, finish, markers, mlt, proxies, settings, speed, theme, titles,
-               transitions, trims, widgets)
+from . import (__version__, audio, build, edits, finish, markers, mlt, proxies, settings, speed, subtitles, theme,
+               titles, transitions, trims, widgets)
 from . import keys as keyframes
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -373,6 +373,7 @@ class MainWindow(QMainWindow):
         self.tl.seek.connect(self.seek)
         self.tl.selection_changed.connect(self._selection_changed)
         self.tl.edit_title.connect(self.edit_title)
+        self.tl.edit_caption.connect(self.edit_caption)
         self.tl.key_menu.connect(lambda cid, ps, rel, where: self.ease_menu(cid, ps, rel, where))
         self.tl.speed_menu.connect(self.speed_menu)
         self.tl.transition_menu.connect(self.transition_menu)
@@ -438,6 +439,9 @@ class MainWindow(QMainWindow):
                   "export_chapters")
         self._act(m, "Export Markers as CSV…", lambda: self.export_markers("csv"), None, "export_markers_csv")
         m.addSeparator()
+        self._act(m, "Import Subtitle…", self.import_subtitle, None, "import_subtitle")
+        self._act(m, "Export Subtitle…", self.export_subtitle, None, "export_subtitle")
+        m.addSeparator()
         self._act(m, "Exit", self.close, "Alt+F4")
         m = mb.addMenu("&Edit")
         self._act(m, "Undo", self.undo, "Ctrl+Z", "undo")
@@ -496,6 +500,9 @@ class MainWindow(QMainWindow):
                   "addvideo")
         self._act(m, "Add Audio Track", lambda: self.edit(lambda p: p.add_track("audio"), "Add track"), None,
                   "addaudio")
+        self._act(m, "Add Subtitle Track", lambda: self.edit(lambda p: p.add_track("subtitle"), "Add track"), None,
+                  "addsubtitletrack")
+        self._act(m, "Add Subtitle", self.add_caption, None, "addsubtitle")
         self._act(m, "Add Marker", lambda: self.audio_key("mute") if self.page == "AUDIO" else self.add_marker(), "M",
                   "marker")
         self._act(m, "Previous Marker", lambda: self.jump_marker(-1), "Shift+Up", "prevmarker")
@@ -1250,6 +1257,80 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if problems:
             self._say("warning", f"{path.name} is written. " + " ".join(problems))
 
+    # ================================================================ subtitles (subtitles.py)
+    def _caption_track(self):
+        """Where a new caption goes: the chosen caption's track, else the first unlocked subtitle track (None: make one)."""
+        for cid in self.tl.selected:
+            t, _c = self.project.find(cid)
+            if t.kind == "subtitle" and not t.locked:
+                return t.id
+        return next((t.id for t in subtitles.tracks(self.project) if not t.locked), None)
+
+    def add_caption(self):
+        """Timeline > Add Subtitle: a three-second caption at the playhead, then its words to type (Resolve's)."""
+        at, tid, made = self.player.position, self._caption_track(), []
+
+        def add(p):
+            made.append(subtitles.add(p, tid or subtitles.add_track(p).id, at))
+        if self.edit(add, "Add subtitle") and made:
+            self.tl.selected = {made[0].id}
+            self._selection_changed()
+            self.edit_caption(made[0].id, new=True)
+
+    def edit_caption(self, clip_id: str, new: bool = False):
+        """Double-click on a caption: its words (a line break starts its second line)."""
+        try:
+            _t, c = self.project.find(clip_id)
+        except KeyError:
+            return
+        words = self._ask("caption", {"text": subtitles.text(c), "where": timecode(c.start, self.project.rate)})
+        if words is None:
+            if new:                                       # cancelled straight after adding: no empty caption left
+                self.undo()
+            return
+        words = "\n".join(x.strip() for x in str(words).strip().split("\n"))
+        if words and words != subtitles.text(c):
+            self.edit(lambda p: subtitles.set_text(p, clip_id, words), "Subtitle text")
+        elif not words and new:
+            self.undo()
+
+    def import_subtitle(self, path=None):
+        """File > Import Subtitle: an .srt's captions on a new subtitle track, from the timeline's start."""
+        path = path or self._ask("subtitle_open_path")
+        if not path:
+            return None
+        try:
+            text = subtitles.read_srt(path)
+        except OSError as e:
+            self._say("error", f"PR7-VE couldn't read {Path(path).name}: {e}")
+            return None
+        got = []
+        if not self.edit(lambda p: got.append(subtitles.import_srt(p, text)), "Import subtitle"):
+            return None
+        track, n = got[0]
+        problems = subtitles.problems(self.project, track.id)
+        if problems:
+            self._say("warning", f"{n} subtitles are on {track.name}. " + "; ".join(problems[:3]).capitalize()
+                      + (f" (and {len(problems) - 3} more)." if len(problems) > 3 else "."))
+        return track.id
+
+    def export_subtitle(self):
+        """File > Export Subtitle: one subtitle track (the chosen caption's, else the first with captions) as SubRip."""
+        tracks = [t for t in subtitles.tracks(self.project) if t.clips]
+        if not tracks:
+            self._say("info", "There are no subtitles on the timeline (Timeline > Add Subtitle adds one).")
+            return
+        chosen = {self.project.find(i)[0].id for i in self.tl.selected}
+        t = next((x for x in tracks if x.id in chosen), tracks[0])
+        path = self._ask("subtitle_save_path", t.name)
+        if not path:
+            return
+        path = Path(path)
+        try:
+            path.write_text(subtitles.export_srt(self.project, t.id), encoding="utf-8", newline="\r\n")
+        except OSError as e:
+            self._say("error", f"PR7-VE couldn't write {path.name}: {e}")
+
     def select_all(self):
         self.tl.selected = {c.id for t in self.project.tracks for c in t.clips}
         self._selection_changed()
@@ -1946,6 +2027,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return QMessageBox.question(self, "Delete all markers",
                                         f"Delete all {payload} markers on the timeline?") == \
                 QMessageBox.StandardButton.Yes
+        if kind == "subtitle_open_path":
+            return QFileDialog.getOpenFileName(self, "Import subtitle", folder, "SubRip subtitles (*.srt)")[0]
+        if kind == "subtitle_save_path":
+            name = self.project.name + (".srt" if payload == "ST1" else f" - {payload}.srt")
+            return QFileDialog.getSaveFileName(self, "Export subtitle", os.path.join(folder, name),
+                                               "SubRip subtitles (*.srt)")[0]
+        if kind == "caption":
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getMultiLineText(self, "Subtitle", f"SUBTITLE AT {payload['where']}",
+                                                      payload["text"])
+            return value if ok else None
         if kind == "markers_path":
             youtube = payload == "youtube"
             name = self.project.name + (" - chapters.txt" if youtube else " - markers.csv")

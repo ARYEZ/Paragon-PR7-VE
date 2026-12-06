@@ -149,6 +149,17 @@ writes Python; explain the why.
   signals; `_marker_names` lays out names and the ruler skips timecodes under them), `_shown` re-syncs the status
   when the marker under the playhead changes (the viewer's "MARKER · NAME"). `marker_dialog.py`. DELIVER:
   `Settings.chapters` writes `chapters_file(final)` after the render's os.replace.
+- **Subtitles**: `pr7ve/subtitles.py` (no Qt, no MLT). A subtitle track is `Track(kind="subtitle")` ("ST1", id "s…",
+  `project.add_track("subtitle")`); video / audio code uses `video_tracks()` / `audio_tracks()` and never sees it, so
+  any new code that walks `p.tracks` must think about kind "subtitle". Captions are clips of the built-in media
+  `SUBTITLE_MEDIA` (kind "subtitle", still), words in `props["text"]`: every edit (move, blade, ripple, trims, copy /
+  paste, Undo) works on them unchanged. SubRip: `parse_srt` / `to_srt` / `read_srt` (UTF-8, else cp1252);
+  `import_srt` (a new track), `cues` / `export_srt` (a render's range, timed from its start), `problems` (said, never
+  refused). Burn-in: `burn_tracks` turns visible subtitle tracks into video tracks of title clips (`title_values`:
+  centred, the bottom line `STYLE["position"]` above the foot) laid over everything by `build.Timeline(subtitles=True)`
+  (the viewer, DELIVER's "burn"). DELIVER `Settings.subtitles` off / file / burn: "file" writes `subtitle_files` after
+  os.replace. Window: lanes on top (`lanes()`), `_caption` painting, double-click -> `edit_caption` (`_ask("caption")`;
+  cancelling a just-added one undoes it), File > Import / Export Subtitle, Timeline > Add Subtitle Track / Add Subtitle.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an
