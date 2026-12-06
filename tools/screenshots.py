@@ -280,6 +280,19 @@ theme.set_finish("obsidian")
 w.restyle()
 w.proxy.queue.jobs.remove(busy)
 
+# PASTE ATTRIBUTES (Alt+V): the dialog for B_ROLL's settings copied, in both finishes
+from pr7ve.paste_dialog import PasteAttributesDialog  # noqa: E402
+for fin in ("obsidian", "aurora"):
+    theme.set_finish(fin)
+    w.restyle()
+    pa = PasteAttributesDialog(w, "B_ROLL_0031.mp4", True, True)
+    pa.show()
+    app.processEvents()
+    pa.grab().save(str(out / ("10_paste_attributes.png" if fin == "obsidian" else "10_paste_attributes_aurora.png")))
+    pa.close()
+theme.set_finish("obsidian")
+w.restyle()
+
 # DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
 d = w.deliver

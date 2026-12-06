@@ -1,0 +1,278 @@
+"""Resolve's clip clipboard and edit keys, no Qt, no MLT.
+
+- **Copy / Cut / Paste** (Ctrl+C / X / V): `copy_clips` keeps the clips (deep copies) with their place relative to the
+  first one and their track's position among tracks of its kind; `paste` puts them back at a frame, overwriting what
+  is there (new ids, links kept between the pasted pieces, a transition kept only where its outgoing clip came along).
+  **Paste Insert** (Ctrl+Shift+V) first makes room: every unlocked track is cut at the frame and what follows moves
+  later by the pasted length (`make_room`).
+- **Paste Attributes** (Alt+V): `paste_attributes` copies chosen groups of settings (`GROUPS`) from the copied clip to
+  others; keyframes come along either at the same frames ("maintain timing") or stretched over the new clip.
+- **Edit keys** with the media pool's clip: Insert (F9), Overwrite (F10), Replace (F11), Place on Top (F12).
+  `source_range` follows Resolve's three-point rule with the timeline's In / Out: In = where it goes, In and Out = how
+  long it is; without marks it goes at the playhead, whole.
+
+Every function changes the project it is given; the window runs it inside `MainWindow.edit` (one Undo step, an
+`EditError` is said and undone).
+"""
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass, field
+
+from .project import GRADE, TITLE, TITLE_MEDIA, Clip, EditError, Project, Track
+
+STILL_SECONDS = 5                  # a picture's length when nothing says otherwise (Resolve's standard still duration)
+
+# Paste Attributes: (group, its name, the track kind it belongs to, the props it carries, the keyframed params in it)
+GROUPS = {
+    "zoom": ("Zoom", "video", ("zoom",), ("zoom",)),
+    "position": ("Position", "video", ("x", "y"), ("x", "y")),
+    "rotation": ("Rotation", "video", ("rotation",), ("rotation",)),
+    "crop": ("Cropping", "video", ("crop_l", "crop_r", "crop_t", "crop_b"), ()),
+    "opacity": ("Opacity", "video", ("opacity",), ("opacity",)),
+    "grade": ("Color grade", "video", tuple(GRADE), ()),
+    "volume": ("Volume", "audio", ("volume", "points"), ()),
+    "pan": ("Pan", "audio", ("pan",), ("pan",)),
+    "fades": ("Fades", "audio", ("fade_in", "fade_out"), ()),
+}
+VIDEO_GROUPS = tuple(k for k, g in GROUPS.items() if g[1] == "video")
+AUDIO_GROUPS = tuple(k for k, g in GROUPS.items() if g[1] == "audio")
+
+
+@dataclass
+class Copied:
+    """What Ctrl+C keeps: each clip with its track's (kind, position among that kind) and its offset from the first."""
+    items: list = field(default_factory=list)        # [(kind, index, offset, Clip)]
+
+    @property
+    def length(self) -> int:
+        return max((off + c.frames for _k, _i, off, c in self.items), default=0)
+
+    def first(self, kind: str) -> Clip | None:
+        """The copied clip Paste Attributes reads for `kind` settings (the earliest on the lowest track)."""
+        mine = sorted((i, off, c) for k, i, off, c in self.items if k == kind)
+        return mine[0][2] if mine else None
+
+    def __bool__(self):
+        return bool(self.items)
+
+
+def _index(p: Project, t: Track) -> int:
+    return [x for x in p.tracks if x.kind == t.kind].index(t)
+
+
+def copy_clips(p: Project, clip_ids) -> Copied:
+    """Ctrl+C: the clips themselves (the window adds the linked ones when linked selection is on)."""
+    found = [p.find(i) for i in clip_ids]
+    if not found:
+        return Copied()
+    first = min(c.start for _t, c in found)
+    return Copied([(t.kind, _index(p, t), c.start - first, copy.deepcopy(c))
+                   for t, c in sorted(found, key=lambda tc: (tc[0].kind, _index(p, tc[0]), tc[1].start))])
+
+
+def _target(p: Project, kind: str, index: int) -> Track:
+    same = [x for x in p.tracks if x.kind == kind]
+    while len(same) <= index:                          # pasting onto a track that isn't there: add it (Resolve does)
+        same.append(p.add_track(kind))
+    return same[index]
+
+
+def make_room(p: Project, at: int, length: int) -> None:
+    """Insert's first half: cut every unlocked track at `at` and move what starts there or later `length` frames on."""
+    if length <= 0:
+        return
+    tracks = [t for t in p.tracks if not t.locked]
+    p.blade(at, {t.id for t in tracks})
+    for t in tracks:
+        for c in t.clips:
+            if c.start >= at:
+                c.start += length
+                if c.start == at + length:             # the clip after the gap: its transition had nothing to mix
+                    c.dissolve = 0
+
+
+def paste(p: Project, copied: Copied, at: int, insert: bool = False) -> list[str]:
+    """Ctrl+V (overwrite) / Ctrl+Shift+V (insert) at timeline frame `at`. Returns the new clips' ids."""
+    if not copied:
+        raise EditError("nothing has been copied")
+    for _k, _i, _o, c in copied.items:
+        if c.media == TITLE_MEDIA:
+            p.title_media()
+        elif c.media not in p.media:
+            raise EditError("the copied clips' media isn't in this project")
+    targets = [_target(p, k, i) for k, i, _o, _c in copied.items]
+    for t in targets:
+        p._writable(t)
+    if insert:
+        make_room(p, at, copied.length)
+    links: dict[str, str] = {}
+    made: list[tuple[Track, Clip]] = []
+    for (k, i, off, src), t in zip(copied.items, targets):
+        c = copy.deepcopy(src)
+        c.id = p.new_id("c")
+        c.start = at + off
+        if c.link:
+            c.link = links.setdefault(c.link, p.new_id("l"))
+        made.append((t, c))
+    for t, c in made:
+        p.clear(t, c.start, c.end)
+    for t, c in made:
+        t.clips.append(c)
+        t.sort()
+    pasted = {c.id for _t, c in made}
+    for t, c in made:                                  # a transition needs its outgoing clip, pasted with it
+        if c.dissolve and not any(x.end == c.start and x.id in pasted for x in t.clips):
+            c.dissolve = 0
+    return [c.id for _t, c in made]
+
+
+def _stretched(keys: tuple, src_frames: int, dst_frames: int) -> tuple:
+    if src_frames <= 1 or dst_frames <= 1:
+        return keys
+    out = {}
+    for f, v, *rest in keys:
+        g = int(round(f * (dst_frames - 1) / (src_frames - 1)))
+        out[g] = (g, v, *rest)
+    return tuple(out[g] for g in sorted(out))
+
+
+def _fitted(keys: tuple, dst_frames: int) -> tuple:
+    return tuple(k for k in keys if 0 <= k[0] < dst_frames)
+
+
+def paste_attributes(p: Project, copied: Copied, clip_ids, groups, stretch: bool = False) -> int:
+    """Alt+V: the chosen `groups` from the copied clip of each kind onto the clips `clip_ids` (video settings onto
+    video clips, sound onto audio clips). `stretch` spreads keyframes over the new clip's length (Resolve's "Stretch to
+    fit"), else they keep their frames and keys past the clip's end are dropped ("Maintain timing"). Returns how many
+    clips changed."""
+    unknown = [g for g in groups if g not in GROUPS]
+    if unknown:
+        raise EditError(f"unknown attributes: {', '.join(unknown)}")
+    changed = 0
+    for i in clip_ids:
+        t, c = p.find(i)
+        src = copied.first(t.kind)
+        wanted = [g for g in groups if GROUPS[g][1] == t.kind]
+        if src is None or not wanted or src is c:
+            continue
+        p._writable(t)
+        keys = dict(c.props.get("keys", {}))
+        for g in wanted:
+            _name, _kind, props, params = GROUPS[g]
+            for k in props:
+                if k in src.props:
+                    v = copy.deepcopy(src.props[k])
+                    if k == "points":
+                        v = _stretched(v, src.frames, c.frames) if stretch else _fitted(v, c.frames)
+                    if k in ("fade_in", "fade_out"):
+                        v = min(int(v), c.frames)
+                    if v in ((), 0) and k in ("points", "fade_in", "fade_out"):
+                        c.props.pop(k, None)
+                    else:
+                        c.props[k] = v
+                else:
+                    c.props.pop(k, None)               # the copied clip has the standard value: so does this one
+            for param in params:
+                theirs = src.props.get("keys", {}).get(param)
+                if theirs:
+                    keys[param] = (_stretched(theirs, src.frames, c.frames) if stretch
+                                   else _fitted(theirs, c.frames)) or theirs[:1]
+                else:
+                    keys.pop(param, None)
+        if keys:
+            c.props["keys"] = keys
+        else:
+            c.props.pop("keys", None)
+        changed += 1
+    return changed
+
+
+# ---------------------------------------------------------------------- the edit keys (F9 .. F12)
+def source_range(p: Project, media_id: str, playhead: int, marks=(None, None)) -> tuple[int, int, int]:
+    """(where it goes, src_in, src_out) by Resolve's three-point rule with the timeline's In / Out."""
+    m = p.media[media_id]
+    a, b = marks
+    start = a if a is not None else playhead
+    if m.still:
+        frames = (b - a + 1) if (a is not None and b is not None) else int(round(STILL_SECONDS * p.rate))
+        return start, 0, frames - 1
+    frames = m.frames
+    if a is not None and b is not None:
+        frames = min(frames, b - a + 1)
+    return start, 0, frames - 1
+
+
+def _destinations(p: Project, media_id: str) -> tuple[str | None, str | None]:
+    """The first unlocked video / audio track for what the media has (PR7-VE's destination tracks)."""
+    m = p.media[media_id]
+    v = next((t.id for t in p.video_tracks() if not t.locked), None) if m.video else None
+    a = next((t.id for t in p.audio_tracks() if not t.locked), None) if m.audio else None
+    if not v and not a:
+        raise EditError("every track that could take it is locked")
+    return v, a
+
+
+def overwrite(p: Project, media_id: str, playhead: int, marks=(None, None)) -> list[str]:
+    """F10: over whatever is there."""
+    start, s_in, s_out = source_range(p, media_id, playhead, marks)
+    v, a = _destinations(p, media_id)
+    return [c.id for c in p.place(media_id, v, a, start, s_in, s_out)]
+
+
+def insert(p: Project, media_id: str, playhead: int, marks=(None, None)) -> list[str]:
+    """F9: everything from there on (on every unlocked track) moves later to make room."""
+    start, s_in, s_out = source_range(p, media_id, playhead, marks)
+    v, a = _destinations(p, media_id)
+    make_room(p, start, s_out - s_in + 1)
+    return [c.id for c in p.place(media_id, v, a, start, s_in, s_out)]
+
+
+def replace(p: Project, media_id: str, playhead: int) -> list[str]:
+    """F11: the clip under the playhead on the destination track takes the new media, in its place and length (shorter
+    when the media is), from the media's first frame; its linked sound alike. Its look (transform, grade, sound
+    settings) stays; speed changes and a title's text don't."""
+    m = p.media[media_id]
+    v, a = _destinations(p, media_id)
+    tid = v or a
+    t = p.track(tid)
+    old = t.at(playhead)
+    if old is None:
+        raise EditError(f"there's no clip on {t.name} at the playhead to replace")
+    group = [p.find(i) for i in p.linked([old.id])]
+    frames = old.frames if m.still else min(old.frames, m.frames)
+    changed = []
+    for gt, gc in group:
+        p._writable(gt)
+        if (gt.kind == "video" and not m.video) or (gt.kind == "audio" and not m.audio):
+            gt.clips.remove(gc)                        # the new media has no picture / sound for this one
+            continue
+        gc.media = media_id
+        gc.src_in, gc.src_out = 0, frames - 1
+        for k in ("retime", *TITLE):
+            gc.props.pop(k, None)
+        Project.fit_sound(gc)
+        changed.append(gc.id)
+    if not changed:
+        raise EditError(f"{m.name} has nothing for {t.name}")
+    return changed
+
+
+def place_on_top(p: Project, media_id: str, playhead: int, marks=(None, None)) -> list[str]:
+    """F12: on the first track above everything there (a new track when every one is taken); its sound likewise on the
+    first audio track that's free there."""
+    start, s_in, s_out = source_range(p, media_id, playhead, marks)
+    end = start + s_out - s_in + 1
+    m = p.media[media_id]
+
+    def free(kind):
+        same = [t for t in p.tracks if t.kind == kind]
+        busy = [n for n, t in enumerate(same) if any(c.start < end and c.end > start for c in t.clips)]
+        above = (max(busy) + 1) if (kind == "video" and busy) else 0
+        for t in same[above:]:
+            if not t.locked and not any(c.start < end and c.end > start for c in t.clips):
+                return t.id
+        return p.add_track(kind).id
+    v = free("video") if m.video else None
+    a = free("audio") if m.audio else None
+    return [c.id for c in p.place(media_id, v, a, start, s_in, s_out)]

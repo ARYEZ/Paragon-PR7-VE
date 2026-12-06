@@ -16,7 +16,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import __version__, audio, build, finish, mlt, proxies, settings, speed, theme, titles, transitions, widgets
+from . import __version__, audio, build, edits, finish, mlt, proxies, settings, speed, theme, titles, transitions, widgets
 from . import keys as keyframes
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -220,6 +220,7 @@ class MainWindow(QMainWindow):
         if self.standard["audio"] not in transitions.AUDIO_KINDS:
             self.standard["audio"] = transitions.AUDIO_DEFAULT
         self.effects.set_standard(self.standard["video"], self.standard["audio"])
+        self.clipboard = edits.Copied()           # copied clips (Ctrl+C / Ctrl+X): edits.py
         self.tr_clipboard = None                 # a copied transition: (track kind, tr_* props, frames)
         self.left.addWidget(self.effects)
         v.addWidget(self.left, 1)
@@ -429,6 +430,14 @@ class MainWindow(QMainWindow):
         self._act(m, "Undo", self.undo, "Ctrl+Z", "undo")
         self._act(m, "Redo", self.redo, ["Ctrl+Shift+Z", "Ctrl+Y"], "redo")
         m.addSeparator()
+        # one set of keys: on the COLOR page Ctrl+C / Ctrl+V copy and paste the grade (Resolve's)
+        self._act(m, "Cut", lambda: self.cut(ripple=False), "Ctrl+X", "cut")
+        self._act(m, "Ripple Cut", lambda: self.cut(ripple=True), "Ctrl+Shift+X", "ripplecut")
+        self._act(m, "Copy", self.copy, "Ctrl+C", "copy")
+        self._act(m, "Paste", self.paste, "Ctrl+V", "paste")
+        self._act(m, "Paste Insert", lambda: self.paste(insert=True), "Ctrl+Shift+V", "pasteinsert")
+        self._act(m, "Paste Attributes…", self.paste_attributes, "Alt+V", "pasteattributes")
+        m.addSeparator()
         self._act(m, "Delete", lambda: self.delete(ripple=False), "Backspace", "delete")
         self._act(m, "Ripple Delete", lambda: self.delete(ripple=True), ["Delete", "Shift+Backspace"], "ripple")
         m.addSeparator()
@@ -448,6 +457,12 @@ class MainWindow(QMainWindow):
         self._act(m, "Add Audio Only Transition", lambda: self.add_transition("audio"), "Shift+T", "transition_audio")
         self._act(m, "Change Clip Speed…", self.change_speed, "R", "speed")
         self._act(m, "Retime Controls", self.toggle_retime, "Ctrl+R", "retime")
+        m.addSeparator()
+        # the media pool's chosen clip at the playhead (or the In / Out marks): Resolve's edit keys
+        self._act(m, "Insert Clip", lambda: self.edit_key("insert"), "F9", "insertclip")
+        self._act(m, "Overwrite Clip", lambda: self.edit_key("overwrite"), "F10", "overwriteclip")
+        self._act(m, "Replace Clip", lambda: self.edit_key("replace"), "F11", "replaceclip")
+        self._act(m, "Place on Top", lambda: self.edit_key("top"), "F12", "placeontop")
         self._act(m, "Append to End of Timeline", self.append_selected, "Shift+F12", "append")
         m.addSeparator()
         self._act(m, "Snapping", lambda: self.set_snapping(self.acts["snap"].isChecked()), "N", "snap", True)
@@ -495,8 +510,8 @@ class MainWindow(QMainWindow):
             self.proxy_acts[key] = a
         self._act(m, "Proxy Settings…", self.proxy.settings_dialog, None, "proxysettings")
         m = mb.addMenu("&Color")
-        self._act(m, "Copy Grade", lambda: self.page == "COLOR" and self.color.copy_grade(), "Ctrl+C", "copygrade")
-        self._act(m, "Paste Grade", lambda: self.page == "COLOR" and self.color.paste_grade(), "Ctrl+V", "pastegrade")
+        self._act(m, "Copy Grade", lambda: self.page == "COLOR" and self.color.copy_grade(), None, "copygrade")
+        self._act(m, "Paste Grade", lambda: self.page == "COLOR" and self.color.paste_grade(), None, "pastegrade")
         self._act(m, "Apply Grade from One Clip Prior", lambda: self.page == "COLOR" and self.color.grade_from_previous(),
                   "=", "previousgrade")
         self._act(m, "Reset Grade", lambda: self.page == "COLOR" and self.color.reset(), "Shift+Home", "resetgrade")
@@ -804,6 +819,89 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if ids:
             self.tl.selected.clear()
             self.edit(lambda p: p.delete(ids, ripple), "Ripple delete" if ripple else "Delete")
+
+    # ================================================================ the clipboard and the edit keys (edits.py)
+    def _chosen_clips(self) -> list[str]:
+        sel = self.shown_tl().selected
+        return sorted(self.project.linked(sel) if self.tl.linked else sel)
+
+    def copy(self):
+        """Ctrl+C: the selected clips (with their linked ones); on the COLOR page the grade."""
+        if self.page == "COLOR":
+            self.color.copy_grade()
+            return
+        ids = self._chosen_clips()
+        if ids:
+            self.clipboard = edits.copy_clips(self.project, ids)
+            self._sync()
+
+    def cut(self, ripple: bool = False):
+        """Ctrl+X: copy, then delete (leaving the gap); Ctrl+Shift+X closes it (Resolve's Ripple Cut)."""
+        ids = self._chosen_clips()
+        if self.page == "COLOR" or not ids:
+            return
+        self.clipboard = edits.copy_clips(self.project, ids)
+        self.shown_tl().selected = set(ids)
+        self.tl.selected = set(ids)
+        self.delete(ripple)
+
+    def paste(self, insert: bool = False):
+        """Ctrl+V: the copied clips at the playhead, over what's there; Ctrl+Shift+V pushes it later. The playhead
+        moves to the end of what was pasted (Resolve's)."""
+        if self.page == "COLOR":
+            if not insert:
+                self.color.paste_grade()
+            return
+        if not self.clipboard:
+            self._say("info", "Copy clips first (Ctrl+C).")
+            return
+        at, made = self.player.position, []
+        if self.edit(lambda p: made.extend(edits.paste(p, self.clipboard, at, insert)),
+                     "Paste insert" if insert else "Paste"):
+            self.tl.selected = set(made)
+            self.seek(at + self.clipboard.length)
+            self._selection_changed()
+
+    def paste_attributes(self):
+        """Alt+V: chosen settings of the copied clip onto the selected clips."""
+        ids = self._chosen_clips()
+        if not self.clipboard or not ids:
+            self._say("info", "Copy a clip (Ctrl+C), select the clips to change, then Paste Attributes (Alt+V).")
+            return
+        first = self.clipboard.first("video") or self.clipboard.first("audio")
+        info = {"name": self.clip_name(first) if first.media in self.project.media else "the copied clip", "video": self.clipboard.first("video") is not None,
+                "audio": self.clipboard.first("audio") is not None}
+        answer = self._ask("paste_attributes", info)
+        if not answer or not answer[0]:
+            return
+        groups, stretch = answer
+        self.edit(lambda p: edits.paste_attributes(p, self.clipboard, ids, groups, stretch), "Paste attributes")
+
+    EDIT_KEYS = {"insert": (edits.insert, "Insert"), "overwrite": (edits.overwrite, "Overwrite"),
+                 "replace": (edits.replace, "Replace"), "top": (edits.place_on_top, "Place on top")}
+
+    def edit_key(self, how: str):
+        """F9 / F10 / F11 / F12 with the media pool's chosen clip (Resolve's edit keys): at the playhead, or by the
+        timeline's In / Out (In = where, In and Out = how long). Afterwards the playhead goes to the end of the edit and
+        the marks are cleared."""
+        chosen = self.pool.selected()
+        if not chosen:
+            self._say("info", "Choose a clip in the media pool first.")
+            return
+        m = chosen[0]
+        fn, label = self.EDIT_KEYS[how]
+        at, marks, made = self.player.position, tuple(self.marks), []
+        if how == "replace":
+            job = lambda p: made.extend(fn(p, m.id, at))         # noqa: E731
+        else:
+            job = lambda p: made.extend(fn(p, m.id, at, marks))  # noqa: E731
+        if not self.edit(job, label):
+            return
+        self.tl.selected = set(made)
+        if how != "replace":
+            self.marks = [None, None]
+            self.seek(max(self.project.find(i)[1].end for i in made))
+        self._selection_changed()
 
     def split(self):
         """Cut at the playhead: the selected clips (and their linked ones), else every unlocked track."""
@@ -1383,7 +1481,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.seek(0)
 
     def go_end(self):
-        self.seek(max(0, self.project.length - 1))
+        self.seek(self.project.length)                  # the end: after the last frame (Resolve's End)
 
     def jump_edit(self, direction: int):
         pts = sorted({0, self.project.length} | {x for t in self.project.tracks for c in t.clips
@@ -1636,6 +1734,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if kind == "proxy_settings":
             from .proxy_ui import ProxySettingsDialog
             d = ProxySettingsDialog(self, payload)
+            return d.values() if d.exec() else None
+        if kind == "paste_attributes":
+            from .paste_dialog import PasteAttributesDialog
+            d = PasteAttributesDialog(self, payload["name"], payload["video"], payload["audio"])
             return d.values() if d.exec() else None
         if kind == "transition_duration":
             from PySide6.QtWidgets import QInputDialog

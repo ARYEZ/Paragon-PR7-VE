@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.0
+
+Resolve's clipboard and edit keys.
+
+- **Copy / Cut / Paste clips** (Ctrl+C / Ctrl+X / Ctrl+V): pasted at the playhead over what's there, on the same
+  tracks, with their sound when linked selection is on; the playhead moves to the end of what was pasted, so pasting
+  again puts the next copy straight after. **Ripple Cut** (Ctrl+Shift+X) closes the gap; **Paste Insert**
+  (Ctrl+Shift+V) pushes everything after the playhead later instead of covering it.
+- **Paste Attributes** (Alt+V): choose which of the copied clip's settings go onto the selected clips (zoom, position,
+  rotation, cropping, opacity, color grade; volume, pan, fades) and whether keyframes keep their timing or stretch to
+  the new clip's length.
+- **Edit keys** with the clip chosen in the media pool: **F9 Insert**, **F10 Overwrite**, **F11 Replace** (the clip under
+  the playhead takes the new media, same place and length, its look kept), **F12 Place on Top** (on the first free
+  track above, a new one when needed). With the timeline's In and Out marked, the edit goes at In and lasts to Out
+  (Resolve's three-point editing); afterwards the playhead moves to the end of the edit and the marks clear.
+- On the COLOR page Ctrl+C / Ctrl+V still copy and paste the grade.
+- The playhead can go to the very end of the timeline, after the last frame (End, and after a paste or an append).
+
 ## 0.8.0
 
 Proxies, as Resolve's Proxy Media.

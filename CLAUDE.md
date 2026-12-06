@@ -120,6 +120,17 @@ writes Python; explain the why.
   Window: `proxy_ui.ProxyManager` (pool menu via `_ask("pool_menu")`, `proxy_file` / `proxy_replace` /
   `proxy_delete` / `proxy_settings`), the pool's badges (`ThumbDelegate._proxy_badge`), the status line, the viewer
   note "PROXY · w × h". Selftest makes a real DNxHR proxy and reads a frame back.
+- **Clipboard and edit keys**: `pr7ve/edits.py` (no Qt, no MLT): `Copied` = deep copies with (kind, track position among
+  that kind, offset); `paste` overwrites at a frame (new ids, links remapped, a transition kept only with its outgoing
+  clip, missing tracks added), `insert=True` first `make_room` (every unlocked track bladed, later clips moved);
+  `paste_attributes` by `GROUPS` (video onto video clips, sound onto audio; maintain timing drops keys past the end,
+  stretch scales them; a group the copied clip doesn't set is reset). F9 / F10 / F11 / F12 = `insert` / `overwrite` /
+  `replace` / `place_on_top` with the pool's first chosen clip; `source_range` = the three-point rule (In = where, In +
+  Out = how long, a still STILL_SECONDS). Window: `copy` / `cut` / `paste` / `paste_attributes` / `edit_key`; on the
+  COLOR page Ctrl+C / Ctrl+V go to the grade (one QAction per key: two with one shortcut and Qt fires neither;
+  tests/test_edits_window.py checks no key is used twice); `paste_dialog.py` (`_ask("paste_attributes")`). The playhead
+  can sit at `length` (the end, after the last frame: Player.seek / set_producer, `go_end`) so pasting twice in a row
+  doesn't overwrite.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

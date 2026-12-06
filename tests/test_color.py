@@ -178,9 +178,9 @@ def test_copy_paste_previous_and_reset(win):
     win.color.set_value("gain", (1.2, 1.0, 0.8))
     win.color.set_value("saturation", 1.3)
     settle(win)
-    win.acts["copygrade"].trigger()                        # Ctrl+C
+    win.acts["copy"].trigger()                             # Ctrl+C (the grade on COLOR)
     win.color.choose(win.project.track("v1").clips[1].id)
-    win.acts["pastegrade"].trigger()                       # Ctrl+V
+    win.acts["paste"].trigger()                            # Ctrl+V
     red = win.project.track("v1").clips[1]
     assert tuple(red.get("gain")) == (1.2, 1.0, 0.8) and red.get("saturation") == 1.3
     assert win.status_left.text() == "CLIP 02 OF 02 · 2 GRADED"

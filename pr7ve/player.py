@@ -67,7 +67,7 @@ class Player(QObject):
     def set_producer(self, producer, length: int):
         self.stop()
         self.producer, self.length = producer, length
-        self.position = min(self.position, max(0, length - 1))
+        self.position = min(self.position, max(0, length))
 
     def frame_size(self, width: int, height: int):
         self.size = (max(16, width - width % 2), max(16, height - height % 2))
@@ -76,7 +76,7 @@ class Player(QObject):
     def seek(self, position: int):
         """Show one frame (stops playback first)."""
         self.stop()
-        self.position = max(0, min(position, max(0, self.length - 1)))
+        self.position = max(0, min(position, self.length))      # the end: the first frame after the last clip (Resolve's)
         self.show_current()
 
     def show_current(self):

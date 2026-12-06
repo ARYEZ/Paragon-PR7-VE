@@ -37,6 +37,10 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   proxies; DELIVER renders the camera originals unless Use proxy media is ticked. Playback > Proxy Handling: prefer
   proxies, camera originals (proxies only while an original is offline) or off. The pool shows PROXY, the progress
   while one is made, and PROXY OFFLINE; the viewer says when it plays a proxy.
+- **CLIPBOARD AND EDIT KEYS**: Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste clips at the playhead (Ctrl+Shift+X ripple
+  cut, Ctrl+Shift+V paste insert); Alt+V Paste Attributes (zoom, position, rotation, cropping, opacity, grade, volume,
+  pan, fades; keyframes kept in time or stretched). With a clip chosen in the media pool: F9 Insert, F10 Overwrite,
+  F11 Replace, F12 Place on Top, Shift+F12 Append, at the playhead or between the timeline's In and Out.
 
 Its engine is MLT with FFmpeg (unmodified), as in Shotcut and Kdenlive. Install with `PR7-VE-Setup-<version>.exe`
 from the releases (per user, no administrator rights), or with PR7-U together with the rest of the family.

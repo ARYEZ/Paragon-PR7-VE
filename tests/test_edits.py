@@ -1,0 +1,158 @@
+"""Resolve's clipboard and edit keys on real media, checked in the built timeline frame by frame: Copy / Paste
+(overwrite), Paste Insert, Paste Attributes (maintain timing / stretch to fit), Insert / Overwrite / Replace / Place on
+Top with and without In / Out marks."""
+import pytest
+from conftest import band, close_to
+
+from pr7ve import build, edits
+from pr7ve.project import EditError, Project
+
+RED, BLUE = (255, 0, 0), (0, 0, 255)
+
+
+@pytest.fixture
+def proj(eng, media):
+    p = Project(320, 180)
+    for key in ("bands", "red", "blue"):
+        p.add_media(media[key], build.probe(eng, media[key]))
+    return p                                              # m1 bands (100 f, sound), m2 red (60 f, sound), m3 blue (60 f)
+
+
+def frame(eng, p, n):
+    return build.Timeline(eng, p).producer.picture(n).pixel(160, 90)
+
+
+def layout(p, kind="video"):
+    """((media, start, src_in, frames), ...) per track of `kind`."""
+    return [[(c.media, c.start, c.src_in, c.frames) for c in t.clips] for t in p.tracks if t.kind == kind]
+
+
+def test_copy_and_paste_overwrites(eng, proj):
+    a = proj.place("m1", "v1", "a1", 0, 0, 49)                 # bands 0-49, sound linked
+    proj.place("m2", "v1", "a1", 50, 0, 29)                    # red at 50-79
+    copied = edits.copy_clips(proj, proj.linked([a[0].id]))
+    assert copied.length == 50 and len(copied.items) == 2
+    new = edits.paste(proj, copied, 60)
+    assert layout(proj) == [[("m1", 0, 0, 50), ("m2", 50, 0, 10), ("m1", 60, 0, 50)]]
+    assert layout(proj, "audio") == [[("m1", 0, 0, 50), ("m2", 50, 0, 10), ("m1", 60, 0, 50)]]
+    pasted = [proj.find(i)[1] for i in new]
+    assert pasted[0].link == pasted[1].link and pasted[0].link != a[0].link         # linked to each other only
+    assert {c.id for c in pasted}.isdisjoint({c.id for c in a})
+    assert close_to(frame(eng, proj, 55), RED)
+    assert close_to(frame(eng, proj, 65), band(5))                                 # frame 5 of the copy
+    assert close_to(frame(eng, proj, 105), band(45))
+
+
+def test_paste_insert_moves_everything_later(eng, proj):
+    proj.add_track("video")
+    proj.place("m1", "v1", "a1", 0, 0, 29)                     # bands 0-29 with its sound
+    red = proj.place("m2", "v1", None, 30, 0, 19)[0]           # red 30-49, picture only
+    title = proj.add_title("text", proj.video_tracks()[1].id, 20, 40)              # V2 20-59
+    edits.paste(proj, edits.copy_clips(proj, [red.id]), 10, insert=True)
+    # a copy of red (20 f) went in at 10: bands split there; its rest, red and the title moved 20 later
+    assert layout(proj)[0] == [("m1", 0, 0, 10), ("m2", 10, 0, 20), ("m1", 30, 10, 20), ("m2", 50, 0, 20)]
+    assert proj.find(title.id)[1].start == 40
+    assert [(c.start, c.src_in, c.frames) for c in proj.track("a1").clips] == [(0, 0, 10), (30, 10, 20)]
+    assert close_to(frame(eng, proj, 15), RED)
+    assert close_to(frame(eng, proj, 31), band(11))
+
+
+def test_paste_needs_unlocked_tracks_and_this_projects_media(proj, media, eng):
+    proj.place("m1", "v1", "a1", 0, 0, 9)
+    copied = edits.copy_clips(proj, proj.linked([proj.track("v1").clips[0].id]))
+    proj.track("a1").locked = True
+    with pytest.raises(EditError, match="locked"):
+        edits.paste(proj, copied, 20)
+    other = Project(320, 180)
+    with pytest.raises(EditError, match="isn't in this project"):
+        edits.paste(other, copied, 0)
+    with pytest.raises(EditError, match="nothing"):
+        edits.paste(proj, edits.Copied(), 0)
+
+
+def test_paste_onto_a_track_that_is_missing_adds_it(proj):
+    proj.add_track("video")
+    c = proj.place("m3", proj.video_tracks()[1].id, None, 0, 0, 9)[0]
+    copied = edits.copy_clips(proj, [c.id])
+    proj.tracks.remove(proj.video_tracks()[1])                  # V2 removed
+    edits.paste(proj, copied, 30)
+    assert len(proj.video_tracks()) == 2 and proj.video_tracks()[1].clips[0].start == 30
+
+
+def test_transitions_come_only_with_their_outgoing_clip(proj):
+    proj.place("m1", "v1", None, 0, 0, 49)
+    b = proj.place("m2", "v1", None, 50, 10, 59)[0]           # 10 frames of handle before its first
+    assert proj.set_transition(b.id, 10) == 10
+    both = edits.copy_clips(proj, [c.id for c in proj.track("v1").clips])
+    alone = edits.copy_clips(proj, [b.id])
+    new = edits.paste(proj, both, 200)
+    assert proj.find(new[1])[1].dissolve == 10
+    new = edits.paste(proj, alone, 400)
+    assert proj.find(new[0])[1].dissolve == 0
+
+
+def test_paste_attributes(eng, proj):
+    src = proj.place("m1", "v1", "a1", 0, 0, 49)
+    dst = proj.place("m2", "v1", "a1", 100, 0, 24)              # half as long
+    v, a = src[0], src[1]
+    v.props.update(zoom=0.5, x=40.0, opacity=50.0, saturation=0.0)
+    v.props["keys"] = {"rotation": ((0, 0.0, "linear"), (40, 90.0, "linear"))}
+    a.props.update(volume=-6.0, fade_in=30)
+    a.props["points"] = ((0, -6.0), (40, -20.0))
+    copied = edits.copy_clips(proj, [v.id, a.id])
+    dv, da = dst
+    dv.props["crop_l"] = 0.2
+    n = edits.paste_attributes(proj, copied, [dv.id, da.id], ["zoom", "position", "rotation", "crop", "volume", "fades"])
+    assert n == 2
+    assert dv.props["zoom"] == 0.5 and dv.props["x"] == 40.0
+    assert "crop_l" not in dv.props                             # the copied clip's crop is the standard one
+    assert "opacity" not in dv.props and "saturation" not in dv.props     # not chosen
+    assert dv.props["keys"]["rotation"] == ((0, 0.0, "linear"),)          # maintain timing: the key at 40 is past it
+    assert da.props["volume"] == -6.0 and da.props["fade_in"] == 25       # a fade no longer than the clip
+    assert da.props["points"] == ((0, -6.0),)
+    edits.paste_attributes(proj, copied, [dv.id, da.id], ["rotation", "volume"], stretch=True)
+    assert dv.props["keys"]["rotation"] == ((0, 0.0, "linear"), (20, 90.0, "linear"))     # 40 of 49 -> 20 of 24
+    assert da.props["points"] == ((0, -6.0), (20, -20.0))
+    pic = build.Timeline(eng, proj).producer.picture(100)       # red at half size, 40 right: x 120-280
+    assert close_to(pic.pixel(200, 90), RED) and not close_to(pic.pixel(60, 90), RED)
+    with pytest.raises(EditError, match="unknown"):
+        edits.paste_attributes(proj, copied, [dv.id], ["sparkle"])
+
+
+def test_source_range_three_point_rule(proj):
+    assert edits.source_range(proj, "m1", 30) == (30, 0, 99)
+    assert edits.source_range(proj, "m1", 30, (10, None)) == (10, 0, 99)
+    assert edits.source_range(proj, "m1", 30, (10, 39)) == (10, 0, 29)
+    assert edits.source_range(proj, "m1", 30, (10, 500)) == (10, 0, 99)            # no longer than the media
+    proj.media["m3"].still = True
+    assert edits.source_range(proj, "m3", 0) == (0, 0, 124)                        # 5 s at 25 fps
+    assert edits.source_range(proj, "m3", 0, (5, 14)) == (5, 0, 9)
+
+
+def test_insert_overwrite_replace_place_on_top(eng, proj):
+    edits.overwrite(proj, "m1", 0)
+    assert layout(proj) == [[("m1", 0, 0, 100)]]
+    edits.overwrite(proj, "m2", 20, (20, 39))                  # F10 with In / Out: 20 frames of red over bands
+    assert layout(proj) == [[("m1", 0, 0, 20), ("m2", 20, 0, 20), ("m1", 40, 40, 60)]]
+    assert close_to(frame(eng, proj, 30), RED) and close_to(frame(eng, proj, 45), band(45))
+    edits.insert(proj, "m3", 10, (10, 19))                     # F9: 10 frames of blue, all after moves on
+    assert layout(proj) == [[("m1", 0, 0, 10), ("m3", 10, 0, 10), ("m1", 20, 10, 10), ("m2", 30, 0, 20),
+                             ("m1", 50, 40, 60)]]
+    assert [(c.start, c.frames) for c in proj.track("a1").clips] == [(0, 10), (20, 10), (30, 20), (50, 60)]
+    assert close_to(frame(eng, proj, 15), BLUE)
+    ids = edits.replace(proj, "m1", 35)                         # F11: red becomes bands, same place and length
+    assert layout(proj)[0][3] == ("m1", 30, 0, 20)
+    assert len(ids) == 2 and proj.find(ids[1])[1].media == "m1"                     # its sound too
+    assert close_to(frame(eng, proj, 35), band(5))
+    edits.replace(proj, "m3", 35)                                # blue has no sound: the linked sound goes
+    assert all(c.start != 30 for c in proj.track("a1").clips)
+    with pytest.raises(EditError, match="no clip"):
+        edits.replace(proj, "m2", 500)
+    edits.place_on_top(proj, "m2", 0, (0, 9))                    # F12: a new V2 (V1 is taken there), A2 likewise
+    assert len(proj.video_tracks()) == 2 and layout(proj)[1] == [("m2", 0, 0, 10)]
+    assert proj.audio_tracks()[1].clips[0].start == 0
+    assert close_to(frame(eng, proj, 5), RED)
+    edits.place_on_top(proj, "m3", 100, (100, 109))               # nothing at 100 on V2 but V1 is there: still above
+    assert layout(proj)[1][-1] == ("m3", 100, 0, 10)
+    edits.place_on_top(proj, "m3", 5, (5, 9))                     # V1 and V2 taken: V3
+    assert len(proj.video_tracks()) == 3 and layout(proj)[2] == [("m3", 5, 0, 5)]
