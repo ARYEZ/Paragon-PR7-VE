@@ -19,6 +19,10 @@ Click it to choose it (`tr_selected`: the inspector shows it), drag an end to ch
 its menu (`transition_menu`). A transition tile dragged from the Effects library lands on the cut nearest the pointer
 (`transition_dropped`).
 
+Markers (Resolve's): a flag on the ruler in the marker's colour, a bar for its duration and its name when there's
+room. Click a flag to go to it, drag it to move it, double-click it to edit it (`marker_edit`), right-click it for its
+menu (`marker_menu`).
+
 Every change goes through `edit(fn, label)`, which the window gives: it takes an Undo snapshot, calls fn(project),
 rebuilds the timeline. The view itself never changes the project.
 """
@@ -27,11 +31,11 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QFontMetricsF, QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
 from . import keys as keyframes
-from . import speed, theme, transitions, widgets
+from . import markers, speed, theme, transitions, widgets
 from .project import Clip, Project, Track
 
 MEDIA_MIME = "application/x-pr7ve-media"
@@ -72,6 +76,8 @@ class TimelineView(QWidget):
     speed_menu = Signal(str, int, object)    # a click on a speed segment: clip id, a timeline frame in it, global QPoint
     transition_menu = Signal(str, object)    # right-click on a transition: the clip it goes into, global QPoint
     transition_dropped = Signal(str, str)    # a transition tile dropped on a cut: the clip after it, the kind
+    marker_edit = Signal(int)                # a marker's flag double-clicked: its frame
+    marker_menu = Signal(int, object)        # right-click on a marker's flag: its frame, global QPoint
     HEAD = HEAD                              # the track heads' width (the AUDIO page's are wider)
 
     def lane_h(self) -> float:
@@ -356,6 +362,14 @@ class TimelineView(QWidget):
         if self.project is None:
             return
         pos = e.position()
+        flag = self.marker_hit(pos)
+        if flag is not None:
+            self.seek.emit(flag)
+            if e.button() == Qt.MouseButton.RightButton:
+                self.marker_menu.emit(flag, self.mapToGlobal(pos.toPoint()))
+            else:
+                self._drag = {"kind": "marker", "frame": flag, "to": flag, "x": pos.x(), "moved": False}
+            return
         if pos.y() < RULER and pos.x() >= self.HEAD:
             self._drag = {"kind": "scrub"}
             self.seek.emit(self.frame_at(pos.x()))
@@ -460,6 +474,14 @@ class TimelineView(QWidget):
         if d["kind"] == "scrub":
             self.seek.emit(self.frame_at(pos.x()))
             return
+        if d["kind"] == "marker":
+            to = max(0, d["frame"] + int(round((pos.x() - d["x"]) / self.ppf)))
+            to = self.snap(to) if to != d["frame"] else to
+            if to != d["to"] and (to == d["frame"] or to not in self.project.markers):
+                d["to"], d["moved"] = to, True
+                self.seek.emit(to)
+            self.update()
+            return
         if d["kind"] == "key":
             c = self.project.find(d["clip"])[1]
             to = max(0, min(c.frames - 1, d["frame"] + int(round((pos.x() - d["x"]) / self.ppf))))
@@ -513,6 +535,12 @@ class TimelineView(QWidget):
     def mouseReleaseEvent(self, e):
         d, self._drag = self._drag, None
         if not d or d["kind"] == "scrub" or not d.get("moved"):
+            self.update()
+            return
+        if d["kind"] == "marker":
+            if d["to"] != d["frame"]:
+                a, b = d["frame"], d["to"]
+                self.edit(lambda p: markers.move(p, a, b), "Move marker")
             self.update()
             return
         if d["kind"] == "key":
@@ -587,6 +615,11 @@ class TimelineView(QWidget):
         return had
 
     def mouseDoubleClickEvent(self, e):
+        flag = self.marker_hit(e.position())
+        if flag is not None:
+            self._drag = None
+            self.marker_edit.emit(flag)
+            return
         if e.position().y() < RULER:
             return
         t, c, part = self.hit(e.position())
@@ -859,6 +892,7 @@ class TimelineView(QWidget):
         step = next(s for s in (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600) if s * fps * self.ppf >= 90)
         tick = step * fps / 5                       # frames between ticks; labels on every fifth
         k = int(self.first // tick)
+        names = [r.adjusted(-4, 0, 4, 0) for _f, r, _t in self._marker_names()]
         p.setFont(font(10))
         while self.x_of(k * tick) < self.width():
             frame = int(round(k * tick))
@@ -867,8 +901,9 @@ class TimelineView(QWidget):
             if x >= self.HEAD:
                 p.setPen(QPen(QColor(theme.TEXT_DIM), 1))
                 p.drawLine(QPointF(x, RULER - (10 if big else 4)), QPointF(x, RULER))
-                if big and x + 80 < self.width():
-                    p.drawText(QRectF(x + 3, 2, 90, 14), Qt.AlignmentFlag.AlignLeft, timecode(frame, fps))
+                label = QRectF(x + 3, 2, p.fontMetrics().horizontalAdvance(timecode(frame, fps)), 14)
+                if big and x + 80 < self.width() and not any(label.intersects(r) for r in names):
+                    p.drawText(label, Qt.AlignmentFlag.AlignLeft, timecode(frame, fps))   # a marker's name wins
             k += 1
 
     def _head(self, p, t, lane):
@@ -1081,14 +1116,69 @@ class TimelineView(QWidget):
                 p.drawRoundedRect(QRectF(x - 2, box.center().y() - 8, 4, 16), 2, 2)
         p.restore()
 
+    def marker_frames(self) -> dict:
+        """Where each marker is drawn: its own frame, or where it's being dragged to."""
+        d = self._drag
+        out = {f: f for f in self.project.markers}
+        if d and d.get("kind") == "marker":
+            out[d["frame"]] = d["to"]
+        return out
+
+    def marker_hit(self, pos) -> int | None:
+        """The marker whose flag is under `pos` (on the ruler), the nearest one."""
+        if self.project is None or pos.y() >= RULER or pos.x() < self.HEAD:
+            return None
+        near = [(abs(self.x_of(at) - pos.x()), f) for f, at in self.marker_frames().items()
+                if abs(self.x_of(at) - pos.x()) <= 6]
+        return min(near)[1] if near else None
+
+    def _marker_names(self) -> list[tuple[int, QRectF, str]]:
+        """(marker frame, where its name goes on the ruler, the name as shown): up to the next flag, elided; the ruler
+        leaves its timecodes out where these are."""
+        shown = sorted(self.marker_frames().items(), key=lambda fa: fa[1])
+        fm = QFontMetricsF(self._marker_font())
+        out = []
+        for n, (f, at) in enumerate(shown):
+            name = markers.normal(self.project.markers[f])["name"]
+            mx = self.x_of(at)
+            if not name or mx < self.HEAD:
+                continue
+            nxt = self.x_of(shown[n + 1][1]) - 10 if n + 1 < len(shown) else self.width()
+            room = nxt - (mx + 9)
+            if room <= 24:
+                continue
+            text = fm.elidedText(name.upper(), Qt.TextElideMode.ElideRight, room)
+            out.append((f, QRectF(mx + 9, 1, fm.horizontalAdvance(text), 14), text))
+        return out
+
+    @staticmethod
+    def _marker_font() -> QFont:
+        f = QFont("Inter")
+        f.setPixelSize(10)
+        f.setWeight(QFont.Weight.DemiBold)
+        return f
+
     def _markers_and_playhead(self, p):
-        for f in self.project.markers:
-            mx = self.x_of(f)
-            if mx >= self.HEAD:
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor(PINK))
-                p.drawPolygon([QPointF(mx - 5, 3), QPointF(mx + 5, 3), QPointF(mx + 5, 11), QPointF(mx, 16),
-                               QPointF(mx - 5, 11)])
+        for f, at in self.marker_frames().items():
+            m = markers.normal(self.project.markers[f])
+            mx = self.x_of(at)
+            if mx < self.HEAD:
+                continue
+            colour = QColor(markers.COLORS[m["color"]])
+            p.setPen(Qt.PenStyle.NoPen)
+            if m["frames"] > 1:                          # its duration: a bar along the ruler's foot
+                end = min(self.width(), self.x_of(at + m["frames"]))
+                bar = QColor(colour)
+                bar.setAlpha(150)
+                p.setBrush(bar)
+                p.drawRoundedRect(QRectF(mx, RULER - 6, max(2.0, end - mx), 4), 2, 2)
+            p.setBrush(colour)
+            p.drawPolygon([QPointF(mx - 5, 3), QPointF(mx + 5, 3), QPointF(mx + 5, 11), QPointF(mx, 16),
+                           QPointF(mx - 5, 11)])
+        p.setFont(self._marker_font())
+        for f, rect, text in self._marker_names():       # its name, up to the next flag
+            p.setPen(QColor(markers.COLORS[markers.normal(self.project.markers[f])["color"]]))
+            p.drawText(rect.adjusted(0, 0, 2, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
         x = self.x_of(self.playhead)
         if x < self.HEAD:
             return

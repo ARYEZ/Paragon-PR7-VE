@@ -54,6 +54,7 @@ class Settings:
     open_after: bool = False
     use_proxies: bool = False         # Resolve's "Use proxy media": off = the camera originals (proxies only stand in
                                       # for originals that are offline, and the job says so)
+    chapters: bool = False            # YouTube chapters from the markers: "<name> - chapters.txt" beside the file
 
     @property
     def ext(self) -> str:
@@ -274,6 +275,11 @@ def make_job(project: Project, s: Settings, marks=(None, None)) -> Job:
     return Job(replace(s), project.to_dict(), first, last, s.path.name, describe(s, project))
 
 
+def chapters_file(final: Path) -> Path:
+    """Where DELIVER writes the YouTube chapters for a render: beside it, "<name> - chapters.txt"."""
+    return final.with_name(final.stem + " - chapters.txt")
+
+
 def render(job: Job, stop: threading.Event | None = None, progress=None):
     """Render one job here and now (the queue calls it on its thread). Sets the job's state."""
     s = job.settings
@@ -315,6 +321,13 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
         if not part.exists() or part.stat().st_size == 0:
             raise OSError("FFmpeg wrote nothing")
         os.replace(part, final)
+        if s.chapters:
+            from . import markers
+            text = markers.chapters(project, job.first, job.last + 1)
+            chapters_file(final).write_text(text, encoding="utf-8", newline="\r\n")
+            problems = markers.chapter_problems(project, job.first, job.last + 1)
+            if problems:
+                job.note = (job.note + " " if job.note else "") + " ".join(problems)
         job.done, job.state = job.frames, "done"
     except (OSError, mlt.EngineMissing) as e:
         job.state, job.note = "failed", str(e)

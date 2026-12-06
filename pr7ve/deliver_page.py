@@ -237,6 +237,9 @@ class DeliverPage(QWidget):
         self.use_proxies = QCheckBox("Use proxy media")       # Resolve's: off renders the camera originals
         self.use_proxies.toggled.connect(lambda on: self._set(use_proxies=on))
         v.addWidget(self.use_proxies)
+        self.chapters = QCheckBox("YouTube chapters from markers")   # Resolve's "Chapters from markers"
+        self.chapters.toggled.connect(lambda on: self._set(chapters=on))
+        v.addWidget(self.chapters)
         v.addStretch(1)
         self.add_key = QPushButton("ADD TO RENDER QUEUE")
         self.add_key.setObjectName("primary")
@@ -306,6 +309,7 @@ class DeliverPage(QWidget):
         (self.range_inout if s.range == "inout" else self.range_all).setChecked(True)
         self.open_after.setChecked(s.open_after)
         self.use_proxies.setChecked(s.use_proxies)
+        self.chapters.setChecked(s.chapters)
         name = deliver.preset_of(s)
         for n, k in self.preset_keys.items():
             k.setChecked(n == name)

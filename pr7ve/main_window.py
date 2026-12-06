@@ -16,7 +16,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import __version__, audio, build, edits, finish, mlt, proxies, settings, speed, theme, titles, transitions, widgets
+from . import __version__, audio, build, edits, finish, markers, mlt, proxies, settings, speed, theme, titles, transitions, widgets
 from . import keys as keyframes
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -370,6 +370,8 @@ class MainWindow(QMainWindow):
         self.tl.key_menu.connect(lambda cid, ps, rel, where: self.ease_menu(cid, ps, rel, where))
         self.tl.speed_menu.connect(self.speed_menu)
         self.tl.transition_menu.connect(self.transition_menu)
+        self.tl.marker_edit.connect(self.edit_marker)
+        self.tl.marker_menu.connect(self.marker_menu)
         self.tl.transition_dropped.connect(self.drop_transition)
         v.addWidget(self.tl, 1)
         self.hbar = QScrollBar(Qt.Orientation.Horizontal)
@@ -425,6 +427,10 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         self._act(m, "Import Media…", self.import_media, "Ctrl+I", "import")
         m.addSeparator()
+        self._act(m, "Export Markers as YouTube Chapters…", lambda: self.export_markers("youtube"), None,
+                  "export_chapters")
+        self._act(m, "Export Markers as CSV…", lambda: self.export_markers("csv"), None, "export_markers_csv")
+        m.addSeparator()
         self._act(m, "Exit", self.close, "Alt+F4")
         m = mb.addMenu("&Edit")
         self._act(m, "Undo", self.undo, "Ctrl+Z", "undo")
@@ -475,6 +481,10 @@ class MainWindow(QMainWindow):
                   "addaudio")
         self._act(m, "Add Marker", lambda: self.audio_key("mute") if self.page == "AUDIO" else self.add_marker(), "M",
                   "marker")
+        self._act(m, "Previous Marker", lambda: self.jump_marker(-1), "Shift+Up", "prevmarker")
+        self._act(m, "Next Marker", lambda: self.jump_marker(1), "Shift+Down", "nextmarker")
+        self._act(m, "Delete Marker", self.delete_marker, None, "deletemarker")
+        self._act(m, "Delete All Markers", self.delete_all_markers, None, "deleteallmarkers")
         self._act(m, "Solo Track", lambda: self.page == "AUDIO" and self.audio_key("solo"), "S", "solo")
         m.addSeparator()
         self._act(m, "Zoom In", lambda: self.tl.zoom(1.5), ["Ctrl+=", "Ctrl++"], "zoomin")
@@ -1070,9 +1080,79 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         return (f"{name} {secs}", "CTRL+T STANDARD TRANSITION · ALT+T VIDEO ONLY · SHIFT+T AUDIO ONLY",
                 f"{name} · {secs} · {align}")
 
+    # ================================================================ markers (markers.py)
     def add_marker(self):
+        """M: a marker at the playhead in the last colour used; M on a marker opens it (Resolve's)."""
         at = self.player.position
-        self.edit(lambda p: p.markers.__setitem__(at, p.markers.get(at, "")), "Add marker")
+        if at in self.project.markers:
+            self.edit_marker(at)
+            return
+        colour = settings.get("marker_color", markers.DEFAULT_COLOR)
+        self.edit(lambda p: markers.add(p, at, color=colour), "Add marker")
+
+    def edit_marker(self, frame: int):
+        m = markers.of(self.project, frame)
+        if m is None:
+            return
+        self.seek(frame)
+        answer = self._ask("marker", {"marker": m, "where": timecode(frame, self.project.rate),
+                                      "rate": self.project.rate})
+        if answer == "delete":
+            self.edit(lambda p: markers.delete(p, frame), "Delete marker")
+        elif answer:
+            settings.set("marker_color", answer["color"])
+            self.edit(lambda p: markers.update(p, frame, **answer), "Marker")
+
+    def marker_menu(self, frame: int, where=None):
+        m = markers.of(self.project, frame)
+        if m is None:
+            return
+        choice = self._ask("marker_menu", {"frame": frame, "marker": m, "where": where})
+        if choice == "edit":
+            self.edit_marker(frame)
+        elif isinstance(choice, tuple) and choice[0] == "color":
+            settings.set("marker_color", choice[1])
+            self.edit(lambda p: markers.update(p, frame, color=choice[1]), "Marker colour")
+        elif choice == "delete":
+            self.edit(lambda p: markers.delete(p, frame), "Delete marker")
+        elif choice == "delete_all":
+            self.delete_all_markers()
+
+    def jump_marker(self, direction: int):
+        """Shift+Up / Shift+Down: the previous / next marker."""
+        f = markers.near(self.project, self.player.position, direction)
+        if f is not None:
+            self.seek(f)
+
+    def delete_marker(self):
+        f = markers.at_or_over(self.project, self.player.position)
+        if f is not None:
+            self.edit(lambda p: markers.delete(p, f), "Delete marker")
+
+    def delete_all_markers(self):
+        if self.project.markers and self._ask("delete_markers", len(self.project.markers)):
+            self.edit(markers.clear, "Delete all markers")
+
+    def export_markers(self, kind: str):
+        """File > Export Markers: YouTube chapters (a description's "0:00 Intro" lines) or Resolve's Edit Index CSV."""
+        if not self.project.markers:
+            self._say("info", "There are no markers on the timeline (M adds one).")
+            return
+        path = self._ask("markers_path", kind)
+        if not path:
+            return
+        path = Path(path)
+        try:
+            if kind == "youtube":
+                path.write_text(markers.chapters(self.project), encoding="utf-8", newline="\r\n")
+            else:
+                path.write_bytes(markers.index_csv(self.project, timecode).encode("utf-8-sig"))
+        except OSError as e:
+            self._say("error", f"PR7-VE couldn't write {path.name}: {e}")
+            return
+        problems = markers.chapter_problems(self.project) if kind == "youtube" else []
+        if problems:
+            self._say("warning", f"{path.name} is written. " + " ".join(problems))
 
     def select_all(self):
         self.tl.selected = {c.id for t in self.project.tracks for c in t.clips}
@@ -1449,6 +1529,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.tc.setText(timecode(position, self.project.rate))
         self.audio.shown(position)
         self.scrubber.set(position, self.project.length, tuple(self.marks))
+        under = markers.at_or_over(self.project, position)
+        if under != getattr(self, "_marker_under", None):
+            self._marker_under = under                  # the viewer names the marker under the playhead
+            self._sync()
         if self.player.playing:
             self.tl.follow(position)
         else:
@@ -1622,8 +1706,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self.status_right.setText(f"PLAYBACK {p.rate:g} FPS" + (f" · {self.player.speed:+g}×"
                                                                          if self.player.speed else ""))
                 self.viewer_info.setText("")
-            note = self.proxy.viewer_note(self.player.position)    # what plays from a proxy, whatever else is said
-            if note:
+            notes = [self.proxy.viewer_note(self.player.position)]   # what plays from a proxy, whatever else is said
+            mk = markers.at_or_over(p, self.player.position)
+            if mk is not None:
+                notes.insert(0, "MARKER · " + (markers.of(p, mk)["name"].upper() or timecode(mk, p.rate)))
+            for note in filter(None, notes):
                 said = self.viewer_info.text()
                 self.viewer_info.setText(f"{said} · {note}" if said else note)
 
@@ -1735,6 +1822,36 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from .proxy_ui import ProxySettingsDialog
             d = ProxySettingsDialog(self, payload)
             return d.values() if d.exec() else None
+        if kind == "marker":
+            from .marker_dialog import MarkerDialog
+            d = MarkerDialog(self, payload["marker"], payload["where"], payload["rate"])
+            if not d.exec():
+                return None
+            return "delete" if d.deleted else d.values()
+        if kind == "marker_menu":
+            from PySide6.QtWidgets import QMenu
+            from .marker_dialog import swatch
+            menu = QMenu(self)
+            acts = {menu.addAction("MODIFY MARKER…"): "edit"}
+            menu.addSeparator()
+            for name, hx in markers.COLORS.items():
+                a = menu.addAction(swatch(hx, 12), name.upper())
+                a.setCheckable(True)
+                a.setChecked(name == payload["marker"]["color"])
+                acts[a] = ("color", name)
+            menu.addSeparator()
+            acts[menu.addAction("DELETE MARKER")] = "delete"
+            acts[menu.addAction("DELETE ALL MARKERS")] = "delete_all"
+            return acts.get(menu.exec(payload["where"] or self.cursor().pos()))
+        if kind == "delete_markers":
+            return QMessageBox.question(self, "Delete all markers",
+                                        f"Delete all {payload} markers on the timeline?") == \
+                QMessageBox.StandardButton.Yes
+        if kind == "markers_path":
+            youtube = payload == "youtube"
+            name = self.project.name + (" - chapters.txt" if youtube else " - markers.csv")
+            return QFileDialog.getSaveFileName(self, "Export markers", os.path.join(folder, name),
+                                               "Text (*.txt)" if youtube else "CSV (*.csv)")[0]
         if kind == "paste_attributes":
             from .paste_dialog import PasteAttributesDialog
             d = PasteAttributesDialog(self, payload["name"], payload["video"], payload["audio"])

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.10.0
+
+Resolve's markers.
+
+- **M** adds a marker at the playhead in the colour you used last; **M on a marker** (or a double-click on its flag)
+  opens it: name, notes, colour (the family's eight: pink, rose, red, orange, amber, peach, pearl, onyx) and duration.
+  A marker longer than one frame shows a bar along the ruler; the viewer names the marker under the playhead.
+- Flags on the ruler: drag to move (snapping, never onto another marker), right-click for colours, Edit, Delete and
+  Delete All. **Shift+Up / Shift+Down** jump to the previous / next marker; Timeline > Delete Marker / Delete All Markers.
+  Every change is one Undo step. Projects from earlier versions keep their markers (the name they had).
+- **YouTube chapters**: File > Export Markers as YouTube Chapters writes "0:00 Intro / 1:15 Vows ..." for the video's
+  description (an Intro at 0:00 when no marker is there, unnamed markers "Chapter n") and says what would stop YouTube
+  showing them (fewer than three, or one under ten seconds). DELIVER's **YouTube chapters from markers** writes
+  "<name> - chapters.txt" beside the render, timed from the render's start (In / Out renders included).
+- File > Export Markers as CSV: Resolve's Edit Index columns (#, Name, Color, Start, Duration, Notes), opens in Excel.
+- On the ruler, a marker's name takes the place of the timecode under it.
+
 ## 0.9.0
 
 Resolve's clipboard and edit keys.

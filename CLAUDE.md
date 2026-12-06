@@ -131,6 +131,15 @@ writes Python; explain the why.
   tests/test_edits_window.py checks no key is used twice); `paste_dialog.py` (`_ask("paste_attributes")`). The playhead
   can sit at `length` (the end, after the last frame: Player.seek / set_producer, `go_end`) so pasting twice in a row
   doesn't overwrite.
+- **Markers**: `pr7ve/markers.py` (no Qt): `project.markers` = {frame: {name, note, color, frames}} (`normal` reads an
+  old project's plain name string); `COLORS` are the family's eight; `add` / `update` / `move` (refuses an occupied
+  frame) / `delete` / `clear` / `near` / `at_or_over`. YouTube: `chapter_list` / `chapters` (an Intro at 0, counted
+  from a render's first frame) and `chapter_problems` (>= 3, each >= 10 s); `index_csv` (Edit Index columns, CRLF).
+  Window: M = `add_marker` (on one: `edit_marker`, `_ask("marker")` -> dict or "delete"; the colour remembered as
+  `marker_color`), flags in `TimelineView` (`marker_hit`, drag -> `markers.move`, `marker_edit` / `marker_menu`
+  signals; `_marker_names` lays out names and the ruler skips timecodes under them), `_shown` re-syncs the status
+  when the marker under the playhead changes (the viewer's "MARKER · NAME"). `marker_dialog.py`. DELIVER:
+  `Settings.chapters` writes `chapters_file(final)` after the render's os.replace.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

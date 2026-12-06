@@ -293,6 +293,35 @@ for fin in ("obsidian", "aurora"):
 theme.set_finish("obsidian")
 w.restyle()
 
+# MARKERS: named flags in the family's colours on the ruler (two with durations: a bar under the ruler), the
+# viewer naming the one under the playhead; then the marker dialog in both finishes
+from pr7ve import markers  # noqa: E402
+from pr7ve.marker_dialog import MarkerDialog  # noqa: E402
+from pr7ve.timeline_view import timecode as _tc  # noqa: E402
+_rate = w.project.rate
+for at, name, colour, frames in ((0, "Opening", "pink", 1), (int(_rate * 2), "Vows", "orange", int(_rate * 1.5)),
+                                 (int(_rate * 5), "Rings", "amber", 1), (int(_rate * 7), "First dance", "red",
+                                                                        int(_rate * 2)), (int(_rate * 11), "", "pearl", 1)):
+    w.edit(lambda p, a=at, n=name, c=colour, f=frames: markers.add(p, a, name=n, color=c, frames=f), "Marker")
+w.seek(int(_rate * 2.5))
+app.processEvents()
+w._sync()
+app.processEvents()
+w.grab().save(str(out / "11_markers.png"))
+for fin in ("obsidian", "aurora"):
+    theme.set_finish(fin)
+    w.restyle()
+    at = int(_rate * 2)
+    md = MarkerDialog(w, {**markers.of(w.project, at), "note": "Wide, then the close-up from camera B"},
+                      _tc(at, _rate), _rate)
+    md.show()
+    app.processEvents()
+    md.grab().save(str(out / ("11_marker_dialog.png" if fin == "obsidian" else "11_marker_dialog_aurora.png")))
+    md.close()
+theme.set_finish("obsidian")
+w.restyle()
+w.edit(lambda p: markers.clear(p), "Markers")
+
 # DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
 d = w.deliver
