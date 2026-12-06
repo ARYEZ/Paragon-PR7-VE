@@ -293,6 +293,25 @@ for fin in ("obsidian", "aurora"):
 theme.set_finish("obsidian")
 w.restyle()
 
+# TRIM EDIT MODE (T): V chose the cut nearest the playhead on V1 and it's rolling (orange bars on both sides, on the
+# sound's cut too), the status line's keys
+from pr7ve import trims  # noqa: E402
+w.set_tool("trim")
+w.seek(int(w.project.rate * 6))
+w.select_nearest_edit()
+app.processEvents()
+w._sync()
+app.processEvents()
+w.grab().save(str(out / "12_trim.png"))
+theme.set_finish("aurora")
+w.restyle()
+app.processEvents()
+w.grab().save(str(out / "12_trim_aurora.png"))
+theme.set_finish("obsidian")
+w.restyle()
+w.clear_range()
+w.set_tool("select")
+
 # MARKERS: named flags in the family's colours on the ruler (two with durations: a bar under the ruler), the
 # viewer naming the one under the playhead; then the marker dialog in both finishes
 from pr7ve import markers  # noqa: E402

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.0
+
+Resolve's Trim Edit mode (T, a new key on the timeline's toolbar).
+
+- **Roll**: drag a cut; the clip before and the clip after change together (the sound's cut with them), nothing else
+  moves.
+- **Ripple trim**: drag just inside a clip's edge; the clip gets longer or shorter and everything after it, on every
+  unlocked track, moves with it so picture and sound stay in sync. A head trim keeps the clip where it starts.
+- **Slip**: drag inside a clip; it keeps its place and length and shows another part of its source.
+- **Slide**: drag a clip's name bar; it moves along the track with its content and its neighbours give or take the
+  frames (or the gap beside it does), so the timeline keeps its length.
+- The timeline shows the result while you drag; the release is one Undo step. Every trim stops at what the media has
+  (a drag past it stops there instead of failing). The chosen edit is marked in orange.
+- Keys: **,** and **.** nudge the chosen edit a frame, **Shift+,** / **Shift+.** five; **V** chooses the edit point
+  nearest the playhead, **U** switches between the left clip's tail, both and the right clip's head, **E** extends the
+  edit to the playhead, **Esc** lets it go. With no edit point chosen, , and . nudge the chosen clips.
+
 ## 0.10.0
 
 Resolve's markers.

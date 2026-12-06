@@ -41,6 +41,10 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   cut, Ctrl+Shift+V paste insert); Alt+V Paste Attributes (zoom, position, rotation, cropping, opacity, grade, volume,
   pan, fades; keyframes kept in time or stretched). With a clip chosen in the media pool: F9 Insert, F10 Overwrite,
   F11 Replace, F12 Place on Top, Shift+F12 Append, at the playhead or between the timeline's In and Out.
+- **TRIM EDIT MODE** (T): drag a cut to roll it, beside it to ripple one clip's edge (everything after moves with it),
+  inside a clip to slip its source, on its name bar to slide it between its neighbours; the result shows while you
+  drag. , and . nudge the chosen edit a frame (Shift: five), V chooses the edit nearest the playhead, U its side, E
+  extends it to the playhead. With no edit chosen, , and . nudge the chosen clips.
 - **MARKERS**: M adds a marker at the playhead (M on one opens it: name, notes, colour, duration); flags on the ruler
   drag to move, double-click to edit, right-click for colours and Delete; Shift+Up / Shift+Down jump between them.
   File > Export Markers as YouTube Chapters (a list for the video's description) or as CSV; DELIVER can write the

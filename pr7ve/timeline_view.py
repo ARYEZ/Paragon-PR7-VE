@@ -35,8 +35,8 @@ from PySide6.QtGui import QFontMetricsF, QColor, QFont, QPainter, QPainterPath, 
 from PySide6.QtWidgets import QWidget
 
 from . import keys as keyframes
-from . import markers, speed, theme, transitions, widgets
-from .project import Clip, Project, Track
+from . import markers, speed, theme, transitions, trims, widgets
+from .project import Clip, EditError, Project, Track
 
 MEDIA_MIME = "application/x-pr7ve-media"
 TITLE_MIME = "application/x-pr7ve-title"      # a title from the Effects library: the kind (project.TITLE_KINDS)
@@ -44,6 +44,7 @@ TRANSITION_MIME = "application/x-pr7ve-transition"   # a transition from the Eff
 DROP_PX = 30                                   # how near a cut a dropped transition must land
 ORANGE, PEACH, PINK = "#FF7A1A", "#F4B49A", "#F06292"
 HEAD, RULER, LANE, EDGE, SNAP_PX = 118, 26, 58, 6, 8
+ROLL_PX = 3                                     # Trim Edit mode: this close to a cut, both clips roll
 LANE_MIN = 34
 KEY_ROW, KEY_PAD, KEY_TOP = 26, 6, 18          # the KEYFRAMES lane: its heading, a row per animated value
 NAME_H, SPEED_H = 16, 18                       # a clip's name bar, the retime controls' speed bar under it
@@ -78,6 +79,7 @@ class TimelineView(QWidget):
     transition_dropped = Signal(str, str)    # a transition tile dropped on a cut: the clip after it, the kind
     marker_edit = Signal(int)                # a marker's flag double-clicked: its frame
     marker_menu = Signal(int, object)        # right-click on a marker's flag: its frame, global QPoint
+    trim_changed = Signal()                  # the chosen edit point (Trim Edit mode) changed
     HEAD = HEAD                              # the track heads' width (the AUDIO page's are wider)
 
     def lane_h(self) -> float:
@@ -97,7 +99,8 @@ class TimelineView(QWidget):
         self.project: Project | None = None
         self.selected: set[str] = set()
         self.playhead = 0
-        self.tool = "select"                 # select | range | blade | glue (keys 1 to 4, as PR7-S; A and B too)
+        self.tool = "select"                 # select | range | blade | glue (keys 1 to 4, as PR7-S; A and B) | trim (T)
+        self.trim_sel: dict | None = None    # Trim Edit mode's chosen edit (trims.apply's form)
         self.range: tuple[int, int, frozenset] | None = None    # RANGE: (first frame, frame after, track ids)
         self.snapping = True
         self.linked = True
@@ -276,6 +279,24 @@ class TimelineView(QWidget):
             return t, None, None
         return None, None, None
 
+    def trim_hit(self, pos: QPointF) -> dict | None:
+        """What Trim Edit mode would do from here (Resolve's): on a cut, ROLL_PX either side of it, both clips roll;
+        a little further in, that clip's edge ripples; inside a clip, the name bar slides it and below slips it."""
+        t, c, part = self.hit(pos)
+        if c is None:
+            return None
+        if part in ("in", "out"):
+            at = c.start if part == "in" else c.end
+            left, right = trims.edit_at(self.project, t.id, at)
+            dx = pos.x() - self.x_of(at)
+            if left is not None and right is not None and abs(dx) <= ROLL_PX:
+                return {"mode": "roll", "left": left.id, "right": right.id}
+            if dx < 0 and left is not None or right is None:
+                return {"mode": "ripple", "clip": left.id, "edge": "out"}
+            return {"mode": "ripple", "clip": right.id, "edge": "in"}
+        r = self.clip_rect(self.lanes().index(t), c)
+        return {"mode": "slide" if pos.y() < r.top() + NAME_H else "slip", "clip": c.id}
+
     def transition_rect(self, i: int, t: Track, c: Clip, frames: int | None = None) -> QRectF | None:
         """The box of the transition into `c` (under the clip's name bar), or None; `frames`: a length being dragged."""
         if frames is None:
@@ -428,6 +449,14 @@ class TimelineView(QWidget):
                               "lane": self.lanes().index(lane), "x": pos.x(), "moved": False}
             self.update()
             return
+        if self.tool == "trim":                          # choose an edit point (a drag trims it)
+            self.trim_sel = self.trim_hit(pos)
+            if self.trim_sel is not None and e.button() == Qt.MouseButton.LeftButton:
+                self._drag = {"kind": "trim", "sel": self.trim_sel, "x": pos.x(), "delta": 0, "moved": False,
+                              "preview": None}
+            self.trim_changed.emit()
+            self.update()
+            return
         t, c, part = self.hit(pos)
         if c is None:
             if not e.modifiers() & Qt.KeyboardModifier.ControlModifier:
@@ -460,7 +489,11 @@ class TimelineView(QWidget):
         d = self._drag
         if d is None:
             t, c, part = self.hit(pos) if self.project else (None, None, None)
-            if self.tool == "blade" and c is not None:
+            if self.tool == "trim" and c is not None:
+                mode = (self.trim_hit(pos) or {}).get("mode")
+                self.setCursor({"roll": Qt.CursorShape.SplitHCursor, "ripple": Qt.CursorShape.SizeHorCursor,
+                                "slide": Qt.CursorShape.SizeAllCursor}.get(mode, Qt.CursorShape.OpenHandCursor))
+            elif self.tool == "blade" and c is not None:
                 self.setCursor(Qt.CursorShape.IBeamCursor)
             elif self.tool == "glue" and c is not None:
                 self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -492,6 +525,9 @@ class TimelineView(QWidget):
             return
         if d["kind"] == "range":
             self._range_drag(d, pos)
+            return
+        if d["kind"] == "trim":
+            self._trim_drag(d, pos)
             return
         if d["kind"] == "trend":                         # a transition's end: its new length
             c = self.project.find(d["clip"])[1]
@@ -568,6 +604,12 @@ class TimelineView(QWidget):
                 self.edit(lambda p: p.retime(clip, "move_point", p.find(clip)[1].start + rel, to), "Move speed point")
             self.update()
             return
+        if d["kind"] == "trim":
+            if d["delta"]:
+                sel, n = d["sel"], d["delta"]
+                self.edit(lambda p: trims.apply(p, sel, n), trims.LABELS[sel["mode"]])
+            self.update()
+            return
         if d["kind"] == "move" and (d["delta"] or d["tracks"]):
             ids, delta, tracks = sorted(self.selected), d["delta"], d["tracks"]
             video = [i for i in ids if self.project.find(i)[0].kind == "video"]
@@ -575,6 +617,26 @@ class TimelineView(QWidget):
         elif d["kind"] in ("in", "out") and d["delta"]:
             clip, edge, delta = d["clip"], d["kind"], d["delta"]
             self.edit(lambda p: p.trim(clip, edge, delta), "Trim")
+        self.update()
+
+    def _trim_drag(self, d, pos):
+        """A trim drag: the frames moved (snapping the edit point, or a sliding clip's ends), tried on a copy of the
+        project that the timeline paints until the release makes it one Undo step."""
+        if abs(pos.x() - d["x"]) > 3:
+            d["moved"] = True
+        sel, raw = d["sel"], int(round((pos.x() - d["x"]) / self.ppf))
+        skip = {sel.get("clip"), sel.get("left"), sel.get("right")}
+        at = trims.edit_frame(self.project, sel)
+        if sel["mode"] == "slide":
+            at = self.project.find(sel["clip"])[1].start
+        if at is not None and raw:
+            raw = self.snap(at + raw, skip) - at
+        preview = type(self.project).from_dict(self.project.to_dict())     # the Undo snapshot's copy
+        try:
+            d["delta"] = trims.apply(preview, sel, raw)
+        except EditError:
+            d["delta"], preview = 0, None
+        d["preview"] = preview if d["delta"] else None
         self.update()
 
     def _range_drag(self, d, pos):
@@ -750,7 +812,18 @@ class TimelineView(QWidget):
             self.selection_changed.emit()
 
     # ------------------------------------------------------------------ painting
-    def paintEvent(self, _):
+    def paintEvent(self, e):
+        d = self._drag
+        if d and d.get("kind") == "trim" and d.get("preview") is not None:
+            real, self.project = self.project, d["preview"]     # a trim being dragged: paint its result
+            try:
+                self._paint(e)
+            finally:
+                self.project = real
+        else:
+            self._paint(e)
+
+    def _paint(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(), QColor(theme.DOCK_BOTTOM))
@@ -802,6 +875,7 @@ class TimelineView(QWidget):
             self._head(p, t, lane)
         self._key_lane(p)
         self._range_band(p)
+        self._trim_marks(p)
         self._markers_and_playhead(p)
 
     def _key_lane(self, p):
@@ -1131,6 +1205,39 @@ class TimelineView(QWidget):
         near = [(abs(self.x_of(at) - pos.x()), f) for f, at in self.marker_frames().items()
                 if abs(self.x_of(at) - pos.x()) <= 6]
         return min(near)[1] if near else None
+
+    def _trim_marks(self, p):
+        """Trim Edit mode's chosen edit in the family orange (Resolve's green): a bar inside each edge that will ripple
+        (both sides of a roll), an outline round a clip being slipped or slid; on its linked clips too."""
+        sel = self._drag["sel"] if self._drag and self._drag.get("kind") == "trim" else self.trim_sel
+        if not trims.still_there(self.project, sel):
+            return
+        lanes = self.lanes()
+        where = {c.id: (i, c) for i, t in enumerate(lanes) for c in t.clips}
+        bars = []                                        # (clip id, edge)
+        if sel["mode"] == "roll":
+            for a, b in trims.pairs_at_cut(self.project, sel["left"], sel["right"]):
+                bars += [(a.id, "out"), (b.id, "in")]
+        elif sel["mode"] == "ripple":
+            bars = [(i, sel["edge"]) for i in self.project.linked([sel["clip"]])]
+        colour = QColor(ORANGE)
+        if sel["mode"] in ("slip", "slide"):
+            p.setPen(QPen(colour, 2.5))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for cid in self.project.linked([sel["clip"]]):
+                if cid in where:
+                    i, c = where[cid]
+                    p.drawRoundedRect(self.clip_rect(i, c).adjusted(1, 1, -1, -1), 4, 4)
+            return
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(colour)
+        for cid, edge in bars:
+            if cid not in where:
+                continue
+            i, c = where[cid]
+            r = self.clip_rect(i, c)
+            x = r.left() if edge == "in" else r.right() - 4
+            p.drawRoundedRect(QRectF(x, r.top() + 1, 4, r.height() - 2), 1.5, 1.5)
 
     def _marker_names(self) -> list[tuple[int, QRectF, str]]:
         """(marker frame, where its name goes on the ruler, the name as shown): up to the next flag, elided; the ruler

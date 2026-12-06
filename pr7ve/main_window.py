@@ -7,6 +7,7 @@ Every question goes through `_ask(kind)` and every message through `_say` (tests
 """
 from __future__ import annotations
 
+
 import os
 from pathlib import Path
 
@@ -16,7 +17,8 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import __version__, audio, build, edits, finish, markers, mlt, proxies, settings, speed, theme, titles, transitions, widgets
+from . import (__version__, audio, build, edits, finish, markers, mlt, proxies, settings, speed, theme, titles,
+               transitions, trims, widgets)
 from . import keys as keyframes
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -38,7 +40,11 @@ PAGES = [("timeline", "EDIT", "Shift+4", True), ("wheels", "COLOR", "Shift+6", T
          ("volume", "AUDIO", "Shift+7", True), ("render", "DELIVER", "Shift+8", True)]
 # the timeline's tools on PR7-S's keys: 1 SELECT, 2 RANGE, 3 BLADE (SPLIT there), 4 GLUE; A and B are Resolve's
 TOOLS = [("select", "Selection mode (1, A)", "select"), ("range", "Range selection mode (2)", "range"),
-         ("blade", "Blade edit mode (3, B)", "blade"), ("glue", "Glue mode (4)", "glue")]
+         ("blade", "Blade edit mode (3, B)", "blade"), ("glue", "Glue mode (4)", "glue"),
+         ("trim", "Trim edit mode (T)", "trim")]
+
+
+NUDGE_MANY = 5                  # Resolve's multi-frame nudge (Shift+, / Shift+.)
 
 
 def panel(name: str) -> QFrame:
@@ -372,6 +378,7 @@ class MainWindow(QMainWindow):
         self.tl.transition_menu.connect(self.transition_menu)
         self.tl.marker_edit.connect(self.edit_marker)
         self.tl.marker_menu.connect(self.marker_menu)
+        self.tl.trim_changed.connect(self._sync)
         self.tl.transition_dropped.connect(self.drop_transition)
         v.addWidget(self.tl, 1)
         self.hbar = QScrollBar(Qt.Orientation.Horizontal)
@@ -455,7 +462,17 @@ class MainWindow(QMainWindow):
         self._act(m, "Range Selection Mode", lambda: self.set_tool("range"), "2", "tool_range")
         self._act(m, "Blade Edit Mode", lambda: self.set_tool("blade"), ["3", "B"], "tool_blade")
         self._act(m, "Glue Mode", lambda: self.set_tool("glue"), "4", "tool_glue")
+        self._act(m, "Trim Edit Mode", lambda: self.set_tool("trim"), "T", "tool_trim")
         self._act(m, "Clear Range", self.clear_range, "Esc", "clearrange")
+        m.addSeparator()
+        # Resolve's Trim menu: the chosen edit point (or, with none, the chosen clips) a frame or five at a time
+        self._act(m, "Nudge One Frame Left", lambda: self.nudge(-1), ",", "nudge_left")
+        self._act(m, "Nudge One Frame Right", lambda: self.nudge(1), ".", "nudge_right")
+        self._act(m, "Nudge Five Frames Left", lambda: self.nudge(-NUDGE_MANY), ["Shift+,", "<"], "nudge_left_many")
+        self._act(m, "Nudge Five Frames Right", lambda: self.nudge(NUDGE_MANY), ["Shift+.", ">"], "nudge_right_many")
+        self._act(m, "Extend Edit", self.extend_edit, "E", "extend_edit")
+        self._act(m, "Select Nearest Edit Point", self.select_nearest_edit, "V", "nearest_edit")
+        self._act(m, "Toggle Edit Side", self.toggle_edit_side, "U", "edit_side")
         m.addSeparator()
         self._act(m, "Split Clip", self.split, ["Ctrl+B", "Ctrl+\\"], "split")
         self._act(m, "Add Transition", self.add_transition, "Ctrl+T", "transition")
@@ -790,6 +807,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.clear_range()
         for t, k in self.tool_keys.items():
             k.setChecked(t == tool)
+        self._sync()                                      # the status line says what the tool does (trim mode)
 
     def set_snapping(self, on: bool):
         self.tl.snapping = on
@@ -810,6 +828,84 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     def clear_range(self):
         self.tl.clear_range()
         self.audio.tl.clear_range()
+        if self.tl.trim_sel is not None or self.audio.tl.trim_sel is not None:     # Esc lets the edit point go too
+            self.tl.trim_sel = self.audio.tl.trim_sel = None
+            self.tl.update()
+            self.audio.tl.update()
+            self._sync()
+
+    # ---------------------------------------------------------------- Trim Edit mode
+    def trim_sel(self) -> dict | None:
+        tl = self.shown_tl()
+        return tl.trim_sel if trims.still_there(self.project, tl.trim_sel) else None
+
+    def set_trim_sel(self, sel: dict | None):
+        tl = self.shown_tl()
+        tl.trim_sel = sel
+        tl.update()
+        self._sync()
+
+    def trim_by(self, sel: dict, n: int) -> int:
+        """Apply a chosen edit `n` frames to the right as one Undo step; nothing (and no Undo step) at a limit."""
+        trial = type(self.project).from_dict(self.project.to_dict())       # the Undo snapshot's copy
+        try:
+            done = trims.apply(trial, sel, n)
+        except EditError as e:
+            self._say("warning", str(e))
+            return 0
+        if not done:
+            self._say("info", "That edit can't go any further: the clip has no more frames there.")
+            return 0
+        self.edit(lambda p: trims.apply(p, sel, n), trims.LABELS[sel["mode"]])
+        self.shown_tl().update()
+        return done
+
+    def nudge(self, n: int):
+        """, and . (Shift: five frames): the chosen edit point, else the chosen clips (Resolve's nudge)."""
+        sel = self.trim_sel()
+        if sel is not None:
+            self.trim_by(sel, n)
+            return
+        ids = sorted(self.shown_tl().selected)
+        if not ids:
+            return
+        first = min(self.project.find(i)[1].start for i in ids)
+        n = max(n, -first)
+        if n:
+            self.edit(lambda p: p.move(ids, n, 0), "Nudge")
+
+    def extend_edit(self):
+        """E: the chosen edit point to the playhead."""
+        sel = self.trim_sel()
+        at = None if sel is None else trims.edit_frame(self.project, sel)
+        if at is None:
+            self._say("info", "Choose an edit point first (Trim Edit mode, T; or V for the nearest one).")
+            return
+        if self.player.position != at:
+            self.trim_by(sel, self.player.position - at)
+
+    def select_nearest_edit(self):
+        """V: the edit point nearest the playhead."""
+        sel = trims.nearest(self.project, self.player.position)
+        if sel is not None:
+            self.set_trim_sel(sel)
+            at = trims.edit_frame(self.project, sel)
+            if at is not None:
+                self.seek(at)
+
+    def toggle_edit_side(self):
+        """U at a cut: the left clip's tail, both (roll), the right clip's head."""
+        sel = self.trim_sel()
+        if sel is not None:
+            self.set_trim_sel(trims.toggle_side(self.project, sel))
+
+    def trim_status(self) -> str:
+        sel = self.trim_sel()
+        if sel is None:
+            return "TRIM · CLICK AN EDGE (RIPPLE), A CUT (ROLL), A CLIP (SLIP) OR ITS NAME (SLIDE)"
+        what = {"ripple": "RIPPLE " + ("HEAD" if sel.get("edge") == "in" else "TAIL"), "roll": "ROLL",
+                "slip": "SLIP", "slide": "SLIDE"}[sel["mode"]]
+        return f"{what} · NUDGE , . · SHIFT ×5 · E EXTEND · U SIDE · ESC"
 
     def delete(self, ripple: bool):
         if self.shown_tl() is self.tl and self.tl.tr_selected is not None:     # the chosen transition
@@ -1706,6 +1802,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self.status_right.setText(f"PLAYBACK {p.rate:g} FPS" + (f" · {self.player.speed:+g}×"
                                                                          if self.player.speed else ""))
                 self.viewer_info.setText("")
+            if self.page in ("EDIT", "AUDIO") and not self.player.playing and (
+                    self.shown_tl().tool == "trim" or self.trim_sel() is not None):
+                self.status_right.setText(self.trim_status())
             notes = [self.proxy.viewer_note(self.player.position)]   # what plays from a proxy, whatever else is said
             mk = markers.at_or_over(p, self.player.position)
             if mk is not None:

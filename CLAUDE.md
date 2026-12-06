@@ -131,6 +131,15 @@ writes Python; explain the why.
   tests/test_edits_window.py checks no key is used twice); `paste_dialog.py` (`_ask("paste_attributes")`). The playhead
   can sit at `length` (the end, after the last frame: Player.seek / set_producer, `go_end`) so pasting twice in a row
   doesn't overwrite.
+- **Trim Edit mode**: `pr7ve/trims.py` (no Qt, no MLT): `ripple_trim` (every unlocked track after the clip's old end
+  moves; stops where a moving clip would hit one that stays), `roll` (`pairs_at_cut`: linked cuts on the same frame),
+  `slip`, `slide` (touching neighbours give / take, or the gap); each clamps to every clip's limits and returns the
+  frames moved. A chosen edit is a dict (`apply`, `edit_frame`, `still_there`, `nearest` = V, `toggle_side` = U); slip's
+  sign is reversed in `apply` (drag right = earlier frames). Window: tool "trim" (T), `TimelineView.trim_hit` (ROLL_PX
+  on a cut, ripple beside it, NAME_H bar = slide, below = slip), `trim_sel`, drags paint a preview project
+  (`_trim_drag`: a `from_dict(to_dict())` copy, never deepcopy: itertools in the project) and `edit` on release;
+  `_trim_marks`. `MainWindow.nudge` (, . Shift ×NUDGE_MANY; clips when no edit), `trim_by` (tries a copy first: no
+  Undo step at a limit), `extend_edit` E, `select_nearest_edit` V, `toggle_edit_side` U; Esc (`clear_range`) clears.
 - **Markers**: `pr7ve/markers.py` (no Qt): `project.markers` = {frame: {name, note, color, frames}} (`normal` reads an
   old project's plain name string); `COLORS` are the family's eight; `add` / `update` / `move` (refuses an occupied
   frame) / `delete` / `clear` / `near` / `at_or_over`. YouTube: `chapter_list` / `chapters` (an Intro at 0, counted
