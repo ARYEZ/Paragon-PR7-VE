@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.14.0
+
+Resolve's timelines: several in one project.
+
+- **File > New Timeline (Ctrl+N)** makes an empty timeline ("Timeline 2", or the name you type) and opens it. New
+  Project no longer has a key (Resolve's).
+- Timelines show in the media pool after the clips, with a **TIMELINE** badge (**TIMELINE · OPEN** on the one being
+  edited). **Double-click** one to open it; each keeps its own clips, tracks, markers and playhead. The name above
+  the timeline (and on the AUDIO page) is the open timeline's.
+- **A timeline can go into another one** (drag it from the pool, or right-click > Append): it plays there as a
+  nested timeline, as a compound clip does: double-click to open it inside, Decompose in Place to take its clips out.
+  A timeline never goes inside itself (directly or through another), and a shorter one is cut in the timelines that
+  hold it.
+- **File > Duplicate Timeline** ("Timeline 1 copy"), **Rename Timeline…** and **Delete Timeline** act on the
+  timeline chosen in the pool, else the open one. The last timeline and one used in another can't be deleted (said).
+- Switching timelines is one Undo step; DELIVER renders the open timeline. Projects from earlier versions open with
+  their timeline as Timeline 1.
+- Media pool: an edit that only changes a length or a name keeps what's chosen in the pool.
+
 ## 0.13.0
 
 Resolve's compound clips.

@@ -53,6 +53,9 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   playhead; double-click one to change its words. File > Import Subtitle reads an .srt, Export Subtitle writes one.
   Captions are drawn in the viewer, and DELIVER can leave them out, write them as an .srt beside the file or burn them
   into the picture.
+- **TIMELINES**: several in one project. File > New Timeline (Ctrl+N); timelines show in the media pool, a
+  double-click opens one, and one can be edited into another (it plays nested). Duplicate, Rename and Delete Timeline
+  are in the File menu.
 - **COMPOUND CLIPS**: Timeline > New Compound Clip makes the chosen clips one clip (it plays the same); double-click it
   to edit its inside (the path above the timeline leads back out); Decompose in Place puts its clips back.
 

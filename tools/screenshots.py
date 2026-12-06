@@ -390,6 +390,29 @@ if len(_v1) >= 2:
     w.acts["undo"].trigger()
     w.acts["undo"].trigger()
 
+# TIMELINES: a second timeline, "Social cut", holding Timeline 1 nested; the pool shows both (the open one marked)
+w.answers["timeline_name"] = "Social cut"
+_before = len(w.history.undo_stack)
+w.acts["newtimeline"].trigger()
+w.answers.pop("timeline_name", None)
+w.edit(lambda p: p.place("t1", "v1", None, 0, int(_rate * 2), int(_rate * 11) - 1), "Place")
+w.edit(lambda p: p.place(ids["first_dance.mp4"], None, "a1", 0, 0, int(_rate * 9) - 1), "Place")
+w.tl.fit()
+w.seek(int(_rate * 3))
+app.processEvents()
+w.pool.view.scrollToBottom()
+w._sync()
+app.processEvents()
+w.grab().save(str(out / "15_timelines.png"))
+theme.set_finish("aurora")
+w.restyle()
+app.processEvents()
+w.grab().save(str(out / "15_timelines_aurora.png"))
+theme.set_finish("obsidian")
+w.restyle()
+while len(w.history.undo_stack) > _before:
+    w.acts["undo"].trigger()
+
 # DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
 d = w.deliver

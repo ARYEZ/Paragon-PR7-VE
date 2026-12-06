@@ -43,7 +43,7 @@ def proj(eng, tones):
 
 
 def media_id(p, key):
-    return next(m.id for m in p.media.values() if m.key == key)
+    return next(m.id for m in p.files() if m.key == key)
 
 
 def samples(eng, p, first=0, last=None, channel=0):

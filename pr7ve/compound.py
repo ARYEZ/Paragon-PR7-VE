@@ -26,12 +26,13 @@ from dataclasses import replace
 from .project import Clip, EditError, Media, Project, Track, track_dict, track_from
 
 KIND = "compound"
+NESTED = ("compound", "timeline")          # media whose inside is a timeline (timelines.py: a timeline in another)
 
 
 # ---------------------------------------------------------------------- reading
 def is_compound(p: Project, media_id: str) -> bool:
     m = p.media.get(media_id)
-    return m is not None and m.kind == KIND
+    return m is not None and m.kind in NESTED
 
 
 def tracks_of(p: Project, media_id: str) -> list[Track]:
@@ -66,14 +67,15 @@ def open_media(p: Project) -> list[str]:
 
 
 def check_placeable(p: Project, media_id: str) -> None:
-    for mid in open_media(p):
+    for mid in [p.timeline] + open_media(p):
         if media_id == mid or contains(p, media_id, mid):
             raise EditError(f"{p.media[media_id].name} can't go inside itself")
 
 
 def path(p: Project) -> list[str]:
     """The breadcrumb's names: the timeline, then each compound clip opened inside it."""
-    return [p.name] + [p.media[m].name for m in open_media(p)]
+    first = p.media[p.timeline].name if p.timeline in p.media else p.name
+    return [first] + [p.media[m].name for m in open_media(p)]
 
 
 # ---------------------------------------------------------------------- New Compound Clip
@@ -190,7 +192,7 @@ def decompose(p: Project, clip_id: str) -> list[str]:
 def open_inside(p: Project, media_id: str, at: int = 0) -> None:
     """Edit the compound clip's inside: the timeline becomes its tracks (the outer ones wait in the stack). `at` is
     the playhead to come back to."""
-    if not is_compound(p, media_id):
+    if not is_compound(p, media_id) or media_id not in p.compounds:
         raise EditError("that isn't a compound clip")
     if media_id in open_media(p):
         raise EditError("that compound clip is open already")

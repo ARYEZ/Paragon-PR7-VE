@@ -150,12 +150,15 @@ class ThumbDelegate(QStyledItemDelegate):
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(r, 5, 5)
         self._proxy_badge(p, m, r)
-        if m.kind == "compound":                  # no file to show: the family's gradient and what it is
+        if m.kind in ("compound", "timeline"):    # no file to show: the family's gradient and what it is
             p.setFont(font(9, True))
-            badge = QRectF(r.left() + 4, r.top() + 4, p.fontMetrics().horizontalAdvance("COMPOUND") + 10, 15)
+            word = m.kind.upper()
+            if m.kind == "timeline" and self.pool.project is not None and m.id == self.pool.project.timeline:
+                word = "TIMELINE · OPEN"
+            badge = QRectF(r.left() + 4, r.top() + 4, p.fontMetrics().horizontalAdvance(word) + 10, 15)
             p.fillRect(badge, QColor(0, 0, 0, 150))
             p.setPen(QColor(255, 255, 255))
-            p.drawText(badge, Qt.AlignmentFlag.AlignCenter, "COMPOUND")
+            p.drawText(badge, Qt.AlignmentFlag.AlignCenter, word)
         if not m.still:
             p.setFont(font(10, True))
             badge = QRectF(r.right() - 58, r.bottom() - 18, 54, 15)
@@ -269,11 +272,13 @@ class MediaPool(QWidget):
             if list(project.bins) != shown:
                 self.refresh()                    # another project (Undo) with other bins
                 return
-        now = [(m.id, m.name, m.frames) for m in self._shown()]
-        if now != [(m.id, m.name, m.frames) for m in self.model.items]:
-            self.model.set_items(self._shown())   # the list only: the bins row stays
-        else:
-            self.model.items = self._shown()
+        shown = self._shown()
+        if [m.id for m in shown] != [m.id for m in self.model.items]:
+            self.model.set_items(shown)           # the list only: the bins row stays
+        else:                                     # the same items (a length or a name changed): the selection stays
+            self.model.items = shown
+            if shown:
+                self.model.dataChanged.emit(self.model.index(0), self.model.index(len(shown) - 1))
 
     def show_bin(self, name: str):
         self.bin = name

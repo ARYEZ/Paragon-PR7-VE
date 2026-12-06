@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, Q
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import (__version__, audio, build, compound, edits, finish, markers, mlt, proxies, settings, speed,
-               subtitles, theme, titles, transitions, trims, widgets)
+               subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -213,7 +213,7 @@ class MainWindow(QMainWindow):
         self.pool = MediaPool()
         self.pool.analyser = self.analyser
         self.pool.proxy_state = self.proxy.pool_state
-        self.pool.append.connect(self.append_media)
+        self.pool.append.connect(self.pool_open)
         self.pool.menu.connect(self.proxy.pool_menu)
         self.left.addWidget(self.pool)
         self.effects = EffectsLibrary()
@@ -431,7 +431,12 @@ class MainWindow(QMainWindow):
         self.acts: dict[str, QAction] = {}
         mb = self.menuBar()
         m = mb.addMenu("&File")
-        self._act(m, "New Project", self.new_project, "Ctrl+N", "new")
+        self._act(m, "New Project", self.new_project, None, "new")
+        self._act(m, "New Timeline…", self.new_timeline, "Ctrl+N", "newtimeline")
+        self._act(m, "Duplicate Timeline", self.duplicate_timeline, None, "duplicatetimeline")
+        self._act(m, "Rename Timeline…", self.rename_timeline, None, "renametimeline")
+        self._act(m, "Delete Timeline", self.delete_timeline, None, "deletetimeline")
+        m.addSeparator()
         self._act(m, "Open Project…", self.open_project, "Ctrl+O", "open")
         self._act(m, "Save Project", self.save, "Ctrl+S", "save")
         self._act(m, "Save Project As…", self.save_as, "Ctrl+Shift+S", "saveas")
@@ -670,7 +675,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             old.close()
         build.prune(self.sources, self.timeline)
         self.tl.set_project(self.project)
-        self.pool.follow(self.project)                # compound clips come and go with edits and Undo
+        timelines.sync(self.project)                  # the open timeline's length, for the pool
+        self.pool.follow(self.project)                # compound clips and timelines come and go with edits, Undo
         if hasattr(self, "audio"):
             self.audio.rebuilt()
         if playing:
@@ -1266,10 +1272,64 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if problems:
             self._say("warning", f"{path.name} is written. " + " ".join(problems))
 
+    # ================================================================ timelines (timelines.py)
+    def pool_open(self, media_id: str):
+        """A double-click in the media pool: a timeline opens (Resolve's), anything else goes at the timeline's end."""
+        if self.project.media[media_id].kind == timelines.KIND:
+            self.open_timeline(media_id)
+        else:
+            self.append_media(media_id)
+
+    def _chosen_timeline(self):
+        """The timeline chosen in the media pool, else the open one."""
+        chosen = [m for m in self.pool.selected() if m.kind == timelines.KIND]
+        return chosen[0] if chosen else timelines.current(self.project)
+
+    def _timeline_changed(self, at):
+        self._entered()
+        self.seek(at or 0)
+
+    def new_timeline(self):
+        """File > New Timeline (Ctrl+N): an empty timeline, named, opened."""
+        name = self._ask("timeline_name", timelines._new_name(self.project))
+        if name is None:
+            return
+        at = self.player.position
+        if self.edit(lambda p: timelines.new(p, str(name), at), "New timeline"):
+            self._timeline_changed(0)
+
+    def open_timeline(self, media_id: str):
+        at = self.player.position
+        if media_id == self.project.timeline and not self.project.stack:
+            return
+        back = []
+        if self.edit(lambda p: back.append(timelines.switch(p, media_id, at)), "Open timeline"):
+            self._timeline_changed(back[0])
+
+    def duplicate_timeline(self):
+        m = self._chosen_timeline()
+        self.edit(lambda p: timelines.duplicate(p, m.id), "Duplicate timeline")
+
+    def rename_timeline(self):
+        m = self._chosen_timeline()
+        name = self._ask("timeline_name", m.name)
+        if name is None or str(name).strip() == m.name:
+            return
+        self.edit(lambda p: timelines.rename(p, m.id, str(name)), "Rename timeline")
+        self._sync()
+
+    def delete_timeline(self):
+        m = self._chosen_timeline()
+        at = self.player.position
+        was_open = m.id == self.project.timeline
+        back = []
+        if self.edit(lambda p: back.append(timelines.delete(p, m.id, at)), "Delete timeline") and was_open:
+            self._timeline_changed(back[0])
+
     # ================================================================ compound clips (compound.py)
     def breadcrumb(self) -> str:
-        """TIMELINE 1 › COMPOUND CLIP 1: every name but the last is a link back to it."""
-        names = ["TIMELINE 1"] + [self.project.media[m].name.upper() for m in compound.open_media(self.project)]
+        """TIMELINE 1 › COMPOUND CLIP 1 (the open timeline's name first): every name but the last is a link back."""
+        names = [n.upper() for n in compound.path(self.project)]
         if len(names) == 1:
             return names[0]
         dim_colour = theme.TEXT_DIM
@@ -2124,6 +2184,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             name = self.project.name + (".srt" if payload == "ST1" else f" - {payload}.srt")
             return QFileDialog.getSaveFileName(self, "Export subtitle", os.path.join(folder, name),
                                                "SubRip subtitles (*.srt)")[0]
+        if kind == "timeline_name":
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getText(self, "Timeline", "TIMELINE NAME", text=payload)
+            return value if ok else None
         if kind == "compound_name":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "New compound clip", "COMPOUND CLIP NAME", text=payload)

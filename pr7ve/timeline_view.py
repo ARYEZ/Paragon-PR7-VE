@@ -690,7 +690,7 @@ class TimelineView(QWidget):
         if e.position().y() < RULER:
             return
         t, c, part = self.hit(e.position())
-        if c is not None and self.project.media[c.media].kind == "compound":
+        if c is not None and self.project.media[c.media].kind in ("compound", "timeline"):
             self.selected = {c.id}
             self.selection_changed.emit()
             self.open_compound.emit(c.id)

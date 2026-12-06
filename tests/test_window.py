@@ -30,7 +30,7 @@ def px(win, frame, x=None, y=None):
 def test_import_append_and_the_viewer(win, media):
     added = win.import_media([str(media["bands"]), str(media["red"])])
     assert [m.name for m in added] == ["bands.mp4", "red.mp4"]
-    assert win.pool.model.rowCount() == 2
+    assert win.pool.model.rowCount() == 3                              # the two and Timeline 1
     assert not win.analyser.thumbs["m1"].isNull() and len(win.analyser.peaks["m1"]) == 100
     assert max(win.analyser.peaks["m1"]) > 0.1
     win.append_media("m1")
@@ -124,7 +124,7 @@ def test_save_and_open(win, media, tmp_path):
     win.answers["save_path"] = str(tmp_path / "wedding")
     assert win.save()
     saved = tmp_path / ("wedding" + SUFFIX)
-    assert json.loads(saved.read_text())["media"][0]["path"] == str(media["bands"])
+    assert json.loads(saved.read_text())["media"][1]["path"] == str(media["bands"])
     assert not win.modified and win.windowTitle().startswith("wedding ")
     win.new_project()
     assert win.project.length == 0

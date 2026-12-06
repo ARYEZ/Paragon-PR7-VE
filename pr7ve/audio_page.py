@@ -1128,7 +1128,8 @@ class AudioPage(QWidget):
         v.setContentsMargins(10, 8, 10, 8)
         v.setSpacing(6)
         bar = QHBoxLayout()
-        bar.addWidget(heading("Timeline 1"))
+        self.tl_heading = heading("Timeline 1")
+        bar.addWidget(self.tl_heading)
         self.tl_info = dim()
         bar.addWidget(self.tl_info)
         bar.addStretch(1)
@@ -1345,6 +1346,8 @@ class AudioPage(QWidget):
             self.clip_info.setText("")
 
     def rebuilt(self):
+        from . import compound
+        self.tl_heading.setText(compound.path(self.win.project)[-1])       # the timeline (or compound clip) shown
         self.tl.set_project(self.win.project)
         self.fill()
 

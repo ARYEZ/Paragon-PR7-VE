@@ -125,7 +125,7 @@ def test_open_close_follows_the_inside(eng, proj):
     v, _a = compound.make(proj, [proj.ids["a"], proj.ids["r"]])                     # 60 frames
     mid = v.media
     compound.open_inside(proj, mid, at=42)
-    assert compound.path(proj) == ["Untitled", "Compound Clip 1"]
+    assert compound.path(proj) == ["Timeline 1", "Compound Clip 1"]
     assert proj.length == 60 and [t.name for t in proj.tracks] == ["V1", "A1"]
     assert close_to(frame(eng, proj, 45), RED)                                       # the viewer plays the inside
     red = proj.track("v1").clips[1]
@@ -168,7 +168,7 @@ def test_compound_inside_compound_and_loops(eng, proj):
     assert close_to(frame(eng, proj, 10), band(30)) and close_to(frame(eng, proj, 45), RED)
     compound.open_inside(proj, outer_v.media)
     compound.open_inside(proj, proj.track("v1").clips[1].media)
-    assert compound.path(proj) == ["Untitled", "Compound Clip 2", "Compound Clip 1"]
+    assert compound.path(proj) == ["Timeline 1", "Compound Clip 2", "Compound Clip 1"]
     for mid in (inner_v.media, outer_v.media):
         with pytest.raises(EditError, match="inside itself"):
             proj.place(mid, "v1", None, 100)

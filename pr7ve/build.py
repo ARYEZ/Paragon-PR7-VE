@@ -109,7 +109,7 @@ class Timeline:
     def source(self, media_id: str, kind: str) -> mlt.Producer:
         """One producer per media, track kind and file: the video one decodes no sound, the audio one no pictures."""
         m = self.project.media[media_id]
-        if m.kind == "compound":
+        if m.kind in ("compound", "timeline"):
             return self.compound_source(media_id)
         path = self.path(media_id, kind)
         key = (media_id, kind) if path == m.path else (media_id, kind, "proxy", path)
