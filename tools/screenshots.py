@@ -252,6 +252,34 @@ w.restyle()
 w.choose_transition(None)
 w.show_left("MEDIA POOL")
 
+# PROXIES: B_ROLL's proxy made for real (DNxHR LB, a Proxy folder beside it) and playing in the viewer; first_dance's
+# being made (a job shown part way); the media pool's badges and the status line
+from pr7ve import proxies  # noqa: E402
+w.proxy.queue.sync = True
+w.proxy.generate([ids["B_ROLL_0031.mp4"]])
+app.processEvents()
+fd = w.project.media[ids["first_dance.mp4"]]
+busy = proxies.Job(fd.id, fd.name, fd.path, str(proxies.target(fd.path)), 320, 180, (25, 1), frames=fd.frames,
+                   state="making", done=int(fd.frames * 0.42))
+w.proxy.queue.jobs.append(busy)
+w.tl.selected = set(w.project.linked([w.project.video_tracks()[1].clips[0].id]))
+w._selection_changed()
+w.tl.selected.clear()
+w._selection_changed()
+w.seek(80)
+w.pool.view.scrollToBottom()                     # the two clips with proxies
+app.processEvents()
+w._sync()
+app.processEvents()                              # the viewer note's label takes its new width
+w.grab().save(str(out / "9_proxies.png"))
+theme.set_finish("aurora")
+w.restyle()
+app.processEvents()
+w.grab().save(str(out / "9_proxies_aurora.png"))
+theme.set_finish("obsidian")
+w.restyle()
+w.proxy.queue.jobs.remove(busy)
+
 # DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
 d = w.deliver

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.0
+
+Proxies, as Resolve's Proxy Media.
+
+- **Generate Proxy Media** from the media pool's right-click menu: small, easy-to-play copies made in the background
+  (one at a time), in **DNxHR LB** (.mov, the default), **ProRes 422 Proxy** or **H.264**, at **auto** (halved until
+  540 lines or fewer), original, half, quarter, eighth or sixteenth size. They go in a **Proxy** folder beside the
+  media (Resolve's place), or a folder you choose in **Proxy Settings**; where the media's folder can't be written,
+  PR7-VE's own Proxy folder.
+- **Link Proxy Media** (a file you already have; it must be the same clip, the same length), **Unlink**, **Delete**.
+  Proxies already in the usual places are linked by themselves on import and on opening a project.
+- **Playback > Proxy Handling**: prefer proxies, prefer camera originals (proxies only while an original is offline),
+  or off. A clip whose original is offline still plays from its proxy, sound included.
+- **DELIVER** renders the camera originals; tick **Use proxy media** for a quick draft. Originals that are offline are
+  rendered from their proxies, and the job says so.
+- The pool shows **PROXY**, **PROXY 42 %** with a bar while one is made, **PROXY · WAITING** and **PROXY OFFLINE**; the
+  status line counts them; the viewer says **PROXY · 960 × 540** when the picture comes from a proxy.
+- Linking and unlinking proxies isn't an edit: Undo leaves the links alone.
+
 ## 0.7.0
 
 Transitions, as Resolve's Video and Audio Transitions.

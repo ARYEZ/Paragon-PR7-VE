@@ -149,13 +149,28 @@ def selftest(out: str) -> int:
         near = all(all(abs(a - b) <= 40 for a, b in zip(colours[k], want[k])) for k in colours)
         codec = back["meta.media.0.codec.name"]
         back.close()
+        # a proxy in the default format (DNxHR LB) made by the bundled engine, linked, and played in its place
+        w.proxy.queue.sync = True
+        w.proxy.generate(["m1"])
+        app.processEvents()
+        m1 = w.project.media["m1"]
+        proxy = {"linked": bool(m1.proxy), "file": os.path.basename(m1.proxy)}
+        if m1.proxy:
+            pb = eng.media(m1.proxy)
+            proxy.update(codec=pb["meta.media.0.codec.name"], frames=pb.length,
+                         colour=list(pb.picture(45).pixel(160, 90)[:3]))
+            pb.close()
+            proxy["colour_ok"] = all(abs(a - b) <= 40 for a, b in zip(proxy["colour"], sample.band(45)))
+            proxy["playing"] = w.proxy.viewer_note(45).startswith("PROXY")
+        proxy_ok = proxy.get("codec") == "dnxhd" and proxy.get("frames") == 100 and proxy.get("colour_ok") and \
+            proxy.get("playing")
         eng.close()
         w.grab()
         result = {"version": __version__, "engine": str(mlt.engine_dir() or "system"), "clips": clips,
                   "added": added, "job": job.state if job else None, "note": job.note if job else "",
                   "frames": frames, "codec": codec, "colours": colours, "expected": want, "colours_ok": near,
-                  "fonts": "Inter" in QFontDatabase.families(),
-                  "ok": added and frames == 60 and near and clips == 3 and codec == "hevc"}
+                  "fonts": "Inter" in QFontDatabase.families(), "proxy": proxy,
+                  "ok": bool(added and frames == 60 and near and clips == 3 and codec == "hevc" and proxy_ok)}
         w.close()
     except Exception as e:  # noqa: BLE001 - reported in the output
         import traceback

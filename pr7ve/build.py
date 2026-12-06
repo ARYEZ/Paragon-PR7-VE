@@ -1,7 +1,8 @@
 """A project turned into MLT's timeline (no Qt).
 
 The tractor's tracks, bottom to top: black (so gaps are black, not MLT's white blanks), the video tracks V1, V2 ...,
-then the audio tracks. Each video track is composited onto the result below it (`affine`, which honours a clip's
+then the audio tracks. Media with a proxy in use (`proxies`: media id -> file, proxies.chosen) play their pictures
+from it; sound stays the original's unless the original is offline. Each video track is composited onto the result below it (`affine`, which honours a clip's
 transparency, size and position); each audio track is mixed in (`mix`, summed).
 
 Every clip is its own small playlist holding the cut of its media, with the clip's filters (transform, grade, volume,
@@ -60,9 +61,12 @@ def still(engine: mlt.Engine, path: str) -> mlt.Producer:
 
 
 def prune(sources: dict, timeline: "Timeline") -> None:
-    """Close the title pictures `timeline` doesn't use (each edit of a title's text or look makes a new one).
+    """Close the title pictures `timeline` doesn't use (each edit of a title's text or look makes a new one) and the
+    proxies it doesn't play from (a proxy unlinked, deleted or handling switched: Windows won't delete an open file).
     Call it after the previous build was closed."""
     for key in [k for k in sources if k[0] == "title" and k not in timeline.title_keys]:
+        sources.pop(key).close()
+    for key in [k for k in sources if "proxy" in k and k not in timeline.proxy_keys]:
         sources.pop(key).close()
 
 
@@ -71,8 +75,9 @@ class Timeline:
     read twice, the media producers are kept in `sources` between builds)."""
 
     def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None, ungraded=(),
-                 meter=False):
+                 meter=False, proxies: dict | None = None):
         self.engine, self.project = engine, project
+        self.proxies = dict(proxies or {})
         self.meter = meter
         self.loudness = None              # MAIN's loudness_meter (meter=True)
         self.track_index: dict[str, int] = {}     # track id -> its index in the tractor (frame levels)
@@ -81,18 +86,31 @@ class Timeline:
         self.problems: list[str] = []     # what couldn't be applied (a LUT file gone)
         self.made: list = []              # everything this build made (not the shared sources): closed with it
         self.title_keys: set = set()      # the title pictures this build uses (`prune` closes the others)
+        self.proxy_keys: set = set()      # the proxy producers it uses (likewise)
         self.producer = self._build()
 
     @property
     def length(self) -> int:
         return self.project.length
 
+    def path(self, media_id: str, kind: str) -> str:
+        """The file a track kind reads `media_id` from: its proxy for pictures when one's in use, and for sound too
+        when the original is offline (proxies carry the sound)."""
+        m = self.project.media[media_id]
+        proxy = self.proxies.get(media_id)
+        if proxy and (kind == "video" or not Path(m.path).exists()):
+            return proxy
+        return m.path
+
     def source(self, media_id: str, kind: str) -> mlt.Producer:
-        """One producer per media and track kind: the video one decodes no sound, the audio one no pictures."""
-        key = (media_id, kind)
+        """One producer per media, track kind and file: the video one decodes no sound, the audio one no pictures."""
+        path = self.path(media_id, kind)
+        m = self.project.media[media_id]
+        key = (media_id, kind) if path == m.path else (media_id, kind, "proxy", path)
+        if path != m.path:
+            self.proxy_keys.add(key)
         if key not in self.sources:
-            m = self.project.media[media_id]
-            p = still(self.engine, m.path) if m.still else self.engine.media(m.path)
+            p = still(self.engine, m.path) if m.still else self.engine.media(path)
             if kind == "video" and m.audio:
                 p["audio_index"] = -1
             if kind == "audio" and m.video:
@@ -153,10 +171,13 @@ class Timeline:
         """The media at a speed: MLT's timewarp producer (frame n shows source n x speed; backwards, n shows what frame
         length-1-n shows forwards), one per media, kind, speed and pitch, kept with the sources."""
         pitch = bool(pitch) and kind == "audio" and abs(pct) != 100
-        key = (media_id, kind, float(pct), pitch)
+        path = self.path(media_id, kind)
+        m = self.project.media[media_id]
+        key = (media_id, kind, float(pct), pitch) + (() if path == m.path else ("proxy", path))
+        if path != m.path:
+            self.proxy_keys.add(key)
         if key not in self.sources:
-            m = self.project.media[media_id]
-            p = self.engine.media(f"timewarp:{pct / 100:g}:{m.path}")
+            p = self.engine.media(f"timewarp:{pct / 100:g}:{path}")
             if kind == "video" and m.audio:
                 p["audio_index"] = -1
             if kind == "audio" and m.video:

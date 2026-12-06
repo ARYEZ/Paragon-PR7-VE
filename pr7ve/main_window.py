@@ -16,7 +16,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import __version__, audio, build, finish, mlt, settings, speed, theme, titles, transitions, widgets
+from . import __version__, audio, build, finish, mlt, proxies, settings, speed, theme, titles, transitions, widgets
 from . import keys as keyframes
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -25,6 +25,7 @@ from .effects import EffectsLibrary
 from .inspector import Inspector
 from .player import Player, Scrubber, Viewer
 from .pool import Analyser, MediaPool
+from .proxy_ui import ProxyManager
 from .project import SUFFIX, TITLE_NAMES, EditError, History, Project
 from .timeline_view import ORANGE, TimelineView, timecode
 from .deliver import output_size as deliver_size
@@ -114,6 +115,8 @@ class MainWindow(QMainWindow):
         self.analyser.changed = lambda _id: (self.pool.view.viewport().update(), self.tl.update())
         self._dragging_knob = False
         self.ripple_speed = settings.get_bool("speed_ripple", True)     # Resolve's Ripple Sequence for speed changes
+        self.links_changed = False              # proxy links changed since the last save (they're not Undo steps)
+        self.proxy = ProxyManager(self)
         self.resize(1640, 1000)
         self._build()
         self._menus()
@@ -203,7 +206,9 @@ class MainWindow(QMainWindow):
         self.left = QStackedWidget()
         self.pool = MediaPool()
         self.pool.analyser = self.analyser
+        self.pool.proxy_state = self.proxy.pool_state
         self.pool.append.connect(self.append_media)
+        self.pool.menu.connect(self.proxy.pool_menu)
         self.left.addWidget(self.pool)
         self.effects = EffectsLibrary()
         self.effects.place.connect(self.place_title)
@@ -479,6 +484,16 @@ class MainWindow(QMainWindow):
         self._act(m, "Mark Out", lambda: self.mark(1), "O", "markout")
         self._act(m, "Clear In and Out", self.clear_marks, "Alt+X", "clearmarks")
         self._act(m, "Loop", self.toggle_loop, "Ctrl+/", "loop", True)
+        m.addSeparator()
+        pm = m.addMenu("Proxy Handling")              # Resolve's Playback > Proxy Handling
+        group = QActionGroup(self)
+        self.proxy_acts = {}
+        for key, name in proxies.MODES.items():
+            a = self._act(pm, name, lambda k=key: self.proxy.set_mode(k), None, "proxy_" + key, True)
+            a.setChecked(key == self.proxy.mode)
+            group.addAction(a)
+            self.proxy_acts[key] = a
+        self._act(m, "Proxy Settings…", self.proxy.settings_dialog, None, "proxysettings")
         m = mb.addMenu("&Color")
         self._act(m, "Copy Grade", lambda: self.page == "COLOR" and self.color.copy_grade(), "Ctrl+C", "copygrade")
         self._act(m, "Paste Grade", lambda: self.page == "COLOR" and self.color.paste_grade(), "Ctrl+V", "pastegrade")
@@ -576,6 +591,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.pool.set_project(p)
         if hasattr(self, "deliver"):
             self.deliver.project_changed()
+        self.links_changed = False
+        self.proxy.auto_link()                        # proxies already made (Proxy folders): linked quietly
         self._rebuild()
         self.player.seek(0)
         self.tl.fit()
@@ -587,7 +604,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         old = self.timeline
         if self.loudness_meter is None:
             self.loudness_meter = self.engine.filter("loudness_meter", calc_range=1, calc_true_peak=1)
-        self.timeline = build.Timeline(self.engine, self.project, self.sources, meter=self.loudness_meter)
+        self.timeline = build.Timeline(self.engine, self.project, self.sources, meter=self.loudness_meter,
+                                       proxies=self.proxy.in_use())
         self.player.set_producer(self.timeline.producer, self.project.length)
         if hasattr(self, "color"):
             self.color.rebuilt()                      # the real frame replaces the COLOR page's preview
@@ -630,7 +648,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
 
     @property
     def modified(self) -> bool:
-        return len(self.history.undo_stack) != self.saved_at
+        return len(self.history.undo_stack) != self.saved_at or self.links_changed
 
     # ================================================================ files
     def new_project(self):
@@ -663,6 +681,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._say("error", f"PR7-VE couldn't save {self.path.name}: {e}")
             return False
         self.saved_at = len(self.history.undo_stack)
+        self.links_changed = False
         settings.set("folder", str(self.path.parent))
         self._sync()
         return True
@@ -703,6 +722,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 for path, i in info.items():
                     added.append(p.add_media(path, i))
             self.edit(add, "Import media")
+            if self.proxy.auto_link():
+                self.links_changed = True
+                self._rebuild()
             for m in added:
                 self.analyser.add(m)
             self.pool.set_project(self.project)
@@ -1454,7 +1476,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                                  ("   OUT " + timecode(b, p.rate) if b is not None else ""))
         clips = sum(1 for t in p.tracks for c in t.clips if not p.is_title(c))
         n_titles = sum(1 for t in p.tracks for c in t.clips if p.is_title(c))
-        rendering = self.deliver.status()
+        rendering = self.deliver.status() or self.proxy.status()
         count = f"{len(p.files())} MEDIA · {clips} CLIP{'S' if clips != 1 else ''}"
         if n_titles:
             count += f" · {n_titles} TITLE{'S' if n_titles != 1 else ''}"
@@ -1502,6 +1524,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self.status_right.setText(f"PLAYBACK {p.rate:g} FPS" + (f" · {self.player.speed:+g}×"
                                                                          if self.player.speed else ""))
                 self.viewer_info.setText("")
+            note = self.proxy.viewer_note(self.player.position)    # what plays from a proxy, whatever else is said
+            if note:
+                said = self.viewer_info.text()
+                self.viewer_info.setText(f"{said} · {note}" if said else note)
 
     # ================================================================ asking
     def _ask(self, kind: str, payload=None):
@@ -1580,6 +1606,37 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             menu.addSeparator()
             acts[menu.addAction("DELETE")] = "delete"
             return acts.get(menu.exec(payload["where"]))
+        if kind == "pool_menu":                      # the media pool's right-click menu (Resolve's)
+            from PySide6.QtWidgets import QMenu
+            menu = QMenu(self)
+            acts = {menu.addAction("APPEND TO END OF TIMELINE"): "append"}
+            menu.addSeparator()
+            for key, label, on in (("generate", "GENERATE PROXY MEDIA", payload["usable"]),
+                                   ("link", "LINK PROXY MEDIA…", payload["one"]),
+                                   ("unlink", "UNLINK PROXY MEDIA", payload["linked"]),
+                                   ("delete", "DELETE PROXY MEDIA", payload["linked"]),
+                                   ("stop", "STOP PROXY GENERATION", payload["busy"])):
+                a = menu.addAction(label)
+                a.setEnabled(on)
+                acts[a] = key
+            menu.addSeparator()
+            acts[menu.addAction("PROXY SETTINGS…")] = "settings"
+            return acts.get(menu.exec(payload["where"]))
+        if kind == "proxy_file":
+            folder = str(proxies.beside(payload.path)) if proxies.beside(payload.path).is_dir() else \
+                str(Path(payload.path).parent)
+            return QFileDialog.getOpenFileName(self, f"Link proxy media to {payload.name}", folder, MEDIA_FILTER)[0]
+        if kind in ("proxy_replace", "proxy_delete"):
+            names = "\n".join(payload[:12]) + ("\n…" if len(payload) > 12 else "")
+            text = ("These clips have proxies already. Make them again?\n\n" if kind == "proxy_replace" else
+                    "Delete these clips' proxy files? (The camera originals stay.)\n\n") + names
+            box = QMessageBox(QMessageBox.Icon.Question, "PR7-VE", text,
+                              QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+            return box.exec() == QMessageBox.StandardButton.Yes
+        if kind == "proxy_settings":
+            from .proxy_ui import ProxySettingsDialog
+            d = ProxySettingsDialog(self, payload)
+            return d.values() if d.exec() else None
         if kind == "transition_duration":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getInt(self, "Change duration", "FRAMES", int(payload), 2, 100000)
@@ -1649,5 +1706,6 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             e.ignore()
             return
         self.deliver.queue.stop()
+        self.proxy.queue.stop()                       # a half-made proxy's part file goes
         self.player.stop()
         super().closeEvent(e)

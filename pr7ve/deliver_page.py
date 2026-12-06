@@ -234,6 +234,9 @@ class DeliverPage(QWidget):
         self.open_after = QCheckBox("Open in PR7-M when done")
         self.open_after.toggled.connect(lambda on: self._set(open_after=on))
         v.addWidget(self.open_after)
+        self.use_proxies = QCheckBox("Use proxy media")       # Resolve's: off renders the camera originals
+        self.use_proxies.toggled.connect(lambda on: self._set(use_proxies=on))
+        v.addWidget(self.use_proxies)
         v.addStretch(1)
         self.add_key = QPushButton("ADD TO RENDER QUEUE")
         self.add_key.setObjectName("primary")
@@ -302,6 +305,7 @@ class DeliverPage(QWidget):
         self.quality.set_value(51 - s.quality)
         (self.range_inout if s.range == "inout" else self.range_all).setChecked(True)
         self.open_after.setChecked(s.open_after)
+        self.use_proxies.setChecked(s.use_proxies)
         name = deliver.preset_of(s)
         for n, k in self.preset_keys.items():
             k.setChecked(n == name)

@@ -149,6 +149,7 @@ class ThumbDelegate(QStyledItemDelegate):
             p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2.5))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(r, 5, 5)
+        self._proxy_badge(p, m, r)
         if not m.still:
             p.setFont(font(10, True))
             badge = QRectF(r.right() - 58, r.bottom() - 18, 54, 15)
@@ -163,15 +164,43 @@ class ThumbDelegate(QStyledItemDelegate):
         p.restore()
 
 
+    def _proxy_badge(self, p, m, r: QRectF):
+        """The clip's proxy, top left: PROXY (linked), PROXY OFFLINE (linked, file gone), PROXY 42 % with a bar along
+        the bottom (being made), PROXY · WAITING (queued)."""
+        state, frac = self.pool.proxy_state(m) if self.pool.proxy_state else ("", 0.0)
+        if not state:
+            return
+        text = {"linked": "PROXY", "offline": "PROXY OFFLINE", "waiting": "PROXY · WAITING",
+                "making": f"PROXY {int(round(frac * 100))} %"}[state]
+        p.setFont(font(9, True))
+        w = p.fontMetrics().horizontalAdvance(text) + 10
+        chip = QRectF(r.left() + 4, r.top() + 4, w, 14)
+        p.setPen(Qt.PenStyle.NoPen)
+        if state == "linked":
+            p.setBrush(theme.family_gradient(chip.left(), 0, chip.right(), 0))
+        else:
+            p.setBrush(QColor(0, 0, 0, 170))
+        p.drawRoundedRect(chip, 3, 3)
+        p.setPen(QColor(255, 255, 255) if state != "offline" else QColor("#F4B49A"))
+        p.drawText(chip, Qt.AlignmentFlag.AlignCenter, text)
+        if state == "making":
+            bar = QRectF(r.left(), r.bottom() - 3, r.width(), 3)
+            p.fillRect(bar, QColor(0, 0, 0, 150))
+            done = QRectF(bar.left(), bar.top(), bar.width() * frac, bar.height())
+            p.fillRect(done, theme.family_gradient(done.left(), 0, bar.right(), 0))
+
+
 class MediaPool(QWidget):
     append = Signal(str)          # double-clicked: append this media at the timeline's end
     import_media = Signal()
+    menu = Signal(object)         # right-click: the global QPoint (the window's proxy menu)
 
     def __init__(self, fps: float = 25):
         super().__init__()
         self.fps = fps
         self.project = None
         self.analyser: Analyser | None = None
+        self.proxy_state = None       # media -> (state, fraction): the window's ProxyManager.pool_state
         self.bin = "MASTER"
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
@@ -191,6 +220,8 @@ class MediaPool(QWidget):
         self.view.setSelectionMode(QListView.SelectionMode.ExtendedSelection)
         self.view.setModel(self.model)
         self.view.setItemDelegate(ThumbDelegate(self))
+        self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.view.customContextMenuRequested.connect(self._menu)
         self.view.doubleClicked.connect(lambda i: self.append.emit(i.data(Qt.ItemDataRole.UserRole).id))
         v.addWidget(self.view, 1)
 
@@ -221,6 +252,13 @@ class MediaPool(QWidget):
     def show_bin(self, name: str):
         self.bin = name
         self.refresh()
+
+    def _menu(self, pos):
+        i = self.view.indexAt(pos)
+        if i.isValid() and not self.view.selectionModel().isSelected(i):
+            self.view.selectionModel().select(i, self.view.selectionModel().SelectionFlag.ClearAndSelect)
+        if self.selected():
+            self.menu.emit(self.view.viewport().mapToGlobal(pos))
 
     def selected(self) -> list:
         return [i.data(Qt.ItemDataRole.UserRole) for i in self.view.selectedIndexes()]

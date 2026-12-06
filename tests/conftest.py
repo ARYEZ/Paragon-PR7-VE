@@ -14,6 +14,7 @@ os.environ["PARAGON_FAMILY_FILE"] = os.path.join(tempfile.mkdtemp(prefix="family
 os.environ["PR7VE_LUTS"] = tempfile.mkdtemp(prefix="pr7ve-luts-")                 # grade files never in the real temp folder
 os.environ["PR7VE_TITLES"] = tempfile.mkdtemp(prefix="pr7ve-titles-")             # title pictures too
 os.environ["PR7VE_LUMAS"] = tempfile.mkdtemp(prefix="pr7ve-lumas-")             # and wipe maps
+os.environ["PR7VE_PROXIES"] = tempfile.mkdtemp(prefix="pr7ve-proxies-")         # and proxies that can't go beside
 
 from pr7ve import mlt  # noqa: E402
 from pr7ve.sample import band  # noqa: E402,F401  (the tests import it from here)

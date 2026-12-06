@@ -98,6 +98,7 @@ class Media:
     still: bool = False            # a picture: any length
     bin: str = "MASTER"
     kind: str = "file"             # "title": the built-in title media (no file; not in the media pool)
+    proxy: str = ""                # its proxy file (proxies.py), "" = none linked
 
 
 @dataclass
@@ -805,6 +806,15 @@ class History:
         self.undo_stack: list[dict] = []
         self.redo_stack: list[dict] = []
 
+    @staticmethod
+    def _keep_proxies(old: Project, new: Project) -> Project:
+        """Proxy links follow the files on disk, not the edits: Undo / Redo keep today's links (an undone import or
+        trim shouldn't unlink a proxy made since)."""
+        for mid, m in new.media.items():
+            if mid in old.media:
+                m.proxy = old.media[mid].proxy
+        return new
+
     def before(self) -> None:
         self.undo_stack.append(self.project.to_dict())
         del self.undo_stack[:-self.LIMIT]
@@ -814,12 +824,12 @@ class History:
         if not self.undo_stack:
             return None
         self.redo_stack.append(self.project.to_dict())
-        self.project = Project.from_dict(self.undo_stack.pop())
+        self.project = self._keep_proxies(self.project, Project.from_dict(self.undo_stack.pop()))
         return self.project
 
     def redo(self) -> Project | None:
         if not self.redo_stack:
             return None
         self.undo_stack.append(self.project.to_dict())
-        self.project = Project.from_dict(self.redo_stack.pop())
+        self.project = self._keep_proxies(self.project, Project.from_dict(self.redo_stack.pop()))
         return self.project

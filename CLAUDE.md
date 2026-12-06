@@ -106,6 +106,20 @@ writes Python; explain the why.
   `tr_selected`, end drags; `transition_panel.py` (the inspector's TRANSITION section); `MainWindow.add_transition`
   (Ctrl+T both, Alt+T video, Shift+T audio: the Timeline menu's mnemonic is "T&imeline" so Alt+T isn't eaten),
   `transition_menu` (`_ask("transition_menu")`, `"transition_duration"`), `tr_clipboard`.
+- **Proxies**: `pr7ve/proxies.py` (no Qt): Resolve 18's place, a `Proxy` folder beside the media (`beside`), else the
+  `proxy_folder` setting, else PR7VE_PROXIES / LOCALAPPDATA\Paragon\PR7-VE\Proxy with hashed names (`writable` probes for
+  real); formats DNxHR LB .mov (default), ProRes 422 Proxy, H.264 all-intra; sizes auto (halve to <= 540 lines) / half
+  ... sixteenth, even; sound copied as PCM. `make` writes `<stem>.part<ext>` then os.replace, its own `mlt.Engine`
+  (closed after). **FFmpeg's dnxhd refuses frames under 256 x 120 and MLT then segfaults**: `at_least` grows the size.
+  `fits` = same frame count (`TOLERANCE`); `link_found` links what's already there (import, open). `Queue` (one at a
+  time on a thread, `sync` in tests). `Media.proxy` = the link, **kept out of Undo** (`History._keep_proxies`), marks
+  the project changed (`links_changed`). `chosen(project, mode)`: prefer / originals (proxy only while the original is
+  offline) / off (setting `proxy_handling`, Playback > Proxy Handling). build.py: `Timeline(proxies=)` reads the proxy
+  for picture (and sound when the original is offline); its producers' keys hold "proxy" + the path and `prune` closes
+  the ones a build doesn't use (Windows won't delete an open file). DELIVER renders originals unless `use_proxies`.
+  Window: `proxy_ui.ProxyManager` (pool menu via `_ask("pool_menu")`, `proxy_file` / `proxy_replace` /
+  `proxy_delete` / `proxy_settings`), the pool's badges (`ThumbDelegate._proxy_badge`), the status line, the viewer
+  note "PROXY · w × h". Selftest makes a real DNxHR proxy and reads a frame back.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

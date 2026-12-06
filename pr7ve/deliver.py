@@ -52,6 +52,8 @@ class Settings:
     quality: int = 18                 # CRF / CQ: lower is better; ProRes ignores it
     range: str = "all"                # "all" | "inout"
     open_after: bool = False
+    use_proxies: bool = False         # Resolve's "Use proxy media": off = the camera originals (proxies only stand in
+                                      # for originals that are offline, and the job says so)
 
     @property
     def ext(self) -> str:
@@ -293,7 +295,12 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
     tl = None
     job.state, job.started, job.done = "rendering", time.monotonic(), 0
     try:
-        tl = build.Timeline(eng, project)
+        from . import proxies
+        used = proxies.chosen(project, "prefer" if s.use_proxies else "originals")
+        if used and not s.use_proxies:
+            names = ", ".join(project.media[m].name for m in used)
+            job.note = (job.note + " " if job.note else "") + f"From proxies (originals offline): {names}."
+        tl = build.Timeline(eng, project, proxies=used)
         tl.producer.set_range(job.first, job.last)
 
         def step(done, total):
