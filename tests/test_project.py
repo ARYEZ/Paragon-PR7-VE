@@ -116,7 +116,7 @@ def test_dissolve_needs_handles(p):
     with pytest.raises(EditError):
         p.set_dissolve(a.id, 10)                        # nothing before it
     with pytest.raises(EditError):
-        p.set_dissolve(p.track("a1").clips[0].id, 10)   # sound has no dissolves here
+        p.set_dissolve(p.track("a1").clips[0].id, 10)   # sound too: nothing before it
 
 
 def test_locked_track(p):

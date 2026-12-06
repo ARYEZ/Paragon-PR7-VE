@@ -5,8 +5,10 @@ Positions are frames. A clip shows its source from `src_in` to `src_out` (both i
 overwrite edit), trimming or splitting the clips it lands on. A video clip and its own sound are two clips with the
 same `link`, so selecting, moving, splitting or deleting one does the same to the other (linked selection).
 
-A dissolve belongs to the clip that comes in (`dissolve` frames, centred on the cut). It needs half its length of
-spare source ("handles") past each side of the cut, as in Resolve; `dissolve()` shortens it to what's there.
+A transition belongs to the clip that comes in (`dissolve` frames; what it is in the clip's `tr_*` props, see
+transitions.py), on video and audio tracks alike. It sits centred on the cut, or starts or ends on it (`tr_align`), and
+needs that much spare source ("handles") past the cut on each side, as in Resolve; `transition_span` shortens it to
+what's there.
 
 The window snapshots `to_dict()` before every edit for Undo, and saves the same dict as the .pr7ve file.
 """
@@ -21,6 +23,7 @@ from pathlib import Path
 
 from . import keys as keyframes
 from . import speed as retiming
+from . import transitions
 
 VERSION = 1
 SUFFIX = ".pr7ve"
@@ -75,6 +78,8 @@ TITLE_NAMES = {"text": "Text", "scroll": "Scroll", "lower_left": "Lower third ·
 TITLE_MEDIA = "title"            # the built-in media every title clip uses (a picture with no file: any length)
 # a clip's speed (speed.py: the retime map is props["retime"]); pitch = keep the sound's pitch (Pitch Correction)
 SPEED = {"pitch": True}
+# a clip's transition in from the clip before it (transitions.py)
+TRANSITION = transitions.DEFAULTS
 GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1.0), "offset": (0.0, 0.0, 0.0),
          "contrast": 1.0, "pivot": 0.435, "saturation": 1.0, "temperature": 0.0, "tint": 0.0,
          "curve_y": (), "curve_r": (), "curve_g": (), "curve_b": (), "lut": ""}
@@ -103,7 +108,7 @@ class Clip:
     src_in: int
     src_out: int
     link: str | None = None
-    dissolve: int = 0              # frames of cross dissolve from the clip before (video tracks)
+    dissolve: int = 0              # frames of transition from the clip before (the name from 0.1's cross dissolve)
     props: dict = field(default_factory=dict)
 
     @property
@@ -115,7 +120,7 @@ class Clip:
         return self.start + self.frames
 
     def get(self, key):
-        for table in (TRANSFORM, SOUND, GRADE, TITLE, SPEED):
+        for table in (TRANSFORM, SOUND, GRADE, TITLE, SPEED, TRANSITION):
             if key in table:
                 return self.props.get(key, table[key])
         return self.props.get(key)
@@ -532,32 +537,73 @@ class Project:
             if not all_after:
                 return joins
 
-    def set_dissolve(self, clip_id: str, frames: int) -> int:
-        """A cross dissolve into this clip from the one before it (they must touch). Shortened to the handles both
-        have; returns the length set (0 = none possible)."""
+    def set_transition(self, clip_id: str, frames: int | None = None, **options) -> int:
+        """A transition into this clip from the one before it (they must touch): `frames` long (None keeps the length)
+        and `options` = tr_* props (kind, align, ease, angle, feather, color, reverse). Shortened to the handles both
+        clips have; returns the length it can have (0 = none possible)."""
         t, c = self.find(clip_id)
-        if t.kind != "video":
-            raise EditError("dissolves are on video tracks")
-        prev = [x for x in t.clips if x.end == c.start]
-        if not prev:
+        self._writable(t)
+        if not [x for x in t.clips if x.end == c.start]:
             raise EditError("the clip doesn't touch one before it")
-        c.dissolve = max(0, frames)
-        c.dissolve = self.dissolve_frames(t, c)
+        checked = {}
+        for k, v in options.items():
+            k = k if k.startswith("tr_") else "tr_" + k
+            if k not in TRANSITION:
+                raise EditError(f"unknown transition setting {k}")
+            if k == "tr_kind" and v not in (transitions.AUDIO_KINDS if t.kind == "audio" else transitions.KINDS):
+                raise EditError(f"{v} isn't a transition for {t.kind} tracks")
+            if k == "tr_align" and v not in transitions.ALIGNS:
+                raise EditError(f"unknown alignment {v}")
+            if k == "tr_ease" and v not in transitions.EASES:
+                raise EditError(f"unknown ease {v}")
+            if k == "tr_feather":
+                v = max(0.0, min(100.0, float(v)))
+            if k == "tr_angle":
+                v = float(v) % 360
+            if k == "tr_color" and not (isinstance(v, str) and len(v) == 7 and v.startswith("#")):
+                raise EditError(f"{v} isn't a colour")
+            if k == "tr_reverse":
+                v = bool(v)
+            checked[k] = v
+        c.props.update(checked)
+        if frames is not None:
+            c.dissolve = max(0, int(frames))
+        before, after = self.transition_span(t, c)
+        c.dissolve = before + after
         return c.dissolve
 
-    def dissolve_frames(self, t: Track, c: Clip) -> int:
-        """The dissolve into `c` as it can be made now (after other edits it may have shrunk or gone): an even
-        length, half on each side of the cut, within both clips' spare source."""
-        if not c.dissolve or t.kind != "video":
-            return 0
+    def set_dissolve(self, clip_id: str, frames: int) -> int:
+        """A transition `frames` long into this clip (its own kind, a cross dissolve unless set otherwise)."""
+        return self.set_transition(clip_id, frames)
+
+    def remove_transition(self, clip_id: str) -> None:
+        t, c = self.find(clip_id)
+        self._writable(t)
+        c.dissolve = 0
+
+    def transition_span(self, t: Track, c: Clip) -> tuple[int, int]:
+        """The transition into `c` as it can be made now (after other edits it may have shrunk or gone): (frames
+        before the cut, frames after it). Each side lies in one clip's half (so a clip's two transitions never meet)
+        and within the spare source past the cut: the clip going out plays on past it, the one coming in starts early."""
+        if not c.dissolve:
+            return 0, 0
         prev = [x for x in t.clips if x.end == c.start]
         if not prev:
-            return 0
+            return 0, 0
         a = prev[0]
         ma, mb = self.media[a.media], self.media[c.media]
         room_a = 10 ** 6 if ma.still else self.span(a) - 1 - a.src_out     # source left after the cut
         room_b = 10 ** 6 if mb.still else c.src_in                          # source before the cut
-        return 2 * max(0, min(c.dissolve // 2, room_a, room_b, a.frames // 2, c.frames // 2))
+        align = c.get("tr_align")
+        before, after = transitions.split(align, c.dissolve)
+        if align not in ("start", "end"):
+            h = max(0, min(before, room_a, room_b, a.frames // 2, c.frames // 2))
+            return h, h
+        return max(0, min(before, room_b, a.frames // 2)), max(0, min(after, room_a, c.frames // 2))
+
+    def dissolve_frames(self, t: Track, c: Clip) -> int:
+        """The transition's whole length as it can be made now."""
+        return sum(self.transition_span(t, c))
 
     def set_props(self, clip_ids, **props) -> None:
         for i in clip_ids:

@@ -8,14 +8,17 @@ Every clip is its own small playlist holding the cut of its media, with the clip
 pan) attached to that playlist. That wrapper is what keeps the filters through a dissolve: MLT's `mlt_playlist_mix`
 re-cuts the two clips from their parent producers, which would drop filters attached to the cuts themselves.
 
-A dissolve of L frames is centred on the cut (Resolve's default): the clip before runs L/2 frames past the cut, the
-clip after starts L/2 frames early, and `mlt_playlist_mix` overlaps the two, so the timeline keeps its length.
+A transition of L frames (transitions.py) sits around the cut: the clip before runs `after` frames past the cut, the
+clip after starts `before` frames early (before + after = L; half each when centred), and `mlt_playlist_mix` overlaps
+the two through the transition's MLT service (`mix_transition`), so the timeline keeps its length. Kinds that move or
+fade one side on its own (push, dip, the audio cross fades) add filters to that clip's wrapper (`out_filters` on the
+clip going out, `in_filters` on the one coming in).
 """
 from __future__ import annotations
 
 from pathlib import Path
 
-from . import audio, grade, keys, mlt, speed
+from . import audio, grade, keys, mlt, speed, transitions
 from .project import MAIN, MIX, SOUND, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
@@ -265,6 +268,7 @@ class Timeline:
                                                 else f"{-t['rotation']:g}")     # Resolve's angle turns anticlockwise
                 f["transition.distort"] = 0
                 f["transition.fill"] = 1
+                f["transition.repeat_off"] = 1        # after the last key: stay (MLT's default plays the keys back)
                 out.append(f)
             if keys.animated(clip, "opacity"):
                 out.append(eng.filter("brightness", level=1,
@@ -345,13 +349,23 @@ class Timeline:
         for i, c in enumerate(clips):
             if c.start > cursor:
                 pl.gap(c.start - cursor)
-            head = self.project.dissolve_frames(track, c) // 2
+            before, after = self.project.transition_span(track, c)
             nxt = clips[i + 1] if i + 1 < len(clips) else None
-            tail = self.project.dissolve_frames(track, nxt) // 2 if nxt and nxt.start == c.end else 0
-            pl.append(self._clip(track, c, head, tail))
-            if head:
-                pl.dissolve(pl.count - 2, head * 2)
-                self.made.append(pl.keep[-1])          # the luma transition
+            nb, na = self.project.transition_span(track, nxt) if nxt and nxt.start == c.end else (0, 0)
+            wrap = self._clip(track, c, before, na)
+            extra = []
+            if before + after:
+                extra += self.in_filters(track, c, before + after)
+            if nb + na:                                # the next clip's transition starts nb frames before our end
+                extra += self.out_filters(track, nxt, before + c.frames - nb, nb + na)
+            for f in extra:
+                wrap.attach(f)
+                self.made.append(f)
+            pl.append(wrap)
+            if before + after:
+                tr = self.mix_transition(track, c, before + after)
+                pl.mix(pl.count - 2, before + after, tr)
+                self.made.append(tr)
             cursor = c.end
         # 1 = no picture, 2 = no sound, 3 = neither: each track carries only its own kind
         if track.kind == "video":
@@ -364,6 +378,77 @@ class Timeline:
                     self.made.append(f)
         pl["hide"] = hide
         return pl
+
+    # ------------------------------------------------------------------------------------------- transitions
+    def _rect(self, x: float = 0.0, y: float = 0.0, o: float = 1.0) -> str:
+        return f"{x:g} {y:g} {self.engine.width} {self.engine.height} {o:g}"
+
+    def _affine(self, background: str, rect: str):
+        f = self.engine.filter("affine", background=background)
+        f["transition.rect"] = rect
+        f["transition.distort"] = 0
+        f["transition.fill"] = 1
+        f["transition.repeat_off"] = 1
+        return f
+
+    def mix_transition(self, track, c, n: int):
+        """The MLT transition `mlt_playlist_mix` runs over the n overlapping frames (A = the clip going out)."""
+        eng = self.engine
+        if track.kind == "audio":
+            return eng.transition("mix", start=1, sum=1)       # both sides added; their levels are in the filters
+        kind, how = transitions.kind_of(c, False), c.get("tr_ease")
+        op = keys.MLT_OP.get(how, "")
+        if kind in transitions.WIPES:
+            return eng.transition("luma", transitions.map_file(kind, c.get("tr_angle"), how, c.get("tr_reverse")),
+                                  softness=f"{c.get('tr_feather') / 100:g}")
+        if kind in transitions.MOVES:
+            angle = c.get("tr_angle") + (180 if c.get("tr_reverse") else 0)
+            dx, dy = transitions.offset(angle)
+            rect = f"0{op}={self._rect(dx * eng.width, dy * eng.height)};{n - 1}={self._rect()}"
+            return eng.transition("affine", rect=rect, fill=1, distort=0, repeat_off=1)
+        if kind == "dissolve" and how != "linear":            # luma's dissolve is a straight line: fade B in
+            rect = f"0{op}={self._rect(o=0)};{n - 1}={self._rect()}"
+            return eng.transition("affine", rect=rect, fill=1, distort=0, repeat_off=1)
+        return eng.transition("luma")
+
+    def out_filters(self, track, c, first: int, n: int) -> list:
+        """What the clip going out needs for the transition into `c`, which starts at `first` in its wrapper."""
+        eng, kind = self.engine, transitions.kind_of(c, track.kind == "audio")
+        if track.kind == "audio":
+            return [eng.filter("volume", level=self._levels(kind, first, n, 0))]
+        op = keys.MLT_OP.get(c.get("tr_ease"), "")
+        if kind == "dip":
+            rect = f"{first}{op}={self._rect()};{first + n // 2}={self._rect(o=0)}"
+            return [self._affine("color:" + c.get("tr_color"), rect)]
+        if kind == "push":
+            angle = c.get("tr_angle") + (180 if c.get("tr_reverse") else 0)
+            dx, dy = transitions.offset(angle)
+            rect = f"{first}{op}={self._rect()};{first + n - 1}={self._rect(-dx * eng.width, -dy * eng.height)}"
+            return [self._affine("color:#00000000", rect)]
+        return []
+
+    def in_filters(self, track, c, n: int) -> list:
+        """What the clip coming in needs for its own transition (its first n frames in its wrapper)."""
+        eng, kind = self.engine, transitions.kind_of(c, track.kind == "audio")
+        if track.kind == "audio":
+            return [eng.filter("volume", level=self._levels(kind, 0, n, 1))]
+        if kind == "dip":
+            op = keys.MLT_OP.get(c.get("tr_ease"), "")
+            rect = f"{n // 2}{op}={self._rect(o=0)};{n - 1}={self._rect()}"
+            return [self._affine("color:" + c.get("tr_color"), rect)]
+        return []
+
+    @staticmethod
+    def _levels(kind: str, first: int, n: int, side: int) -> str:
+        """A volume filter's keys (dB, a key a frame) for one side of an audio cross fade over n frames from `first`,
+        at full level outside it."""
+        out = [] if first == 0 else [f"{first - 1}=0"]
+        for i in range(n):
+            g = transitions.gains(kind, (i + 0.5) / n)[side]
+            out.append(f"{first + i}={transitions.db(g):.3f}")
+        if side == 1:
+            out.append(f"{first + n}=0")
+        return ";".join(out)
 
     def mixer(self, track) -> list:
         """An audio track's strip: EQ (SoX), compressor, fader, pan, then its meter."""

@@ -413,9 +413,14 @@ class Playlist(Producer):
 
     def dissolve(self, clip_index: int, frames: int):
         """Cross dissolve from clip `clip_index` into the next one, `frames` long (the two overlap)."""
-        luma = self.engine.transition("luma")
-        _lib.mlt_playlist_mix(self._pl, clip_index, frames, luma.handle)
-        self.keep.append(luma)
+        self.mix(clip_index, frames, self.engine.transition("luma"))
+
+    def mix(self, clip_index: int, frames: int, transition: Service):
+        """Clip `clip_index` into the next one through `transition`, `frames` long: the last `frames` of the first and
+        the first `frames` of the second overlap (the playlist gets that much shorter), the transition running from
+        the first one's picture / sound (its A) to the second's (B)."""
+        _lib.mlt_playlist_mix(self._pl, clip_index, frames, transition.handle)
+        self.keep.append(transition)
 
     def repeat(self, clip_index: int, times: int):
         """Play clip `clip_index` `times` times over (its own frames again each time)."""

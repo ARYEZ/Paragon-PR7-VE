@@ -1,0 +1,160 @@
+"""Transitions (Resolve's Video and Audio Transitions), no Qt, no MLT.
+
+A transition belongs to the clip that comes in: `Clip.dissolve` is its length in frames (the name stays from 0.1's
+cross dissolve, so older projects open unchanged) and the clip's `tr_*` props say what it is (`DEFAULTS`). Its
+**alignment** says where it sits on the cut (`split`): centred (half before, half after), starting on the edit (all
+after: the clip going out runs on past the cut) or ending on it (all before: the clip coming in starts early). Either
+way it needs that much spare source ("handles") on each clip; `Project.transition_span` shortens it to what's there.
+
+How build.py plays each kind (all MLT, nothing drawn by us):
+- wipes (`WIPES`): MLT's `luma` transition with a greyscale map (`map_file`): a pixel turns to the new shot once the
+  transition's progress passes its grey. The map holds the wipe's shape; easing is built into its greys (`luma_map`:
+  a pixel switches at the time the eased progress reaches its place), feather is `luma`'s softness.
+- cross dissolve: `luma` with no map (linear), or an eased `affine` transition fading the new shot's opacity in.
+- dip to colour: each clip fades into the colour over its half (an `affine` filter over a colour background), the two
+  dissolved at the middle where both are the colour.
+- push / slide: an `affine` transition moving the new shot in from the side `angle` points to (`offset`); push also
+  moves the old shot out the other way (an `affine` filter on its tail).
+- audio cross fades (`AUDIO_KINDS`): `mix` (sum) with each side's level following `gains` (+3 dB = equal power, no dip
+  in loudness; 0 dB = linear; -3 dB = a dip in the middle).
+"""
+from __future__ import annotations
+
+import hashlib
+import math
+import os
+import tempfile
+
+import numpy as np
+
+from . import keys
+
+KINDS = {"dissolve": "Cross Dissolve", "dip": "Dip to Color", "edge": "Edge Wipe", "clock": "Clock Wipe",
+         "iris": "Iris", "barn": "Barn Door", "push": "Push", "slide": "Slide"}
+AUDIO_KINDS = {"+3": "Cross Fade +3 dB", "0": "Cross Fade 0 dB", "-3": "Cross Fade -3 dB"}
+WIPES = ("edge", "clock", "iris", "barn")
+MOVES = ("push", "slide")
+ALIGNS = ("start", "center", "end")
+ALIGN_NAMES = {"start": "Start on edit", "center": "Center on edit", "end": "End on edit"}
+EASES = keys.EASES
+DEFAULTS = {"tr_kind": "dissolve", "tr_align": "center", "tr_ease": "linear", "tr_angle": 0.0, "tr_feather": 0.0,
+            "tr_color": "#000000", "tr_reverse": False}
+AUDIO_DEFAULT = "+3"
+MAP_SIZE = (640, 360)            # luma scales a map to the frame
+MAP_VERSION = 1                  # bump when the maps change (cached by content)
+SILENT_DB = -90.0
+
+
+def kind_of(clip, audio: bool) -> str:
+    """The transition's kind for a clip on a video (`audio` False) or audio track; unknown kinds fall back."""
+    k = str(clip.props.get("tr_kind") or "")
+    if audio:
+        return k if k in AUDIO_KINDS else AUDIO_DEFAULT
+    return k if k in KINDS else "dissolve"
+
+
+def name(kind: str) -> str:
+    return KINDS.get(kind) or AUDIO_KINDS.get(kind) or kind
+
+
+def split(align: str, frames: int) -> tuple[int, int]:
+    """(frames before the cut, frames after it) for a transition `frames` long."""
+    if align == "start":
+        return 0, frames
+    if align == "end":
+        return frames, 0
+    return frames // 2, frames // 2
+
+
+def ease(t: float, how: str) -> float:
+    return keys.eased(max(0.0, min(1.0, t)), how if how in EASES else "linear")
+
+
+# ------------------------------------------------------------------------------------------------- wipes (luma maps)
+def _shape(kind: str, angle: float, w: int, h: int) -> np.ndarray:
+    """Where each pixel lies along the wipe, 0 (turns first) .. 1 (last)."""
+    y, x = np.mgrid[0:h, 0:w].astype(np.float64)
+    x = (x + 0.5) / w - 0.5                       # centred, in picture units (the map is stretched to the frame)
+    y = (y + 0.5) / h - 0.5
+    if kind == "edge":                            # a straight edge travelling towards `angle` (0 = to the right)
+        a = math.radians(angle)
+        d = x * math.cos(a) - y * math.sin(a)     # screen y points down: an angle goes counter-clockwise
+        reach = (abs(math.cos(a)) + abs(math.sin(a))) / 2
+        v = (d + reach) / (2 * reach)
+    elif kind == "clock":                         # a hand sweeping clockwise from `angle` (0 = twelve o'clock)
+        v = ((np.degrees(np.arctan2(x, -y)) - angle) % 360) / 360
+    elif kind == "iris":                          # a circle opening from the centre
+        r = np.hypot(x * 16 / 9, y)
+        v = r / r.max()
+    elif kind == "barn":                          # two doors opening from the middle
+        v = np.abs(x) / 0.5
+    else:
+        raise ValueError(kind)
+    return np.clip(v, 0.0, 1.0)
+
+
+def luma_map(kind: str, angle: float = 0.0, how: str = "linear", reverse: bool = False,
+             size: tuple[int, int] = MAP_SIZE) -> np.ndarray:
+    """The map's greys (0..1). A pixel at place v along the wipe should turn when the eased progress reaches v, i.e.
+    at time t with ease(t) = v: its grey is that t (found on a fine table, the eases being monotone). Reverse runs the
+    wipe from the other end."""
+    v = _shape(kind, angle, *size)
+    if reverse:
+        v = 1.0 - v
+    if how and how != "linear":
+        ts = np.linspace(0.0, 1.0, 4097)
+        es = np.array([ease(t, how) for t in ts])
+        v = np.interp(v, es, ts)
+    return v
+
+
+def _cache_dir() -> str:
+    d = os.environ.get("PR7VE_LUMAS") or os.path.join(tempfile.gettempdir(), "pr7ve-lumas")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def map_file(kind: str, angle: float = 0.0, how: str = "linear", reverse: bool = False) -> str:
+    """The map as a 16-bit PGM (luma reads those natively, 65536 greys: smooth edges), cached by what it holds."""
+    key = f"{MAP_VERSION}|{kind}|{angle:g}|{how}|{bool(reverse)}|{MAP_SIZE}"
+    path = os.path.join(_cache_dir(), hashlib.sha1(key.encode()).hexdigest()[:16] + ".pgm")
+    if not os.path.exists(path):
+        v = luma_map(kind, angle, how, reverse)
+        data = np.round(v * 65535).astype(">u2")
+        w, h = MAP_SIZE
+        tmp = path + f".{os.getpid()}.part"
+        with open(tmp, "wb") as f:
+            f.write(f"P5\n{w} {h}\n65535\n".encode("ascii"))
+            f.write(data.tobytes())
+        os.replace(tmp, path)
+    return path
+
+
+# ------------------------------------------------------------------------------------------------- moves and fades
+def offset(angle: float) -> tuple[float, float]:
+    """Where the new shot comes from for push / slide, in frames (x right, y down): `angle` 0 = it comes in from the
+    right and travels left, 90 = from the bottom, 180 = from the left, 270 = from the top."""
+    a = math.radians(angle)
+    dx, dy = math.cos(a), math.sin(a)
+    m = max(abs(dx), abs(dy))                     # a diagonal comes in from a corner, not past it
+    return dx / m, dy / m
+
+
+def opacity_keys(frames: int, how: str, start: float, end: float, first: int = 0) -> list[tuple[int, float]]:
+    """(frame, value) every frame from `first` over `frames`, eased from `start` to `end`."""
+    n = max(1, frames - 1)
+    return [(first + i, start + (end - start) * ease(i / n, how)) for i in range(frames)]
+
+
+def gains(kind: str, t: float) -> tuple[float, float]:
+    """(old clip, new clip) amplitude at `t` through an audio cross fade."""
+    t = max(0.0, min(1.0, t))
+    if kind == "0":
+        return 1 - t, t
+    if kind == "-3":
+        return (1 - t) ** 2, t ** 2
+    return math.cos(t * math.pi / 2), math.sin(t * math.pi / 2)
+
+
+def db(g: float) -> float:
+    return SILENT_DB if g <= 1e-5 else max(SILENT_DB, 20 * math.log10(g))
