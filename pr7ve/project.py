@@ -97,7 +97,7 @@ class Media:
     audio: bool = True
     still: bool = False            # a picture: any length
     bin: str = "MASTER"
-    kind: str = "file"             # "title": the built-in title media (no file; not in the media pool)
+    kind: str = "file"             # "title" / "subtitle": built-in (no file; not in the pool); "compound": compound.py
     proxy: str = ""                # its proxy file (proxies.py), "" = none linked
 
 
@@ -167,6 +167,10 @@ class Project:
         self.tracks: list[Track] = [Track("v1", "video", "V1"), Track("a1", "audio", "A1")]
         self.markers: dict[int, str] = {}
         self.main: dict = {}                       # the MAIN bus (MAIN's keys; missing = the default)
+        # compound clips (compound.py): media id -> {"tracks": [track dicts], "markers": {...}}; `stack` = the
+        # timelines a compound clip was opened from, outermost first: [{"media", "tracks", "markers", "at"}]
+        self.compounds: dict[str, dict] = {}
+        self.stack: list[dict] = []
         self._ids = itertools.count(1)
 
     def main_get(self, key):
@@ -179,8 +183,21 @@ class Project:
             # (links too: after Undo or Open the count starts again, and a link name used twice would tie
             # separate pieces together, so a click on one selected, moved or deleted the others)
             if i not in self.media and not any(i in (c.id, c.link) for t in self.tracks for c in t.clips) \
-                    and not any(i == t.id for t in self.tracks):
+                    and not any(i == t.id for t in self.tracks) and i not in self._stored_ids():
                 return i
+
+    def _stored_ids(self) -> set:
+        """Ids in the tracks kept as dicts (compound clips' insides, the timelines a compound was opened from): a
+        new id must not meet them when they come back (Decompose in Place, closing a compound clip)."""
+        if not self.compounds and not self.stack:
+            return set()
+        out = set()
+        for d in list(self.compounds.values()) + self.stack:
+            for t in d["tracks"]:
+                out.add(t["id"])
+                for c in t["clips"]:
+                    out.update((c["id"], c.get("link")))
+        return out
 
     @property
     def rate(self) -> float:
@@ -287,8 +304,12 @@ class Project:
         return retiming.total(c, m.frames) if retiming.retimed(c) else m.frames
 
     def files(self) -> list[Media]:
-        """The media the pool shows (not the built-in title media)."""
+        """The media files (not the built-in title media, not compound clips)."""
         return [m for m in self.media.values() if m.kind == "file"]
+
+    def pool_items(self) -> list[Media]:
+        """What the media pool shows: the files and the compound clips."""
+        return [m for m in self.media.values() if m.kind in ("file", "compound")]
 
     # ------------------------------------------------------------------ a clip's sound after an edit
     @staticmethod
@@ -340,6 +361,9 @@ class Project:
               src_in: int = 0, src_out: int | None = None) -> list[Clip]:
         """Put a media clip on the timeline (overwrite edit); its picture and sound are linked."""
         m = self.media[media_id]
+        if m.kind == "compound":
+            from . import compound
+            compound.check_placeable(self, media_id)
         if src_out is None:
             src_out = m.frames - 1
         if not (0 <= src_in <= src_out) or (not m.still and src_out >= m.frames):
@@ -665,6 +689,8 @@ class Project:
             self._writable(t)
             if self.media[c.media].still:
                 raise EditError("a picture or a title has no speed to change")
+            if self.media[c.media].kind == "compound":
+                raise EditError("a compound clip's speed can't change: change its clips' speed inside it")
         fn = self.RETIME_OPS[op]
         before = {c.id: (copy.deepcopy(c.props), c.src_in, c.src_out) for _t, c in group}
         grew = 0
@@ -688,6 +714,8 @@ class Project:
             self._writable(t)
             if self.media[c.media].still:
                 raise EditError("a picture or a title has no speed to change")
+            if self.media[c.media].kind == "compound":
+                raise EditError("a compound clip's speed can't change: change its clips' speed inside it")
         before = {c.id: (copy.deepcopy(c.props), c.src_in, c.src_out) for _t, c in group}
         grew = 0
         for t, c in group:
@@ -752,8 +780,8 @@ class Project:
                 "fps": list(self.fps), "bins": list(self.bins), "markers": {str(k): v for k, v in self.markers.items()},
                 "main": dict(self.main),
                 "media": [asdict(m) for m in self.media.values()],
-                "tracks": [{"id": t.id, "kind": t.kind, "name": t.name, "hidden": t.hidden, "locked": t.locked,
-                            "props": dict(t.props), "clips": [asdict(c) for c in t.clips]} for t in self.tracks]}
+                "tracks": [track_dict(t) for t in self.tracks],
+                "compounds": copy.deepcopy(self.compounds), "stack": copy.deepcopy(self.stack)}
 
     @classmethod
     def from_dict(cls, d: dict) -> "Project":
@@ -763,26 +791,10 @@ class Project:
         p.bins = list(d.get("bins", ["MASTER"]))
         p.markers = {int(k): v for k, v in d.get("markers", {}).items()}
         p.media = {m["id"]: Media(**m) for m in d["media"]}
-        p.tracks = []
-        for t in d["tracks"]:
-            clips = []
-            for c in t["clips"]:
-                c = dict(c)
-                props = c.pop("props", {})
-                for k in ("lift", "gamma", "gain", "offset"):
-                    if k in props:
-                        props[k] = tuple(props[k])
-                for k in ("points", "curve_y", "curve_r", "curve_g", "curve_b"):
-                    if k in props:
-                        props[k] = tuple(tuple(x) for x in props[k])
-                if "retime" in props:
-                    props["retime"] = tuple(tuple(x) for x in props["retime"])
-                if "keys" in props:
-                    props["keys"] = {p: tuple(tuple(x) for x in ks) for p, ks in props["keys"].items()}
-                clips.append(Clip(**c, props=props))
-            p.tracks.append(Track(t["id"], t["kind"], t["name"], clips, t.get("hidden", False), t.get("locked", False),
-                                  dict(t.get("props", {}))))
+        p.tracks = [track_from(t) for t in d["tracks"]]
         p.main = dict(d.get("main", {}))
+        p.compounds = copy.deepcopy(d.get("compounds", {}))
+        p.stack = copy.deepcopy(d.get("stack", []))
         return p
 
     def save(self, path) -> None:
@@ -795,6 +807,32 @@ class Project:
     @classmethod
     def load(cls, path) -> "Project":
         return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+def track_dict(t: Track) -> dict:
+    """A track as the .pr7ve file (and Undo, and a compound clip's insides) keep it."""
+    return {"id": t.id, "kind": t.kind, "name": t.name, "hidden": t.hidden, "locked": t.locked,
+            "props": copy.deepcopy(t.props), "clips": [copy.deepcopy(asdict(c)) for c in t.clips]}
+
+
+def track_from(t: dict) -> Track:
+    clips = []
+    for c in t["clips"]:
+        c = copy.deepcopy(c)
+        props = c.pop("props", {})
+        for k in ("lift", "gamma", "gain", "offset"):
+            if k in props:
+                props[k] = tuple(props[k])
+        for k in ("points", "curve_y", "curve_r", "curve_g", "curve_b"):
+            if k in props:
+                props[k] = tuple(tuple(x) for x in props[k])
+        if "retime" in props:
+            props["retime"] = tuple(tuple(x) for x in props["retime"])
+        if "keys" in props:
+            props["keys"] = {p: tuple(tuple(x) for x in ks) for p, ks in props["keys"].items()}
+        clips.append(Clip(**c, props=props))
+    return Track(t["id"], t["kind"], t["name"], clips, t.get("hidden", False), t.get("locked", False),
+                 dict(t.get("props", {})))
 
 
 class History:

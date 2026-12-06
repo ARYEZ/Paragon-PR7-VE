@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.13.0
+
+Resolve's compound clips.
+
+- **Timeline > New Compound Clip** turns the chosen clips (and their linked sound) into one clip, from the first chosen
+  frame to the last, named "Compound Clip 1" or what you type. It plays exactly as before: gaps, layers and sound are
+  kept inside. A clip left between the chosen ones, captions and locked tracks are refused, with the reason said.
+- A compound clip is an ordinary clip: move, trim, blade, transitions, its own transform and grade, Undo. It shows in
+  the media pool with a **COMPOUND** badge and can be placed again from there (but never inside itself).
+- **Double-click** it (or Timeline > Open in Timeline) to edit its inside on the timeline; the name above the timeline
+  becomes a path ("TIMELINE 1 > ARRIVAL"): click a name, or Timeline > Back to Parent Timeline, to go back out. The
+  playhead stays on the same picture both ways. A longer or shorter inside changes the compound clip's length; clips
+  of it that ran past the new end are cut there.
+- **Timeline > Decompose in Place** puts the clips inside back on the timeline where the compound clip is, cut to the
+  part it showed, on its track and the ones above (sound: below), adding tracks when needed.
+- Compound clips can hold compound clips. Saving, Undo and DELIVER work with one open (DELIVER renders the whole
+  timeline).
+- Media pool: refilling it after an edit no longer leaves an old bin button over the list.
+
 ## 0.12.0
 
 Resolve's subtitles.

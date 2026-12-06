@@ -110,6 +110,9 @@ def describe(s: Settings, project: Project) -> str:
 
 def problem(s: Settings, project: Project, marks=(None, None)) -> str | None:
     """Why these settings can't be rendered (shown before the job goes in the queue), or None."""
+    if project.stack:
+        from . import compound
+        project = compound.outermost(project)
     if not s.name.strip():
         return "Give the file a name."
     if any(c in s.name for c in '<>:"/\\|?*'):
@@ -272,6 +275,9 @@ _ids = _counter()
 
 
 def make_job(project: Project, s: Settings, marks=(None, None)) -> Job:
+    if project.stack:                              # a compound clip open in the editor: the whole timeline renders
+        from . import compound
+        project = compound.outermost(project)
     first, last = frame_range(s, project, marks)
     return Job(replace(s), project.to_dict(), first, last, s.path.name, describe(s, project))
 

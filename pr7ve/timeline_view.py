@@ -74,6 +74,7 @@ class TimelineView(QWidget):
     seek = Signal(int)
     edit_title = Signal(str)                 # a title clip double-clicked: edit its text
     edit_caption = Signal(str)               # a caption double-clicked: edit its words
+    open_compound = Signal(str)              # a compound clip double-clicked: open it in the timeline
     key_menu = Signal(str, object, int, object)   # right-click on a key: clip id, its params, frame in the clip, QPoint
     speed_menu = Signal(str, int, object)    # a click on a speed segment: clip id, a timeline frame in it, global QPoint
     transition_menu = Signal(str, object)    # right-click on a transition: the clip it goes into, global QPoint
@@ -689,7 +690,11 @@ class TimelineView(QWidget):
         if e.position().y() < RULER:
             return
         t, c, part = self.hit(e.position())
-        if c is not None and t.kind == "subtitle":
+        if c is not None and self.project.media[c.media].kind == "compound":
+            self.selected = {c.id}
+            self.selection_changed.emit()
+            self.open_compound.emit(c.id)
+        elif c is not None and t.kind == "subtitle":
             self.selected = {c.id}
             self.selection_changed.emit()
             self.edit_caption.emit(c.id)

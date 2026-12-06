@@ -160,6 +160,16 @@ writes Python; explain the why.
   (the viewer, DELIVER's "burn"). DELIVER `Settings.subtitles` off / file / burn: "file" writes `subtitle_files` after
   os.replace. Window: lanes on top (`lanes()`), `_caption` painting, double-click -> `edit_caption` (`_ask("caption")`;
   cancelling a just-added one undoes it), File > Import / Export Subtitle, Timeline > Add Subtitle Track / Add Subtitle.
+- **Compound clips**: `pr7ve/compound.py` (no Qt, no MLT). Media kind "compound", its inside in
+  `project.compounds[mid]` = {"tracks": [track dicts], "markers"}; `pool_items()` = files + compounds. `make` (linked
+  clips too; refuses captions, locked tracks, an unchosen clip between), `decompose` (blades the inside at the shown
+  range, new ids, inner track n -> outer base+n), `open_inside` / `close`: the project's tracks / markers are swapped
+  with the inside and the outer ones wait in `project.stack` (saved, part of Undo), so every edit works inside unchanged;
+  `close` writes back, sets the length and `fit`s clips past the new end (here, in compounds, in the stack).
+  `check_placeable` (no loops; `place` calls it). build.py plays one as a nested Timeline (`nested=`; a loop plays black
+  and is a problem); DELIVER renders `compound.outermost`. Speed is refused on a compound clip. Window: Timeline menu
+  (newcompound / opencompound / decompose / closecompound), `tl.open_compound` on double-click, `breadcrumb()` links in
+  `tl_name`, `pool.follow` after each rebuild (the list only; a bins row is rebuilt only for other bins).
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

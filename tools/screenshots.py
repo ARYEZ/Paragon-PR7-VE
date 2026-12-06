@@ -363,6 +363,33 @@ theme.set_finish("obsidian")
 w.restyle()
 w.edit(lambda p: p.tracks.remove(subtitles.tracks(p)[0]), "Remove subtitles")
 
+# COMPOUND CLIPS: the first two clips as one compound clip, opened: the breadcrumb, its inside on the timeline, the
+# pool's COMPOUND badge
+from pr7ve import compound  # noqa: E402
+_v1 = w.project.video_tracks()[0].clips
+if len(_v1) >= 2:
+    w.tl.selected = {_v1[0].id, _v1[1].id}
+    w.answers["compound_name"] = "Arrival"
+    w.acts["newcompound"].trigger()
+    w.answers.pop("compound_name", None)
+    w.seek(int(_rate * 1))
+    w.acts["opencompound"].trigger()
+    app.processEvents()
+    w.pool.view.scrollToBottom()
+    w._sync()
+    app.processEvents()
+    w.grab().save(str(out / "14_compound.png"))
+    theme.set_finish("aurora")
+    w.restyle()
+    app.processEvents()
+    w.grab().save(str(out / "14_compound_aurora.png"))
+    theme.set_finish("obsidian")
+    w.restyle()
+    w.acts["closecompound"].trigger()
+    w.acts["undo"].trigger()
+    w.acts["undo"].trigger()
+    w.acts["undo"].trigger()
+
 # DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
 d = w.deliver

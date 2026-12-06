@@ -150,6 +150,12 @@ class ThumbDelegate(QStyledItemDelegate):
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(r, 5, 5)
         self._proxy_badge(p, m, r)
+        if m.kind == "compound":                  # no file to show: the family's gradient and what it is
+            p.setFont(font(9, True))
+            badge = QRectF(r.left() + 4, r.top() + 4, p.fontMetrics().horizontalAdvance("COMPOUND") + 10, 15)
+            p.fillRect(badge, QColor(0, 0, 0, 150))
+            p.setPen(QColor(255, 255, 255))
+            p.drawText(badge, Qt.AlignmentFlag.AlignCenter, "COMPOUND")
         if not m.still:
             p.setFont(font(10, True))
             badge = QRectF(r.right() - 58, r.bottom() - 18, 54, 15)
@@ -236,6 +242,7 @@ class MediaPool(QWidget):
         while self.bins_row.count():
             w = self.bins_row.takeAt(0).widget()
             if w:
+                w.hide()                          # gone now: deleteLater waits for the event loop
                 w.deleteLater()
         for b in self.project.bins:
             k = QPushButton(b)
@@ -246,8 +253,27 @@ class MediaPool(QWidget):
             k.clicked.connect(lambda _=False, b=b: self.show_bin(b))
             self.bins_row.addWidget(k)
         self.bins_row.addStretch(1)
-        shown = [m for m in self.project.files() if self.bin == "MASTER" or m.bin == self.bin]
-        self.model.set_items(shown)
+        self.model.set_items(self._shown())
+
+    def _shown(self) -> list:
+        return [m for m in self.project.pool_items() if self.bin == "MASTER" or m.bin == self.bin]
+
+    def follow(self, project):
+        """After an edit or Undo: the project's media again, refilled only when what's shown changed (a refill loses
+        the pool's selection, which F9 ... F12 use)."""
+        if project is not self.project:
+            self.project = project
+            if self.bin not in project.bins:
+                self.bin = "MASTER"
+            shown = [b.text() for b in self.findChildren(QPushButton, "bin") if not b.isHidden()]
+            if list(project.bins) != shown:
+                self.refresh()                    # another project (Undo) with other bins
+                return
+        now = [(m.id, m.name, m.frames) for m in self._shown()]
+        if now != [(m.id, m.name, m.frames) for m in self.model.items]:
+            self.model.set_items(self._shown())   # the list only: the bins row stays
+        else:
+            self.model.items = self._shown()
 
     def show_bin(self, name: str):
         self.bin = name

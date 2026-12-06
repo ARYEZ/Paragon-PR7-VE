@@ -75,8 +75,11 @@ class Timeline:
     read twice, the media producers are kept in `sources` between builds)."""
 
     def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None, ungraded=(),
-                 meter=False, proxies: dict | None = None, subtitles: bool = True):
+                 meter=False, proxies: dict | None = None, subtitles: bool = True, nested: tuple = ()):
         self.engine, self.project = engine, project
+        self.nested = tuple(nested)       # the compound clips this build plays the inside of (outermost first)
+        self.compound_sources: dict[str, mlt.Producer] = {}    # compound media id -> its inside, built for this build
+        self.children: list["Timeline"] = []
         self.subtitles = subtitles        # burn the visible subtitle tracks in (the viewer; DELIVER's "burn into video")
         self.proxies = dict(proxies or {})
         self.meter = meter
@@ -105,8 +108,10 @@ class Timeline:
 
     def source(self, media_id: str, kind: str) -> mlt.Producer:
         """One producer per media, track kind and file: the video one decodes no sound, the audio one no pictures."""
-        path = self.path(media_id, kind)
         m = self.project.media[media_id]
+        if m.kind == "compound":
+            return self.compound_source(media_id)
+        path = self.path(media_id, kind)
         key = (media_id, kind) if path == m.path else (media_id, kind, "proxy", path)
         if path != m.path:
             self.proxy_keys.add(key)
@@ -118,6 +123,27 @@ class Timeline:
                 p["video_index"] = -1
             self.sources[key] = p
         return self.sources[key]
+
+    def compound_source(self, media_id: str) -> mlt.Producer:
+        """A compound clip's inside as a nested timeline (one per build: its inside changes with edits). Its picture
+        clip and its sound clip share it: the outer video track hides its sound, the audio track its picture."""
+        if media_id not in self.compound_sources:
+            from . import compound
+            m = self.project.media[media_id]
+            if media_id in self.nested or media_id not in self.project.compounds:
+                self.problems.append(f"{m.name} holds itself: it plays as black")
+                src = self.engine.colour("#000000", max(1, m.frames))
+                self.made.append(src)
+            else:
+                child = Timeline(self.engine, compound.inside(self.project, media_id), self.sources, self.ungraded,
+                                 proxies=self.proxies, subtitles=False, nested=self.nested + (media_id,))
+                self.children.append(child)
+                self.problems += child.problems
+                self.title_keys |= child.title_keys
+                self.proxy_keys |= child.proxy_keys
+                src = child.producer
+            self.compound_sources[media_id] = src
+        return self.compound_sources[media_id]
 
     def title_source(self, clip) -> tuple[mlt.Producer, dict]:
         """A title's picture (titles.py draws it at this engine's size), read by FFmpeg as on Windows (whose engine has
@@ -530,7 +556,8 @@ class Timeline:
             tractor.plant(tr, 0, i)
             self.made.append(tr)
         tractor["out"] = max(0, p.length - 1)
-        self.main(tractor)
+        if not self.nested:                          # the MAIN bus is the outermost timeline's only
+            self.main(tractor)
         return tractor
 
     def levels(self) -> dict:
@@ -547,3 +574,6 @@ class Timeline:
         for x in reversed(self.made):
             x.close()
         self.made.clear()
+        for child in self.children:
+            child.close()
+        self.children.clear()

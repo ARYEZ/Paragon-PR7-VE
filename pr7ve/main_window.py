@@ -17,8 +17,8 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import (__version__, audio, build, edits, finish, markers, mlt, proxies, settings, speed, subtitles, theme,
-               titles, transitions, trims, widgets)
+from . import (__version__, audio, build, compound, edits, finish, markers, mlt, proxies, settings, speed,
+               subtitles, theme, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -351,7 +351,9 @@ class MainWindow(QMainWindow):
         k.clicked.connect(self.add_marker)
         bar.addWidget(k)
         bar.addSpacing(18)
-        self.tl_name = heading("Timeline 1")
+        self.tl_name = heading("Timeline 1")          # a breadcrumb inside compound clips: a click goes back out
+        self.tl_name.setTextFormat(Qt.TextFormat.RichText)
+        self.tl_name.linkActivated.connect(lambda level: self.close_compound(len(self.project.stack) - int(level)))
         bar.addWidget(self.tl_name)
         self.tl_info = dim()
         bar.addWidget(self.tl_info)
@@ -374,6 +376,7 @@ class MainWindow(QMainWindow):
         self.tl.selection_changed.connect(self._selection_changed)
         self.tl.edit_title.connect(self.edit_title)
         self.tl.edit_caption.connect(self.edit_caption)
+        self.tl.open_compound.connect(self.open_compound)
         self.tl.key_menu.connect(lambda cid, ps, rel, where: self.ease_menu(cid, ps, rel, where))
         self.tl.speed_menu.connect(self.speed_menu)
         self.tl.transition_menu.connect(self.transition_menu)
@@ -503,6 +506,11 @@ class MainWindow(QMainWindow):
         self._act(m, "Add Subtitle Track", lambda: self.edit(lambda p: p.add_track("subtitle"), "Add track"), None,
                   "addsubtitletrack")
         self._act(m, "Add Subtitle", self.add_caption, None, "addsubtitle")
+        m.addSeparator()
+        self._act(m, "New Compound Clip…", self.new_compound, None, "newcompound")
+        self._act(m, "Open in Timeline", self.open_compound, None, "opencompound")
+        self._act(m, "Decompose in Place", self.decompose_compound, None, "decompose")
+        self._act(m, "Back to Parent Timeline", lambda: self.close_compound(1), None, "closecompound")
         self._act(m, "Add Marker", lambda: self.audio_key("mute") if self.page == "AUDIO" else self.add_marker(), "M",
                   "marker")
         self._act(m, "Previous Marker", lambda: self.jump_marker(-1), "Shift+Up", "prevmarker")
@@ -662,6 +670,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             old.close()
         build.prune(self.sources, self.timeline)
         self.tl.set_project(self.project)
+        self.pool.follow(self.project)                # compound clips come and go with edits and Undo
         if hasattr(self, "audio"):
             self.audio.rebuilt()
         if playing:
@@ -1257,6 +1266,87 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if problems:
             self._say("warning", f"{path.name} is written. " + " ".join(problems))
 
+    # ================================================================ compound clips (compound.py)
+    def breadcrumb(self) -> str:
+        """TIMELINE 1 › COMPOUND CLIP 1: every name but the last is a link back to it."""
+        names = ["TIMELINE 1"] + [self.project.media[m].name.upper() for m in compound.open_media(self.project)]
+        if len(names) == 1:
+            return names[0]
+        dim_colour = theme.TEXT_DIM
+        parts = [f'<a href="{i}" style="color:{dim_colour}; text-decoration:none">{n}</a>'
+                 for i, n in enumerate(names[:-1])]
+        return f' <span style="color:{dim_colour}">›</span> '.join(parts + [names[-1]])
+
+    def _chosen_compound(self):
+        for cid in sorted(self.tl.selected):
+            try:
+                _t, c = self.project.find(cid)
+            except KeyError:
+                continue
+            if compound.is_compound(self.project, c.media):
+                return c
+        return None
+
+    def new_compound(self):
+        """Timeline > New Compound Clip: the chosen clips (and their linked ones) become one clip; asks its name."""
+        ids = sorted(self.tl.selected)
+        if not ids:
+            self._say("info", "Choose the clips to put in the compound clip first.")
+            return
+        name = self._ask("compound_name", compound._new_name(self.project))
+        if name is None:
+            return
+        made = []
+        if self.edit(lambda p: made.extend(compound.make(p, ids, str(name).strip() or None)), "New compound clip"):
+            self.tl.selected = {c.id for c in made}
+            self._selection_changed()
+            self.tl.update()
+
+    def decompose_compound(self):
+        c = self._chosen_compound()
+        if c is None:
+            self._say("info", "Choose a compound clip on the timeline first.")
+            return
+        out = []
+        if self.edit(lambda p: out.extend(compound.decompose(p, c.id)), "Decompose in place"):
+            self.tl.selected = set(out)
+            self._selection_changed()
+            self.tl.update()
+
+    def open_compound(self, clip_id: str | None = None):
+        """Open in Timeline (or a double-click on a compound clip): edit its inside; the playhead keeps its picture."""
+        c = self.project.find(clip_id)[1] if clip_id else self._chosen_compound()
+        if c is None or not compound.is_compound(self.project, c.media):
+            self._say("info", "Choose a compound clip on the timeline first.")
+            return
+        at = self.player.position
+        inner = c.src_in + min(max(0, at - c.start), c.frames - 1)
+        if self.edit(lambda p: compound.open_inside(p, c.media, at), "Open compound clip"):
+            self._entered()
+            self.seek(inner)
+
+    def close_compound(self, levels: int = 1):
+        """Back out of `levels` open compound clips (the breadcrumb's links go further)."""
+        if not self.project.stack or levels < 1:
+            return
+        back = []
+
+        def out(p):
+            for _ in range(min(levels, len(p.stack))):
+                back.append(compound.close(p))
+        if self.edit(out, "Close compound clip"):
+            self._entered()
+            self.seek(back[-1] or 0)
+
+    def _entered(self):
+        """Another timeline is shown: what was chosen, marked or being trimmed belongs to the one left."""
+        self.tl.selected.clear()
+        self.tl.trim_sel = None
+        self.marks = [None, None]
+        self._selection_changed()
+        self.tl.update()
+        self._sync()
+
     # ================================================================ subtitles (subtitles.py)
     def _caption_track(self):
         """Where a new caption goes: the chosen caption's track, else the first unlocked subtitle track (None: make one)."""
@@ -1830,6 +1920,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.header.update()
         self.setWindowTitle(f"{name}{' *' if self.modified else ''}  ·  Paragon PR7-VE")
         self.tl_info.setText(f"  {p.width} × {p.height} · {p.rate:g} FPS · {timecode(p.length, p.rate)}")
+        self.tl_name.setText(self.breadcrumb())
         a, b = self.marks
         self.marks_label.setText(("IN " + timecode(a, p.rate) if a is not None else "") +
                                  ("   OUT " + timecode(b, p.rate) if b is not None else ""))
@@ -2033,6 +2124,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             name = self.project.name + (".srt" if payload == "ST1" else f" - {payload}.srt")
             return QFileDialog.getSaveFileName(self, "Export subtitle", os.path.join(folder, name),
                                                "SubRip subtitles (*.srt)")[0]
+        if kind == "compound_name":
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getText(self, "New compound clip", "COMPOUND CLIP NAME", text=payload)
+            return value if ok else None
         if kind == "caption":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getMultiLineText(self, "Subtitle", f"SUBTITLE AT {payload['where']}",
