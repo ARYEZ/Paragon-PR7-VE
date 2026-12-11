@@ -392,7 +392,8 @@ class Timeline:
     def _track(self, track) -> mlt.Playlist:
         pl = self.engine.playlist()
         self.made.append(pl)
-        clips = sorted(track.clips, key=lambda c: c.start)
+        # a switched-off clip (Resolve's Clip Enable, D) is a gap: what's under it shows, its sound is silent
+        clips = sorted((c for c in track.clips if not c.props.get("disabled")), key=lambda c: c.start)
         cursor = 0
         for i, c in enumerate(clips):
             if c.start > cursor:

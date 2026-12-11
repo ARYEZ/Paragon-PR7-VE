@@ -275,3 +275,69 @@ def test_ripple_overwrite(proj):
     assert layout(proj)[0] == [("m3", 0, 0, 10), ("m1", 10, 0, 30), ("m2", 40, 10, 20)]
     with pytest.raises(EditError, match="no clip on V1 at the playhead"):
         edits.ripple_overwrite(proj, "m1", 300)
+
+
+def peak(eng, p, n):
+    import array
+    s = build.Timeline(eng, p).producer.sound(n)
+    return max(abs(x) for x in array.array("h", s.s16))
+
+
+def test_clip_enable_shows_what_is_under_and_silences_it(eng, proj):
+    proj.place("m1", "v1", "a1", 0, 0, 59)                    # bands + tone on V1 / A1
+    v2 = proj.add_track("video")
+    red = proj.place("m3", v2.id, None, 0, 0, 59)[0]          # blue over it on V2
+    assert close_to(frame(eng, proj, 5), BLUE)
+    assert edits.toggle_enabled(proj, [red.id]) is False      # D: off
+    assert proj.find(red.id)[1].props["disabled"] is True
+    assert close_to(frame(eng, proj, 5), band(5))             # what's under shows
+    sound = proj.audio_tracks()[0].clips[0]
+    assert peak(eng, proj, 20) > 1000
+    edits.toggle_enabled(proj, [sound.id])
+    assert peak(eng, proj, 20) == 0                           # a switched-off clip plays no sound
+    # a mixed choice switches every one off; all off -> all on again
+    assert edits.toggle_enabled(proj, [red.id, sound.id]) is True
+    assert close_to(frame(eng, proj, 5), BLUE) and peak(eng, proj, 20) > 1000
+    assert "disabled" not in proj.find(red.id)[1].props
+    restored = Project.from_dict(proj.to_dict())              # saved with the project (and Undo)
+    edits.toggle_enabled(restored, [red.id])
+    assert Project.from_dict(restored.to_dict()).find(red.id)[1].props["disabled"] is True
+    with pytest.raises(EditError, match="Choose the clips"):
+        edits.toggle_enabled(proj, [])
+
+
+def test_a_switched_off_clip_takes_its_transitions_with_it(eng, proj):
+    proj.place("m2", "v1", None, 0, 0, 29)                    # red, then bands with a dissolve into them
+    b = proj.place("m1", "v1", None, 30, 20, 59)[0]
+    proj.set_transition(b.id, 10)
+    assert proj.dissolve_frames(proj.video_tracks()[0], b) == 10
+    edits.toggle_enabled(proj, [b.id])
+    assert proj.dissolve_frames(proj.video_tracks()[0], b) == 0
+    assert close_to(frame(eng, proj, 28), RED)                # red plays to its end, no mix
+    assert close_to(frame(eng, proj, 40), (0, 0, 0))          # nothing under the switched-off clip: black
+
+
+def test_link_and_unlink_clips(proj):
+    v, a = proj.place("m1", "v1", "a1", 0, 0, 29)
+    assert v.link == a.link and v.link
+    assert edits.link_clips(proj, [v.id, a.id]) is False      # already one link: Unlink
+    assert v.link is None and a.link is None
+    assert proj.linked([v.id]) == [v.id]
+    red = proj.place("m3", "v1", None, 40, 0, 19)[0]
+    assert edits.link_clips(proj, [v.id, a.id, red.id]) is True
+    assert v.link == a.link == red.link
+    assert proj.linked([red.id]) == sorted([v.id, a.id, red.id])
+    proj.move([red.id], 10)                                   # linked clips move together
+    assert (v.start, a.start, red.start) == (10, 10, 50)
+    with pytest.raises(EditError, match="two or more"):
+        edits.link_clips(proj, [proj.place("m2", "v1", None, 90, 0, 5)[0].id])   # one clip with no link
+
+
+def test_clip_colour(proj):
+    v, a = proj.place("m1", "v1", "a1", 0, 0, 29)
+    edits.set_clip_color(proj, [v.id, a.id], "orange")
+    assert v.props["clip_color"] == a.props["clip_color"] == "orange"
+    edits.set_clip_color(proj, [v.id], None)
+    assert "clip_color" not in v.props and a.props["clip_color"] == "orange"
+    with pytest.raises(EditError, match="no clip colour called green"):
+        edits.set_clip_color(proj, [v.id], "green")

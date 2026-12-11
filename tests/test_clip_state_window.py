@@ -1,0 +1,113 @@
+"""Clip Enable (D), Link Clips (Ctrl+Alt+L) and Clip Color in the real window (offscreen): the keys act on the chosen
+clips, the viewer shows what's under a switched-off clip, each change is one Undo step, and the timeline paints it."""
+import pytest
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
+
+from pr7ve.main_window import MainWindow
+from pr7ve.sample import band
+
+
+@pytest.fixture
+def win(qapp, media):
+    w = MainWindow(audio=False)
+    w.analyser.sync = True
+    w.sync = True
+    w.said = []
+    w.answers["say"] = lambda kind, text: w.said.append((kind, text))
+    w.answers["unsaved"] = "discard"
+    w.resize(1400, 900)
+    w.show()
+    w.import_media([str(media["bands"]), str(media["red"]), str(media["blue"])])   # m1, m2, m3
+    qapp.processEvents()
+    yield w
+    w.player.stop()
+    w.answers["unsaved"] = "discard"
+    w.close()
+
+
+def centre(win):
+    img = win.viewer.image
+    c = img.pixelColor(img.width() // 2, img.height() // 2)
+    return c.red(), c.green(), c.blue()
+
+
+def close_to(a, b, tol=40):
+    return all(abs(x - y) <= tol for x, y in zip(a, b))
+
+
+def key(win, seq):
+    for a in win.acts.values():
+        if a.shortcut().toString() == seq:
+            a.trigger()
+            return
+    raise AssertionError(f"no action on {seq}")
+
+
+def blue_over_bands(win):
+    win.append_media("m1")                                    # bands on V1 / A1
+    v2 = win.project.add_track("video")
+    win.project.place("m3", v2.id, None, 0, 0, 59)
+    win._rebuild()
+    return v2
+
+
+def test_d_switches_the_chosen_clips_off_and_on(qapp, win):
+    v2 = blue_over_bands(win)
+    blue = v2.clips[0]
+    win.seek(5)
+    qapp.processEvents()
+    assert close_to(centre(win), (0, 0, 255))
+    win.tl.selected = set()
+    key(win, "D")                                             # nothing chosen: said, nothing changes
+    assert "Choose the clips" in win.said[-1][1]
+    win.tl.selected = {blue.id}
+    key(win, "D")
+    assert win.project.find(blue.id)[1].props["disabled"] is True
+    win.seek(5)
+    qapp.processEvents()
+    assert close_to(centre(win), band(5))                     # the bands under it show
+    win.acts["undo"].trigger()                                # one Undo step
+    assert "disabled" not in win.project.find(blue.id)[1].props
+    win.acts["redo"].trigger()
+    # painted dim: the switched-off clip is darker than when it's on
+    i = [t.id for t in win.tl.lanes()].index(v2.id)
+    r = win.tl.clip_rect(i, win.project.find(blue.id)[1])
+    pt = QPoint(int(r.center().x()), int(r.bottom() - 4))
+    off = win.tl.grab().toImage().pixelColor(pt * win.tl.grab().devicePixelRatio()).lightness()
+    key(win, "D")
+    on = win.tl.grab().toImage().pixelColor(pt * win.tl.grab().devicePixelRatio()).lightness()
+    assert off < on
+
+
+def test_ctrl_alt_l_links_and_unlinks(win):
+    win.append_media("m1")
+    v, a = win.project.track("v1").clips[0], win.project.track("a1").clips[0]
+    win.tl.selected = {v.id, a.id}
+    key(win, "Ctrl+Alt+L")                                    # they were linked: now each goes its own way
+    assert win.project.find(v.id)[1].link is None and win.project.find(a.id)[1].link is None
+    win.tl.selected = {v.id}
+    win.project.move([v.id], 10)
+    assert win.project.find(a.id)[1].start == 0               # the sound stayed
+    win.tl.selected = {v.id, a.id}
+    key(win, "Ctrl+Alt+L")                                    # linked again
+    v, a = win.project.find(v.id)[1], win.project.find(a.id)[1]
+    assert v.link and v.link == a.link
+    win.acts["undo"].trigger()
+    assert win.project.find(v.id)[1].link is None
+
+
+def test_clip_color_menu(win):
+    win.append_media("m1")
+    v = win.project.track("v1").clips[0]
+    win.tl.selected = {v.id}
+    i = [t.id for t in win.tl.lanes()].index("v1")
+    r = win.tl.clip_rect(i, v)
+    pt = QPoint(int(r.center().x()), int(r.top() + 6))                  # the name bar takes the colour
+    before = win.tl.grab().toImage().pixelColor(pt * win.tl.grab().devicePixelRatio())
+    win.acts["clipcolor_orange"].trigger()
+    assert win.project.find(v.id)[1].props["clip_color"] == "orange"
+    after = win.tl.grab().toImage().pixelColor(pt * win.tl.grab().devicePixelRatio())
+    assert after.red() > after.blue() + 60 and after != before           # an orange name bar
+    win.acts["clipcolor_clear"].trigger()
+    assert "clip_color" not in win.project.find(v.id)[1].props

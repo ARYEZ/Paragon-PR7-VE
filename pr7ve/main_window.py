@@ -548,6 +548,13 @@ class MainWindow(QMainWindow):
         self._act(m, "Snapping", lambda: self.set_snapping(self.acts["snap"].isChecked()), "N", "snap", True)
         self._act(m, "Linked Selection", lambda: self.set_linked(self.acts["link"].isChecked()), "Ctrl+Shift+L",
                   "link", True)
+        self._act(m, "Link Clips", self.link_clips, "Ctrl+Alt+L", "linkclips")
+        self._act(m, "Enable / Disable Clip", self.toggle_enabled, "D", "enableclip")
+        colors = m.addMenu("Clip Color")
+        for name in edits.CLIP_COLORS:
+            self._act(colors, name.capitalize(), lambda n=name: self.clip_color(n), None, "clipcolor_" + name)
+        colors.addSeparator()
+        self._act(colors, "Clear Color", lambda: self.clip_color(None), None, "clipcolor_clear")
         m.addSeparator()
         self._act(m, "Add Video Track", lambda: self.edit(lambda p: p.add_track("video"), "Add track"), None,
                   "addvideo")
@@ -919,6 +926,30 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.audio.tl.linked = on
         self.link_key.setChecked(on)
         self.acts["link"].setChecked(on)
+
+    def _chosen_clips(self) -> list[str]:
+        """The clips chosen on the timeline the user sees (both timelines share one selection)."""
+        return sorted(self.shown_tl().selected)
+
+    def toggle_enabled(self):
+        """Resolve's D: switch the chosen clips off, or on again when they're all off."""
+        ids = self._chosen_clips()
+        if not ids:
+            return self._say("info", "Choose the clips to switch on or off first.")
+        self.edit(lambda p: edits.toggle_enabled(p, ids), "Enable / disable clip")
+
+    def link_clips(self):
+        """Resolve's Link Clips (Ctrl+Alt+L): tie the chosen clips together, or untie them when they already are."""
+        ids = self._chosen_clips()
+        if not ids:
+            return self._say("info", "Choose the clips to link or unlink first.")
+        self.edit(lambda p: edits.link_clips(p, ids), "Link clips")
+
+    def clip_color(self, color):
+        ids = self._chosen_clips()
+        if not ids:
+            return self._say("info", "Choose the clips to colour first.")
+        self.edit(lambda p: edits.set_clip_color(p, ids, color), "Clip colour")
 
     def shown_tl(self):
         """The timeline the user sees (the AUDIO page has its own view of the same tracks)."""

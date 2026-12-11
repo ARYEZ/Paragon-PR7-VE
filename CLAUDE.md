@@ -215,6 +215,11 @@ writes Python; explain the why.
   source shows; `Viewer.drag_data` (picture, part "all") and the `DragKey`s VIDEO / AUDIO (`part_keys`, objectName
   "dragkey", shown by `_part_keys`) start it with `player.start_drag`. Timeline: `_source_of`, `edits.source_span`
   (drop box length and `place(..., source, part)`); video-only onto video tracks, audio-only onto audio.
+- Clip states (`edits.py`): `props["disabled"]` (D, `toggle_enabled`: off unless all are off; build.py leaves the
+  clip out of its track = a gap, `transition_span` gives 0 into / out of it), `link_clips` (Ctrl+Alt+L: one new link,
+  or unlink when they're one link already), `props["clip_color"]` (`set_clip_color`, `CLIP_COLORS` = markers.COLORS'
+  names; video: the name bar, sound: the body). Window: `toggle_enabled` / `link_clips` / `clip_color` on
+  `_chosen_clips`; timeline `_clip` dims (0.35) and strikes out the name of a switched-off clip.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

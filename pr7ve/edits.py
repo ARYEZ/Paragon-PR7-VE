@@ -464,3 +464,68 @@ def clip_marks(p: Project, playhead: int, selected=()) -> tuple[int, int]:
     if c is None:
         raise EditError("There's no clip under the playhead to mark.")
     return c.start, c.end - 1
+
+
+# ================================================================ Clip Enable (D), Link Clips (Ctrl+Alt+L), clip colour
+CLIP_COLORS = ("pink", "rose", "red", "orange", "amber", "peach", "pearl", "onyx")   # markers.COLORS' names
+
+
+def _clips(p: Project, clip_ids):
+    out = []
+    for i in clip_ids:
+        try:
+            out.append(p.find(i))
+        except KeyError:
+            pass
+    return out
+
+
+def toggle_enabled(p: Project, clip_ids) -> bool:
+    """Resolve's D: switch the chosen clips off (a switched-off clip plays nothing; what's under it shows), or on
+    again when every one of them is off. Returns whether they are on now."""
+    found = [(t, c) for t, c in _clips(p, clip_ids) if t.kind != "subtitle"]
+    if not found:
+        raise EditError("Choose the clips to switch on or off first.")
+    locked = [t.name for t, _c in found if t.locked]
+    if locked:
+        raise EditError(f"{locked[0]} is locked.")
+    on = all(c.props.get("disabled") for _t, c in found)
+    for _t, c in found:
+        if on:
+            c.props.pop("disabled", None)
+        else:
+            c.props["disabled"] = True
+    return on
+
+
+def link_clips(p: Project, clip_ids) -> bool:
+    """Resolve's Link Clips: the chosen clips move, trim and split together (one link). When they are already one
+    link, it is undone (Unlink): each clip goes its own way. Returns whether they are linked now."""
+    found = [(t, c) for t, c in _clips(p, clip_ids) if t.kind != "subtitle"]
+    if not found:
+        raise EditError("Choose the clips to link or unlink first.")
+    links = {c.link for _t, c in found}
+    if len(found) == 1 or (len(links) == 1 and None not in links):
+        if all(c.link is None for _t, c in found):
+            raise EditError("Choose two or more clips to link.")
+        for _t, c in found:
+            c.link = None
+        return False
+    link = p.new_id("l")
+    for _t, c in found:
+        c.link = link
+    return True
+
+
+def set_clip_color(p: Project, clip_ids, color: str | None) -> None:
+    """Resolve's Clip Color: one of the family's eight, or None for the clip's own colour."""
+    if color is not None and color not in CLIP_COLORS:
+        raise EditError(f"There's no clip colour called {color}.")
+    found = _clips(p, clip_ids)
+    if not found:
+        raise EditError("Choose the clips to colour first.")
+    for _t, c in found:
+        if color is None:
+            c.props.pop("clip_color", None)
+        else:
+            c.props["clip_color"] = color

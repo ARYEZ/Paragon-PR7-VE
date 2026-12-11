@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.22.0
+
+Three of Resolve's clip states.
+
+- **Enable / Disable Clip (D)** switches the chosen clips off: the viewer and renders show what's under them (or
+  black), their sound is silent, and transitions into or out of them aren't made. A switched-off clip is dimmed with
+  its name struck out. D again switches them back on (a mixed choice switches every one off first).
+- **Link Clips (Ctrl+Alt+L)** ties the chosen clips together, so they're chosen, moved, trimmed and split as one; on
+  clips that are already one link it unlinks them, e.g. to move a clip's sound on its own.
+- **Clip Color** (Timeline menu): the family's eight colours. A video clip's name bar takes it (its pictures stay), a
+  sound clip's body does. Clear Color gives the clip its own colour back.
+
+All three are saved with the project and each is one Undo step.
+
 ## 0.21.0
 
 Drag clips out of the source viewer, as in Resolve.

@@ -618,10 +618,10 @@ class Project:
         """The transition into `c` as it can be made now (after other edits it may have shrunk or gone): (frames
         before the cut, frames after it). Each side lies in one clip's half (so a clip's two transitions never meet)
         and within the spare source past the cut: the clip going out plays on past it, the one coming in starts early."""
-        if not c.dissolve:
+        if not c.dissolve or c.props.get("disabled"):
             return 0, 0
         prev = [x for x in t.clips if x.end == c.start]
-        if not prev:
+        if not prev or prev[0].props.get("disabled"):      # a switched-off clip plays nothing to mix with
             return 0, 0
         a = prev[0]
         ma, mb = self.media[a.media], self.media[c.media]

@@ -1095,6 +1095,8 @@ class TimelineView(QWidget):
         p.save()
         if ghost:
             p.setOpacity(0.3)
+        elif c.props.get("disabled"):                     # switched off (D): Resolve dims it
+            p.setOpacity(0.35)
         path = QPainterPath()
         path.addRoundedRect(r, 4, 4)
         p.setClipPath(path, Qt.ClipOperation.IntersectClip)
@@ -1126,7 +1128,15 @@ class TimelineView(QWidget):
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawRoundedRect(r, 4, 4)
             return
-        if t.kind == "video":
+        tint = c.props.get("clip_color")
+        tint = QColor(markers.COLORS[tint]) if tint in markers.COLORS else None   # Resolve's Clip Color
+        if tint is not None and t.kind == "audio":           # sound: the body in that colour
+            body = QColor(tint)
+            body.setAlpha(110)
+            p.fillRect(r, QColor("#140C10"))
+            p.fillRect(r, body)
+            self._wave(p, c, r)
+        elif t.kind == "video":
             g = theme.family_gradient(r.left(), r.top(), r.right(), r.bottom(), brightness=theme.DIM)
             p.fillRect(r, g)
             img = self.thumbs(c.media)
@@ -1141,8 +1151,17 @@ class TimelineView(QWidget):
             p.fillRect(r, QColor("#2E1A1C"))
             self._wave(p, c, r)
         p.fillRect(QRectF(r.left(), r.top(), r.width(), NAME_H), QColor(20, 12, 16, 220))
+        if tint is not None and t.kind == "video":           # picture: the name bar, so the filmstrip stays
+            bar = QColor(tint)
+            bar.setAlpha(200)
+            p.fillRect(QRectF(r.left(), r.top(), r.width(), NAME_H), bar)
+        if c.props.get("disabled"):
+            name_font = font(10, True)
+            name_font.setStrikeOut(True)
+            p.setFont(name_font)
         p.setPen(QColor("#FFFFFF"))
-        p.setFont(font(10, True))
+        if not c.props.get("disabled"):
+            p.setFont(font(10, True))
         name = m.name
         if speed.retimed(c):
             segs = speed.clip_segments(c)
