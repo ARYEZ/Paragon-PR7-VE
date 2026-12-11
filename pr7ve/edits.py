@@ -529,3 +529,72 @@ def set_clip_color(p: Project, clip_ids, color: str | None) -> None:
             c.props.pop("clip_color", None)
         else:
             c.props["clip_color"] = color
+
+
+# ================================================================ Swap Clips (Ctrl+Shift+, / .), Delete Gaps
+def swap_clips(p: Project, clip_id: str, direction: int) -> None:
+    """Resolve's Swap Clips: the clip changes places with the next clip on its track to the left (direction -1,
+    Ctrl+Shift+,) or the right (+1, Ctrl+Shift+.); a gap between them stays where it is. Each clip's linked clips
+    move with it, so picture and sound stay in sync; refused when one would land on another clip."""
+    t, c = p.find(clip_id)
+    others = sorted((x for x in t.clips if x is not c), key=lambda x: x.start)
+    side = [x for x in others if x.end <= c.start] if direction < 0 else [x for x in others if x.start >= c.end]
+    if not side:
+        raise EditError(f"There's no clip to the {'left' if direction < 0 else 'right'} of {p.media[c.media].name} "
+                        f"on {t.name} to swap with.")
+    n = side[-1] if direction < 0 else side[0]
+    first, second = (n, c) if direction < 0 else (c, n)            # in timeline order, before the swap
+    gap = second.start - first.end
+    moves = {second.id: first.start - second.start,                # the later one goes to the earlier's place
+             first.id: first.start + second.frames + gap - first.start}
+    group: dict[str, int] = {}
+    for cid, delta in moves.items():
+        for i in p.linked([cid]):
+            if i in group and group[i] != delta:
+                raise EditError("Those two clips are linked to each other: unlink them first (Ctrl+Alt+L).")
+            group[i] = delta
+    moving = {i: p.find(i) for i in group}
+    for tt, _x in moving.values():
+        p._writable(tt)
+    spans = {i: (x.start + group[i], x.end + group[i]) for i, (_tt, x) in moving.items()}
+    for i, (tt, x) in moving.items():
+        a, b = spans[i]
+        if a < 0:
+            raise EditError("The swap would move a clip before the start of the timeline.")
+        for y in tt.clips:
+            if y.id in group:
+                continue
+            if y.start < b and a < y.end:
+                raise EditError(f"A linked clip would land on {p.media[y.media].name} on {tt.name}: swap refused.")
+        for j, (tt2, _y) in moving.items():
+            if j != i and tt2 is tt and spans[j][0] < b and a < spans[j][1]:
+                raise EditError("The swapped clips would overlap on another track: swap refused.")
+    for i, (_tt, x) in moving.items():
+        x.start += group[i]
+        x.dissolve = 0                                              # a transition belonged to the old neighbour
+    for tt in {id(tt): tt for tt, _x in moving.values()}.values():
+        tt.clips.sort(key=lambda x: x.start)
+
+
+def gaps(p: Project) -> list[tuple[int, int]]:
+    """The stretches [a, b) before the timeline's last clip where no unlocked track has anything (Delete Gaps)."""
+    tracks = [t for t in p.tracks if not t.locked]
+    spans = sorted((c.start, c.end) for t in tracks for c in t.clips)
+    out, at = [], 0
+    for a, b in spans:
+        if a > at:
+            out.append((at, a))
+        at = max(at, b)
+    return out
+
+
+def delete_gaps(p: Project) -> int:
+    """Resolve's Edit > Delete Gaps: every stretch where nothing plays on any unlocked track is closed up, so
+    picture and sound stay in sync. Returns the frames removed."""
+    found = gaps(p)
+    if not found:
+        raise EditError("There are no gaps to delete.")
+    ids = [t.id for t in p.tracks if not t.locked]
+    for a, b in reversed(found):                                    # from the end: earlier frames don't move first
+        p.delete_range(a, b, ids)
+    return sum(b - a for a, b in found)

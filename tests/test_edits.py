@@ -341,3 +341,39 @@ def test_clip_colour(proj):
     assert "clip_color" not in v.props and a.props["clip_color"] == "orange"
     with pytest.raises(EditError, match="no clip colour called green"):
         edits.set_clip_color(proj, [v.id], "green")
+
+
+def test_swap_clips_keeps_the_gap_and_the_sound_with_the_picture(eng, proj):
+    b = proj.place("m1", "v1", "a1", 0, 0, 29)                # bands + sound 0..29
+    r = proj.place("m2", "v1", "a1", 40, 0, 19)               # red + sound 40..59 (a 10-frame gap)
+    edits.swap_clips(proj, b[0].id, +1)
+    assert layout(proj) == [[("m2", 0, 0, 20), ("m1", 30, 0, 30)]]       # red first, the gap stays, bands after
+    assert layout(proj, "audio") == [[("m2", 0, 0, 20), ("m1", 30, 0, 30)]]
+    assert close_to(frame(eng, proj, 5), RED) and close_to(frame(eng, proj, 35), band(5))
+    edits.swap_clips(proj, b[0].id, -1)                       # and back
+    assert layout(proj) == [[("m1", 0, 0, 30), ("m2", 40, 0, 20)]]
+    with pytest.raises(EditError, match="no clip to the left"):
+        edits.swap_clips(proj, b[0].id, -1)
+    v2 = proj.add_track("video")                              # a linked clip that would land on another clip
+    proj.place("m3", v2.id, None, 0, 0, 59)
+    a2 = proj.add_track("audio")
+    edits.link_clips(proj, [b[0].id, b[1].id])                # unlink bands' sound ...
+    edits.link_clips(proj, [b[0].id, proj.place("m1", None, a2.id, 0, 0, 29)[0].id])   # ... link it to A2's copy
+    proj.place("m1", None, a2.id, 35, 0, 9)                   # something on A2 where it would go
+    with pytest.raises(EditError, match="would land on"):
+        edits.swap_clips(proj, b[0].id, +1)
+    assert layout(proj)[0] == [("m1", 0, 0, 30), ("m2", 40, 0, 20)]      # nothing moved
+
+
+def test_delete_gaps_closes_what_no_track_uses(proj):
+    proj.place("m1", "v1", "a1", 10, 0, 19)                   # 10..29
+    proj.place("m2", "v1", "a1", 50, 0, 9)                    # 50..59
+    v2 = proj.add_track("video")
+    proj.place("m3", v2.id, None, 35, 0, 4)                   # 35..39: a gap on V1 but not everywhere
+    assert edits.gaps(proj) == [(0, 10), (30, 35), (40, 50)]
+    assert edits.delete_gaps(proj) == 25
+    assert layout(proj)[0] == [("m1", 0, 0, 20), ("m2", 25, 0, 10)]
+    assert layout(proj)[1] == [("m3", 20, 0, 5)]
+    assert layout(proj, "audio") == [[("m1", 0, 0, 20), ("m2", 25, 0, 10)]]   # the sound moved alike
+    with pytest.raises(EditError, match="no gaps"):
+        edits.delete_gaps(proj)

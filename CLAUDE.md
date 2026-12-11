@@ -220,6 +220,9 @@ writes Python; explain the why.
   or unlink when they're one link already), `props["clip_color"]` (`set_clip_color`, `CLIP_COLORS` = markers.COLORS'
   names; video: the name bar, sound: the body). Window: `toggle_enabled` / `link_clips` / `clip_color` on
   `_chosen_clips`; timeline `_clip` dims (0.35) and strikes out the name of a switched-off clip.
+- `edits.swap_clips(p, id, ±1)`: the neighbour on the track (a gap stays put), each side's linked clips move by
+  its delta, refused on any landing; `gaps` / `delete_gaps` = stretches empty on every unlocked track (sync-safe),
+  closed from the end with `delete_range`. Window `swap_clip` (the picture leads), `delete_gaps`.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

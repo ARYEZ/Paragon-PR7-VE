@@ -111,3 +111,21 @@ def test_clip_color_menu(win):
     assert after.red() > after.blue() + 60 and after != before           # an orange name bar
     win.acts["clipcolor_clear"].trigger()
     assert "clip_color" not in win.project.find(v.id)[1].props
+
+
+def test_swap_keys_and_delete_gaps(win):
+    win.append_media("m1")                                    # bands 0..99
+    win.append_media("m2")                                    # red 100..159
+    bands = win.project.track("v1").clips[0]
+    win.tl.selected = set(win.project.linked([bands.id]))
+    key(win, "Ctrl+Shift+.")
+    assert [(c.media, c.start) for c in win.project.track("v1").clips] == [("m2", 0), ("m1", 60)]
+    assert [(c.media, c.start) for c in win.project.track("a1").clips] == [("m2", 0), ("m1", 60)]
+    key(win, "Ctrl+Shift+,")
+    assert [(c.media, c.start) for c in win.project.track("v1").clips] == [("m1", 0), ("m2", 100)]
+    win.project.move(win.project.linked([win.project.track("v1").clips[1].id]), 20)   # a 20-frame gap
+    win._rebuild()
+    win.acts["deletegaps"].trigger()
+    assert [c.start for c in win.project.track("v1").clips] == [0, 100]
+    win.acts["undo"].trigger()
+    assert [c.start for c in win.project.track("v1").clips] == [0, 120]

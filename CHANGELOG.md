@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.23.0
+
+Two more of Resolve's timeline commands.
+
+- **Swap Clip Left / Right (Ctrl+Shift+, / Ctrl+Shift+.)**: the chosen clip changes places with the clip next to it
+  on its track; a gap between them stays where it was, and each clip's sound comes with it. It's refused, with the
+  reason, when a linked clip would land on another clip.
+- **Edit > Delete Gaps** closes every stretch where nothing plays on any unlocked track (also before the first
+  clip), so picture and sound stay in sync. One Undo step.
+
 ## 0.22.0
 
 Three of Resolve's clip states.

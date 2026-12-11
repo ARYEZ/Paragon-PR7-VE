@@ -506,6 +506,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         self._act(m, "Delete", lambda: self.delete(ripple=False), "Backspace", "delete")
         self._act(m, "Ripple Delete", lambda: self.delete(ripple=True), ["Delete", "Shift+Backspace"], "ripple")
+        self._act(m, "Delete Gaps", self.delete_gaps, None, "deletegaps")
         m.addSeparator()
         self._act(m, "Select All", self.select_all, "Ctrl+A", "selectall")
         self._act(m, "Deselect All", self.deselect, "Ctrl+Shift+A", "deselect")
@@ -523,6 +524,9 @@ class MainWindow(QMainWindow):
         self._act(m, "Nudge One Frame Right", lambda: self.nudge(1), ".", "nudge_right")
         self._act(m, "Nudge Five Frames Left", lambda: self.nudge(-NUDGE_MANY), ["Shift+,", "<"], "nudge_left_many")
         self._act(m, "Nudge Five Frames Right", lambda: self.nudge(NUDGE_MANY), ["Shift+.", ">"], "nudge_right_many")
+        # Resolve's Swap Clips (Ctrl+Shift+, / .); Qt may report the shifted key as < / >, so both are listed
+        self._act(m, "Swap Clip Left", lambda: self.swap_clip(-1), ["Ctrl+Shift+,", "Ctrl+<"], "swapleft")
+        self._act(m, "Swap Clip Right", lambda: self.swap_clip(1), ["Ctrl+Shift+.", "Ctrl+>"], "swapright")
         self._act(m, "Extend Edit", self.extend_edit, "E", "extend_edit")
         self._act(m, "Select Nearest Edit Point", self.select_nearest_edit, "V", "nearest_edit")
         self._act(m, "Toggle Edit Side", self.toggle_edit_side, "U", "edit_side")
@@ -950,6 +954,21 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not ids:
             return self._say("info", "Choose the clips to colour first.")
         self.edit(lambda p: edits.set_clip_color(p, ids, color), "Clip colour")
+
+    def swap_clip(self, direction: int):
+        """Swap the chosen clip with its neighbour (its linked sound comes along). With a linked pair chosen, the
+        picture is the one that swaps."""
+        ids = self._chosen_clips()
+        if not ids:
+            return self._say("info", "Choose the clip to swap first.")
+        found = [self.project.find(i) for i in ids]
+        lead = next((c for t, c in found if t.kind == "video"), found[0][1])
+        if self.edit(lambda p: edits.swap_clips(p, lead.id, direction), "Swap clips"):
+            self.shown_tl().selected = set(ids)
+
+    def delete_gaps(self):
+        if self.edit(lambda p: edits.delete_gaps(p), "Delete gaps"):
+            self.shown_tl().update()
 
     def shown_tl(self):
         """The timeline the user sees (the AUDIO page has its own view of the same tracks)."""
