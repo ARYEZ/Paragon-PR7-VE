@@ -178,3 +178,38 @@ def test_match_frame_mark_clip_and_marks_keys(win):
     win.seek(30)
     win.acts["matchframe"].trigger()                                     # nothing there: said, nothing changes
     assert win.viewing == "timeline" and any("no clip under the playhead" in t for _k, t in win.said)
+
+
+def test_destination_controls_in_the_track_heads(win):
+    from PySide6.QtCore import QPoint, QRectF, Qt
+    from PySide6.QtTest import QTest
+    tl = win.tl
+    win.project.add_track("video")
+    win._rebuild()
+
+    def click_name(track_id):
+        lanes = tl.lanes()
+        i = [t.id for t in lanes].index(track_id)
+        lane = tl.lane_rect(i)
+        r = tl.patch_rect(QRectF(4, lane.top(), tl.HEAD - 10, lane.height()))
+        QTest.mouseClick(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         QPoint(int(r.center().x()), int(r.center().y())))
+
+    v2 = win.project.video_tracks()[1].id
+    click_name(v2)                                                       # V2 becomes the video destination
+    assert win.project.track(v2).props["patch"] == "on"
+    click_name("a1")                                                     # A1 (the default) clicked: sound unplugged
+    assert win.project.track("a1").props["patch"] == "off"
+    win.pool.append.emit("m1")
+    win.acts["overwriteclip"].trigger()
+    assert [c.media for c in win.project.track(v2).clips] == ["m1"]
+    assert not win.project.track("v1").clips and not win.project.track("a1").clips
+    win.acts["undo"].trigger()
+    win.acts["undo"].trigger()                                           # the patch is part of Undo
+    assert win.project.track("a1").props.get("patch") is None
+    img = tl.grab()                                                       # the destination's name sits on the gradient
+    lane = tl.lane_rect([t.id for t in tl.lanes()].index(v2))
+    r = tl.patch_rect(QRectF(4, lane.top(), tl.HEAD - 10, lane.height()))
+    dpr = img.devicePixelRatio()
+    c = img.toImage().pixelColor(int((r.left() + 3) * dpr), int(r.center().y() * dpr))
+    assert c.red() > 150 and c.green() < 120

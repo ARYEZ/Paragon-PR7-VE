@@ -849,16 +849,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     def append_media(self, media_id: str, source=(None, None)):
         """Append at the end of the timeline (Resolve's Append to End of Timeline, Shift+F12); `source` = the source
         viewer's In / Out, which say how much of the clip goes in (a still: STILL_SECONDS without them)."""
-        p = self.project
-        v = next((t.id for t in p.video_tracks() if not t.locked), None)
-        a = next((t.id for t in p.audio_tracks() if not t.locked), None)
-        m = p.media[media_id]
-        end = p.length
+        end = self.project.length
         made = []
 
-        def job(p):
+        def job(p):                                     # onto the destination tracks (Resolve's patch controls)
+            v, a = edits._destinations(p, media_id)
             _at, s_in, s_out = edits.source_range(p, media_id, end, (None, None), source)
-            made.extend(p.place(media_id, v if m.video else None, a if m.audio else None, end, s_in, s_out))
+            made.extend(p.place(media_id, v, a, end, s_in, s_out))
         if self.edit(job, "Append"):
             self.tl.selected = {c.id for c in made}
             end = max(c.end for c in made) if made else end

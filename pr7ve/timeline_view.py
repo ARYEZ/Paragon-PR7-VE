@@ -35,7 +35,7 @@ from PySide6.QtGui import QFontMetricsF, QColor, QFont, QPainter, QPainterPath, 
 from PySide6.QtWidgets import QWidget
 
 from . import keys as keyframes
-from . import markers, speed, theme, transitions, trims, widgets
+from . import edits, markers, speed, theme, transitions, trims, widgets
 from .project import Clip, EditError, Project, Track
 
 MEDIA_MIME = "application/x-pr7ve-media"
@@ -724,7 +724,9 @@ class TimelineView(QWidget):
         head = QRectF(4, lane.top(), self.HEAD - 10, lane.height())
         lock = QRectF(head.right() - 24, head.center().y() - 9, 18, 18)
         eye = QRectF(head.right() - 48, head.center().y() - 9, 18, 18)
-        if lock.adjusted(-3, -3, 3, 3).contains(pos):
+        if self.patch_rect(head).adjusted(-3, -3, 3, 3).contains(pos) and t.kind in ("video", "audio"):
+            self.edit(lambda p, tid=t.id: edits.set_patch(p, tid), "Destination track")
+        elif lock.adjusted(-3, -3, 3, 3).contains(pos):
             self.edit(lambda p, tid=t.id: setattr(p.track(tid), "locked", not p.track(tid).locked), "Lock track")
         elif eye.adjusted(-3, -3, 3, 3).contains(pos):
             self.edit(lambda p, tid=t.id: setattr(p.track(tid), "hidden", not p.track(tid).hidden),
@@ -1003,9 +1005,7 @@ class TimelineView(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(theme.WIDGET))
         p.drawRoundedRect(head, 5, 5)
-        p.setPen(QColor(theme.TEXT))
-        p.setFont(font(12, True))
-        p.drawText(head.adjusted(10, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, t.name)
+        self._patch(p, t, self.patch_rect(head))
         lock = QRectF(head.right() - 24, head.center().y() - 9, 18, 18)
         eye = QRectF(head.right() - 48, head.center().y() - 9, 18, 18)
         on, off = QColor(ORANGE), QColor(theme.TEXT_DIM)
@@ -1028,6 +1028,34 @@ class TimelineView(QWidget):
             if t.hidden:
                 p.setPen(QPen(on, 1.4))
                 p.drawLine(eye.topLeft() + QPointF(2, 2), eye.bottomRight() - QPointF(2, 2))
+
+    @staticmethod
+    def patch_rect(head: QRectF) -> QRectF:
+        """The track's name = Resolve's destination control."""
+        return QRectF(head.left() + 5, head.center().y() - 10, 36, 20)
+
+    def _patch(self, p, t, r):
+        """The destination track's name on the family gradient, the others plain; an unplugged kind's struck out."""
+        p.setFont(font(12, True))
+        if t.kind in ("video", "audio"):
+            dest = edits.destination(self.project, t.kind)
+            if dest is t:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(theme.family_gradient(r.left(), 0, r.right(), 0))
+                p.drawRoundedRect(r, 4, 4)
+                p.setPen(QColor("#FFFFFF"))
+                p.drawText(r, Qt.AlignmentFlag.AlignCenter, t.name)
+                return
+            if dest is None and t.props.get("patch") == "off":
+                p.setPen(QPen(QColor(theme.TEXT_DIM), 1.2, Qt.PenStyle.DashLine))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
+                p.setPen(QColor(theme.TEXT_DIM))
+                p.drawText(r, Qt.AlignmentFlag.AlignCenter, t.name)
+                p.drawLine(QPointF(r.left() + 6, r.center().y()), QPointF(r.right() - 6, r.center().y()))
+                return
+        p.setPen(QColor(theme.TEXT))
+        p.drawText(r, Qt.AlignmentFlag.AlignCenter, t.name)
 
     def _caption(self, p, c, r):
         from . import subtitles

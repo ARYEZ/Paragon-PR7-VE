@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.19.0
+
+Resolve's destination controls: say which tracks the edit keys edit into.
+
+- **The track's name in its head is the destination control.** The video and audio destinations show their names on
+  the family gradient (V1 / A1 until you choose). Click another track's name to make it the destination; F9, F10,
+  F11, F12 and Shift+F12 then edit onto it.
+- **Click the destination itself to unplug that kind**: its name is struck out and the edits bring only the picture
+  (or only the sound). Click any track of that kind to plug it in again.
+- A locked destination is said, never edited around. The choice is saved with the project and each timeline keeps its
+  own; changing it is one Undo step.
+
 ## 0.18.0
 
 Resolve's Match Frame and the rest of its In / Out keys.

@@ -216,3 +216,34 @@ def test_match_frame_counts_speed_changes(proj):
     proj.change_speed(c.id, 200)                                             # twice as fast: 50 frames
     assert edits.match_frame(proj, 10) == ("m1", 20)
     assert edits.matching_frames(proj, "m1", 20) == [10]
+
+
+def test_destination_controls(proj):
+    proj.add_track("video")                                                  # V2
+    proj.add_track("audio")                                                  # A2
+    v1, v2 = [t.id for t in proj.video_tracks()]
+    a1, a2 = [t.id for t in proj.audio_tracks()]
+    assert edits.destination(proj, "video").id == v1                         # nothing chosen: the first unlocked
+    edits.set_patch(proj, v2)
+    edits.set_patch(proj, a2)
+    made = edits.overwrite(proj, "m1", 0, source=(0, 9))
+    assert sorted(proj.find(i)[0].id for i in made) == sorted([v2, a2])     # F10 goes to the patched tracks
+    edits.set_patch(proj, a2)                                                # the destination again: sound unplugged
+    assert edits.destination(proj, "audio") is None
+    made = edits.overwrite(proj, "m1", 20, source=(0, 9))
+    assert [proj.find(i)[0].id for i in made] == [v2]                       # picture only
+    made = edits.place_on_top(proj, "m1", 40, source=(0, 9))
+    assert all(proj.find(i)[0].kind == "video" for i in made)               # F12 too
+    edits.set_patch(proj, a1)                                                # plugged in again, on A1
+    assert edits.destination(proj, "audio").id == a1 and "patch" not in proj.track(a2).props
+    proj.track(v2).locked = True
+    with pytest.raises(EditError, match="V2 is locked"):
+        edits.overwrite(proj, "m1", 60, source=(0, 9))
+    edits.set_patch(proj, v2)                                                # unplug video: sound only
+    made = edits.overwrite(proj, "m1", 60, source=(0, 9))
+    assert [proj.find(i)[0].id for i in made] == [a1]
+    edits.set_patch(proj, a1)
+    with pytest.raises(EditError, match="no destination track"):
+        edits.overwrite(proj, "m1", 80, source=(0, 9))
+    snap = Project.from_dict(proj.to_dict())                                 # saved with the project
+    assert snap.track(v2).props["patch"] == "off" and snap.track(a1).props["patch"] == "off"

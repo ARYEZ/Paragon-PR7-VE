@@ -235,14 +235,44 @@ def source_range(p: Project, media_id: str, playhead: int, marks=(None, None),
     return start, s_in, s_out
 
 
+def destination(p: Project, kind: str):
+    """Resolve's destination control for `kind` ("video" / "audio"): the patched track (props["patch"] == "on"), None
+    when the kind is unplugged (a track holds "off"), else the first unlocked one (nothing chosen yet). A patched
+    track that's locked stays the destination: the edit then says so."""
+    same = [t for t in p.tracks if t.kind == kind]
+    on = next((t for t in same if t.props.get("patch") == "on"), None)
+    if on is not None:
+        return on
+    if any(t.props.get("patch") == "off" for t in same):
+        return None
+    return next((t for t in same if not t.locked), None)
+
+
+def set_patch(p: Project, track_id: str) -> None:
+    """A click on a track's destination control: it becomes the destination of its kind; on the destination itself
+    it unplugs the kind (edits bring none of it) and a further click plugs it in again."""
+    t = p.track(track_id)
+    if t.kind not in ("video", "audio"):
+        raise EditError("Edits don't go onto subtitle tracks.")
+    state = t.props.get("patch")
+    was = destination(p, t.kind)
+    for o in p.tracks:
+        if o.kind == t.kind:
+            o.props.pop("patch", None)
+    t.props["patch"] = "off" if (was is t and state != "off") else "on"
+
+
 def _destinations(p: Project, media_id: str) -> tuple[str | None, str | None]:
-    """The first unlocked video / audio track for what the media has (PR7-VE's destination tracks)."""
+    """The destination video / audio tracks for what the media has (`destination`)."""
     m = p.media[media_id]
-    v = next((t.id for t in p.video_tracks() if not t.locked), None) if m.video else None
-    a = next((t.id for t in p.audio_tracks() if not t.locked), None) if m.audio else None
+    v = destination(p, "video") if m.video else None
+    a = destination(p, "audio") if m.audio else None
+    for t in (v, a):
+        if t is not None and t.locked:
+            raise EditError(f"{t.name} is locked (it's the destination track)")
     if not v and not a:
-        raise EditError("every track that could take it is locked")
-    return v, a
+        raise EditError("there's no destination track for it (unlocked and plugged in)")
+    return (v.id if v else None), (a.id if a else None)
 
 
 def overwrite(p: Project, media_id: str, playhead: int, marks=(None, None), source=(None, None)) -> list[str]:
@@ -306,8 +336,10 @@ def place_on_top(p: Project, media_id: str, playhead: int, marks=(None, None), s
             if not t.locked and not any(c.start < end and c.end > start for c in t.clips):
                 return t.id
         return p.add_track(kind).id
-    v = free("video") if m.video else None
-    a = free("audio") if m.audio else None
+    v = free("video") if m.video and destination(p, "video") is not None else None   # an unplugged kind stays out
+    a = free("audio") if m.audio and destination(p, "audio") is not None else None
+    if not v and not a:
+        raise EditError("there's no destination track for it (unlocked and plugged in)")
     return [c.id for c in p.place(media_id, v, a, start, s_in, s_out)]
 
 

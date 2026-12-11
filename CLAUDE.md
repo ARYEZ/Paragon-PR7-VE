@@ -204,6 +204,10 @@ writes Python; explain the why.
   F / X: `edits.clip_under` (a chosen clip under the playhead, else the topmost visible video track, else audio),
   `match_frame` (speed.source_at for retimed clips), `matching_frames` (source -> timeline), `clip_marks`;
   window `match_frame`, `mark_clip`, `go_mark` (Shift+I / O), `clear_mark` (Alt+I / O).
+- **Destination controls**: `Track.props["patch"]` "on" (the destination) / "off" (its kind unplugged), else the
+  first unlocked track; `edits.destination`, `set_patch` (a click: move here, or unplug on the destination),
+  `_destinations` (edit keys, append; locked -> EditError), `place_on_top` leaves an unplugged kind out. Timeline:
+  `patch_rect` = the name in the head (`_patch` paints it), `_head_click`; the AUDIO page has its own heads.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an
