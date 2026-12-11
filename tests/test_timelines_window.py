@@ -48,7 +48,9 @@ def test_new_timeline_and_back_from_the_pool(win):
     assert win.tl_name.text() == "TEASER" and win.audio.tl_heading.text() == "Teaser"
     assert len(win.history.undo_stack) == steps + 1
     assert [m.name for m in win.pool.model.items] == ["bands.mp4", "Timeline 1", "Teaser"]
-    win.pool.append.emit("m1")                                          # a clip's double-click: at the end
+    win.pool.append.emit("m1")                                          # a clip's double-click: the source viewer
+    assert win.viewing == "source" and win.source["media"] == "m1" and not win.project.track("v1").clips
+    win.acts["append"].trigger()                                        # Shift+F12: at the end
     assert len(win.project.track("v1").clips) == 1
     win.seek(7)
     win.pool.append.emit("t1")                                          # a timeline's double-click: it opens

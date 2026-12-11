@@ -194,6 +194,13 @@ writes Python; explain the why.
   `take_power` (the one way in: an item -> the project's media id, importing it the first time; used by `pool_open`,
   `append_selected`, `edit_key`, the timeline's drop via `tl.take` / `tl.outside`), File > New / Add to / Rename /
   Delete Power Bin, `proxy_ui.pool_menu` sends power items to `power_item_menu` and offers ("power", name) for files.
+- **Source viewer**: the one viewer shows the timeline or `source` (dict media / name / length / pos / marks), a
+  one-clip Project built on its own (`source_tl`, producers in `source_sources`); `viewing` = "source" | "timeline",
+  set **before** the new producer is shown (`_shown` files frames by it). `load_source` (pool double-click on a file,
+  power items without importing), `show_viewer` / `toggle_viewer` (Q), `_tl_pos` = the timeline's playhead while the
+  source shows; `mark` / `clear_marks` / `go_end` / `jump_edit` act on `_side_marks` / `_side_length`. `edit_key` and
+  `append_selected` take the source and its marks (`edits.source_range(..., source=)`), else the pool's choice.
+  `_timeline_seek` (a timeline click) and `show_page` (non-EDIT) go back to the timeline; `_load_project` drops it.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

@@ -1,5 +1,5 @@
 """The media pool: imported files as thumbnails in bins, dragged onto the timeline (MEDIA_MIME carries the media id),
-double-clicked to append at the timeline's end. Thumbnails and the audio peaks the timeline draws are read on a
+double-clicked to open in the source viewer (compound clips and timelines: in the timeline). Thumbnails and the audio peaks the timeline draws are read on a
 worker thread with an engine of their own (MLT producers aren't shared between threads)."""
 from __future__ import annotations
 
@@ -200,7 +200,7 @@ class ThumbDelegate(QStyledItemDelegate):
 
 
 class MediaPool(QWidget):
-    append = Signal(str)          # double-clicked: append this media at the timeline's end
+    append = Signal(str)          # double-clicked: the window shows it (source viewer, or opens a timeline)
     import_media = Signal()
     menu = Signal(object)         # right-click: the global QPoint (the window's proxy menu)
     smart_menu = Signal(str, object)   # right-click on a smart bin's button: its name, the global QPoint

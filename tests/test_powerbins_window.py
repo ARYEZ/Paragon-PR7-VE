@@ -78,12 +78,14 @@ def test_make_fill_and_use_in_another_project(win, qapp, media):
     assert win.pool.model.items[0].frames == 100
     assert win.analyser.thumbs[win.pool.model.items[0].id].isNull() is False  # its thumbnail was read
 
-    win.pool.view.doubleClicked.emit(win.pool.model.index(1))                # red.mp4: imported, then appended
+    choose(win, "red.mp4")
+    win.acts["append"].trigger()                                              # red.mp4: imported, then appended
     assert files(win) == ["red.mp4"]
     clips = [c for t in win.project.tracks for c in t.clips]
     assert {win.project.media[c.media].name for c in clips} == {"red.mp4"} and clips[0].start == 0
     assert win.pool.power == "Power Bin 1"                                   # still showing the power bin
-    win.pool.view.doubleClicked.emit(win.pool.model.index(1))                # again: not imported twice
+    choose(win, "red.mp4")
+    win.acts["append"].trigger()                                              # again: not imported twice
     assert files(win) == ["red.mp4"]
     assert max(c.start for t in win.project.tracks for c in t.clips) == 60    # appended after the first
 

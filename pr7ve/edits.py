@@ -189,18 +189,50 @@ def paste_attributes(p: Project, copied: Copied, clip_ids, groups, stretch: bool
 
 
 # ---------------------------------------------------------------------- the edit keys (F9 .. F12)
-def source_range(p: Project, media_id: str, playhead: int, marks=(None, None)) -> tuple[int, int, int]:
-    """(where it goes, src_in, src_out) by Resolve's three-point rule with the timeline's In / Out."""
+def source_range(p: Project, media_id: str, playhead: int, marks=(None, None),
+                 source=(None, None)) -> tuple[int, int, int]:
+    """(where it goes, src_in, src_out) by Resolve's three-point rule: the timeline's In / Out (`marks`) and the source
+    viewer's In / Out (`source`, frames of the media).
+
+    - Where: the timeline's In, else its Out minus the length (backtimed), else the playhead.
+    - How long: the timeline's In + Out when both are set (the fourth point, the source's Out, is then left out, as
+      Resolve does without Fit to Fill); else the source's In + Out; else from the source's In to the media's end.
+    - Which frames: from the source's In, or backtimed from its Out when only that is set; 0 otherwise.
+    A still has no end: its length is the marks', else STILL_SECONDS."""
     m = p.media[media_id]
     a, b = marks
-    start = a if a is not None else playhead
-    if m.still:
-        frames = (b - a + 1) if (a is not None and b is not None) else int(round(STILL_SECONDS * p.rate))
-        return start, 0, frames - 1
-    frames = m.frames
+    sa, sb = source
+    last = None if m.still else m.frames - 1
     if a is not None and b is not None:
-        frames = min(frames, b - a + 1)
-    return start, 0, frames - 1
+        frames = b - a + 1
+        s_in = sa if sa is not None else (sb - frames + 1 if sb is not None else 0)
+        if s_in < 0 and not m.still:
+            raise EditError(f"{m.name} has only {sb + 1} frames up to the source's Out, the timeline's In / Out "
+                            f"ask for {frames}")
+    elif sa is not None and sb is not None:
+        s_in, frames = sa, sb - sa + 1
+    elif m.still:
+        s_in, frames = 0, int(round(STILL_SECONDS * p.rate))
+    else:
+        s_in = sa if sa is not None else 0
+        frames = (sb if sb is not None else last) - s_in + 1
+    if m.still:
+        s_in = 0                                       # a picture is the same frame throughout
+    s_in = max(0, s_in)
+    s_out = s_in + frames - 1
+    if last is not None:
+        s_out = min(s_out, last)                        # never longer than the media
+    if s_out < s_in:
+        raise EditError(f"the source's In / Out leave nothing of {m.name}")
+    if a is not None:
+        start = a
+    elif b is not None:
+        start = b - (s_out - s_in)                      # backtimed: it ends on the timeline's Out
+    else:
+        start = playhead
+    if start < 0:
+        raise EditError("it would start before the timeline's first frame")
+    return start, s_in, s_out
 
 
 def _destinations(p: Project, media_id: str) -> tuple[str | None, str | None]:
@@ -213,25 +245,25 @@ def _destinations(p: Project, media_id: str) -> tuple[str | None, str | None]:
     return v, a
 
 
-def overwrite(p: Project, media_id: str, playhead: int, marks=(None, None)) -> list[str]:
+def overwrite(p: Project, media_id: str, playhead: int, marks=(None, None), source=(None, None)) -> list[str]:
     """F10: over whatever is there."""
-    start, s_in, s_out = source_range(p, media_id, playhead, marks)
+    start, s_in, s_out = source_range(p, media_id, playhead, marks, source)
     v, a = _destinations(p, media_id)
     return [c.id for c in p.place(media_id, v, a, start, s_in, s_out)]
 
 
-def insert(p: Project, media_id: str, playhead: int, marks=(None, None)) -> list[str]:
+def insert(p: Project, media_id: str, playhead: int, marks=(None, None), source=(None, None)) -> list[str]:
     """F9: everything from there on (on every unlocked track) moves later to make room."""
-    start, s_in, s_out = source_range(p, media_id, playhead, marks)
+    start, s_in, s_out = source_range(p, media_id, playhead, marks, source)
     v, a = _destinations(p, media_id)
     make_room(p, start, s_out - s_in + 1)
     return [c.id for c in p.place(media_id, v, a, start, s_in, s_out)]
 
 
-def replace(p: Project, media_id: str, playhead: int) -> list[str]:
+def replace(p: Project, media_id: str, playhead: int, source_in: int = 0) -> list[str]:
     """F11: the clip under the playhead on the destination track takes the new media, in its place and length (shorter
-    when the media is), from the media's first frame; its linked sound alike. Its look (transform, grade, sound
-    settings) stays; speed changes and a title's text don't."""
+    when the media is), from the source's In (the media's first frame without one); its linked sound alike. Its look
+    (transform, grade, sound settings) stays; speed changes and a title's text don't."""
     m = p.media[media_id]
     v, a = _destinations(p, media_id)
     tid = v or a
@@ -240,7 +272,8 @@ def replace(p: Project, media_id: str, playhead: int) -> list[str]:
     if old is None:
         raise EditError(f"there's no clip on {t.name} at the playhead to replace")
     group = [p.find(i) for i in p.linked([old.id])]
-    frames = old.frames if m.still else min(old.frames, m.frames)
+    source_in = 0 if m.still else max(0, min(source_in, m.frames - 1))
+    frames = old.frames if m.still else min(old.frames, m.frames - source_in)
     changed = []
     for gt, gc in group:
         p._writable(gt)
@@ -248,7 +281,7 @@ def replace(p: Project, media_id: str, playhead: int) -> list[str]:
             gt.clips.remove(gc)                        # the new media has no picture / sound for this one
             continue
         gc.media = media_id
-        gc.src_in, gc.src_out = 0, frames - 1
+        gc.src_in, gc.src_out = source_in, source_in + frames - 1
         for k in ("retime", *TITLE):
             gc.props.pop(k, None)
         Project.fit_sound(gc)
@@ -258,10 +291,10 @@ def replace(p: Project, media_id: str, playhead: int) -> list[str]:
     return changed
 
 
-def place_on_top(p: Project, media_id: str, playhead: int, marks=(None, None)) -> list[str]:
+def place_on_top(p: Project, media_id: str, playhead: int, marks=(None, None), source=(None, None)) -> list[str]:
     """F12: on the first track above everything there (a new track when every one is taken); its sound likewise on the
     first audio track that's free there."""
-    start, s_in, s_out = source_range(p, media_id, playhead, marks)
+    start, s_in, s_out = source_range(p, media_id, playhead, marks, source)
     end = start + s_out - s_in + 1
     m = p.media[media_id]
 

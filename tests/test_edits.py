@@ -156,3 +156,35 @@ def test_insert_overwrite_replace_place_on_top(eng, proj):
     assert layout(proj)[1][-1] == ("m3", 100, 0, 10)
     edits.place_on_top(proj, "m3", 5, (5, 9))                     # V1 and V2 taken: V3
     assert len(proj.video_tracks()) == 3 and layout(proj)[2] == [("m3", 5, 0, 5)]
+
+
+def test_source_marks_three_point_rule(proj):
+    """The source viewer's In / Out (frames of the media) with the timeline's: any three points make the edit."""
+    sr = edits.source_range
+    assert sr(proj, "m1", 30, source=(20, None)) == (30, 20, 99)               # source In: from there to the end
+    assert sr(proj, "m1", 30, source=(20, 39)) == (30, 20, 39)                 # source In + Out: 20 frames
+    assert sr(proj, "m1", 30, source=(None, 39)) == (30, 0, 39)                # source Out: from the start up to it
+    assert sr(proj, "m1", 30, (10, None), (20, 39)) == (10, 20, 39)            # timeline In + source In / Out
+    assert sr(proj, "m1", 30, (10, 19), (20, None)) == (10, 20, 29)            # timeline In / Out + source In
+    assert sr(proj, "m1", 30, (10, 19), (None, 59)) == (10, 50, 59)            # ... + source Out: backtimed
+    assert sr(proj, "m1", 30, (10, 19), (20, 99)) == (10, 20, 29)              # four points: the timeline's length
+    assert sr(proj, "m1", 0, (None, 49), (20, 39)) == (30, 20, 39)             # timeline Out: it ends there
+    assert sr(proj, "m1", 0, (10, 300), (90, None)) == (10, 90, 99)            # never past the media's end
+    proj.media["m3"].still = True
+    assert sr(proj, "m3", 0, source=(3, 12)) == (0, 0, 9)                      # a still: the marks' length
+    with pytest.raises(EditError, match="only 4 frames up to the source's Out"):
+        sr(proj, "m1", 0, (0, 9), (None, 3))                                     # backtimed before the media's start
+    with pytest.raises(EditError, match="before the timeline's first frame"):
+        sr(proj, "m1", 0, (None, 5), (20, 39))
+
+
+def test_edit_keys_take_the_source_marks(proj):
+    edits.overwrite(proj, "m1", 0, source=(50, 59))                            # F10: ten frames from 50
+    v = proj.video_tracks()[0].clips[0]
+    assert (v.start, v.src_in, v.src_out) == (0, 50, 59)
+    edits.insert(proj, "m2", 5, source=(0, 4))                                 # F9: 5 frames, the rest moves on
+    assert [(c.start, c.src_in, c.src_out) for c in proj.video_tracks()[0].clips] == [(0, 50, 54), (5, 0, 4),
+                                                                                      (10, 55, 59)]
+    edits.replace(proj, "m1", 6, source_in=70)                                 # F11 from the source's In
+    c = proj.video_tracks()[0].at(6)
+    assert (c.media, c.src_in, c.src_out) == ("m1", 70, 74)

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.17.0
+
+Resolve's source viewer: look at a clip, set its In and Out, then edit it in.
+
+- **Double-click a file in the media pool** and the viewer shows it on its own: SOURCE VIEWER, its name and length,
+  its own playhead. (Before, a double-click appended the file at the end of the timeline; Append is now Shift+F12 or
+  the pool's right-click menu, as in Resolve.) Power bin files are shown without being imported.
+- **I / O in the source viewer mark the file**, apart from the timeline's In / Out; each side keeps its own marks and
+  playhead. **Q** (or the SOURCE / TIMELINE keys above the viewer) switches between them; a click on the timeline, or
+  the COLOR, AUDIO and DELIVER pages, go back to the timeline.
+- **F9 insert, F10 overwrite, F12 place on top and Shift+F12 append** take the source's In..Out at the timeline's
+  playhead (Resolve's three-point editing: the timeline's In / Out still say where and how long when set; an Out alone
+  backtimes the clip). F11 replace starts from the source's In. The viewer stays on the source, so the next part of
+  the same file can be marked and edited in straight away; the timeline's playhead moves to the end of the edit.
+- Compound clips and timelines still open in the timeline on a double-click; a file gone from the disk is said.
+
 ## 0.16.0
 
 Resolve's power bins: bins every project shares.

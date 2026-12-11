@@ -8,6 +8,7 @@ Every question goes through `_ask(kind)` and every message through `_say` (tests
 from __future__ import annotations
 
 
+import copy
 import os
 from pathlib import Path
 
@@ -109,6 +110,13 @@ class MainWindow(QMainWindow):
         self.path: Path | None = None
         self.saved_at = 0                       # the Undo depth when last saved
         self.marks = [None, None]               # In / Out
+        # the source viewer (Resolve's single-viewer mode: the one viewer shows a media file or the timeline):
+        # {"media": id (a power bin item's too), "name", "pos", "marks": [In, Out], "length"}; its own one-clip build
+        self.source: dict | None = None
+        self.viewing = "timeline"
+        self._tl_pos = 0                        # the timeline's playhead while the viewer shows the source
+        self.source_tl = None
+        self.source_sources: dict = {}          # its own producers: the timeline's prune never closes them
         p = project or Project(1920, 1080, (25, 1))
         self.history = History(p)
         self.engine = mlt.Engine(p.width, p.height, p.fps)
@@ -247,7 +255,19 @@ class MainWindow(QMainWindow):
         v.setContentsMargins(12, 10, 12, 10)
         v.setSpacing(6)
         row = QHBoxLayout()
-        row.addWidget(heading("Timeline viewer"))
+        self.viewer_title = heading("Timeline viewer")
+        row.addWidget(self.viewer_title)
+        row.addSpacing(10)
+        self.side_keys = {}
+        for side in ("source", "timeline"):                # Resolve's single viewer: SOURCE / TIMELINE (Q)
+            k = QPushButton(side.upper())
+            k.setObjectName("bin")
+            k.setCheckable(True)
+            k.setChecked(side == "timeline")
+            k.setCursor(Qt.CursorShape.PointingHandCursor)
+            k.clicked.connect(lambda _=False, s=side: self.show_viewer(s))
+            row.addWidget(k)
+            self.side_keys[side] = k
         row.addStretch(1)
         self.viewer_head = row
         self.viewer_info = dim()
@@ -376,7 +396,7 @@ class MainWindow(QMainWindow):
         self.tl.outside = self._power_media                      # power bin items dragged onto the timeline
         self.tl.take = self.take_power
         self.tl.thumbs = lambda mid: self.analyser.thumbs.get(mid)
-        self.tl.seek.connect(self.seek)
+        self.tl.seek.connect(self._timeline_seek)
         self.tl.selection_changed.connect(self._selection_changed)
         self.tl.edit_title.connect(self.edit_title)
         self.tl.edit_caption.connect(self.edit_caption)
@@ -511,6 +531,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Replace Clip", lambda: self.edit_key("replace"), "F11", "replaceclip")
         self._act(m, "Place on Top", lambda: self.edit_key("top"), "F12", "placeontop")
         self._act(m, "Append to End of Timeline", self.append_selected, "Shift+F12", "append")
+        self._act(m, "Source / Timeline Viewer", self.toggle_viewer, "Q", "toggleviewer")
         m.addSeparator()
         self._act(m, "Snapping", lambda: self.set_snapping(self.acts["snap"].isChecked()), "N", "snap", True)
         self._act(m, "Linked Selection", lambda: self.set_linked(self.acts["link"].isChecked()), "Ctrl+Shift+L",
@@ -667,6 +688,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if m.id not in self.analyser.thumbs and Path(m.path).exists():
                 self.analyser.add(m)
         self.marks = [None, None]
+        self._drop_source()
         self.tl.selected.clear()
         self.pool.set_project(p)
         if hasattr(self, "deliver"):
@@ -686,7 +708,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.loudness_meter = self.engine.filter("loudness_meter", calc_range=1, calc_true_peak=1)
         self.timeline = build.Timeline(self.engine, self.project, self.sources, meter=self.loudness_meter,
                                        proxies=self.proxy.in_use())
-        self.player.set_producer(self.timeline.producer, self.project.length)
+        if self.viewing == "timeline":
+            self.player.set_producer(self.timeline.producer, self.project.length)
+        else:
+            self._tl_pos = min(self._tl_pos, self.project.length)
         if hasattr(self, "color"):
             self.color.rebuilt()                      # the real frame replaces the COLOR page's preview
         if old is not None:
@@ -815,22 +840,37 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._say("warning", "PR7-VE can't read:\n" + "\n".join(refused))
         return added
 
-    def append_media(self, media_id: str):
-        """Append at the end of the timeline (Resolve's Append to End of Timeline, Shift+F12)."""
+    def append_media(self, media_id: str, source=(None, None)):
+        """Append at the end of the timeline (Resolve's Append to End of Timeline, Shift+F12); `source` = the source
+        viewer's In / Out, which say how much of the clip goes in (a still: STILL_SECONDS without them)."""
         p = self.project
         v = next((t.id for t in p.video_tracks() if not t.locked), None)
         a = next((t.id for t in p.audio_tracks() if not t.locked), None)
         m = p.media[media_id]
         end = p.length
-        out = int(round(5 * p.rate)) - 1 if m.still else None
         made = []
-        if self.edit(lambda p: made.extend(p.place(media_id, v if m.video else None, a if m.audio else None, end,
-                                                    0, out)), "Append"):
+
+        def job(p):
+            _at, s_in, s_out = edits.source_range(p, media_id, end, (None, None), source)
+            made.extend(p.place(media_id, v if m.video else None, a if m.audio else None, end, s_in, s_out))
+        if self.edit(job, "Append"):
             self.tl.selected = {c.id for c in made}
-            self.seek(end)
+            end = max(c.end for c in made) if made else end
+            if self.viewing == "source":                  # the viewer stays on the source
+                self._tl_pos = end
+                self.tl.playhead = end
+                self.tl.update()
+            else:
+                self.seek(end)
             self._selection_changed()
 
     def append_selected(self):
+        """Shift+F12: the source viewer's clip (its In / Out), else every clip chosen in the media pool."""
+        if self.source is not None:
+            mid = self.take_power(self.source["media"])
+            if mid is not None:
+                self.append_media(mid, tuple(self.source["marks"]))
+            return
         for m in self.pool.selected():
             mid = self.take_power(m.id)
             if mid is not None:
@@ -1032,26 +1072,39 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         """F9 / F10 / F11 / F12 with the media pool's chosen clip (Resolve's edit keys): at the playhead, or by the
         timeline's In / Out (In = where, In and Out = how long). Afterwards the playhead goes to the end of the edit and
         the marks are cleared."""
-        chosen = self.pool.selected()
-        if not chosen:
-            self._say("info", "Choose a clip in the media pool first.")
-            return
-        mid = self.take_power(chosen[0].id)
+        source = (None, None)
+        if self.source is not None:                       # the source viewer's clip and its In / Out (Resolve's)
+            chosen_id, source = self.source["media"], tuple(self.source["marks"])
+        else:
+            chosen = self.pool.selected()
+            if not chosen:
+                self._say("info", "Choose a clip in the media pool (double-click it for the source viewer) first.")
+                return
+            chosen_id = chosen[0].id
+        mid = self.take_power(chosen_id)
         if mid is None:
             return
         m = self.project.media[mid]
         fn, label = self.EDIT_KEYS[how]
-        at, marks, made = self.player.position, tuple(self.marks), []
+        at = self._tl_pos if self.viewing == "source" else self.player.position
+        marks, made = tuple(self.marks), []
         if how == "replace":
-            job = lambda p: made.extend(fn(p, m.id, at))         # noqa: E731
+            s_in = source[0] or 0
+            job = lambda p: made.extend(fn(p, m.id, at, s_in))           # noqa: E731
         else:
-            job = lambda p: made.extend(fn(p, m.id, at, marks))  # noqa: E731
+            job = lambda p: made.extend(fn(p, m.id, at, marks, source))  # noqa: E731
         if not self.edit(job, label):
             return
         self.tl.selected = set(made)
         if how != "replace":
             self.marks = [None, None]
-            self.seek(max(self.project.find(i)[1].end for i in made))
+            end = max(self.project.find(i)[1].end for i in made)
+            if self.viewing == "source":                  # the viewer stays on the source; the timeline's playhead moves
+                self._tl_pos = end
+                self.tl.playhead = end
+                self.tl.update()
+            else:
+                self.seek(end)
         self._selection_changed()
 
     def split(self):
@@ -1297,7 +1350,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
 
     # ================================================================ timelines (timelines.py)
     def pool_open(self, media_id: str):
-        """A double-click in the media pool: a timeline opens (Resolve's), anything else goes at the timeline's end."""
+        """A double-click in the media pool (Resolve's): a file goes into the source viewer, a timeline opens, a
+        compound clip goes at the timeline's end."""
+        if self.load_source(media_id):
+            return
         media_id = self.take_power(media_id)
         if media_id is None:
             return
@@ -2021,6 +2077,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.player.show_current()
 
     def _shown(self, img, position):
+        if self.viewing == "source":                  # a media file: only the viewer, its timecode and marks follow
+            self.source["pos"] = position
+            self.viewer.set_image(img)
+            self.tc.setText(timecode(position, self.project.rate))
+            self.scrubber.set(position, self.source["length"], tuple(self.source["marks"]))
+            return
         if self.selected_title() is not None:
             self._title_box()
         if self.tl.selected and not self.player.playing:
@@ -2071,27 +2133,127 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.seek(0)
 
     def go_end(self):
-        self.seek(self.project.length)                  # the end: after the last frame (Resolve's End)
+        self.seek(self._side_length())                  # the end: after the last frame (Resolve's End)
 
     def jump_edit(self, direction: int):
-        pts = sorted({0, self.project.length} | {x for t in self.project.tracks for c in t.clips
-                                                 for x in (c.start, c.end)})
+        if self.viewing == "source":
+            pts = [0, self.source["length"]]
+        else:
+            pts = sorted({0, self.project.length} | {x for t in self.project.tracks for c in t.clips
+                                                     for x in (c.start, c.end)})
         here = self.player.position
         nxt = [x for x in pts if (x > here if direction > 0 else x < here)]
         if nxt:
             self.seek(min(nxt) if direction > 0 else max(nxt))
 
+    def _side_marks(self) -> list:
+        """The In / Out of what the viewer shows: the source's (frames of the media) or the timeline's."""
+        return self.source["marks"] if self.viewing == "source" else self.marks
+
+    def _side_length(self) -> int:
+        return self.source["length"] if self.viewing == "source" else self.project.length
+
     def mark(self, which: int):
-        self.marks[which] = self.player.position
-        if self.marks[0] is not None and self.marks[1] is not None and self.marks[0] > self.marks[1]:
-            self.marks[1 - which] = None
+        marks = self._side_marks()
+        pos = self.player.position
+        if self.viewing == "source":
+            pos = min(pos, self.source["length"] - 1)   # a source mark is a frame of the media
+        marks[which] = pos
+        if marks[0] is not None and marks[1] is not None and marks[0] > marks[1]:
+            marks[1 - which] = None
         self._sync()
-        self.scrubber.set(self.player.position, self.project.length, tuple(self.marks))
+        self.scrubber.set(self.player.position, self._side_length(), tuple(marks))
 
     def clear_marks(self):
-        self.marks = [None, None]
+        marks = self._side_marks()
+        marks[:] = [None, None]
         self._sync()
-        self.scrubber.set(self.player.position, self.project.length, tuple(self.marks))
+        self.scrubber.set(self.player.position, self._side_length(), tuple(marks))
+
+    # ================================================================ the source viewer
+    def _source_media(self, media_id: str):
+        if powerbins.is_power(media_id):
+            i = powerbins.Store().item(media_id)
+            return powerbins.as_media(i, "", self.project.rate) if i else None
+        return self.project.media.get(media_id)
+
+    def load_source(self, media_id: str) -> bool:
+        """A media file into the source viewer (Resolve's double-click in the media pool): played on its own, with its
+        own playhead and In / Out, for F9 ... F12. Only files: compound clips and timelines open in the timeline."""
+        m = self._source_media(media_id)
+        if m is None or m.kind != "file":
+            return False
+        if not Path(m.path).exists():
+            self._say("warning", f"PR7-VE can't find {m.name}:\n{m.path}")
+            return False
+        p = self.project
+        one = Project(p.width, p.height, p.fps)
+        one.media[m.id] = copy.copy(m)
+        out = int(round(edits.STILL_SECONDS * p.rate)) - 1 if m.still else m.frames - 1
+        one.place(m.id, "v1" if m.video else None, "a1" if m.audio else None, 0, 0, out)
+        self.player.stop()
+        old = self.source_tl
+        self.source_tl = build.Timeline(self.engine, one, self.source_sources, proxies=self.proxy.in_use())
+        if old is not None:
+            old.close()
+        build.prune(self.source_sources, self.source_tl)
+        same = self.source is not None and self.source["media"] == m.id
+        self.source = {"media": m.id, "name": m.name, "length": one.length,
+                       "pos": self.source["pos"] if same else 0,
+                       "marks": self.source["marks"] if same else [None, None]}
+        if self.viewing == "source":                    # another file in the source viewer: swap it in place
+            self.player.set_producer(self.source_tl.producer, self.source["length"])
+            self.player.seek(self.source["pos"])
+            self.viewer_title.setText("SOURCE VIEWER")
+            self._sync()
+        else:
+            self.show_viewer("source")
+        return True
+
+    def _drop_source(self):
+        if self.viewing == "source":
+            self.show_viewer("timeline")
+        if self.source_tl is not None:
+            self.source_tl.close()
+        self.source_tl, self.source = None, None
+        for prod in self.source_sources.values():
+            prod.close()
+        self.source_sources = {}
+
+    def show_viewer(self, side: str):
+        """SOURCE / TIMELINE (Q): the one viewer shows the source viewer's file or the timeline; each keeps its own
+        playhead and marks."""
+        if side == "source" and self.source is None:
+            self.side_keys["source"].setChecked(False)
+            self._say("info", "Double-click a clip in the media pool to see it in the source viewer.")
+            return
+        if side != self.viewing:
+            self.player.stop()
+            if side == "source":
+                self._tl_pos = self.player.position
+            pos = self.source["pos"] if side == "source" else self._tl_pos
+            self.viewing = side                         # first: the frames shown from here on belong to this side
+            if side == "source":
+                self.player.set_producer(self.source_tl.producer, self.source["length"])
+            else:
+                self.player.set_producer(self.timeline.producer, self.project.length)
+            self.player.seek(pos)
+        else:
+            self.player.show_current()
+        for s, k in self.side_keys.items():
+            k.setChecked(s == side)
+        self.viewer_title.setText("SOURCE VIEWER" if side == "source" else "TIMELINE VIEWER")
+        self._sync()
+
+    def toggle_viewer(self):
+        self.show_viewer("timeline" if self.viewing == "source" else "source")
+
+    def _timeline_seek(self, frame: int):
+        """A click on the timeline: the viewer shows the timeline again (Resolve's single viewer does)."""
+        if self.viewing == "source":
+            self._tl_pos = frame
+            self.show_viewer("timeline")
+        self.seek(frame)
 
     def toggle_loop(self):
         self.player.loop = not self.player.loop
@@ -2129,6 +2291,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         built = {n for _i, n, _k, b in PAGES if b}
         if name not in built:
             return
+        if name != "EDIT" and self.viewing == "source":
+            self.show_viewer("timeline")              # COLOR, AUDIO, DELIVER work on the timeline
         self.page = name
         slots = {"EDIT": self.edit_viewer_slot, "DELIVER": self.deliver.viewer_slot, "COLOR": self.color.viewer_slot,
                  "AUDIO": self.audio.viewer_slot}
@@ -2160,7 +2324,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.setWindowTitle(f"{name}{' *' if self.modified else ''}  ·  Paragon PR7-VE")
         self.tl_info.setText(f"  {p.width} × {p.height} · {p.rate:g} FPS · {timecode(p.length, p.rate)}")
         self.tl_name.setText(self.breadcrumb())
-        a, b = self.marks
+        a, b = self._side_marks()
         self.marks_label.setText(("IN " + timecode(a, p.rate) if a is not None else "") +
                                  ("   OUT " + timecode(b, p.rate) if b is not None else ""))
         clips = sum(1 for t in p.tracks for c in t.clips if not p.is_title(c))
@@ -2223,6 +2387,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             for note in filter(None, notes):
                 said = self.viewer_info.text()
                 self.viewer_info.setText(f"{said} · {note}" if said else note)
+        if self.viewing == "source" and self.source is not None:     # the source viewer names its file and the edit
+            s = self.source
+            sa, sb = s["marks"]
+            n = (sb if sb is not None else s["length"] - 1) - (sa or 0) + 1
+            self.viewer_info.setText(f"{s['name']} · {timecode(n, p.rate)}")
+            self.status_right.setText("F9 INSERT · F10 OVERWRITE · F12 PLACE ON TOP · Q TIMELINE")
 
     # ================================================================ asking
     def _ask(self, kind: str, payload=None):

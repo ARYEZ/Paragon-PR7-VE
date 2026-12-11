@@ -452,6 +452,24 @@ theme.set_finish("obsidian")
 w.restyle()
 w.pool.show_bin("MASTER")
 
+# SOURCE VIEWER: the second file shown on its own with In / Out set, ready for F9 / F10
+_src = [m for m in w.project.files() if m.video and not m.still][1]
+w.load_source(_src.id)
+w.seek(min(20, _src.frames - 1))
+w.mark(0)
+w.seek(max(0, _src.frames - 21))
+w.mark(1)
+w.seek(min(40, _src.frames - 1))
+app.processEvents()
+w.grab().save(str(out / "18_source_viewer.png"))
+theme.set_finish("aurora")
+w.restyle()
+app.processEvents()
+w.grab().save(str(out / "18_source_viewer_aurora.png"))
+theme.set_finish("obsidian")
+w.restyle()
+w.show_viewer("timeline")
+
 # DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
 d = w.deliver
