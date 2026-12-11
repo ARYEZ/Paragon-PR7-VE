@@ -12,7 +12,7 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QRadioButton, QVBoxLayout)
 
-from . import proxies, settings
+from . import powerbins, proxies, settings
 
 
 def options() -> dict:
@@ -211,11 +211,15 @@ class ProxyManager(QObject):
         ids = [m.id for m in self.win.pool.selected()]
         if not ids:
             return
+        if any(powerbins.is_power(i) for i in ids):      # shown from a power bin: not the project's media (yet)
+            self.win.power_item_menu(where)
+            return
         p = self.win.project
         ms = [p.media[i] for i in ids]
         info = {"where": where, "usable": any(proxies.usable(m) for m in ms),
                 "linked": any(m.proxy for m in ms), "one": len(ms) == 1 and proxies.usable(ms[0]),
-                "busy": any(proxies.state(m, self.queue) in ("making", "waiting") for m in ms)}
+                "busy": any(proxies.state(m, self.queue) in ("making", "waiting") for m in ms),
+                "power_bins": powerbins.Store().names() if any(m.kind == "file" for m in ms) else []}
         a = self.win._ask("pool_menu", info)
         if a == "generate":
             self.generate(ids)
@@ -232,6 +236,8 @@ class ProxyManager(QObject):
                 self.win.append_media(i)
         elif a == "settings":
             self.settings_dialog()
+        elif isinstance(a, tuple) and a[0] == "power":
+            self.win.add_to_power_bin(a[1])
 
     def settings_dialog(self):
         o = self.win._ask("proxy_settings", options())

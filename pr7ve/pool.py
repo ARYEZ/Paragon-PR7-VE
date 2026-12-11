@@ -11,7 +11,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QHBoxLayout, QListView, QPushButton, QStyle, QStyledItemDelegate, QVBoxLayout,
                                QWidget)
 
-from . import mlt, smartbins, theme, widgets
+from . import mlt, powerbins, smartbins, theme, widgets
 from .player import to_image
 from .timeline_view import MEDIA_MIME, font, timecode
 
@@ -204,6 +204,7 @@ class MediaPool(QWidget):
     import_media = Signal()
     menu = Signal(object)         # right-click: the global QPoint (the window's proxy menu)
     smart_menu = Signal(str, object)   # right-click on a smart bin's button: its name, the global QPoint
+    power_menu = Signal(str, object)   # right-click on a power bin's button: its name, the global QPoint
 
     def __init__(self, fps: float = 25):
         super().__init__()
@@ -212,6 +213,7 @@ class MediaPool(QWidget):
         self.analyser: Analyser | None = None
         self.proxy_state = None       # media -> (state, fraction): the window's ProxyManager.pool_state
         self.bin = "MASTER"
+        self.power: str | None = None   # the power bin shown (powerbins.py: outside the project), None = a project bin
         self.bin_keys: list[QPushButton] = []   # the bins row's buttons now (removed ones wait for deleteLater)
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
@@ -241,6 +243,8 @@ class MediaPool(QWidget):
         self.fps = project.rate
         if self.bin not in self._bin_names():
             self.bin = "MASTER"
+        if self.power not in self._power_names():
+            self.power = None
         self.refresh()
 
     def refresh(self):
@@ -261,23 +265,70 @@ class MediaPool(QWidget):
                 k.customContextMenuRequested.connect(
                     lambda pos, b=b, k=k: self.smart_menu.emit(b, k.mapToGlobal(pos)))
             k.setCheckable(True)
-            k.setChecked(b == self.bin)
+            k.setChecked(self.power is None and b == self.bin)
             k.setCursor(Qt.CursorShape.PointingHandCursor)
             k.clicked.connect(lambda _=False, b=b: self.show_bin(b))
             self.bins_row.addWidget(k)
             self.bin_keys.append(k)
+        for b in self._power_names():               # Resolve lists power bins apart: these are in every project
+            k = QPushButton(b.upper())
+            k.setProperty("power_name", b)
+            k.setObjectName("powerbin")
+            k.setToolTip("POWER BIN · in every project")
+            k.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            k.customContextMenuRequested.connect(lambda pos, b=b, k=k: self.power_menu.emit(b, k.mapToGlobal(pos)))
+            k.setCheckable(True)
+            k.setChecked(b == self.power)
+            k.setCursor(Qt.CursorShape.PointingHandCursor)
+            k.clicked.connect(lambda _=False, b=b: self.show_power(b))
+            self.bins_row.addWidget(k)
+            self.bin_keys.append(k)
         self.bins_row.addStretch(1)
         self.model.set_items(self._shown())
+        self._analyse_power()
 
     def _bin_names(self) -> list[str]:
         """The bins row: the bins, then the smart bins."""
         return list(self.project.bins) + [s["name"] for s in self.project.smart_bins]
 
+    def _power_names(self) -> list[str]:
+        return powerbins.Store().names()
+
+    def _keys_wanted(self) -> list:
+        """What the bins row should hold: (kind, name, tooltip) per button."""
+        return ([("bin", b, "") for b in self.project.bins]
+                + [("smart", s["name"], "SMART BIN · " + smartbins.describe(s)) for s in self.project.smart_bins]
+                + [("power", b, "") for b in self._power_names()])
+
+    def _keys_shown(self) -> list:
+        out = []
+        for k in self.bin_keys:
+            if k.objectName() == "powerbin":
+                out.append(("power", k.property("power_name"), ""))
+            elif k.objectName() == "smartbin":
+                out.append(("smart", k.property("bin_name"), k.toolTip()))
+            else:
+                out.append(("bin", k.property("bin_name"), ""))
+        return out
+
     def smart(self) -> dict | None:
-        """The smart bin shown, None when a plain bin is."""
-        return smartbins.find(self.project, self.bin) if self.project is not None else None
+        """The smart bin shown, None when a plain bin (or a power bin) is."""
+        if self.project is None or self.power is not None:
+            return None
+        return smartbins.find(self.project, self.bin)
+
+    def _analyse_power(self):
+        """A power bin's thumbnails: its files aren't the project's, so the analyser hasn't seen them yet."""
+        if self.power is None or self.analyser is None:
+            return
+        for m in self.model.items:
+            if m.id not in self.analyser.thumbs:
+                self.analyser.thumbs[m.id] = QImage()          # asked once
+                self.analyser.add(m)
 
     def _shown(self) -> list:
+        if self.power is not None:
+            return powerbins.Store().items(self.power, self.project.rate)
         sb = self.smart()
         if sb is not None:
             return smartbins.items(self.project, sb)
@@ -289,11 +340,10 @@ class MediaPool(QWidget):
         self.project = project
         if self.bin not in self._bin_names():
             self.bin = "MASTER"
-        shown = [b.property("bin_name") for b in self.bin_keys]
-        tips = [b.toolTip() for b in self.bin_keys if b.objectName() == "smartbin"]
-        want = ["SMART BIN · " + smartbins.describe(s) for s in project.smart_bins]
-        if self._bin_names() != shown or tips != want:
-            self.refresh()                        # other bins (Undo, a smart bin made or changed)
+        if self.power is not None and self.power not in self._power_names():
+            self.power = None
+        if self._keys_wanted() != self._keys_shown():
+            self.refresh()                        # other bins (Undo, a smart or power bin made, changed, gone)
             return
         shown = self._shown()
         if [m.id for m in shown] != [m.id for m in self.model.items]:
@@ -304,7 +354,11 @@ class MediaPool(QWidget):
                 self.model.dataChanged.emit(self.model.index(0), self.model.index(len(shown) - 1))
 
     def show_bin(self, name: str):
-        self.bin = name
+        self.bin, self.power = name, None
+        self.refresh()
+
+    def show_power(self, name: str):
+        self.power = name
         self.refresh()
 
     def _menu(self, pos):

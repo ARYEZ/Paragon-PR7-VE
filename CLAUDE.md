@@ -185,6 +185,15 @@ writes Python; explain the why.
   `bin_keys` (objectName "smartbin", property "bin_name", right-click -> `smart_menu`); `follow` rebuilds the row when
   the names or rules differ. Window: File > New / Edit / Delete Smart Bin (`_ask("smart_bin")` =
   `smartbin_dialog.SmartBinDialog`, `_ask("smart_bin_menu")`).
+- **Power bins**: `pr7ve/powerbins.py` (no Qt, no MLT): `Store` = <data>/powerbins.json (PR7VE_DATA; conftest gives
+  each test its own folder, `own_data`; screenshots.py a temporary one), read again on every look, written through
+  `.part` + os.replace; never in the project or Undo. Items keep the probe info and the rate they were read at
+  (`as_media` rescales); pool ids `item_id` = "power:" + a path hash (thumbnails cached by it). Pool: `power` (the power
+  bin shown, else None), buttons objectName "powerbin" / property "power_name", `power_menu`; `_keys_wanted` vs
+  `_keys_shown` decide a bins-row rebuild; `_analyse_power` asks the analyser for their thumbnails. Window:
+  `take_power` (the one way in: an item -> the project's media id, importing it the first time; used by `pool_open`,
+  `append_selected`, `edit_key`, the timeline's drop via `tl.take` / `tl.outside`), File > New / Add to / Rename /
+  Delete Power Bin, `proxy_ui.pool_menu` sends power items to `power_item_menu` and offers ("power", name) for files.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

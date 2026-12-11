@@ -15,6 +15,7 @@ os.environ["PR7VE_LUTS"] = tempfile.mkdtemp(prefix="pr7ve-luts-")               
 os.environ["PR7VE_TITLES"] = tempfile.mkdtemp(prefix="pr7ve-titles-")             # title pictures too
 os.environ["PR7VE_LUMAS"] = tempfile.mkdtemp(prefix="pr7ve-lumas-")             # and wipe maps
 os.environ["PR7VE_PROXIES"] = tempfile.mkdtemp(prefix="pr7ve-proxies-")         # and proxies that can't go beside
+os.environ["PR7VE_DATA"] = tempfile.mkdtemp(prefix="pr7ve-data-")               # power bins (each test gets its own below)
 
 from pr7ve import mlt  # noqa: E402
 from pr7ve.sample import band  # noqa: E402,F401  (the tests import it from here)
@@ -40,6 +41,15 @@ def media(tmp_path_factory):
     out["blue"] = d / "blue.mp4"
     _write(out["blue"], [("#0000ff", 60)], None)
     return out
+
+
+@pytest.fixture(autouse=True)
+def own_data(tmp_path_factory, monkeypatch):
+    """Power bins live outside projects (<data>/powerbins.json): each test starts with none of its own, never the
+    real ones (a folder of its own: some tests count what's in tmp_path)."""
+    d = tmp_path_factory.mktemp("pr7ve-data")
+    monkeypatch.setenv("PR7VE_DATA", str(d))
+    return d
 
 
 @pytest.fixture

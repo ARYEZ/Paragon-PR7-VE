@@ -17,8 +17,8 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import (__version__, audio, build, compound, edits, finish, markers, mlt, proxies, settings, smartbins,
-               speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
+from . import (__version__, audio, build, compound, edits, finish, markers, mlt, powerbins, proxies, settings,
+               smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -215,6 +215,7 @@ class MainWindow(QMainWindow):
         self.pool.proxy_state = self.proxy.pool_state
         self.pool.append.connect(self.pool_open)
         self.pool.smart_menu.connect(self.smart_bin_menu)
+        self.pool.power_menu.connect(self.power_bin_menu)
         self.pool.menu.connect(self.proxy.pool_menu)
         self.left.addWidget(self.pool)
         self.effects = EffectsLibrary()
@@ -372,6 +373,8 @@ class MainWindow(QMainWindow):
         bar.addWidget(k)
         v.addLayout(bar)
         self.tl = TimelineView(self.edit, peaks=lambda mid: self.analyser.peaks.get(mid))
+        self.tl.outside = self._power_media                      # power bin items dragged onto the timeline
+        self.tl.take = self.take_power
         self.tl.thumbs = lambda mid: self.analyser.thumbs.get(mid)
         self.tl.seek.connect(self.seek)
         self.tl.selection_changed.connect(self._selection_changed)
@@ -441,6 +444,10 @@ class MainWindow(QMainWindow):
         self._act(m, "New Smart Bin…", self.new_smart_bin, None, "newsmartbin")
         self._act(m, "Edit Smart Bin…", self.edit_smart_bin, None, "editsmartbin")
         self._act(m, "Delete Smart Bin", self.delete_smart_bin, None, "deletesmartbin")
+        self._act(m, "New Power Bin…", self.new_power_bin, None, "newpowerbin")
+        self._act(m, "Add to Power Bin…", self.add_to_power_bin, None, "addtopowerbin")
+        self._act(m, "Rename Power Bin…", self.rename_power_bin, None, "renamepowerbin")
+        self._act(m, "Delete Power Bin", self.delete_power_bin, None, "deletepowerbin")
         m.addSeparator()
         self._act(m, "Open Project…", self.open_project, "Ctrl+O", "open")
         self._act(m, "Save Project", self.save, "Ctrl+S", "save")
@@ -606,6 +613,9 @@ QPushButton#bin:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }
 QPushButton#smartbin {{ background: {theme.BUTTON}; color: {theme.ON_DARK}; border: 1px solid #CF5C1C;
     border-radius: 4px; padding: 2px 7px; font-size: 10.5px; font-weight: 600; }}
 QPushButton#smartbin:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; border-color: #CD6619; }}
+QPushButton#powerbin {{ background: {theme.BUTTON}; color: {theme.ON_DARK}; border: 1px dashed #DE0639;
+    border-radius: 4px; padding: 2px 7px; font-size: 10.5px; font-weight: 600; }}
+QPushButton#powerbin:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; border: 1px solid #DE0639; }}
 QPlainTextEdit#titletext {{ font-family: "Inter"; font-size: 13px; }}
 QPushButton#paneltab {{ background: transparent; color: {theme.TEXT_DIM}; border: none; padding: 2px 0;
     font-size: 12px; font-weight: 600; letter-spacing: 0.5px; }}
@@ -822,7 +832,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
 
     def append_selected(self):
         for m in self.pool.selected():
-            self.append_media(m.id)
+            mid = self.take_power(m.id)
+            if mid is not None:
+                self.append_media(mid)
 
     # ================================================================ timeline edits
     def audio_key(self, what: str):
@@ -1024,7 +1036,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not chosen:
             self._say("info", "Choose a clip in the media pool first.")
             return
-        m = chosen[0]
+        mid = self.take_power(chosen[0].id)
+        if mid is None:
+            return
+        m = self.project.media[mid]
         fn, label = self.EDIT_KEYS[how]
         at, marks, made = self.player.position, tuple(self.marks), []
         if how == "replace":
@@ -1283,6 +1298,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     # ================================================================ timelines (timelines.py)
     def pool_open(self, media_id: str):
         """A double-click in the media pool: a timeline opens (Resolve's), anything else goes at the timeline's end."""
+        media_id = self.take_power(media_id)
+        if media_id is None:
+            return
         if self.project.media[media_id].kind == timelines.KIND:
             self.open_timeline(media_id)
         else:
@@ -1371,6 +1389,121 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.edit_smart_bin(name)
         elif choice == "delete":
             self.delete_smart_bin(name)
+
+    # ================================================================ power bins (powerbins.py)
+    def _power_media(self, media_id: str):
+        """A power bin item as the timeline's drop box needs it (None for anything else)."""
+        if not powerbins.is_power(media_id):
+            return None
+        i = powerbins.Store().item(media_id)
+        return powerbins.as_media(i, "", self.project.rate) if i else None
+
+    def take_power(self, media_id: str) -> str | None:
+        """The project's media id for something chosen in the pool: a power bin's file is imported first (Resolve
+        adds it to the project's media), unless the project has that file already. None when it can't be read."""
+        if not powerbins.is_power(media_id):
+            return media_id
+        i = powerbins.Store().item(media_id)
+        if i is None:
+            self._say("info", "That item isn't in the power bin any more.")
+            return None
+        have = powerbins.in_project(self.project, i["path"])
+        if have is not None:
+            return have.id
+        if not Path(i["path"]).exists():
+            self._say("warning", f"PR7-VE can't find {i['name']}:\n{i['path']}")
+            return None
+        added = self.import_media([i["path"]])
+        return added[0].id if added else None
+
+    def new_power_bin(self):
+        """File > New Power Bin: a bin every project shows (kept outside the project, so not part of Undo)."""
+        store = powerbins.Store()
+        name = self._ask("power_bin_name", store.new_name())
+        if name is None:
+            return
+        try:
+            name = store.new(name)
+        except EditError as e:
+            self._say("info", str(e))
+            return
+        self.pool.show_power(name)
+
+    def add_to_power_bin(self, name: str | None = None):
+        """The pool's chosen files into a power bin (asked which when there are several)."""
+        chosen = [m for m in self.pool.selected() if not powerbins.is_power(m.id)]
+        if not chosen:
+            self._say("info", "Choose media files in the media pool first.")
+            return
+        store = powerbins.Store()
+        names = store.names()
+        if name is None:
+            if not names:
+                self._say("info", "Make a power bin first (File > New Power Bin).")
+                return
+            name = names[0] if len(names) == 1 else self._ask("power_bin_choice", names)
+            if name is None:
+                return
+        try:
+            n = store.add(name, chosen, self.project.rate)
+        except EditError as e:
+            self._say("info", str(e))
+            return
+        if self.pool.power == name:
+            self.pool.refresh()
+        # a quiet note, as Resolve gives none (the next change of the status line replaces it)
+        self.status_left.setText(f"{n} ADDED TO {name.upper()}" if n else f"ALREADY IN {name.upper()}")
+
+    def _power_named(self, name: str | None) -> str | None:
+        name = name or self.pool.power
+        if name is None:
+            self._say("info", "Show a power bin in the media pool first.")
+        return name
+
+    def rename_power_bin(self, name: str | None = None):
+        name = self._power_named(name)
+        if name is None:
+            return
+        new = self._ask("power_bin_name", name)
+        if new is None:
+            return
+        try:
+            new = powerbins.Store().rename(name, new)
+        except EditError as e:
+            self._say("info", str(e))
+            return
+        self.pool.show_power(new)
+
+    def delete_power_bin(self, name: str | None = None):
+        """The power bin goes from every project; its files stay on disk and in projects that imported them."""
+        name = self._power_named(name)
+        if name is None:
+            return
+        if not self._ask("power_bin_delete", name):
+            return
+        powerbins.Store().delete(name)
+        self.pool.show_bin("MASTER")
+
+    def remove_from_power_bin(self):
+        ids = [m.id for m in self.pool.selected() if powerbins.is_power(m.id)]
+        if ids and self.pool.power:
+            powerbins.Store().remove(self.pool.power, ids)
+            self.pool.refresh()
+
+    def power_bin_menu(self, name: str, where):
+        choice = self._ask("power_bin_menu", where)
+        if choice == "rename":
+            self.rename_power_bin(name)
+        elif choice == "delete":
+            self.delete_power_bin(name)
+
+    def power_item_menu(self, where):
+        """Right-click on items shown from a power bin."""
+        choice = self._ask("power_item_menu", where)
+        if choice == "append":
+            self.append_selected()
+        elif choice == "remove":
+            self.remove_from_power_bin()
 
     # ================================================================ compound clips (compound.py)
     def breadcrumb(self) -> str:
@@ -2183,6 +2316,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 acts[a] = key
             menu.addSeparator()
             acts[menu.addAction("PROXY SETTINGS…")] = "settings"
+            if payload.get("power_bins"):            # Resolve's drag into a power bin, as a menu too
+                menu.addSeparator()
+                sub = menu.addMenu("ADD TO POWER BIN")
+                for name in payload["power_bins"]:
+                    acts[sub.addAction(name.upper())] = ("power", name)
             return acts.get(menu.exec(payload["where"]))
         if kind == "proxy_file":
             folder = str(proxies.beside(payload.path)) if proxies.beside(payload.path).is_dir() else \
@@ -2234,6 +2372,30 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from .smartbin_dialog import SmartBinDialog
             d = SmartBinDialog(self, self.project, payload)
             return d.value() if d.exec() == d.DialogCode.Accepted else None
+        if kind == "power_bin_name":                 # payload: the name to start from
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getText(self, "Power bin", "POWER BIN NAME", text=payload)
+            return value if ok else None
+        if kind == "power_bin_choice":               # payload: the power bins' names
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getItem(self, "Add to power bin", "POWER BIN", payload, 0, False)
+            return value if ok else None
+        if kind == "power_bin_delete":
+            box = QMessageBox(QMessageBox.Icon.Question, "PR7-VE",
+                              f"Delete the power bin {payload}? It goes from every project; the files stay.",
+                              QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+            return box.exec() == QMessageBox.StandardButton.Yes
+        if kind == "power_bin_menu":
+            from PySide6.QtWidgets import QMenu
+            menu = QMenu(self)
+            acts = {menu.addAction("RENAME POWER BIN…"): "rename", menu.addAction("DELETE POWER BIN"): "delete"}
+            return acts.get(menu.exec(payload))
+        if kind == "power_item_menu":
+            from PySide6.QtWidgets import QMenu
+            menu = QMenu(self)
+            acts = {menu.addAction("APPEND TO END OF TIMELINE"): "append",
+                    menu.addAction("REMOVE FROM POWER BIN"): "remove"}
+            return acts.get(menu.exec(payload))
         if kind == "smart_bin_menu":
             from PySide6.QtWidgets import QMenu
             menu = QMenu(self)

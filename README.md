@@ -53,6 +53,8 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   playhead; double-click one to change its words. File > Import Subtitle reads an .srt, Export Subtitle writes one.
   Captions are drawn in the viewer, and DELIVER can leave them out, write them as an .srt beside the file or burn them
   into the picture.
+- **POWER BINS**: File > New Power Bin… makes a bin every project shows (stock footage, music, logos). Add media from
+  the pool's right-click menu; double-click, drag or F9 ... F12 brings a file into the project the first time.
 - **SMART BINS**: File > New Smart Bin… fills a bin by rules (name, extension, type, used or not, duration, bin,
   proxy; all or any). It follows the project as it changes; right-click it to edit or delete.
 - **TIMELINES**: several in one project. File > New Timeline (Ctrl+N); timelines show in the media pool, a

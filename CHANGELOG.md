@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.16.0
+
+Resolve's power bins: bins every project shares.
+
+- **File > New Power Bin…** makes a bin that isn't in the project: it's kept in PR7-VE's own folder
+  (%APPDATA%\Paragon\PR7-VE\powerbins.json), so **every project shows it**. Its button in the bins row has a dashed
+  red edge.
+- **Add files to one** with File > Add to Power Bin… (asked which, when there are several), or right-click media in
+  the pool > ADD TO POWER BIN. Only media files go in (compound clips and timelines belong to their project), and a
+  file is in a power bin once.
+- **Use them like any media**: double-click (appends at the end of the timeline), drag onto the timeline, or F9 / F10 /
+  F11 / F12. The file is imported into the project the first time (its length read again at the project's frame
+  rate), never twice; a file that's gone from the disk is said, not imported.
+- Right-click a power bin's button to **rename or delete** it, and an item in it to **remove** it. None of these
+  touch the files or the projects that use them. Power bins aren't part of a project's Undo (they belong to no
+  project), as in Resolve.
+
 ## 0.15.0
 
 Resolve's smart bins: bins that fill themselves.

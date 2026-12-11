@@ -95,6 +95,8 @@ class TimelineView(QWidget):
 
     def __init__(self, edit, peaks=None):
         super().__init__()
+        self.outside = lambda media_id: None     # a power bin item (not the project's yet): its Media, for the drop box
+        self.take = lambda media_id: media_id    # at the drop: the project's media id for it (imported when needed)
         self.edit = edit                     # edit(fn, label) from the window
         self.peaks = peaks or (lambda media_id: None)   # media id -> list of 0..1 per frame, or None (not yet)
         self.thumbs = lambda media_id: None             # media id -> QImage, or None (not yet)
@@ -764,7 +766,7 @@ class TimelineView(QWidget):
             return
         media_id = bytes(e.mimeData().data(MEDIA_MIME)).decode()
         t = self.lane_at(e.position().y())
-        m = self.project.media.get(media_id)
+        m = self.project.media.get(media_id) or self.outside(media_id)
         if t is None or m is None or t.kind == "subtitle":        # pictures and sound never go on a subtitle track
             self._drop = None
             e.ignore()
@@ -795,7 +797,9 @@ class TimelineView(QWidget):
             self.place_title(bytes(e.mimeData().data(TITLE_MIME)).decode(), drop[0], drop[1])
             e.acceptProposedAction()
             return
-        media_id = bytes(e.mimeData().data(MEDIA_MIME)).decode()
+        media_id = self.take(bytes(e.mimeData().data(MEDIA_MIME)).decode())
+        if media_id is None:                     # a power bin's file that can't be read now
+            return
         self.place(media_id, drop[0], drop[1])
         e.acceptProposedAction()
 

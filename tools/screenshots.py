@@ -21,6 +21,7 @@ out.mkdir(parents=True, exist_ok=True)
 QSettings.setDefaultFormat(QSettings.Format.IniFormat)               # never the real settings
 QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, tempfile.mkdtemp())
 os.environ["PARAGON_FAMILY_FILE"] = os.path.join(tempfile.mkdtemp(), "finish")
+os.environ["PR7VE_DATA"] = tempfile.mkdtemp(prefix="pr7ve-data-")    # never the real power bins
 
 import mockup  # noqa: E402  (its QApplication, fonts and `scene`)
 from pr7ve import sample, smartbins, theme  # noqa: E402
@@ -433,6 +434,23 @@ theme.set_finish("obsidian")
 w.restyle()
 w.pool.show_bin("MASTER")
 w.acts["undo"].trigger()
+
+# POWER BINS: "Stock footage" (in every project) beside the project's bins, shown
+from pr7ve import powerbins  # noqa: E402
+_store = powerbins.Store()
+_store.new("Stock footage")
+_store.add("Stock footage", [m for m in w.project.files() if m.video and not m.still][:3], w.project.rate)
+_store.new("Music")
+w.pool.show_power("Stock footage")
+app.processEvents()
+w.grab().save(str(out / "17_powerbins.png"))
+theme.set_finish("aurora")
+w.restyle()
+app.processEvents()
+w.grab().save(str(out / "17_powerbins_aurora.png"))
+theme.set_finish("obsidian")
+w.restyle()
+w.pool.show_bin("MASTER")
 
 # DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
