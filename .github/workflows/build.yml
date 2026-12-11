@@ -51,6 +51,8 @@ jobs:
             mingw-w64-ucrt-x86_64-sox
             mingw-w64-ucrt-x86_64-fftw
             mingw-w64-ucrt-x86_64-rubberband
+            mingw-w64-ucrt-x86_64-curl
+      # curl: MSYS2's FFmpeg 9.1 links libcurl-4.dll without declaring it (avformat-63.dll failed to load, 0.15.0)
       - name: Which MLT and FFmpeg
         shell: msys2 {0}
         run: pacman -Q mingw-w64-ucrt-x86_64-mlt mingw-w64-ucrt-x86_64-ffmpeg

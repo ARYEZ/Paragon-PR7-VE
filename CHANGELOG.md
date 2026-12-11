@@ -13,6 +13,8 @@ Resolve's smart bins: bins that fill themselves.
   Duration longer than 5 s"). It always shows what matches now: import, edit or delete and it follows.
 - **Right-click a smart bin** (or File > Edit Smart Bin… / Delete Smart Bin) to change or remove it. Deleting one
   never deletes media. Smart bins are saved in the project and are part of Undo.
+- Windows build: MSYS2's FFmpeg 9.1 needs libcurl, which its package doesn't pull in; the build now installs it, so
+  the engine's FFmpeg module loads.
 - Media pool: the bins row keeps its own list of buttons, so a bin removed a moment ago can't be counted again.
 
 ## 0.14.0
