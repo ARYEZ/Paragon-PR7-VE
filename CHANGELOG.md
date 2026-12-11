@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.21.0
+
+Drag clips out of the source viewer, as in Resolve.
+
+- **Drag the source viewer's picture onto a track**: the clip goes there with the source's In..Out (or all of it),
+  its sound onto the first unlocked audio track. The drop box on the timeline shows its real length.
+- **VIDEO and AUDIO drag keys** (dashed, beside SOURCE / TIMELINE while a source is shown) drag only the picture or
+  only the sound; a video-only drag goes onto video tracks, an audio-only one onto audio tracks. A file with no sound
+  shows no AUDIO key.
+
 ## 0.20.0
 
 Two more of Resolve's edit modes, on the same keys.

@@ -211,6 +211,10 @@ writes Python; explain the why.
 - Shift+F11 `edits.fit_to_fill` (four points; clears the timeline range, places the shorter length, then one retime
   piece ((0, pct, src In)) with src_in 0..timeline frames - 1), Shift+F10 `ripple_overwrite` (delete_range on every
   unlocked track, then `insert`); both in the window's `EDIT_KEYS`.
+- Source viewer drags: `MainWindow.source_mime(part)` = MEDIA_MIME + SOURCE_MIME (JSON in / out / part) while the
+  source shows; `Viewer.drag_data` (picture, part "all") and the `DragKey`s VIDEO / AUDIO (`part_keys`, objectName
+  "dragkey", shown by `_part_keys`) start it with `player.start_drag`. Timeline: `_source_of`, `edits.source_span`
+  (drop box length and `place(..., source, part)`); video-only onto video tracks, audio-only onto audio.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

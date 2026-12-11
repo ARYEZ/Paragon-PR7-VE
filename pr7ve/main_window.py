@@ -26,7 +26,7 @@ from .color_page import REBUILD_MS, ColorPage
 from .deliver_page import DeliverPage, folder_dialog
 from .effects import EffectsLibrary
 from .inspector import Inspector
-from .player import Player, Scrubber, Viewer
+from .player import DragKey, Player, Scrubber, Viewer
 from .pool import Analyser, MediaPool
 from .proxy_ui import ProxyManager
 from .project import SUFFIX, TITLE_NAMES, EditError, History, Project
@@ -268,12 +268,21 @@ class MainWindow(QMainWindow):
             k.clicked.connect(lambda _=False, s=side: self.show_viewer(s))
             row.addWidget(k)
             self.side_keys[side] = k
+        self.part_keys = {}
+        row.addSpacing(14)
+        for part in ("video", "audio"):                    # Resolve's video-only / audio-only drag handles
+            k = DragKey(part.upper(), lambda pt=part: self.source_mime(pt))
+            k.setToolTip(f"Drag only the {'picture' if part == 'video' else 'sound'} onto the timeline")
+            k.hide()
+            row.addWidget(k)
+            self.part_keys[part] = k
         row.addStretch(1)
         self.viewer_head = row
         self.viewer_info = dim()
         row.addWidget(self.viewer_info)
         v.addLayout(row)
         self.viewer = Viewer()
+        self.viewer.drag_data = lambda part: self.source_mime(part)
         self.viewer.resized.connect(self._viewer_resized)
         self.viewer.box_begin.connect(self._box_begin)
         self.viewer.box_moved.connect(self._box_moved)
@@ -645,6 +654,9 @@ QPushButton#smartbin:checked {{ background: {theme.qss_gradient()}; color: #FFFF
 QPushButton#powerbin {{ background: {theme.BUTTON}; color: {theme.ON_DARK}; border: 1px dashed #DE0639;
     border-radius: 4px; padding: 2px 7px; font-size: 10.5px; font-weight: 600; }}
 QPushButton#powerbin:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; border: 1px solid #DE0639; }}
+QPushButton#dragkey {{ background: transparent; color: {theme.TEXT_DIM}; border: 1px dashed {theme.TEXT_DIM};
+    border-radius: 4px; padding: 2px 7px; font-size: 10.5px; font-weight: 600; }}
+QPushButton#dragkey:hover {{ color: {theme.TEXT}; border-color: #DE0639; }}
 QPlainTextEdit#titletext {{ font-family: "Inter"; font-size: 13px; }}
 QPushButton#paneltab {{ background: transparent; color: {theme.TEXT_DIM}; border: none; padding: 2px 0;
     font-size: 12px; font-weight: 600; letter-spacing: 0.5px; }}
@@ -2265,6 +2277,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.player.set_producer(self.source_tl.producer, self.source["length"])
             self.player.seek(self.source["pos"])
             self.viewer_title.setText("SOURCE VIEWER")
+            self._part_keys()
             self._sync()
         else:
             self.show_viewer("source")
@@ -2303,7 +2316,27 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         for s, k in self.side_keys.items():
             k.setChecked(s == side)
         self.viewer_title.setText("SOURCE VIEWER" if side == "source" else "TIMELINE VIEWER")
+        self._part_keys()
         self._sync()
+
+    def _part_keys(self):
+        m = self._source_media(self.source["media"]) if self.viewing == "source" and self.source else None
+        for part, k in self.part_keys.items():
+            k.setVisible(m is not None and bool(m.video if part == "video" else m.audio))
+
+    def source_mime(self, part: str = "all"):
+        """What a drag out of the source viewer carries: the file (MEDIA_MIME, a power item's id as is) and its In /
+        Out and part (SOURCE_MIME). None while the viewer shows the timeline."""
+        if self.viewing != "source" or self.source is None:
+            return None
+        import json
+        from PySide6.QtCore import QMimeData
+        from .timeline_view import MEDIA_MIME, SOURCE_MIME
+        md = QMimeData()
+        md.setData(MEDIA_MIME, self.source["media"].encode())
+        a, b = self.source["marks"]
+        md.setData(SOURCE_MIME, json.dumps({"in": a, "out": b, "part": part}).encode())
+        return md
 
     def toggle_viewer(self):
         self.show_viewer("timeline" if self.viewing == "source" else "source")

@@ -39,6 +39,7 @@ from . import edits, markers, speed, theme, transitions, trims, widgets
 from .project import Clip, EditError, Project, Track
 
 MEDIA_MIME = "application/x-pr7ve-media"
+SOURCE_MIME = "application/x-pr7ve-source"   # with MEDIA_MIME, a drag from the source viewer: {"in", "out", "part"}
 TITLE_MIME = "application/x-pr7ve-title"      # a title from the Effects library: the kind (project.TITLE_KINDS)
 TRANSITION_MIME = "application/x-pr7ve-transition"   # a transition from the Effects library: its kind
 DROP_PX = 30                                   # how near a cut a dropped transition must land
@@ -767,18 +768,34 @@ class TimelineView(QWidget):
         if not e.mimeData().hasFormat(MEDIA_MIME):
             return
         media_id = bytes(e.mimeData().data(MEDIA_MIME)).decode()
+        source, part = self._source_of(e.mimeData())
         t = self.lane_at(e.position().y())
         m = self.project.media.get(media_id) or self.outside(media_id)
-        if t is None or m is None or t.kind == "subtitle":        # pictures and sound never go on a subtitle track
-            self._drop = None
+        wrong = t is not None and m is not None and (
+            (part == "video" and (t.kind != "video" or not m.video)) or
+            (part == "audio" and (t.kind != "audio" or not m.audio)))
+        if t is None or m is None or t.kind == "subtitle" or wrong:   # never onto a subtitle track; a video-only drag
+            self._drop = None                                         # onto video tracks, audio-only onto audio
             e.ignore()
+            self.update()
             return
         at = self.snap(self.frame_at(e.position().x()))
-        self._drop = (t.id, at, min(m.frames, 5 * 25 * 60) if m.still else m.frames)
-        if m.still:
-            self._drop = (t.id, at, int(round(5 * self.project.rate)))     # a picture: five seconds (Resolve)
+        if m.kind == "file":
+            s_in, s_out = edits.source_span(m, self.project.rate, source)
+            self._drop = (t.id, at, s_out - s_in + 1)                    # a picture: five seconds (Resolve)
+        else:
+            self._drop = (t.id, at, m.frames)
         e.acceptProposedAction()
         self.update()
+
+    @staticmethod
+    def _source_of(md):
+        """A source viewer drag's (In, Out) and part ("all" / "video" / "audio"); a pool drag's is the whole clip."""
+        if not md.hasFormat(SOURCE_MIME):
+            return (None, None), "all"
+        import json
+        d = json.loads(bytes(md.data(SOURCE_MIME)).decode())
+        return (d.get("in"), d.get("out")), d.get("part", "all")
 
     def dragLeaveEvent(self, e):
         self._drop = self._tr_drop = None
@@ -799,26 +816,31 @@ class TimelineView(QWidget):
             self.place_title(bytes(e.mimeData().data(TITLE_MIME)).decode(), drop[0], drop[1])
             e.acceptProposedAction()
             return
+        source, part = self._source_of(e.mimeData())
         media_id = self.take(bytes(e.mimeData().data(MEDIA_MIME)).decode())
         if media_id is None:                     # a power bin's file that can't be read now
             return
-        self.place(media_id, drop[0], drop[1])
+        self.place(media_id, drop[0], drop[1], source, part)
         e.acceptProposedAction()
 
-    def place(self, media_id: str, track_id: str, at: int):
+    def place(self, media_id: str, track_id: str, at: int, source=(None, None), part: str = "all"):
         """Media dropped on a track: on a video track its sound goes to A1 (the first unlocked audio track); on an
-        audio track only its sound goes there (Resolve's)."""
+        audio track only its sound goes there (Resolve's). From the source viewer: its In..Out, and with `part` only
+        the picture ("video") or only the sound ("audio")."""
         p = self.project
         m = p.media[media_id]
         t = p.track(track_id)
-        out = int(round(5 * p.rate)) - 1 if m.still else None
+        if m.kind == "file":
+            s_in, out = edits.source_span(m, p.rate, source)
+        else:
+            s_in, out = 0, None
         if t.kind == "video":
-            audio = next((a.id for a in p.audio_tracks() if not a.locked), None) if m.audio else None
+            audio = next((a.id for a in p.audio_tracks() if not a.locked), None) if m.audio and part == "all" else None
             video = t.id if m.video else None
         else:
             video, audio = None, t.id
         made = []
-        self.edit(lambda p: made.extend(p.place(media_id, video, audio, at, 0, out)), "Place clip")
+        self.edit(lambda p: made.extend(p.place(media_id, video, audio, at, s_in, out)), "Place clip")
         self.selected = {c.id for c in made}
         self.selection_changed.emit()
 

@@ -243,3 +243,42 @@ def test_fit_to_fill_and_ripple_overwrite_keys(win):
     assert clips(win) == [("m2", 0, 0, 9), ("m1", 10, 0, 4), ("m2", 15, 30, 59)]
     win.acts["fittofill"].trigger()                                      # no timeline In / Out now: said
     assert any("needs In and Out" in t for _k, t in win.said)
+
+
+def _drop_source(win, part, frame, track):
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QDragMoveEvent, QDropEvent
+    tl = win.tl
+    i = tl.lanes().index(win.project.track(track))
+    pos = QPointF(tl.x_of(frame), tl.lane_rect(i).center().y())
+    md = win.source_mime(part)
+    move = QDragMoveEvent(pos.toPoint(), Qt.DropAction.CopyAction, md, Qt.MouseButton.LeftButton,
+                          Qt.KeyboardModifier.NoModifier)
+    tl.dragMoveEvent(move)
+    if move.isAccepted():
+        tl.dropEvent(QDropEvent(pos, Qt.DropAction.CopyAction, md, Qt.MouseButton.LeftButton,
+                                Qt.KeyboardModifier.NoModifier))
+    return move.isAccepted()
+
+
+def test_drags_out_of_the_source_viewer(win):
+    assert win.source_mime() is None                                     # the timeline shows: nothing to drag
+    win.pool.append.emit("m1")
+    assert win.part_keys["video"].isVisible() and win.part_keys["audio"].isVisible()
+    win.seek(20)
+    win.mark(0)
+    win.seek(29)
+    win.mark(1)                                                          # source 20..29
+    assert _drop_source(win, "all", 5, "v1")                             # the picture: picture + sound
+    assert clips(win) == [("m1", 5, 20, 29)] and clips(win, "a1") == [("m1", 5, 20, 29)]
+    assert win.viewing == "source"                                       # still on the source after the drop
+    assert _drop_source(win, "video", 30, "v1")                          # VIDEO: the picture only
+    assert clips(win)[-1] == ("m1", 30, 20, 29) and len(clips(win, "a1")) == 1
+    assert not _drop_source(win, "video", 50, "a1")                      # never onto an audio track
+    assert _drop_source(win, "audio", 50, "a1")                          # AUDIO: the sound only
+    assert clips(win, "a1")[-1] == ("m1", 50, 20, 29) and len(clips(win)) == 2
+    assert not _drop_source(win, "audio", 70, "v1")
+    win.pool.append.emit("m3")                                           # blue.mp4 has no sound: no AUDIO key
+    assert win.part_keys["video"].isVisible() and not win.part_keys["audio"].isVisible()
+    win.acts["toggleviewer"].trigger()
+    assert not win.part_keys["video"].isVisible() and win.viewer.drag_data("all") is None

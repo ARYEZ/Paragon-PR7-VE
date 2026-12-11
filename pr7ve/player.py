@@ -20,7 +20,7 @@ import time
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
 from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QApplication, QPushButton, QWidget
 
 from . import theme
 
@@ -184,6 +184,46 @@ class Player(QObject):
         self.shown.emit(img, position)
 
 
+def start_drag(widget, md) -> None:
+    """A drag out of the source viewer (its picture or the VIDEO / AUDIO keys) with `md` (nothing when None)."""
+    if md is None:
+        return
+    from PySide6.QtGui import QDrag
+    d = QDrag(widget)
+    d.setMimeData(md)
+    d.exec(Qt.DropAction.CopyAction)
+
+
+class DragKey(QPushButton):
+    """VIDEO / AUDIO above the source viewer (Resolve's drag handles): pressed and moved, it drags only that part of the
+    source clip; `data()` gives what the drag carries."""
+
+    def __init__(self, text: str, data):
+        super().__init__(text)
+        self.setObjectName("dragkey")
+        self.data = data
+        self._from = None
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self._from = e.position()
+        super().mousePressEvent(e)
+
+    def mouseMoveEvent(self, e):
+        if self._from is not None and (e.position() - self._from).manhattanLength() >= \
+                QApplication.startDragDistance():
+            self._from = None
+            self.setDown(False)
+            start_drag(self, self.data())
+            return
+        super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        self._from = None
+        super().mouseReleaseEvent(e)
+
+
 class Viewer(QWidget):
     """The picture letterboxed in black with the safe-area corners (the mock-up's viewer)."""
 
@@ -200,6 +240,8 @@ class Viewer(QWidget):
         self.project_size = (1920, 1080)
         self.path = None                     # the motion path: centre points per frame (project pixels), see set_path
         self._press = None
+        self.drag_data = None                # callable(part) -> QMimeData | None: the source viewer's picture drags out
+        self._drag_from = None
         self.setMinimumSize(320, 180)
 
     def set_path(self, points=None, knots=(), current=0, project_size=(1920, 1080), key_index=False, key_count=0):
@@ -238,14 +280,22 @@ class Viewer(QWidget):
             self._press = e.position()
             self.box_begin.emit()
             self.setCursor(Qt.CursorShape.SizeAllCursor)
+        elif e.button() == Qt.MouseButton.LeftButton and self.drag_data is not None:
+            self._drag_from = e.position()
 
     def mouseMoveEvent(self, e):
+        if self._drag_from is not None and self._press is None:
+            if (e.position() - self._drag_from).manhattanLength() >= QApplication.startDragDistance():
+                self._drag_from = None
+                start_drag(self, self.drag_data("all"))
+            return
         if self._press is not None:
             k = self.project_size[0] / max(1.0, self.picture_rect().width())
             d = e.position() - self._press
             self.box_moved.emit(d.x() * k, d.y() * k)
 
     def mouseReleaseEvent(self, e):
+        self._drag_from = None
         if self._press is not None:
             self._press = None
             self.unsetCursor()

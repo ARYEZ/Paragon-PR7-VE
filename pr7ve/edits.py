@@ -262,6 +262,16 @@ def set_patch(p: Project, track_id: str) -> None:
     t.props["patch"] = "off" if (was is t and state != "off") else "on"
 
 
+def source_span(m, rate: float, source=(None, None)) -> tuple[int, int]:
+    """(src_in, src_out) a source clip with only its own In / Out gives (a drag from the source viewer): In or the start
+    to Out or the end; a still STILL_SECONDS long."""
+    if m.still:
+        return 0, int(round(STILL_SECONDS * rate)) - 1
+    s_in = max(0, min(source[0] or 0, m.frames - 1))
+    s_out = m.frames - 1 if source[1] is None else max(s_in, min(source[1], m.frames - 1))
+    return s_in, s_out
+
+
 def _destinations(p: Project, media_id: str) -> tuple[str | None, str | None]:
     """The destination video / audio tracks for what the media has (`destination`)."""
     m = p.media[media_id]
