@@ -178,6 +178,13 @@ writes Python; explain the why.
   keeps the open one's length in `_rebuild`. Window: File > New Timeline (Ctrl+N) / Duplicate / Rename / Delete
   (`_chosen_timeline`: the pool's, else the open one), `pool_open` (a timeline's double-click opens it), the
   breadcrumb's first name = `compound.path`. Any code that walks `p.media` must think about kind "timeline".
+- **Smart bins**: `pr7ve/smartbins.py` (no Qt, no MLT): `project.smart_bins` = [{name, match all / any, rules
+  [{field, op, value}]}] (FIELDS: name, extension, type (`kind_of`), usage (`used`: every track in the open timeline,
+  compounds and stack), duration in seconds, bin, proxy); `check` (EditError wording), `add` / `change` / `remove`,
+  `items` (what the pool shows), `describe` (the tooltip). Pool: `_bin_names()` = bins + smart bins; buttons in
+  `bin_keys` (objectName "smartbin", property "bin_name", right-click -> `smart_menu`); `follow` rebuilds the row when
+  the names or rules differ. Window: File > New / Edit / Delete Smart Bin (`_ask("smart_bin")` =
+  `smartbin_dialog.SmartBinDialog`, `_ask("smart_bin_menu")`).
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

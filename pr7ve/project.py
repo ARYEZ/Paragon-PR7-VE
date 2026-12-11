@@ -165,6 +165,7 @@ class Project:
         self.name = name
         self.media: dict[str, Media] = {}
         self.bins = ["MASTER"]
+        self.smart_bins: list[dict] = []           # smartbins.py: [{"name", "match", "rules"}]
         self.tracks: list[Track] = [Track("v1", "video", "V1"), Track("a1", "audio", "A1")]
         self.markers: dict[int, str] = {}
         self.main: dict = {}                       # the MAIN bus (MAIN's keys; missing = the default)
@@ -783,7 +784,8 @@ class Project:
     # ------------------------------------------------------------------ files
     def to_dict(self) -> dict:
         return {"pr7ve": VERSION, "name": self.name, "width": self.width, "height": self.height,
-                "fps": list(self.fps), "bins": list(self.bins), "markers": {str(k): v for k, v in self.markers.items()},
+                "fps": list(self.fps), "bins": list(self.bins), "smart_bins": copy.deepcopy(self.smart_bins),
+                "markers": {str(k): v for k, v in self.markers.items()},
                 "main": dict(self.main),
                 "media": [asdict(m) for m in self.media.values()],
                 "tracks": [track_dict(t) for t in self.tracks],
@@ -796,6 +798,7 @@ class Project:
             raise ValueError("not a PR7-VE project (or a newer one)")
         p = cls(d["width"], d["height"], tuple(d["fps"]), d.get("name", "Untitled"))
         p.bins = list(d.get("bins", ["MASTER"]))
+        p.smart_bins = copy.deepcopy(d.get("smart_bins", []))
         p.markers = {int(k): v for k, v in d.get("markers", {}).items()}
         p.media = {m["id"]: Media(**m) for m in d["media"]}
         p.tracks = [track_from(t) for t in d["tracks"]]

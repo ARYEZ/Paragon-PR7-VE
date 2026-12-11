@@ -17,8 +17,8 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import (__version__, audio, build, compound, edits, finish, markers, mlt, proxies, settings, speed,
-               subtitles, theme, timelines, titles, transitions, trims, widgets)
+from . import (__version__, audio, build, compound, edits, finish, markers, mlt, proxies, settings, smartbins,
+               speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -214,6 +214,7 @@ class MainWindow(QMainWindow):
         self.pool.analyser = self.analyser
         self.pool.proxy_state = self.proxy.pool_state
         self.pool.append.connect(self.pool_open)
+        self.pool.smart_menu.connect(self.smart_bin_menu)
         self.pool.menu.connect(self.proxy.pool_menu)
         self.left.addWidget(self.pool)
         self.effects = EffectsLibrary()
@@ -437,6 +438,10 @@ class MainWindow(QMainWindow):
         self._act(m, "Rename Timeline…", self.rename_timeline, None, "renametimeline")
         self._act(m, "Delete Timeline", self.delete_timeline, None, "deletetimeline")
         m.addSeparator()
+        self._act(m, "New Smart Bin…", self.new_smart_bin, None, "newsmartbin")
+        self._act(m, "Edit Smart Bin…", self.edit_smart_bin, None, "editsmartbin")
+        self._act(m, "Delete Smart Bin", self.delete_smart_bin, None, "deletesmartbin")
+        m.addSeparator()
         self._act(m, "Open Project…", self.open_project, "Ctrl+O", "open")
         self._act(m, "Save Project", self.save, "Ctrl+S", "save")
         self._act(m, "Save Project As…", self.save_as, "Ctrl+Shift+S", "saveas")
@@ -598,6 +603,9 @@ QListView {{ background: transparent; border: none; }}
 QPushButton#bin {{ background: {theme.BUTTON}; color: {theme.ON_DARK}; border: none; border-radius: 4px;
     padding: 3px 8px; font-size: 10.5px; font-weight: 600; }}
 QPushButton#bin:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }}
+QPushButton#smartbin {{ background: {theme.BUTTON}; color: {theme.ON_DARK}; border: 1px solid #CF5C1C;
+    border-radius: 4px; padding: 2px 7px; font-size: 10.5px; font-weight: 600; }}
+QPushButton#smartbin:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; border-color: #CD6619; }}
 QPlainTextEdit#titletext {{ font-family: "Inter"; font-size: 13px; }}
 QPushButton#paneltab {{ background: transparent; color: {theme.TEXT_DIM}; border: none; padding: 2px 0;
     font-size: 12px; font-weight: 600; letter-spacing: 0.5px; }}
@@ -1325,6 +1333,44 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         back = []
         if self.edit(lambda p: back.append(timelines.delete(p, m.id, at)), "Delete timeline") and was_open:
             self._timeline_changed(back[0])
+
+    # ================================================================ smart bins (smartbins.py)
+    def new_smart_bin(self):
+        """File > New Smart Bin: its rules asked, then it's shown."""
+        sb = self._ask("smart_bin", None)
+        if sb is None:
+            return
+        made = []
+        if self.edit(lambda p: made.append(smartbins.add(p, sb)), "New smart bin"):
+            self.pool.show_bin(made[0]["name"])
+
+    def edit_smart_bin(self, name: str | None = None):
+        sb = smartbins.find(self.project, name) if name else self.pool.smart()
+        if sb is None:
+            self._say("info", "Show a smart bin in the media pool first.")
+            return
+        new = self._ask("smart_bin", sb)
+        if new is None:
+            return
+        made = []
+        if self.edit(lambda p: made.append(smartbins.change(p, sb["name"], new)), "Edit smart bin"):
+            self.pool.show_bin(made[0]["name"])
+
+    def delete_smart_bin(self, name: str | None = None):
+        """A smart bin goes; its media stay where they were (it never held any)."""
+        sb = smartbins.find(self.project, name) if name else self.pool.smart()
+        if sb is None:
+            self._say("info", "Show a smart bin in the media pool first.")
+            return
+        if self.edit(lambda p: smartbins.remove(p, sb["name"]), "Delete smart bin"):
+            self.pool.show_bin("MASTER")
+
+    def smart_bin_menu(self, name: str, where):
+        choice = self._ask("smart_bin_menu", where)
+        if choice == "edit":
+            self.edit_smart_bin(name)
+        elif choice == "delete":
+            self.delete_smart_bin(name)
 
     # ================================================================ compound clips (compound.py)
     def breadcrumb(self) -> str:
@@ -2184,6 +2230,15 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             name = self.project.name + (".srt" if payload == "ST1" else f" - {payload}.srt")
             return QFileDialog.getSaveFileName(self, "Export subtitle", os.path.join(folder, name),
                                                "SubRip subtitles (*.srt)")[0]
+        if kind == "smart_bin":                      # payload: (the smart bin or None for a new one)
+            from .smartbin_dialog import SmartBinDialog
+            d = SmartBinDialog(self, self.project, payload)
+            return d.value() if d.exec() == d.DialogCode.Accepted else None
+        if kind == "smart_bin_menu":
+            from PySide6.QtWidgets import QMenu
+            menu = QMenu(self)
+            acts = {menu.addAction("EDIT SMART BIN…"): "edit", menu.addAction("DELETE SMART BIN"): "delete"}
+            return acts.get(menu.exec(payload))
         if kind == "timeline_name":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Timeline", "TIMELINE NAME", text=payload)

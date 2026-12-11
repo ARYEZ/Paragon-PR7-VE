@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.15.0
+
+Resolve's smart bins: bins that fill themselves.
+
+- **File > New Smart Bin…** asks for a name and rules: **Name**, **Extension** (contains / is / starts with / ends
+  with, or doesn't contain), **Type** (video, audio, still, compound clip, timeline), **Usage** (used in a timeline or
+  not), **Duration** (longer / shorter than so many seconds), **Bin** and **Proxy** (linked or none), matching **all**
+  or **any** of them. The dialog counts what matches while you type and says what's wrong (no name, a name already
+  used, a duration that isn't a number) before it lets you create the bin.
+- A smart bin is a button in the bins row with an orange edge; its tooltip reads the rules ("Type is video and
+  Duration longer than 5 s"). It always shows what matches now: import, edit or delete and it follows.
+- **Right-click a smart bin** (or File > Edit Smart Bin… / Delete Smart Bin) to change or remove it. Deleting one
+  never deletes media. Smart bins are saved in the project and are part of Undo.
+- Media pool: the bins row keeps its own list of buttons, so a bin removed a moment ago can't be counted again.
+
 ## 0.14.0
 
 Resolve's timelines: several in one project.

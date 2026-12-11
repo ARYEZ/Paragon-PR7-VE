@@ -11,7 +11,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QHBoxLayout, QListView, QPushButton, QStyle, QStyledItemDelegate, QVBoxLayout,
                                QWidget)
 
-from . import mlt, theme, widgets
+from . import mlt, smartbins, theme, widgets
 from .player import to_image
 from .timeline_view import MEDIA_MIME, font, timecode
 
@@ -203,6 +203,7 @@ class MediaPool(QWidget):
     append = Signal(str)          # double-clicked: append this media at the timeline's end
     import_media = Signal()
     menu = Signal(object)         # right-click: the global QPoint (the window's proxy menu)
+    smart_menu = Signal(str, object)   # right-click on a smart bin's button: its name, the global QPoint
 
     def __init__(self, fps: float = 25):
         super().__init__()
@@ -211,6 +212,7 @@ class MediaPool(QWidget):
         self.analyser: Analyser | None = None
         self.proxy_state = None       # media -> (state, fraction): the window's ProxyManager.pool_state
         self.bin = "MASTER"
+        self.bin_keys: list[QPushButton] = []   # the bins row's buttons now (removed ones wait for deleteLater)
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(8)
@@ -237,7 +239,7 @@ class MediaPool(QWidget):
     def set_project(self, project):
         self.project = project
         self.fps = project.rate
-        if self.bin not in project.bins:
+        if self.bin not in self._bin_names():
             self.bin = "MASTER"
         self.refresh()
 
@@ -247,31 +249,52 @@ class MediaPool(QWidget):
             if w:
                 w.hide()                          # gone now: deleteLater waits for the event loop
                 w.deleteLater()
-        for b in self.project.bins:
-            k = QPushButton(b)
-            k.setObjectName("bin")
+        self.bin_keys = []
+        for b in self._bin_names():
+            sb = smartbins.find(self.project, b)
+            k = QPushButton(b.upper())
+            k.setProperty("bin_name", b)
+            k.setObjectName("smartbin" if sb else "bin")     # outlined: it fills itself
+            if sb:
+                k.setToolTip("SMART BIN · " + smartbins.describe(sb))
+                k.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+                k.customContextMenuRequested.connect(
+                    lambda pos, b=b, k=k: self.smart_menu.emit(b, k.mapToGlobal(pos)))
             k.setCheckable(True)
             k.setChecked(b == self.bin)
             k.setCursor(Qt.CursorShape.PointingHandCursor)
             k.clicked.connect(lambda _=False, b=b: self.show_bin(b))
             self.bins_row.addWidget(k)
+            self.bin_keys.append(k)
         self.bins_row.addStretch(1)
         self.model.set_items(self._shown())
 
+    def _bin_names(self) -> list[str]:
+        """The bins row: the bins, then the smart bins."""
+        return list(self.project.bins) + [s["name"] for s in self.project.smart_bins]
+
+    def smart(self) -> dict | None:
+        """The smart bin shown, None when a plain bin is."""
+        return smartbins.find(self.project, self.bin) if self.project is not None else None
+
     def _shown(self) -> list:
+        sb = self.smart()
+        if sb is not None:
+            return smartbins.items(self.project, sb)
         return [m for m in self.project.pool_items() if self.bin == "MASTER" or m.bin == self.bin]
 
     def follow(self, project):
         """After an edit or Undo: the project's media again, refilled only when what's shown changed (a refill loses
         the pool's selection, which F9 ... F12 use)."""
-        if project is not self.project:
-            self.project = project
-            if self.bin not in project.bins:
-                self.bin = "MASTER"
-            shown = [b.text() for b in self.findChildren(QPushButton, "bin") if not b.isHidden()]
-            if list(project.bins) != shown:
-                self.refresh()                    # another project (Undo) with other bins
-                return
+        self.project = project
+        if self.bin not in self._bin_names():
+            self.bin = "MASTER"
+        shown = [b.property("bin_name") for b in self.bin_keys]
+        tips = [b.toolTip() for b in self.bin_keys if b.objectName() == "smartbin"]
+        want = ["SMART BIN · " + smartbins.describe(s) for s in project.smart_bins]
+        if self._bin_names() != shown or tips != want:
+            self.refresh()                        # other bins (Undo, a smart bin made or changed)
+            return
         shown = self._shown()
         if [m.id for m in shown] != [m.id for m in self.model.items]:
             self.model.set_items(shown)           # the list only: the bins row stays

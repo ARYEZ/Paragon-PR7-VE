@@ -23,7 +23,7 @@ QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, tempfil
 os.environ["PARAGON_FAMILY_FILE"] = os.path.join(tempfile.mkdtemp(), "finish")
 
 import mockup  # noqa: E402  (its QApplication, fonts and `scene`)
-from pr7ve import sample, theme  # noqa: E402
+from pr7ve import sample, smartbins, theme  # noqa: E402
 from pr7ve.main_window import MainWindow  # noqa: E402
 
 app = QApplication.instance()
@@ -412,6 +412,27 @@ theme.set_finish("obsidian")
 w.restyle()
 while len(w.history.undo_stack) > _before:
     w.acts["undo"].trigger()
+
+# SMART BINS: "Long clips" (video longer than 5 s), shown with its rules in the dialog beside
+w.edit(lambda p: smartbins.add(p, {"name": "Long clips", "match": "all", "rules": [
+    {"field": "type", "op": "is", "value": "video"},
+    {"field": "duration", "op": "greater", "value": "5"}]}), "New smart bin")
+w.pool.show_bin("Long clips")
+app.processEvents()
+w.grab().save(str(out / "16_smartbins.png"))
+from pr7ve.smartbin_dialog import SmartBinDialog
+for fin in ("obsidian", "aurora"):
+    theme.set_finish(fin)
+    w.restyle()
+    sd = SmartBinDialog(w, w.project, smartbins.find(w.project, "Long clips"))
+    sd.show()
+    app.processEvents()
+    sd.grab().save(str(out / ("16_smartbin_dialog.png" if fin == "obsidian" else "16_smartbin_dialog_aurora.png")))
+    sd.close()
+theme.set_finish("obsidian")
+w.restyle()
+w.pool.show_bin("MASTER")
+w.acts["undo"].trigger()
 
 # DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
