@@ -529,6 +529,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Insert Clip", lambda: self.edit_key("insert"), "F9", "insertclip")
         self._act(m, "Overwrite Clip", lambda: self.edit_key("overwrite"), "F10", "overwriteclip")
         self._act(m, "Replace Clip", lambda: self.edit_key("replace"), "F11", "replaceclip")
+        self._act(m, "Ripple Overwrite", lambda: self.edit_key("ripple"), "Shift+F10", "rippleoverwrite")
+        self._act(m, "Fit to Fill", lambda: self.edit_key("fit"), "Shift+F11", "fittofill")
         self._act(m, "Place on Top", lambda: self.edit_key("top"), "F12", "placeontop")
         self._act(m, "Append to End of Timeline", self.append_selected, "Shift+F12", "append")
         self._act(m, "Source / Timeline Viewer", self.toggle_viewer, "Q", "toggleviewer")
@@ -1069,7 +1071,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.edit(lambda p: edits.paste_attributes(p, self.clipboard, ids, groups, stretch), "Paste attributes")
 
     EDIT_KEYS = {"insert": (edits.insert, "Insert"), "overwrite": (edits.overwrite, "Overwrite"),
-                 "replace": (edits.replace, "Replace"), "top": (edits.place_on_top, "Place on top")}
+                 "replace": (edits.replace, "Replace"), "top": (edits.place_on_top, "Place on top"),
+                 "ripple": (edits.ripple_overwrite, "Ripple Overwrite"), "fit": (edits.fit_to_fill, "Fit to Fill")}
 
     def edit_key(self, how: str):
         """F9 / F10 / F11 / F12 with the media pool's chosen clip (Resolve's edit keys): at the playhead, or by the

@@ -343,6 +343,57 @@ def place_on_top(p: Project, media_id: str, playhead: int, marks=(None, None), s
     return [c.id for c in p.place(media_id, v, a, start, s_in, s_out)]
 
 
+def fit_to_fill(p: Project, media_id: str, playhead: int, marks=(None, None), source=(None, None)) -> list[str]:
+    """Shift+F11: the source's In..Out sped up or slowed down to fill the timeline's In..Out exactly (Resolve needs
+    all four points). The clip gets one speed (speed.py's map), so trims, blade and DELIVER treat it as any retimed clip;
+    a still simply takes the timeline's length."""
+    from . import speed
+    if None in marks or None in source:
+        raise EditError("Fit to Fill needs In and Out in both the source viewer and the timeline")
+    ta, tb = marks
+    sa, sb = source
+    m = p.media[media_id]
+    if not m.still:
+        sb = min(sb, m.frames - 1)
+    tl_frames, src_frames = tb - ta + 1, sb - sa + 1
+    if tl_frames < 1 or src_frames < 1:
+        raise EditError("the In / Out leave nothing to fill")
+    if m.still or tl_frames == src_frames:
+        return overwrite(p, media_id, playhead, marks, (sa, sb) if not m.still else (None, None))
+    pct = src_frames / tl_frames * 100
+    try:
+        speed.check(pct)
+    except ValueError as e:
+        raise EditError(f"filling {tl_frames} frames with {src_frames} needs {pct:.0f} %: {e}") from None
+    v, a = _destinations(p, media_id)
+    for tid in (v, a):
+        if tid:
+            p.clear(p.track(tid), ta, tb + 1)
+    short = min(src_frames, tl_frames)
+    made = p.place(media_id, v, a, ta, sa, sa + short - 1)
+    for c in made:
+        c.props["retime"] = ((0, pct, float(sa)),)
+        c.src_in, c.src_out = 0, tl_frames - 1
+        speed.tidy(c)
+    return [c.id for c in made]
+
+
+def ripple_overwrite(p: Project, media_id: str, playhead: int, marks=(None, None), source=(None, None)) -> list[str]:
+    """Shift+F10: the timeline's In..Out (else the destination clip under the playhead) is replaced by the source clip
+    and everything after it moves by the difference in length (Resolve's Ripple Overwrite)."""
+    if marks[0] is not None and marks[1] is not None:
+        a, b = marks[0], marks[1] + 1
+    else:
+        v, au = _destinations(p, media_id)
+        t = p.track(v or au)
+        old = t.at(playhead)
+        if old is None:
+            raise EditError(f"there's no clip on {t.name} at the playhead (or In / Out on the timeline) to replace")
+        a, b = old.start, old.end
+    p.delete_range(a, b, [t.id for t in p.tracks if not t.locked])
+    return insert(p, media_id, a, (None, None), source)
+
+
 # ================================================================ Match Frame (F) and Mark Clip (X)
 def clip_under(p: Project, playhead: int, selected=()) -> Clip | None:
     """The clip Resolve's F / X act on at the playhead: a chosen clip under it first, else the topmost visible video

@@ -247,3 +247,31 @@ def test_destination_controls(proj):
         edits.overwrite(proj, "m1", 80, source=(0, 9))
     snap = Project.from_dict(proj.to_dict())                                 # saved with the project
     assert snap.track(v2).props["patch"] == "off" and snap.track(a1).props["patch"] == "off"
+
+
+def test_fit_to_fill_plays_the_source_range_in_the_timeline_range(eng, proj):
+    edits.overwrite(proj, "m2", 0, source=(0, 59))                           # red under everything
+    made = edits.fit_to_fill(proj, "m1", 0, (10, 29), (0, 39))              # 40 source frames into 20: 200 %
+    c = proj.find(made[0])[1]
+    assert (c.start, c.frames) == (10, 20) and c.props["retime"][0][1] == 200
+    assert [x.start for x in proj.video_tracks()[0].clips] == [0, 10, 30]  # red before and after, untouched length
+    assert close_to(frame(eng, proj, 15), band(10))                          # timeline 15 = source 10
+    assert close_to(frame(eng, proj, 25), band(30))
+    assert close_to(frame(eng, proj, 30), (255, 0, 0))
+    slow = edits.fit_to_fill(proj, "m1", 0, (40, 59), (50, 59))             # 10 into 20: 50 %
+    assert proj.find(slow[0])[1].props["retime"][0][1] == 50
+    assert close_to(frame(eng, proj, 50), band(55))
+    with pytest.raises(EditError, match="needs In and Out in both"):
+        edits.fit_to_fill(proj, "m1", 0, (10, None), (0, 39))
+
+
+def test_ripple_overwrite(proj):
+    edits.overwrite(proj, "m1", 0, source=(0, 29))                           # V1: bands 0..29, red 30..59
+    edits.overwrite(proj, "m2", 30, source=(0, 29))
+    edits.ripple_overwrite(proj, "m3", 5, source=(0, 9))                     # the clip under 5 -> 10 frames of blue
+    assert layout(proj)[0] == [("m3", 0, 0, 10), ("m2", 10, 0, 30)]         # what follows moved up 20
+    assert layout(proj, "audio")[0] == [("m2", 10, 0, 30)]                   # blue has no sound; red's sound moved too
+    edits.ripple_overwrite(proj, "m1", 0, (10, 19), (0, 29))                # In / Out on the timeline: 10 -> 30 frames
+    assert layout(proj)[0] == [("m3", 0, 0, 10), ("m1", 10, 0, 30), ("m2", 40, 10, 20)]
+    with pytest.raises(EditError, match="no clip on V1 at the playhead"):
+        edits.ripple_overwrite(proj, "m1", 300)

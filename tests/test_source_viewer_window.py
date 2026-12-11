@@ -213,3 +213,33 @@ def test_destination_controls_in_the_track_heads(win):
     dpr = img.devicePixelRatio()
     c = img.toImage().pixelColor(int((r.left() + 3) * dpr), int(r.center().y() * dpr))
     assert c.red() > 150 and c.green() < 120
+
+
+def test_fit_to_fill_and_ripple_overwrite_keys(win):
+    win.append_media("m2")                                               # red 0..59 on the timeline
+    win.seek(10)
+    win.mark(0)
+    win.seek(29)
+    win.mark(1)                                                          # timeline 10..29
+    win.pool.append.emit("m1")
+    win.seek(0)
+    win.mark(0)
+    win.seek(39)
+    win.mark(1)                                                          # source 0..39
+    win.acts["fittofill"].trigger()                                      # Shift+F11
+    assert clips(win) == [("m2", 0, 0, 9), ("m1", 10, 0, 19), ("m2", 30, 30, 59)]
+    assert win.marks == [None, None]
+    win.acts["toggleviewer"].trigger()
+    win.seek(15)
+    assert close_to(centre(win), band(10))                               # 200 %: timeline 15 shows source 10
+    win.acts["toggleviewer"].trigger()
+    win.seek(0)
+    win.mark(0)
+    win.seek(4)
+    win.mark(1)                                                          # five frames of bands
+    win.acts["toggleviewer"].trigger()
+    win.seek(12)
+    win.acts["rippleoverwrite"].trigger()                                # Shift+F10 over the 20-frame clip
+    assert clips(win) == [("m2", 0, 0, 9), ("m1", 10, 0, 4), ("m2", 15, 30, 59)]
+    win.acts["fittofill"].trigger()                                      # no timeline In / Out now: said
+    assert any("needs In and Out" in t for _k, t in win.said)

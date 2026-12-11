@@ -208,6 +208,9 @@ writes Python; explain the why.
   first unlocked track; `edits.destination`, `set_patch` (a click: move here, or unplug on the destination),
   `_destinations` (edit keys, append; locked -> EditError), `place_on_top` leaves an unplugged kind out. Timeline:
   `patch_rect` = the name in the head (`_patch` paints it), `_head_click`; the AUDIO page has its own heads.
+- Shift+F11 `edits.fit_to_fill` (four points; clears the timeline range, places the shorter length, then one retime
+  piece ((0, pct, src In)) with src_in 0..timeline frames - 1), Shift+F10 `ripple_overwrite` (delete_range on every
+  unlocked track, then `insert`); both in the window's `EDIT_KEYS`.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

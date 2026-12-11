@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.20.0
+
+Two more of Resolve's edit modes, on the same keys.
+
+- **Fit to Fill (Shift+F11)**: the source's In..Out fills the timeline's In..Out exactly, sped up or slowed down
+  (one speed for the clip, shown and editable like any speed change; its sound keeps its pitch). It needs In and Out on
+  both sides, as in Resolve, and says so otherwise. A still simply takes the timeline's length.
+- **Ripple Overwrite (Shift+F10)**: the timeline's In..Out, or the destination clip under the playhead, is replaced by
+  the source clip and everything after it moves up or back by the difference, on every unlocked track.
+
 ## 0.19.0
 
 Resolve's destination controls: say which tracks the edit keys edit into.
