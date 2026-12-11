@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.18.0
+
+Resolve's Match Frame and the rest of its In / Out keys.
+
+- **F, Match Frame**: on the timeline, the file of the clip under the playhead opens in the source viewer at the very
+  frame shown (speed changes counted; a chosen clip under the playhead wins, else the topmost visible track). In the
+  source viewer, F goes to the place in the timeline that shows the frame. Titles, captions and compound clips have no
+  file to match and say so.
+- **X, Mark Clip**: In and Out around the clip under the playhead; in the source viewer, around the whole file.
+- **Shift+I / Shift+O** go to the In / Out; **Alt+I / Alt+O** clear just the In or just the Out (Alt+X still clears
+  both). All of them work on the side the viewer shows.
+
 ## 0.17.0
 
 Resolve's source viewer: look at a clip, set its In and Out, then edit it in.

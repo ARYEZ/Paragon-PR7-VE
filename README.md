@@ -54,7 +54,8 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   Captions are drawn in the viewer, and DELIVER can leave them out, write them as an .srt beside the file or burn them
   into the picture.
 - **SOURCE VIEWER**: double-click a file in the media pool to see it on its own; I / O mark the part you want, and
-  F9 / F10 / F12 / Shift+F12 edit it in at the timeline's playhead. Q switches between the source and the timeline.
+  F9 / F10 / F12 / Shift+F12 edit it in at the timeline's playhead. Q switches between the source and the timeline;
+  F (Match Frame) opens a timeline clip's file at the frame shown; X marks a whole clip.
 - **POWER BINS**: File > New Power Bin… makes a bin every project shows (stock footage, music, logos). Add media from
   the pool's right-click menu; drag, F9 ... F12 or Shift+F12 brings a file into the project the first time.
 - **SMART BINS**: File > New Smart Bin… fills a bin by rules (name, extension, type, used or not, duration, bin,

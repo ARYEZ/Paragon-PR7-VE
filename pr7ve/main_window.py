@@ -532,6 +532,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Place on Top", lambda: self.edit_key("top"), "F12", "placeontop")
         self._act(m, "Append to End of Timeline", self.append_selected, "Shift+F12", "append")
         self._act(m, "Source / Timeline Viewer", self.toggle_viewer, "Q", "toggleviewer")
+        self._act(m, "Match Frame", self.match_frame, "F", "matchframe")
         m.addSeparator()
         self._act(m, "Snapping", lambda: self.set_snapping(self.acts["snap"].isChecked()), "N", "snap", True)
         self._act(m, "Linked Selection", lambda: self.set_linked(self.acts["link"].isChecked()), "Ctrl+Shift+L",
@@ -577,6 +578,11 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         self._act(m, "Mark In", lambda: self.mark(0), "I", "markin")
         self._act(m, "Mark Out", lambda: self.mark(1), "O", "markout")
+        self._act(m, "Mark Clip", self.mark_clip, "X", "markclip")
+        self._act(m, "Go to In", lambda: self.go_mark(0), "Shift+I", "goin")
+        self._act(m, "Go to Out", lambda: self.go_mark(1), "Shift+O", "goout")
+        self._act(m, "Clear In", lambda: self.clear_mark(0), "Alt+I", "clearin")
+        self._act(m, "Clear Out", lambda: self.clear_mark(1), "Alt+O", "clearout")
         self._act(m, "Clear In and Out", self.clear_marks, "Alt+X", "clearmarks")
         self._act(m, "Loop", self.toggle_loop, "Ctrl+/", "loop", True)
         m.addSeparator()
@@ -2163,6 +2169,60 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             marks[1 - which] = None
         self._sync()
         self.scrubber.set(self.player.position, self._side_length(), tuple(marks))
+
+    def clear_mark(self, which: int):
+        """Alt+I / Alt+O: clear the In or the Out alone (of the side the viewer shows)."""
+        marks = self._side_marks()
+        marks[which] = None
+        self._sync()
+        self.scrubber.set(self.player.position, self._side_length(), tuple(marks))
+
+    def go_mark(self, which: int):
+        """Shift+I / Shift+O: the playhead to the In / Out."""
+        at = self._side_marks()[which]
+        if at is None:
+            self._say("info", f"There's no {'In' if which == 0 else 'Out'} to go to.")
+            return
+        self.seek(at)
+
+    def mark_clip(self):
+        """X: In and Out around the clip under the playhead; in the source viewer, around the whole file."""
+        if self.viewing == "source":
+            self.source["marks"][:] = [0, self.source["length"] - 1]
+        else:
+            try:
+                self.marks[:] = list(edits.clip_marks(self.project, self.player.position, self.tl.selected))
+            except EditError as e:
+                self._say("info", str(e))
+                return
+        self._sync()
+        self.scrubber.set(self.player.position, self._side_length(), tuple(self._side_marks()))
+
+    def match_frame(self):
+        """F (Resolve's Match Frame): on the timeline, the clip's file into the source viewer at the frame shown; in
+        the source viewer, the timeline at the first place showing this frame."""
+        if self.viewing == "source":
+            found = edits.matching_frames(self.project, self.source["media"], self.player.position)
+            if not found:
+                self._say("info", f"This frame of {self.source['name']} isn't in {self._timeline_name()}.")
+                return
+            to = found[0]
+            self._tl_pos = to
+            self.show_viewer("timeline")
+            self.seek(to)
+            return
+        try:
+            mid, frame = edits.match_frame(self.project, self.player.position, self.tl.selected)
+        except EditError as e:
+            self._say("info", str(e))
+            return
+        if self.load_source(mid):
+            self.source["pos"] = frame
+            self.player.seek(frame)
+
+    def _timeline_name(self) -> str:
+        m = self.project.media.get(self.project.timeline)
+        return m.name if m else "the timeline"
 
     def clear_marks(self):
         marks = self._side_marks()

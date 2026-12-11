@@ -309,3 +309,65 @@ def place_on_top(p: Project, media_id: str, playhead: int, marks=(None, None), s
     v = free("video") if m.video else None
     a = free("audio") if m.audio else None
     return [c.id for c in p.place(media_id, v, a, start, s_in, s_out)]
+
+
+# ================================================================ Match Frame (F) and Mark Clip (X)
+def clip_under(p: Project, playhead: int, selected=()) -> Clip | None:
+    """The clip Resolve's F / X act on at the playhead: a chosen clip under it first, else the topmost visible video
+    track's, else the first audio track's (hidden = muted tracks are skipped, as Resolve's disabled ones are)."""
+    def at(t):
+        return next((c for c in t.clips if c.start <= playhead < c.end), None)
+    for t in p.tracks:
+        c = at(t)
+        if c is not None and c.id in selected:
+            return c
+    for t in reversed(p.video_tracks()):
+        c = at(t)
+        if c is not None and not t.hidden:
+            return c
+    for t in p.audio_tracks():
+        c = at(t)
+        if c is not None and not t.hidden:
+            return c
+    return None
+
+
+def match_frame(p: Project, playhead: int, selected=()) -> tuple[str, int]:
+    """Timeline -> source (F): (media id, the frame of the file the playhead shows), counting speed changes."""
+    from . import speed
+    c = clip_under(p, playhead, selected)
+    if c is None:
+        raise EditError("There's no clip under the playhead to match.")
+    m = p.media.get(c.media)
+    if m is None or m.kind != "file":
+        raise EditError(f"{m.name if m else 'This clip'} has no source file to match.")
+    w = c.src_in + (playhead - c.start)
+    frame = int(round(speed.source_at(c, w))) if speed.retimed(c) else w
+    last = int(round(STILL_SECONDS * p.rate)) - 1 if m.still else m.frames - 1
+    return m.id, max(0, min(frame, last))
+
+
+def matching_frames(p: Project, media_id: str, frame: int) -> list[int]:
+    """Source -> timeline (F in the source viewer): every timeline frame showing frame `frame` of the media, first
+    first (unretimed clips only map exactly, so retimed ones are matched to their nearest frame)."""
+    from . import speed
+    found = []
+    for t in p.tracks:
+        for c in t.clips:
+            if c.media != media_id:
+                continue
+            if speed.retimed(c):
+                best = min(range(c.src_in, c.src_out + 1), key=lambda w: abs(speed.source_at(c, w) - frame))
+                if abs(speed.source_at(c, best) - frame) < 1:
+                    found.append(c.start + best - c.src_in)
+            elif c.src_in <= frame <= c.src_out:
+                found.append(c.start + frame - c.src_in)
+    return sorted(set(found))
+
+
+def clip_marks(p: Project, playhead: int, selected=()) -> tuple[int, int]:
+    """Mark Clip (X): the In / Out around the clip under the playhead."""
+    c = clip_under(p, playhead, selected)
+    if c is None:
+        raise EditError("There's no clip under the playhead to mark.")
+    return c.start, c.end - 1

@@ -201,6 +201,9 @@ writes Python; explain the why.
   source shows; `mark` / `clear_marks` / `go_end` / `jump_edit` act on `_side_marks` / `_side_length`. `edit_key` and
   `append_selected` take the source and its marks (`edits.source_range(..., source=)`), else the pool's choice.
   `_timeline_seek` (a timeline click) and `show_page` (non-EDIT) go back to the timeline; `_load_project` drops it.
+  F / X: `edits.clip_under` (a chosen clip under the playhead, else the topmost visible video track, else audio),
+  `match_frame` (speed.source_at for retimed clips), `matching_frames` (source -> timeline), `clip_marks`;
+  window `match_frame`, `mark_clip`, `go_mark` (Shift+I / O), `clear_mark` (Alt+I / O).
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

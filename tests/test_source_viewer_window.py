@@ -141,3 +141,40 @@ def test_back_to_the_timeline_and_what_stays_out(win, media, tmp_path):
     lost.unlink()
     win.pool.append.emit(win.project.files()[0].id)
     assert win.source is None and any("can't find lost.mp4" in t for _k, t in win.said)
+
+
+def test_match_frame_mark_clip_and_marks_keys(win):
+    win.pool.append.emit("m1")
+    win.seek(30)
+    win.mark(0)
+    win.seek(49)
+    win.mark(1)
+    win.acts["toggleviewer"].trigger()
+    win.seek(0)
+    win.acts["overwriteclip"].trigger()                                  # V1 0..19 = bands 30..49
+    win.pool.append.emit("m2")                                           # another file in the source viewer
+    win.acts["toggleviewer"].trigger()                                   # back to the timeline
+    win.seek(12)
+    win.acts["matchframe"].trigger()                                     # F: bands.mp4 at frame 42
+    assert win.viewing == "source" and win.source["media"] == "m1" and win.player.position == 42
+    assert close_to(centre(win), band(42))
+    win.acts["markclip"].trigger()                                       # X in the source: the whole file
+    assert win.source["marks"] == [0, 99]
+    win.acts["clearout"].trigger()                                       # Alt+O
+    assert win.source["marks"] == [0, None]
+    win.acts["goin"].trigger()                                           # Shift+I
+    assert win.player.position == 0
+    win.acts["goout"].trigger()                                          # no Out: said
+    assert win.player.position == 0 and any("no Out" in t for _k, t in win.said)
+    win.seek(45)
+    win.acts["matchframe"].trigger()                                     # F in the source: where the timeline shows it
+    assert win.viewing == "timeline" and win.player.position == 15
+    win.acts["markclip"].trigger()                                       # X on the timeline: around the clip
+    assert win.marks == [0, 19]
+    win.acts["clearin"].trigger()                                        # Alt+I
+    assert win.marks == [None, 19]
+    win.acts["goout"].trigger()
+    assert win.player.position == 19
+    win.seek(30)
+    win.acts["matchframe"].trigger()                                     # nothing there: said, nothing changes
+    assert win.viewing == "timeline" and any("no clip under the playhead" in t for _k, t in win.said)

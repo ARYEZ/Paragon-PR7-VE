@@ -188,3 +188,31 @@ def test_edit_keys_take_the_source_marks(proj):
     edits.replace(proj, "m1", 6, source_in=70)                                 # F11 from the source's In
     c = proj.video_tracks()[0].at(6)
     assert (c.media, c.src_in, c.src_out) == ("m1", 70, 74)
+
+
+def test_match_frame_and_mark_clip(proj):
+    edits.overwrite(proj, "m1", 0, source=(30, 59))                          # V1 0..29 shows bands 30..59
+    top = edits.place_on_top(proj, "m2", 10, source=(5, 14))                 # V2 10..19 shows red 5..14
+    assert edits.match_frame(proj, 12) == ("m2", 7)                          # the topmost track first
+    v1 = proj.video_tracks()[0].clips[0].id
+    assert edits.match_frame(proj, 12, {v1}) == ("m1", 42)                   # a chosen clip under the playhead wins
+    assert edits.match_frame(proj, 25) == ("m1", 55)
+    proj.video_tracks()[1].hidden = True
+    assert edits.match_frame(proj, 12) == ("m1", 42)                         # hidden tracks are skipped
+    proj.video_tracks()[1].hidden = False
+    assert edits.matching_frames(proj, "m1", 42) == [12] and edits.matching_frames(proj, "m1", 10) == []
+    assert edits.matching_frames(proj, "m2", 7) == [12]
+    assert edits.clip_marks(proj, 12) == (10, 19) and edits.clip_marks(proj, 25) == (0, 29)
+    with pytest.raises(EditError, match="no clip under the playhead to match"):
+        edits.match_frame(proj, 30)
+    with pytest.raises(EditError, match="no clip under the playhead to mark"):
+        edits.clip_marks(proj, 30)
+    assert top
+
+
+def test_match_frame_counts_speed_changes(proj):
+    edits.overwrite(proj, "m1", 0)
+    c = proj.video_tracks()[0].clips[0]
+    proj.change_speed(c.id, 200)                                             # twice as fast: 50 frames
+    assert edits.match_frame(proj, 10) == ("m1", 20)
+    assert edits.matching_frames(proj, "m1", 20) == [10]
