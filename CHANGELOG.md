@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.84.0
+
+- Stacked Timelines, as Resolve (Timeline > Timeline View Options > Stacked Timelines, remembered): a row of tabs over
+  the timeline, one per opened timeline. Click a tab to switch, ✕ closes a tab (the timeline stays in the project and
+  the media pool; closing the open one opens its neighbour, and the last tab stays), + opens a timeline that has no
+  tab yet. Opening a timeline any other way (the media pool, New / Duplicate Timeline) gives it a tab too. Tabs belong
+  to the window, not the project: they never add an Undo step or mark the project changed.
+
 ## 0.83.0
 
 - Audio effects on sound clips, as Resolve's Fairlight FX: the Effects library has an AUDIO FX tab with Echo, Reverb,

@@ -134,6 +134,7 @@ VIDEO_VIEWS = (("filmstrip", "Video: Filmstrip"), ("thumbnail", "Video: Thumbnai
 
 class MainWindow(QMainWindow):
     position_lock = False   # Timeline > Position Lock (Resolve's): see `edit`
+    stacked = False          # Timeline View Options > Stacked Timelines (Resolve's): the tabs over the timeline
     follow_playhead = False  # Timeline > Selection Follows Playhead (Resolve's): see `_follow_selection`
     sync = False        # tests set True: long jobs (media management, scene cuts) run inline, without progress boxes
     def __init__(self, project: Project | None = None, audio: bool = True):
@@ -173,6 +174,8 @@ class MainWindow(QMainWindow):
         self._load_project(p)
         self.set_timeline_view()                        # Timeline View Options as they were left
         self.set_audio_scrub(settings.get_bool("audio_scrub", True))    # on unless turned off, as in Resolve
+        if settings.get_bool("stacked_timelines", False):  # Stacked Timelines was left on
+            self.set_stacked(True)
         if settings.get_bool("follow_playhead", False):    # Selection Follows Playhead was left on
             self.set_follow_playhead(True)
         self._autosave = QTimer(self, interval=5000)    # Live Save and Project Backups look every 5 s
@@ -462,6 +465,14 @@ class MainWindow(QMainWindow):
         v = QVBoxLayout(f)
         v.setContentsMargins(10, 8, 10, 8)
         v.setSpacing(6)
+        from .timeline_tabs import TimelineTabs
+        self.open_tabs: list[str] = []          # the opened timelines' media ids, in tab order (window only)
+        self.tl_tabs = TimelineTabs()
+        self.tl_tabs.chosen.connect(self.open_timeline)
+        self.tl_tabs.closed.connect(self.close_timeline_tab)
+        self.tl_tabs.add.connect(self.add_timeline_tab)
+        self.tl_tabs.setVisible(False)
+        v.addWidget(self.tl_tabs)
         bar = QHBoxLayout()
         bar.setSpacing(4)
         self.tool_keys = {}
@@ -697,6 +708,8 @@ class MainWindow(QMainWindow):
         for key, label in VIDEO_VIEWS:
             self._act(view, label, lambda _=False, k=key: self.set_timeline_view(video=k), None, "tlview_" + key, True)
         view.addSeparator()
+        self._act(view, "Stacked Timelines", lambda: self.set_stacked(self.acts["stacked"].isChecked()), None,
+                  "stacked", True)
         self._act(view, "Show Audio Waveforms", lambda: self.set_timeline_view(waves=self.acts["tlwaves"].isChecked()),
                   None, "tlwaves", True)
         view.addSeparator()
@@ -944,6 +957,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.source_sources = {}
 
     def _load_project(self, p: Project, path: Path | None = None):
+        self.open_tabs = []                           # another project's tabs mean nothing here
         self._mc_drop()                               # the multicam grid's builds belong to the old project
         if getattr(self, "timeline", None) is not None:
             self._drop_source()
@@ -2612,6 +2626,49 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.edit(lambda p: back.append(timelines.switch(p, media_id, at)), "Open timeline"):
             self._timeline_changed(back[0])
 
+    # ---------------------------------------------------------------- stacked timelines (the tabs)
+    def set_stacked(self, on: bool):
+        self.stacked = bool(on)
+        settings.set("stacked_timelines", "1" if self.stacked else "0")
+        self.acts["stacked"].setChecked(self.stacked)
+        self.tl_tabs.setVisible(self.stacked)
+        self._sync_tabs()
+
+    def _sync_tabs(self):
+        """Keep the tabs in step with the project: deleted timelines lose their tab, the open one always has one,
+        and a renamed one shows its new name."""
+        p = self.project
+        ids = {m.id for m in timelines.all_of(p)}
+        self.open_tabs = [mid for mid in self.open_tabs if mid in ids]
+        if p.timeline not in self.open_tabs:
+            self.open_tabs.append(p.timeline)
+        if self.stacked:
+            self.tl_tabs.show_tabs([(mid, p.media[mid].name) for mid in self.open_tabs], p.timeline)
+
+    def add_timeline_tab(self):
+        """+: a timeline that has no tab yet, opened in a new one."""
+        p = self.project
+        offer = [(m.id, m.name) for m in timelines.all_of(p) if m.id not in self.open_tabs]
+        if not offer:
+            self._say("info", "Every timeline in the project already has a tab. File > New Timeline makes another.")
+            return
+        mid = self._ask("timeline_tab", offer)
+        if mid:
+            self.open_timeline(str(mid))
+
+    def close_timeline_tab(self, mid: str):
+        """✕: the tab goes (the timeline stays in the project); closing the open one opens its neighbour."""
+        if mid not in self.open_tabs or len(self.open_tabs) < 2:
+            return
+        i = self.open_tabs.index(mid)
+        if mid == self.project.timeline:
+            neighbour = self.open_tabs[i + 1] if i + 1 < len(self.open_tabs) else self.open_tabs[i - 1]
+            self.open_timeline(neighbour)
+            if self.project.timeline == mid:              # it couldn't be left (a refusal said why)
+                return
+        self.open_tabs.remove(mid)
+        self._sync_tabs()
+
     def duplicate_timeline(self):
         m = self._chosen_timeline()
         self.edit(lambda p: timelines.duplicate(p, m.id), "Duplicate timeline")
@@ -4046,6 +4103,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.setWindowTitle(f"{name}{' *' if self.modified else ''}  ·  Paragon PR7-VE")
         self.tl_info.setText(f"  {p.width} × {p.height} · {p.rate:g} FPS · {timecode(p.length, p.rate)}")
         self.tl_name.setText(self.breadcrumb())
+        self._sync_tabs()
         a, b = self._side_marks()
         self.marks_label.setText(("IN " + timecode(a, p.rate) if a is not None else "") +
                                  ("   OUT " + timecode(b, p.rate) if b is not None else ""))
@@ -4391,6 +4449,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Timeline", "TIMELINE NAME", text=payload)
             return value if ok else None
+        if kind == "timeline_tab":                  # +: the timelines without a tab, as a menu under the key
+            from PySide6.QtWidgets import QMenu
+            menu = QMenu(self)
+            acts = {menu.addAction(name.upper()): mid for mid, name in payload}
+            plus = self.tl_tabs.plus
+            return acts.get(menu.exec(plus.mapToGlobal(plus.rect().bottomLeft())))
         if kind == "compound_name":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "New compound clip", "COMPOUND CLIP NAME", text=payload)

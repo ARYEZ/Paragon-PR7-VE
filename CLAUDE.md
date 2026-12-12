@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Stacked timelines: `timeline_tabs.TimelineTabs` (tabs + ✕ `close_keys` + `plus`; `show_tabs` rebuilds only when
+  the list changed) above the timeline bar; `MainWindow.open_tabs` (window only, reset in `_load_project`),
+  `_sync_tabs` (from `_sync`: deleted timelines dropped, the open one added, names refreshed), `set_stacked` (setting
+  `stacked_timelines`, action "stacked"), `add_timeline_tab` (`_ask("timeline_tab", [(id, name)])`),
+  `close_timeline_tab`. tests/test_stacked_timelines.py.
 - Audio FX: `fx.AUDIO_EFFECTS` (echo / reverb / tremolo = SoX lines for MLT's `sox` filter; gate = FFmpeg's
   `avfilter.agate`: SoX's compand does nothing in MLT, its `pitch` plays silence, the rubberband filter isn't in
   Linux's engine) in the same `props["fx"]` list; `ALL`, `is_audio`; `_video_clip(p, id, kind)` keeps each kind on its
