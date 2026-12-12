@@ -90,7 +90,9 @@ SPEED = {"pitch": True}
 TRANSITION = transitions.DEFAULTS
 GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1.0), "offset": (0.0, 0.0, 0.0),
          "contrast": 1.0, "pivot": 0.435, "saturation": 1.0, "temperature": 0.0, "tint": 0.0,
-         "curve_y": (), "curve_r": (), "curve_g": (), "curve_b": (), "lut": ""}
+         "curve_y": (), "curve_r": (), "curve_g": (), "curve_b": (),
+         "curve_hue_hue": (), "curve_hue_sat": (), "curve_hue_lum": (), "curve_lum_sat": (), "curve_sat_sat": (),
+         "lut": ""}
 
 
 @dataclass
@@ -853,7 +855,8 @@ def track_from(t: dict) -> Track:
         for k in ("lift", "gamma", "gain", "offset"):
             if k in props:
                 props[k] = tuple(props[k])
-        for k in ("points", "curve_y", "curve_r", "curve_g", "curve_b"):
+        for k in ("points", "curve_y", "curve_r", "curve_g", "curve_b", "curve_hue_hue", "curve_hue_sat",
+                  "curve_hue_lum", "curve_lum_sat", "curve_sat_sat"):
             if k in props:
                 props[k] = tuple(tuple(x) for x in props[k])
         if "retime" in props:

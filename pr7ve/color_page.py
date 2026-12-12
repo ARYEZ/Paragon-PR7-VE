@@ -282,24 +282,44 @@ class Curves(QWidget):
     begin = Signal()
     change = Signal(str, tuple)
     CHANNELS = ("Y", "R", "G", "B")
+    # Resolve's Curves palette modes: (label, channel); "custom" shows the Y / R / G / B keys
+    MODES = (("CUSTOM", "custom"), ("HUE VS HUE", "HH"), ("HUE VS SAT", "HS"), ("HUE VS LUM", "HL"),
+             ("LUM VS SAT", "LS"), ("SAT VS SAT", "SS"))
+    FLAT = {"HH": "curve_hue_hue", "HS": "curve_hue_sat", "HL": "curve_hue_lum", "LS": "curve_lum_sat",
+            "SS": "curve_sat_sat"}
+    HUE_NAMES = ("R", "YL", "G", "CY", "B", "MG", "R")
 
     def __init__(self):
         super().__init__()
         self.channel = "Y"
-        self.points = {c: [] for c in self.CHANNELS}
+        self.points = {c: [] for c in (*self.CHANNELS, *self.FLAT)}
         self._drag = None
         self.setMinimumSize(200, 200)
 
+    def flat(self) -> bool:
+        return self.channel in self.FLAT
+
+    def periodic(self) -> bool:
+        return self.FLAT.get(self.channel) in grade.PERIODIC
+
     def key(self) -> str:
-        return "curve_" + self.channel.lower()
+        return self.FLAT.get(self.channel) or "curve_" + self.channel.lower()
 
     def set_points(self, values: dict):
         for c in self.CHANNELS:
             self.points[c] = [tuple(p) for p in values.get("curve_" + c.lower(), ())]
+        for c, k in self.FLAT.items():
+            self.points[c] = [tuple(p) for p in values.get(k, ())]
         self.update()
 
+    def table(self, n: int):
+        if self.flat():
+            return grade.flat_table(self.points[self.channel], self.periodic(), n)
+        return grade.curve_table(self.points[self.channel], n)
+
     def area(self) -> QRectF:
-        s = min(self.width() - 8, self.height() - 8)
+        foot = 16 if self.flat() else 0                               # room for the axis names
+        s = min(self.width() - 8, self.height() - 8 - foot)
         return QRectF(4, 4, self.width() - 8, s)
 
     def _to_px(self, x, y) -> QPointF:
@@ -336,6 +356,8 @@ class Curves(QWidget):
             x, y = self._from_px(e.position())
             if not 0.01 < x < 0.99:
                 return
+            if self.flat():                                            # a flat curve's point starts on the curve
+                y = float(self.table(1001)[int(round(x * 1000))])
             self.points[self.channel].append((round(x, 4), round(y, 4)))
             self.points[self.channel].sort()
             i = self.points[self.channel].index((round(x, 4), round(y, 4)))
@@ -375,12 +397,30 @@ class Curves(QWidget):
             p.drawLine(QPointF(a.left() + a.width() * k / 4, a.top()), QPointF(a.left() + a.width() * k / 4, a.bottom()))
             p.drawLine(QPointF(a.left(), a.top() + a.height() * k / 4), QPointF(a.right(), a.top() + a.height() * k / 4))
         p.setPen(QPen(QColor(255, 255, 255, 60), 1, Qt.PenStyle.DashLine))
-        p.drawLine(a.bottomLeft(), a.topRight())
-        table = grade.curve_table(self.points[self.channel], 256)
+        if self.flat():
+            p.drawLine(QPointF(a.left(), a.center().y()), QPointF(a.right(), a.center().y()))
+            p.setPen(QColor(theme.TEXT_DIM))                            # below the plot: the panel's own colour
+            p.setFont(font(7, True))
+            names = self.HUE_NAMES if self.periodic() else \
+                (("BLACK", "", "", "", "WHITE") if self.channel == "LS" else ("GREY", "", "", "", "FULL"))
+            for k, name in enumerate(names):
+                x = a.left() + a.width() * k / (len(names) - 1)
+                r = QRectF(x - 24, a.bottom() + 2, 48, 14)
+                if k == 0:
+                    r.moveLeft(a.left())
+                elif k == len(names) - 1:
+                    r.moveRight(a.right())
+                align = Qt.AlignmentFlag.AlignLeft if k == 0 else (
+                    Qt.AlignmentFlag.AlignRight if k == len(names) - 1 else Qt.AlignmentFlag.AlignHCenter)
+                p.drawText(r, align | Qt.AlignmentFlag.AlignVCenter, name)
+        else:
+            p.drawLine(a.bottomLeft(), a.topRight())
+        table = self.table(256)
         path = QPainterPath(self._to_px(0, float(table[0])))
         for i in range(1, 256):
             path.lineTo(self._to_px(i / 255, float(table[i])))
-        colour = "#FFFFFF" if self.channel == "Y" else {"R": theme.ACCENT, "G": PEACH, "B": ORANGE}[self.channel]
+        colour = "#FFFFFF" if self.channel == "Y" else {"R": theme.ACCENT, "G": PEACH, "B": ORANGE}.get(self.channel,
+                                                                                                       ORANGE)
         p.setPen(QPen(QColor(colour), 2))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
@@ -974,6 +1014,11 @@ class ColorPage(QWidget):
         v.setContentsMargins(14, 10, 14, 10)
         row = QHBoxLayout()
         row.addWidget(heading("Curves"))
+        self.curve_mode = QComboBox()
+        for label, mode in Curves.MODES:
+            self.curve_mode.addItem(label, mode)
+        self.curve_mode.activated.connect(lambda i: self.set_curve_mode(self.curve_mode.itemData(i)))
+        row.addWidget(self.curve_mode)
         row.addStretch(1)
         self.curve_keys = {}
         for c in Curves.CHANNELS:
@@ -1009,6 +1054,21 @@ class ColorPage(QWidget):
         for c, b in self.curve_keys.items():
             b.setChecked(c == ch)
         self.curves.channel = ch
+        self.curves.update()
+
+    def set_curve_mode(self, mode: str):
+        """CUSTOM (the Y / R / G / B keys) or one of the flat curves, as Resolve's Curves palette menu."""
+        i = self.curve_mode.findData(mode)
+        if i >= 0:
+            self.curve_mode.setCurrentIndex(i)
+        custom = mode == "custom"
+        for b in self.curve_keys.values():
+            b.setVisible(custom)
+        if custom:
+            ch = next((c for c, b in self.curve_keys.items() if b.isChecked()), "Y")
+            self.curves.channel = ch
+        else:
+            self.curves.channel = mode
         self.curves.update()
 
     # ------------------------------------------------------------------ the current clip
@@ -1052,7 +1112,7 @@ class ColorPage(QWidget):
         self.fill()
 
     def controls_enabled(self, on: bool):
-        for w in (*self.wheels.values(), *self.scrubs.values(), self.curves, self.lut_combo, self.reset_key,
+        for w in (*self.wheels.values(), *self.scrubs.values(), self.curves, self.curve_mode, self.lut_combo, self.reset_key,
                   self.add_node_key, self.node_strip, self.invert_key, *self.shape_keys.values(),
                   *self.window_scrubs.values(), *self.qual_keys.values(), *self.qual_scrubs.values()):
             w.setEnabled(on)

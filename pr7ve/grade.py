@@ -25,6 +25,12 @@ import numpy as np
 SIZE = 33
 from .project import GRADE as DEFAULT  # noqa: E402
 CURVES = ("curve_y", "curve_r", "curve_g", "curve_b")
+# Resolve's flat curves (the Curves palette's other modes): x = the pixel's hue / luma / saturation, y = 0.5 changes
+# nothing. Hue runs R 0, YL 1/6, G 2/6, CY 3/6, B 4/6, MG 5/6 (HSV's order) and wraps round.
+FLAT = ("curve_hue_hue", "curve_hue_sat", "curve_hue_lum", "curve_lum_sat", "curve_sat_sat")
+PERIODIC = ("curve_hue_hue", "curve_hue_sat", "curve_hue_lum")
+HUE_TURN = 0.5                 # Hue vs Hue at the top / bottom turns the hue this much (180 degrees) either way
+LUM_STOPS = 1.0                # Hue vs Lum at the top / bottom: luma x 2 / x 0.5 (in fully saturated colours)
 LUMA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 TEMP_RANGE = 4000.0
 TEMP_STRENGTH = 0.25           # the red and blue gains at full temperature: 1 +- this
@@ -37,7 +43,7 @@ def normal(values: dict) -> dict:
     g = {}
     for k, d in DEFAULT.items():
         v = values.get(k, d)
-        if k in CURVES:
+        if k in CURVES or k in FLAT:
             v = tuple(sorted((float(x), float(y)) for x, y in (v or ())))
         elif isinstance(d, tuple):
             v = tuple(float(x) for x in v)
@@ -58,11 +64,18 @@ def is_straight(points) -> bool:
     return all(abs(x - y) < 1e-6 for x, y in points)
 
 
+def is_flat(points) -> bool:
+    return all(abs(y - 0.5) < 1e-6 for _x, y in points)
+
+
 def neutral(g: dict) -> bool:
     g = normal(g)
     for k, d in DEFAULT.items():
         if k in CURVES:
             if not is_straight(g[k]):
+                return False
+        elif k in FLAT:
+            if not is_flat(g[k]):
                 return False
         elif g[k] != d:
             return False
@@ -97,6 +110,101 @@ def curve_table(points, n: int = 1024) -> np.ndarray:
     h01, h11 = -2 * s ** 3 + 3 * s ** 2, s ** 3 - s ** 2
     y = h00 * ys[i] + h10 * h[i] * m[i] + h01 * ys[i + 1] + h11 * h[i] * m[i + 1]
     return np.clip(y, 0, 1).astype(np.float32)
+
+
+def flat_table(points, periodic: bool = False, n: int = 1024) -> np.ndarray:
+    """A flat curve (y 0.5 = no change) through `points` as n samples over x 0..1, monotone between points like the
+    custom curves. A hue curve wraps round (red is at both ends); the others keep 0.5 at the ends unless points are
+    given there."""
+    if not points:
+        return np.full(n, 0.5, np.float32)
+    pts = dict((round(float(x), 6), float(y)) for x, y in points)
+    t = np.linspace(0.0, 1.0, n)
+    if periodic:
+        base = sorted((x % 1.0, y) for x, y in pts.items())
+        ext = [(x - 1.0, y) for x, y in base] + base + [(x + 1.0, y) for x, y in base]
+    else:
+        pts.setdefault(0.0, 0.5)
+        pts.setdefault(1.0, 0.5)
+        ext = sorted(pts.items())
+    xs = np.array([x for x, _y in ext], np.float64)
+    ys = np.array([y for _x, y in ext], np.float64)
+    if len(xs) == 2:
+        return np.clip(np.interp(t, xs, ys), 0, 1).astype(np.float32)
+    h = np.diff(xs)
+    d = np.diff(ys) / h
+    m = np.empty_like(ys)
+    m[0], m[-1] = d[0], d[-1]
+    for i in range(1, len(xs) - 1):
+        if d[i - 1] * d[i] <= 0:
+            m[i] = 0.0
+        else:
+            w1, w2 = 2 * h[i] + h[i - 1], h[i] + 2 * h[i - 1]
+            m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
+    i = np.clip(np.searchsorted(xs, t, side="right") - 1, 0, len(xs) - 2)
+    s = (t - xs[i]) / h[i]
+    h00, h10 = 2 * s ** 3 - 3 * s ** 2 + 1, s ** 3 - 2 * s ** 2 + s
+    h01, h11 = -2 * s ** 3 + 3 * s ** 2, s ** 3 - s ** 2
+    y = h00 * ys[i] + h10 * h[i] * m[i] + h01 * ys[i + 1] + h11 * h[i] * m[i + 1]
+    return np.clip(y, 0, 1).astype(np.float32)
+
+
+def hsv_parts(v: np.ndarray):
+    """HSV hue (0..1, R 0, YL 1/6 ...) and saturation of RGB values (..., 3)."""
+    r, gg, b = v[..., 0], v[..., 1], v[..., 2]
+    mx, mn = v.max(axis=-1), v.min(axis=-1)
+    c = mx - mn
+    safe = np.where(c > 1e-9, c, 1.0)
+    h = np.where(mx == r, ((gg - b) / safe) % 6.0, np.where(mx == gg, (b - r) / safe + 2.0, (r - gg) / safe + 4.0))
+    h = np.where(c > 1e-9, h / 6.0, 0.0)
+    s = np.where(mx > 1e-9, c / np.where(mx > 1e-9, mx, 1.0), 0.0)
+    return h.astype(np.float32), s.astype(np.float32)
+
+
+def hsv_rgb(h: np.ndarray, s: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """HSV (each 0..1, arrays of one shape) back to RGB (..., 3)."""
+    h6 = (h % 1.0) * 6.0
+    i = np.floor(h6).astype(int) % 6
+    f = h6 - np.floor(h6)
+    p, q, t = v * (1 - s), v * (1 - s * f), v * (1 - s * (1 - f))
+    r = np.choose(i, [v, q, p, p, t, v])
+    g = np.choose(i, [t, v, v, q, p, p])
+    b = np.choose(i, [p, p, t, v, v, q])
+    return np.stack([r, g, b], axis=-1).astype(np.float32)
+
+
+def rotate_hue(v: np.ndarray, turns: np.ndarray) -> np.ndarray:
+    """RGB (0..1) with its HSV hue moved by `turns` (per pixel; + = R towards YL), then scaled back to its Rec. 709
+    luma (scaling keeps hue and saturation), so a turned colour lands exactly on the hue asked for."""
+    hue, sat = hsv_parts(v)
+    out = hsv_rgb(hue + turns, sat, v.max(axis=-1))
+    y0 = (v * LUMA).sum(axis=-1, keepdims=True)
+    y1 = (out * LUMA).sum(axis=-1, keepdims=True)
+    return out * np.where(y1 > 1e-6, y0 / np.where(y1 > 1e-6, y1, 1.0), 1.0)
+
+
+def flat_curves(g: dict, v: np.ndarray) -> np.ndarray:
+    """Hue vs Hue / Sat / Lum, Lum vs Sat and Sat vs Sat on RGB values (..., 3). Greys have no hue, so the hue curves
+    leave them be (Hue vs Lum is weighted by saturation; turning or scaling a grey's colour changes nothing)."""
+    if all(is_flat(g[k]) for k in FLAT):
+        return v
+    v = np.clip(v, 0, 1)
+    hue, sat = hsv_parts(v)
+    if not is_flat(g["curve_hue_hue"]):
+        v = rotate_hue(v, (_lookup(flat_table(g["curve_hue_hue"], True), hue) - 0.5) * 2 * HUE_TURN)
+    gain = np.ones(hue.shape, np.float32)
+    if not is_flat(g["curve_hue_sat"]):
+        gain *= 2 * _lookup(flat_table(g["curve_hue_sat"], True), hue)
+    if not is_flat(g["curve_lum_sat"]):
+        gain *= 2 * _lookup(flat_table(g["curve_lum_sat"]), np.clip((v * LUMA).sum(axis=-1), 0, 1))
+    if not is_flat(g["curve_sat_sat"]):
+        gain *= 2 * _lookup(flat_table(g["curve_sat_sat"]), sat)
+    y = (v * LUMA).sum(axis=-1, keepdims=True)
+    v = y + (v - y) * gain[..., None]
+    if not is_flat(g["curve_hue_lum"]):
+        stops = (_lookup(flat_table(g["curve_hue_lum"], True), hue) - 0.5) * 2 * LUM_STOPS
+        v = v + (y * (2.0 ** stops[..., None] - 1)) * sat[..., None]
+    return v
 
 
 def _lookup(table: np.ndarray, v: np.ndarray) -> np.ndarray:
@@ -202,7 +310,7 @@ def run(g: dict, rgb: np.ndarray) -> np.ndarray:
     for c, key in enumerate(("curve_r", "curve_g", "curve_b")):
         if not is_straight(g[key]):
             v[..., c] = _lookup(curve_table(g[key]), v[..., c])
-    v = np.clip(v, 0, 1)
+    v = np.clip(flat_curves(g, v), 0, 1)
     if g["lut"]:
         v = np.clip(_user_lut(g["lut"])(v), 0, 1)
     return v.astype(np.float32)

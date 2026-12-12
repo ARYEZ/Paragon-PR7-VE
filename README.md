@@ -83,6 +83,8 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **HUE / LUM / SAT CURVES** (COLOR page): Hue vs Hue / Sat / Lum, Lum vs Sat and Sat vs Sat beside the custom
+  curves, in the clip's LUT.
 - **DYNAMIC ZOOM** (inspector): a push in or pull out across a clip from a start box to an end box, eased, SWAP.
 - **GALLERY** (COLOR page): Grab Still (Ctrl+Alt+G) keeps a frame and its whole grade; double-click a still to apply
   its grade, Ctrl+W wipes the viewer against it.

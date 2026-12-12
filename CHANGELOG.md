@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.36.0
+
+Resolve's flat curves on the COLOR page.
+
+- **CURVES** now has Resolve's mode menu: **CUSTOM** (the Y / R / G / B curves as before), **HUE VS HUE**,
+  **HUE VS SAT**, **HUE VS LUM**, **LUM VS SAT** and **SAT VS SAT**. The flat curves start as a straight middle line
+  (no change); click to put a point on the line, drag it up or down, right-click or double-click to take it out.
+  - Hue vs Hue turns one colour into another (up to 180 degrees either way), keeping its brightness.
+  - Hue vs Sat takes the colour out of one hue, or strengthens it (top = twice as strong).
+  - Hue vs Lum brightens or darkens one hue (top = twice as bright).
+  - Lum vs Sat and Sat vs Sat change saturation by brightness or by how strong the colour already is.
+- Greys are never touched by the hue curves. The hue curves wrap round: red is at both ends (marked R, YL, G, CY, B,
+  MG along the bottom, with letters, not a rainbow, to keep the family's colours).
+- The curves go into the clip's 3D LUT with the rest of the grade, so playback, renders, nodes, copy / paste grade,
+  Gallery stills and Undo all carry them.
+
 ## 0.35.0
 
 Resolve's Dynamic Zoom, and a Paste Attributes fix.

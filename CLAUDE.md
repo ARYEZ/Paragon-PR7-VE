@@ -313,6 +313,13 @@ writes Python; explain the why.
   keyframed; the affine is added whenever it's on. `edits.GROUPS["dynzoom"]`. Window: `dynzoom_panel.DynZoomPanel`
   in the inspector's video section, `_dynzoom_edit` (ON / ease / SWAP), `_dynzoom_change` (a slider drag after
   `_knob_begin`).
+- **Flat curves**: grade keys `curve_hue_hue` / `_hue_sat` / `_hue_lum` / `_lum_sat` / `_sat_sat` (`grade.FLAT`; y 0.5 =
+  no change, `is_flat`; `PERIODIC` hue curves wrap, `flat_table`). `flat_curves` runs after the R / G / B curves in
+  `run` (so in the LUT): HSV hue / saturation (`hsv_parts`), Hue vs Hue = `rotate_hue` (HSV turn, then scaled back to
+  its Rec. 709 luma: an add-and-clip moved the hue), sat gains = 2 * y about luma, Hue vs Lum weighted by saturation
+  (greys untouched). Window: `Curves.MODES` / `FLAT` (channels HH ... SS), `ColorPage.curve_mode` /
+  `set_curve_mode` (Y / R / G / B keys only on CUSTOM); a flat curve's new point starts on the curve; axis names in
+  `theme.TEXT_DIM`, letters instead of a hue strip (family colours).
 - **Gallery**: `pr7ve/gallery.py` (no Qt, no MLT): `project.stills` = [{id "g…", label ("<timeline>.<n>.1"), grade
   (`nodes.grade_props`), image (base64 JPEG, <= KEEP_WIDTH), clip, frame, timeline}] (in to_dict, so Undo and the file
   carry it; `new_id` skips still ids); `grab`, `apply` (video clips), `rename`, `delete`, `move`. Window:
