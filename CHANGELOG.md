@@ -4,7 +4,7 @@
 
 Resolve's Dynamic Trim mode.
 
-- **Trim > Dynamic Trim Mode (W)** switches it on and off; the status line says DYNAMIC TRIM while it's on.
+- **Timeline > Dynamic Trim Mode (W)** switches it on and off; the status line says DYNAMIC TRIM while it's on.
 - With an edit point chosen (Trim Edit mode T, or V for the nearest one), **L** plays forward and **J** backward
   starting at the edit point, and **K** stops and moves the edit by exactly what was played: a roll moves the cut, a
   ripple lengthens or shortens the clip and everything after it follows. Press L or J again while playing to go
