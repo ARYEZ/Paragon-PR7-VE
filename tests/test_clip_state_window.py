@@ -274,3 +274,34 @@ def test_selection_follows_playhead(qapp, win):
     win.seek(5)
     qapp.processEvents()
     assert bands_v.id in win.tl.selected                     # off: nothing changes
+
+
+def test_timeline_view_options(qapp, win):
+    """Timeline View Options: Filmstrip / Thumbnail / Name Only for video and audio waveforms on or off, on both
+    timelines, remembered; the painted clip shows the difference."""
+    from pr7ve import settings
+    win.append_media("m1")
+    win.tl.fit()
+    qapp.processEvents()
+    tl = win.tl
+
+    def middle_band():
+        img = tl.grab().toImage()
+        lane = tl.lane_rect(0)
+        y = int(lane.center().y()) + 8
+        xs = range(int(tl.x_of(30)), int(tl.x_of(70)), 7)
+        return {img.pixelColor(x, y).name() for x in xs}
+    strip = middle_band()
+    win.acts["tlview_none"].trigger()
+    assert win.tl.video_view == win.audio.tl.video_view == "none" and settings.get("timeline_video") == "none"
+    assert win.acts["tlview_none"].isChecked() and not win.acts["tlview_filmstrip"].isChecked()
+    plain = middle_band()
+    assert strip and not (strip & plain)                       # the picture's colours are gone from along the clip
+    win.acts["tlview_thumbnail"].trigger()
+    assert middle_band() == plain                              # the middle is plain: pictures at the ends only
+    win.acts["tlwaves"].trigger()
+    assert not win.tl.show_waves and settings.get("timeline_waves") == "0"
+    win.tl.repaint()
+    win.acts["tlwaves"].trigger()
+    win.acts["tlview_filmstrip"].trigger()
+    assert win.tl.show_waves and win.tl.video_view == "filmstrip"

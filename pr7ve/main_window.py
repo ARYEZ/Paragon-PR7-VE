@@ -130,6 +130,8 @@ class _SceneBridge(QObject):
     progress = Signal(int, int)
 
 
+VIDEO_VIEWS = (("filmstrip", "Video: Filmstrip"), ("thumbnail", "Video: Thumbnail"), ("none", "Video: Name Only"))
+
 class MainWindow(QMainWindow):
     position_lock = False   # Timeline > Position Lock (Resolve's): see `edit`
     follow_playhead = False  # Timeline > Selection Follows Playhead (Resolve's): see `_follow_selection`
@@ -169,6 +171,7 @@ class MainWindow(QMainWindow):
         self._menus()
         self.restyle()
         self._load_project(p)
+        self.set_timeline_view()                        # Timeline View Options as they were left
         if settings.get_bool("follow_playhead", False):    # Selection Follows Playhead was left on
             self.set_follow_playhead(True)
         self._autosave = QTimer(self, interval=5000)    # Live Save and Project Backups look every 5 s
@@ -683,6 +686,12 @@ class MainWindow(QMainWindow):
         self._act(m, "Link Clips", self.link_clips, "Ctrl+Alt+L", "linkclips")
         self._act(m, "Auto Align Clips (Based on Waveform)", self.auto_align, None, "autoalign")
         self._act(m, "Find in Media Pool", self.find_in_pool, "Alt+F", "findinpool")
+        view = m.addMenu("Timeline View Options")
+        for key, label in VIDEO_VIEWS:
+            self._act(view, label, lambda _=False, k=key: self.set_timeline_view(video=k), None, "tlview_" + key, True)
+        view.addSeparator()
+        self._act(view, "Show Audio Waveforms", lambda: self.set_timeline_view(waves=self.acts["tlwaves"].isChecked()),
+                  None, "tlwaves", True)
         self._act(m, "Normalize Audio Levels…", self.normalize_audio, None, "normalizeaudio")
         self._act(m, "Enable / Disable Clip", self.toggle_enabled, "D", "enableclip")
         colors = m.addMenu("Clip Color")
@@ -1422,6 +1431,23 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.audio.tl.snapping = on
         self.snap_key.setChecked(on)
         self.acts["snap"].setChecked(on)
+
+    def set_timeline_view(self, video: str | None = None, waves: bool | None = None):
+        """Timeline > Timeline View Options (Resolve's): how video clips show their picture (filmstrip, a thumbnail at
+        each end, or names only) and whether audio clips draw their waveforms; both timelines, remembered."""
+        if video is not None:
+            settings.set("timeline_video", video)
+        if waves is not None:
+            settings.set("timeline_waves", "1" if waves else "0")
+        video = settings.get("timeline_video", "filmstrip")
+        video = video if video in dict(VIDEO_VIEWS) else "filmstrip"
+        waves = settings.get("timeline_waves", "1") != "0"
+        for tl in (self.tl, self.audio.tl):
+            tl.video_view, tl.show_waves = video, waves
+            tl.update()
+        for key, _label in VIDEO_VIEWS:
+            self.acts["tlview_" + key].setChecked(key == video)
+        self.acts["tlwaves"].setChecked(waves)
 
     def set_follow_playhead(self, on: bool):
         """Resolve's Selection Follows Playhead: the clip under the playhead is chosen as it moves (remembered)."""

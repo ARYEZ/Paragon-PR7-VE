@@ -107,6 +107,8 @@ class TimelineView(QWidget):
         self.edit = edit                     # edit(fn, label) from the window
         self.peaks = peaks or (lambda media_id: None)   # media id -> list of 0..1 per frame, or None (not yet)
         self.thumbs = lambda media_id: None             # media id -> QImage, or None (not yet)
+        self.video_view = "filmstrip"            # Timeline View Options: "filmstrip" / "thumbnail" / "none" (names only)
+        self.show_waves = True                   # Timeline View Options: audio waveforms
         self.project: Project | None = None
         self.offline: set = set()                # media whose file is missing: "MEDIA OFFLINE" on their clips
         self.selected: set[str] = set()
@@ -1254,14 +1256,19 @@ class TimelineView(QWidget):
         elif t.kind == "video":
             g = theme.family_gradient(r.left(), r.top(), r.right(), r.bottom(), brightness=theme.DIM)
             p.fillRect(r, g)
-            img = self.thumbs(c.media)
+            img = self.thumbs(c.media) if self.video_view != "none" else None
             if img is not None and not img.isNull():       # the clip's picture along it (the mock-up's filmstrip)
                 body = QRectF(r.left(), r.top() + 16, r.width(), r.height() - 16)
                 tw = body.height() * img.width() / max(1, img.height())
-                x = body.left()
-                while x < body.right():
-                    p.drawImage(QRectF(x, body.top(), tw, body.height()), img)
-                    x += tw + 1
+                if self.video_view == "thumbnail":         # Resolve's Thumbnail view: head and tail only
+                    p.drawImage(QRectF(body.left(), body.top(), tw, body.height()), img)
+                    if body.width() > 2 * tw + 4:
+                        p.drawImage(QRectF(body.right() - tw, body.top(), tw, body.height()), img)
+                else:
+                    x = body.left()
+                    while x < body.right():
+                        p.drawImage(QRectF(x, body.top(), tw, body.height()), img)
+                        x += tw + 1
         else:
             p.fillRect(r, QColor("#2E1A1C"))
             self._wave(p, c, r)
@@ -1351,7 +1358,7 @@ class TimelineView(QWidget):
                        QPointF(m.x() - 3.5, m.y())])
 
     def _wave(self, p, c, r):
-        peaks = self.peaks(c.media)
+        peaks = self.peaks(c.media) if self.show_waves else None
         if not peaks:
             return
         mid = r.center().y() + 6

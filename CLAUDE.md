@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Timeline View Options: `TimelineView.video_view` ("filmstrip" / "thumbnail" / "none") and `show_waves` (`_wave`
+  draws nothing when off); `MainWindow.set_timeline_view(video=, waves=)` (settings `timeline_video` /
+  `timeline_waves`, both timelines, the menu's checks; called after `_load_project`), `VIDEO_VIEWS`.
 - Rename Clip: `edits.rename_media(p, mid, name)` (`Media.name` only; timelines through `timelines.rename`; titles /
   captions refused); pool menu "rename" (one item) -> `MainWindow.rename_media` (`_ask("clip_name")`).
   `media_manage.relink` renames only a media still called by its old file's name. tests/test_rename_media.py.

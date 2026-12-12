@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.72.0
+
+- Timeline > Timeline View Options (as Resolve's): video clips show a Filmstrip (as before), a Thumbnail at their
+  head and tail, or their Name Only; Show Audio Waveforms switches the waveforms off for a calmer, quicker timeline.
+  Both the EDIT and AUDIO timelines follow, and the choice is remembered.
+
 ## 0.71.0
 
 - Rename Clip (as Resolve's Clip Name): right-click one item in the media pool > RENAME CLIP…. The pool and the
