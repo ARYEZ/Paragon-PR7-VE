@@ -32,7 +32,12 @@ def eng():
 
 
 def near(a, b, tol=12):
-    return all(abs(x - y) <= tol for x, y in zip(a, b))
+    """Which quarter (or black) a pixel shows: the nearest of the known colours must be `b`. Windows' MLT shifts a
+    scaled picture's colours ((255, 64, 32) arrives as (238, 46, 36)), so exact values would test the engine's colour
+    conversion, not where the picture is."""
+    known = [*COLOURS.values(), (0, 0, 0)]
+    best = min(known, key=lambda k: sum((x - y) ** 2 for x, y in zip(a, k)))
+    return best == tuple(b) and all(abs(x - y) <= max(tol, 40) for x, y in zip(a, b))
 
 
 def setup(eng, path, frames=51):
