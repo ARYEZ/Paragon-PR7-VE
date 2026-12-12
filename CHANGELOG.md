@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.53.0
+
+- **Delete Track** and **Delete Empty Tracks**, as in Resolve: right-click a track's name area for both, or use
+  Timeline > Delete Empty Tracks. A deleted track's clips go with it; a clip that was linked to one of them keeps playing
+  on its own. Tracks are renumbered (V1, V2 ...). One video and one audio track always stay, and locked tracks are left
+  alone. One Undo step.
+- **Mark Selection** (Shift+A, Mark menu): the timeline's In and Out go around the chosen clips.
+
 ## 0.52.0
 
 - **Subclips** (Mark > Make Subclip, Alt+B, as in Resolve): in the source viewer, mark an In and Out and press Alt+B;

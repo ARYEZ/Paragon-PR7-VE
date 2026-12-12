@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Tracks**: `edits.delete_tracks` (one video + one audio stay; links left with one clip cleared; `_renumber` V1 /
+  A1 / ST1 for names still in that form), `empty_tracks`, `selection_marks` (Shift+A). Window: `tl.track_menu` (right
+  click on a head) -> `MainWindow.track_menu` (`_ask("track_menu")` -> "delete" / "delete_empty"), `delete_empty_tracks`,
+  `mark_selection`.
 - **Subclips**: `pr7ve/subclips.py` (no Qt): Media kind "subclip" (`Media.parent`, `sub_in`, `frames`; path = the
   parent's, kept in step by `_repath`), `make` (Alt+B `make_subclip` from the source viewer's marks), `resolve(p, id,
   source)` -> (parent, (In, Out)) for every way in: `pool_open` (source viewer with marks), `append_selected`, `edit_key`,

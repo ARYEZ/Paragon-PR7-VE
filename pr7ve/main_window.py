@@ -461,6 +461,7 @@ class MainWindow(QMainWindow):
         self.tl = TimelineView(self.edit, peaks=lambda mid: self.analyser.peaks.get(mid))
         self.tl.outside = self._power_media                      # power bin items dragged onto the timeline
         self.tl.take = self.take_power
+        self.tl.track_menu.connect(self.track_menu)
         self.tl.sub_range = lambda mid: (subclips.resolve(self.project, mid) if subclips.is_subclip(
             self.project.media.get(mid)) else None)
         self.tl.thumbs = lambda mid: self.analyser.thumbs.get(mid)
@@ -660,6 +661,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Open in Timeline", self.open_compound, None, "opencompound")
         self._act(m, "Decompose in Place", self.decompose_compound, None, "decompose")
         self._act(m, "Render in Place…", self.render_in_place, None, "renderinplace")
+        self._act(m, "Delete Empty Tracks", self.delete_empty_tracks, None, "deleteemptytracks")
         self._act(m, "Decompose to Original", self.decompose_original, None, "decomposeoriginal")
         self._act(m, "Back to Parent Timeline", lambda: self.close_compound(1), None, "closecompound")
         self._act(m, "Flatten Multicam Clip", self.flatten_multicam, None, "flattenmulticam")
@@ -697,6 +699,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Go to End", self.go_end, "End", "end")
         m.addSeparator()
         self._act(m, "Make Subclip", self.make_subclip, "Alt+B", "makesubclip")
+        self._act(m, "Mark Selection", self.mark_selection, "Shift+A", "markselection")
         self._act(m, "Mark In", lambda: self.mark(0), "I", "markin")
         self._act(m, "Mark Out", lambda: self.mark(1), "O", "markout")
         self._act(m, "Mark Clip", self.mark_clip, "X", "markclip")
@@ -3379,6 +3382,39 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self._sync()
         self.scrubber.set(self.player.position, self._side_length(), tuple(self._side_marks()))
 
+    def mark_selection(self):
+        """Shift+A (Resolve's Mark Selection): the timeline's In and Out around the chosen clips."""
+        try:
+            a, b = edits.selection_marks(self.project, self._chosen_clips())
+        except EditError as e:
+            return self._say("info", str(e))
+        if self.viewing == "source":
+            self.show_viewer("timeline")
+        self.marks[:] = [a, b]
+        self._sync()
+        self.scrubber.set(self.player.position, self._side_length(), tuple(self._side_marks()))
+
+    def delete_tracks(self, ids, label="Delete track"):
+        if not ids:
+            return self._say("info", "There are no empty tracks to delete.")
+        n = []
+        if self.edit(lambda q: n.append(edits.delete_tracks(q, ids)), label):
+            alive = {c.id for t in self.project.tracks for c in t.clips}
+            self.tl.selected = self.tl.selected & alive        # clips on a deleted track aren't chosen any more
+            self._selection_changed()
+
+    def delete_empty_tracks(self):
+        self.delete_tracks(edits.empty_tracks(self.project), "Delete empty tracks")
+
+    def track_menu(self, track_id: str, at):
+        """Right-click on a track's head (Resolve's): Delete Track, Delete Empty Tracks."""
+        t = self.project.track(track_id)
+        what = self._ask("track_menu", (t, at))
+        if what == "delete":
+            self.delete_tracks([track_id])
+        elif what == "delete_empty":
+            self.delete_empty_tracks()
+
     def match_frame(self):
         """F (Resolve's Match Frame): on the timeline, the clip's file into the source viewer at the frame shown; in
         the source viewer, the timeline at the first place showing this frame."""
@@ -3940,6 +3976,15 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from .paste_dialog import PasteAttributesDialog
             d = PasteAttributesDialog(self, payload["name"], payload["video"], payload["audio"])
             return d.values() if d.exec() else None
+        if kind == "track_menu":                    # a track head's right-click menu
+            from PySide6.QtWidgets import QMenu
+            t, at = payload
+            menu = QMenu(self)
+            gone = menu.addAction(f"Delete Track {t.name}")
+            gone.setEnabled(not t.locked)
+            empty = menu.addAction("Delete Empty Tracks")
+            chosen = menu.exec(at)
+            return "delete" if chosen is gone else "delete_empty" if chosen is empty else None
         if kind == "render_in_place":               # Resolve's Render in Place box
             from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit
             d = QDialog(self)

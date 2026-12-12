@@ -86,6 +86,7 @@ class TimelineView(QWidget):
     fx_dropped = Signal(str, str)            # an effect tile dropped on a video clip: the clip, the effect kind
     marker_edit = Signal(int)                # a marker's flag double-clicked: its frame
     marker_menu = Signal(int, object)        # right-click on a marker's flag: its frame, global QPoint
+    track_menu = Signal(str, object)         # right-click on a track's head: its id, global QPoint
     trim_changed = Signal()                  # the chosen edit point (Trim Edit mode) changed
     HEAD = HEAD                              # the track heads' width (the AUDIO page's are wider)
 
@@ -412,6 +413,11 @@ class TimelineView(QWidget):
             self.seek.emit(self.frame_at(pos.x()))
             return
         if pos.x() < self.HEAD:
+            if e.button() == Qt.MouseButton.RightButton:
+                t = self.lane_at(pos.y())
+                if t is not None:
+                    self.track_menu.emit(t.id, self.mapToGlobal(pos.toPoint()))
+                return
             self._head_click(pos)
             return
         band = self.key_band()

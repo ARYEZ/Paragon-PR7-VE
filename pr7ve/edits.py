@@ -730,3 +730,56 @@ def change_duration(p, ids, frames: int, ripple: bool) -> dict[str, int]:
                 p.trim(i, "out", delta)
         out[i] = p.find(i)[1].frames
     return out
+
+
+# ================================================================ Delete Track / Delete Empty Tracks / Mark Selection
+def _renumber(p):
+    """V1, V2 ... / A1 ... / ST1 ... again in track order (Resolve renumbers after a delete); a renamed track keeps
+    its name."""
+    import re
+    n = {"video": 0, "audio": 0, "subtitle": 0}
+    letters = {"video": "V", "audio": "A", "subtitle": "ST"}
+    for t in p.tracks:
+        n[t.kind] += 1
+        if re.fullmatch(r"(V|A|ST)\d+", t.name):
+            t.name = f"{letters[t.kind]}{n[t.kind]}"
+
+
+def delete_tracks(p, ids) -> int:
+    """Delete these tracks and their clips (Resolve's Delete Track). A clip linked to one on a deleted track keeps
+    going on its own. At least one video and one audio track stay; locked tracks are refused."""
+    ids = set(ids)
+    gone = [t for t in p.tracks if t.id in ids]
+    for t in gone:
+        p._writable(t)
+    for kind, word in (("video", "video"), ("audio", "audio")):
+        left = [t for t in p.tracks if t.kind == kind and t.id not in ids]
+        if not left and any(t.kind == kind for t in gone):
+            raise EditError(f"The timeline keeps at least one {word} track.")
+    links = {c.link for t in gone for c in t.clips} - {None}
+    p.tracks = [t for t in p.tracks if t.id not in ids]
+    for link in links:                                    # a link left with one clip is no link
+        left = [c for t in p.tracks for c in t.clips if c.link == link]
+        if len(left) == 1:
+            left[0].link = None
+    _renumber(p)
+    return len(gone)
+
+
+def empty_tracks(p) -> list[str]:
+    """Unlocked tracks with no clips, leaving the first video and the first audio track."""
+    out = []
+    for kind in ("video", "audio", "subtitle"):
+        ts = [t for t in p.tracks if t.kind == kind]
+        keep = 1 if kind in ("video", "audio") and not any(t.clips for t in ts) else 0
+        empty = [t for t in ts if not t.clips and not t.locked]
+        out += [t.id for t in empty[keep:]]
+    return out
+
+
+def selection_marks(p, ids) -> tuple[int, int]:
+    """Shift+A (Mark Selection): In at the first chosen clip's start, Out at the last one's last frame."""
+    clips = [p.find(i)[1] for i in ids]
+    if not clips:
+        raise EditError("Choose the clips to mark first.")
+    return min(c.start for c in clips), max(c.end for c in clips) - 1
