@@ -559,6 +559,31 @@ def clips_with_color(p: Project, color: str | None) -> list[str]:
     return [c.id for t in p.tracks if not t.locked for c in t.clips if c.props.get("clip_color") == color]
 
 
+def duplicate_move(p: Project, clip_ids, delta: int, track_delta: int = 0) -> list[str]:
+    """Resolve's Alt+drag: the clips (and their linked clips) stay where they are and copies land `delta` frames
+    later (video copies `track_delta` tracks up), overwriting what's there. The copies get new ids and links; a
+    transition stays only on the originals. Returns the copies' ids."""
+    if not delta and not track_delta:
+        raise EditError("Drag the copy somewhere else: it would land on the clip itself.")
+    found = _clips(p, p.linked([c.id for _t, c in _clips(p, clip_ids)])) if clip_ids else []
+    if not found:
+        raise EditError("Choose the clips to copy first.")
+    if any(c.start + delta < 0 for _t, c in found):
+        raise EditError("The copy would start before the timeline.")
+    links: dict[str, str] = {}
+    made = []
+    for t, c in found:
+        p._writable(t)
+        n = copy.deepcopy(c)
+        n.id = p.new_id("c")
+        if n.link:
+            n.link = links.setdefault(n.link, p.new_id("l"))
+        t.clips.append(n)
+        made.append(n.id)
+    p.move(made, delta, track_delta)
+    return made
+
+
 # ================================================================ Swap Clips (Ctrl+Shift+, / .), Delete Gaps
 def swap_clips(p: Project, clip_id: str, direction: int) -> None:
     """Resolve's Swap Clips: the clip changes places with the next clip on its track to the left (direction -1,

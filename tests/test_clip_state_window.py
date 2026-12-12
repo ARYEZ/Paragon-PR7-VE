@@ -206,3 +206,27 @@ def test_flags_in_the_window(qapp, win):
     assert flags.of(win.project.find(blue.id)[1]) == ["orange"]
     win.tl.repaint()                                         # painting the flags doesn't fail
 
+
+def test_alt_drag_leaves_the_clip_and_drops_a_copy(qapp, win):
+    """Resolve's Alt+drag on the timeline: picture and sound stay, a linked copy lands where the drag ends; a plain
+    drag still moves. One Undo step each."""
+    v, a = win.project.video_tracks()[0], win.project.audio_tracks()[0]
+    win.project.place("m2", v.id, a.id, 0, 0, 29)
+    win._rebuild()
+    tl = win.tl
+    tl.snapping = False
+    tl.tool = "select"
+    y = int(tl.lane_rect(0).center().y())
+    QTest.mousePress(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(int(tl.x_of(10)), y))
+    QTest.mouseMove(tl, QPoint(int(tl.x_of(50)), y))
+    QTest.mouseRelease(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.AltModifier, QPoint(int(tl.x_of(50)), y))
+    assert [(c.start, c.end) for c in v.clips] == [(0, 30), (40, 70)]
+    assert [(c.start, c.end) for c in a.clips] == [(0, 30), (40, 70)]
+    assert v.clips[1].link == a.clips[1].link != v.clips[0].link
+    win.acts["undo"].trigger()
+    v, a = win.project.video_tracks()[0], win.project.audio_tracks()[0]
+    assert [(c.start, c.end) for c in v.clips] == [(0, 30)]
+    QTest.mousePress(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(int(tl.x_of(10)), y))
+    QTest.mouseMove(tl, QPoint(int(tl.x_of(50)), y))
+    QTest.mouseRelease(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(int(tl.x_of(50)), y))
+    assert [(c.start, c.end) for c in win.project.video_tracks()[0].clips] == [(40, 70)]

@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Alt+drag: `edits.duplicate_move(p, ids, delta, track_delta)` (linked copies, new ids / links, appended then
+  `Project.move`d; refused on no movement or a start before 0, checked first); `TimelineView.mouseReleaseEvent` uses it
+  for a move drag released with Alt. tests/test_duplicate_move.py.
 - **Clip flags**: `pr7ve/flags.py` (no Qt): `props["flags"]` = colour names in `COLORS` order (edits.CLIP_COLORS), on
   the whole linked group; `toggle` (on unless all have it), `clear(color | None)`, `flagged(p, color | None)` (locked
   tracks skipped). Window: Mark > Add Flag (G, setting `flag_color`; no choice = `edits.clip_under`), Flag Color /

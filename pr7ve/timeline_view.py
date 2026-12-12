@@ -635,7 +635,10 @@ class TimelineView(QWidget):
         if d["kind"] == "move" and (d["delta"] or d["tracks"]):
             ids, delta, tracks = sorted(self.selected), d["delta"], d["tracks"]
             video = [i for i in ids if self.project.find(i)[0].kind == "video"]
-            self.edit(lambda p: p.move(ids, delta, tracks if video else 0), "Move")
+            if e.modifiers() & Qt.KeyboardModifier.AltModifier:     # Resolve's Alt+drag: copies, originals stay
+                self.edit(lambda p: edits.duplicate_move(p, ids, delta, tracks if video else 0), "Duplicate")
+            else:
+                self.edit(lambda p: p.move(ids, delta, tracks if video else 0), "Move")
         elif d["kind"] in ("in", "out") and d["delta"]:
             clip, edge, delta = d["clip"], d["kind"], d["delta"]
             self.edit(lambda p: p.trim(clip, edge, delta), "Trim")

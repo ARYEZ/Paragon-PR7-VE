@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.67.0
+
+- Alt+drag on the timeline (as Resolve): hold Alt when you let go of a dragged clip and it stays where it was; a copy
+  (with its linked sound, linked to each other) lands where you let go, over whatever is there. One Undo step.
+
 ## 0.66.0
 
 - Clip flags (as Resolve): Mark > Add Flag (G) puts a flag on the chosen clips (else the clip under the playhead) in
