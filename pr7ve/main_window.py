@@ -132,6 +132,7 @@ class _SceneBridge(QObject):
 
 class MainWindow(QMainWindow):
     position_lock = False   # Timeline > Position Lock (Resolve's): see `edit`
+    follow_playhead = False  # Timeline > Selection Follows Playhead (Resolve's): see `_follow_selection`
     sync = False        # tests set True: long jobs (media management, scene cuts) run inline, without progress boxes
     def __init__(self, project: Project | None = None, audio: bool = True):
         super().__init__()
@@ -168,6 +169,8 @@ class MainWindow(QMainWindow):
         self._menus()
         self.restyle()
         self._load_project(p)
+        if settings.get_bool("follow_playhead", False):    # Selection Follows Playhead was left on
+            self.set_follow_playhead(True)
         self._autosave = QTimer(self, interval=5000)    # Live Save and Project Backups look every 5 s
         self._autosave.timeout.connect(lambda: self.autosave_tick())
         self._autosave.start()
@@ -674,6 +677,8 @@ class MainWindow(QMainWindow):
                   "link", True)
         self._act(m, "Position Lock", lambda: self.set_position_lock(self.acts["poslock"].isChecked()), None,
                   "poslock", True)
+        self._act(m, "Selection Follows Playhead",
+                  lambda: self.set_follow_playhead(self.acts["followsel"].isChecked()), None, "followsel", True)
         self._act(m, "Link Clips", self.link_clips, "Ctrl+Alt+L", "linkclips")
         self._act(m, "Auto Align Clips (Based on Waveform)", self.auto_align, None, "autoalign")
         self._act(m, "Find in Media Pool", self.find_in_pool, "Alt+F", "findinpool")
@@ -1416,6 +1421,28 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.audio.tl.snapping = on
         self.snap_key.setChecked(on)
         self.acts["snap"].setChecked(on)
+
+    def set_follow_playhead(self, on: bool):
+        """Resolve's Selection Follows Playhead: the clip under the playhead is chosen as it moves (remembered)."""
+        self.follow_playhead = bool(on)
+        self.acts["followsel"].setChecked(self.follow_playhead)
+        settings.set("follow_playhead", "1" if on else "0")
+        if on:
+            self._follow_selection(self._tl_frame())
+
+    def _follow_selection(self, position):
+        """Choose the clip under the playhead (the topmost visible video track's, else audio; its linked clips with
+        linked selection), only when that changes, so a hand-made choice on the same clip stays."""
+        c = edits.clip_under(self.project, position)
+        ids = set(self.project.linked([c.id]) if c is not None and self.tl.linked else [c.id] if c else [])
+        tl = self.shown_tl()
+        if ids == getattr(self, "_followed", None):
+            return
+        self._followed = ids
+        if ids != tl.selected:
+            tl.selected = ids
+            tl.update()
+            self._selection_changed()
 
     def set_position_lock(self, on: bool):
         """Resolve's Position Lock: clips on the timeline stay where they are (see `edit`)."""
@@ -3473,6 +3500,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.tc.setText(timecode(position, self.project.rate))
             self.scrubber.set(position, self.source["length"], tuple(self.source["marks"]))
             return
+        if self.follow_playhead and self.page in ("EDIT", "COLOR", "AUDIO"):
+            self._follow_selection(position)
         if self.selected_title() is not None:
             self._title_box()
         if self.tl.selected and not self.player.playing:

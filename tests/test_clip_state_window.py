@@ -253,3 +253,24 @@ def test_ctrl_shift_drag_shuffles_a_clip(qapp, win):
     assert tl.selected == {v.clips[1].id, a.clips[1].id}
     win.acts["undo"].trigger()
     assert [c.media for c in win.project.video_tracks()[0].clips] == ["m2", "m1"]
+
+
+def test_selection_follows_playhead(qapp, win):
+    """Timeline > Selection Follows Playhead: moving the playhead chooses the clip under it (picture + sound), the
+    top video track first; it's remembered; off, the choice stays put."""
+    from pr7ve import settings
+    v2 = blue_over_bands(win)                                # bands 0-100 on V1 / A1, blue 0-60 on V2
+    blue = v2.clips[0]
+    bands_v = win.project.video_tracks()[0].clips[0]
+    win.acts["followsel"].trigger()
+    assert win.follow_playhead and settings.get("follow_playhead") == "1"
+    win.seek(5)
+    qapp.processEvents()
+    assert win.tl.selected == {blue.id}                      # the top video track's clip (blue has no sound)
+    win.seek(80)
+    qapp.processEvents()
+    assert win.tl.selected == {bands_v.id, win.project.audio_tracks()[0].clips[0].id}
+    win.acts["followsel"].trigger()
+    win.seek(5)
+    qapp.processEvents()
+    assert bands_v.id in win.tl.selected                     # off: nothing changes

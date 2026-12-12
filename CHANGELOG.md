@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.69.0
+
+- Timeline > Selection Follows Playhead (as Resolve): while it's on, the clip under the playhead is chosen as you
+  play, step or click (the top visible video track's clip, else the sound's; its linked clips too), so the inspector
+  and the COLOR page always show the clip you're looking at. It's remembered between sessions.
+
 ## 0.68.0
 
 - Shuffle insert (as Resolve): hold Ctrl+Shift while dragging a clip along its track. It leaves its place (the gap

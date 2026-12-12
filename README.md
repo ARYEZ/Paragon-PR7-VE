@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **SELECTION FOLLOWS PLAYHEAD**: Timeline menu; the clip under the playhead is chosen as it moves.
 - **SHUFFLE INSERT**: Ctrl+Shift+drag a clip to reorder it; the others close up and make room.
 - **ALT+DRAG**: drag a clip with Alt held to drop a copy and keep the original.
 - **CLIP FLAGS**: G flags the chosen clips; several colours per clip; select or clear them from the Mark menu.
