@@ -17,6 +17,7 @@ clip going out, `in_filters` on the one coming in).
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from . import audio, fx, grade, keys, mlt, speed, transitions
@@ -66,7 +67,7 @@ def prune(sources: dict, timeline: "Timeline") -> None:
     Call it after the previous build was closed."""
     for key in [k for k in sources if k[0] == "title" and k not in timeline.title_keys]:
         sources.pop(key).close()
-    for key in [k for k in sources if "proxy" in k and k not in timeline.proxy_keys]:
+    for key in [k for k in sources if ("proxy" in k or "offline" in k) and k not in timeline.proxy_keys]:
         sources.pop(key).close()
 
 
@@ -112,6 +113,13 @@ class Timeline:
         if m.kind in ("compound", "timeline"):
             return self.compound_source(media_id)
         path = self.path(media_id, kind)
+        if not os.path.exists(path):              # Resolve's Media Offline: black and silent, never a failed build
+            key = (media_id, kind, "offline")
+            if key not in self.sources:
+                self.problems.append(f"{m.name} is offline (File > Relink Media finds it): it plays as black")
+                self.sources[key] = self.engine.colour("#000000", max(1, m.frames, 10 ** 6 if m.still else 0))
+            self.proxy_keys.add(key)
+            return self.sources[key]
         key = (media_id, kind) if path == m.path else (media_id, kind, "proxy", path)
         if path != m.path:
             self.proxy_keys.add(key)

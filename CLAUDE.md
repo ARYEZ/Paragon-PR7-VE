@@ -253,6 +253,18 @@ writes Python; explain the why.
   Window: `_repath` (also rewrites the paths in Undo / Redo snapshots, closes the old producers), `relink_media`
   (`_ask("relink_folder")`), `media_management` (`_ask("media_management")` = `media_dialog.MediaDialog`); pool and
   timeline keep `offline` sets for the MEDIA OFFLINE marks.
+- **Timeline interchange**: `pr7ve/interchange.py` (no Qt, no MLT): `Item` (kind, lane, start, src_in, frames, name,
+  path, dissolve, group = linked) between the formats; `items_of` (the open timeline's file clips; titles, captions,
+  compounds, nested timelines and switched-off clips listed as left out), `export_edl` (CMX 3600, one video lane + its
+  linked sound = channel B, record from 01:00:00:00, dissolve pairs: `_cut_back` ends the outgoing event where the D
+  starts; `* SOURCE FILE` notes), `parse_edl` (record base = the first event's hour; D pairs -> a centred dissolve),
+  `export_fcpxml` (1.9: asset + media-rep, V1 = spine with gaps / transitions, other lanes connected to the spine item
+  covering them, `srcEnable` video / audio), `parse_fcpxml` (asset src or media-rep, asset-clip, clip + video / audio,
+  connected clips / storylines in the parent's own time, asset start subtracted), `_pair` re-links picture + sound of
+  the same cut, `build` (a new timeline via `timelines.new`; `media_for(name, path)` else an offline Media). Window:
+  `import_timeline` (probes files first, one Undo step) / `export_timeline` (closes compound clips on a copy),
+  `_ask("timeline_import" / "timeline_export")`. build.py: a missing file = a black `colour` stand-in (key "offline",
+  a problem), so a project with offline media always builds.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

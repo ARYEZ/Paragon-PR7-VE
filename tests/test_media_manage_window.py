@@ -99,3 +99,21 @@ def test_media_management_used_files(qapp, win, own, tmp_path, move):
     qapp.processEvents()
     assert centre(win)[0] > 200
     assert ("Moved" if move else "Copied") in win.said[-1][1]
+
+
+def test_project_opened_with_a_missing_file_plays_black(qapp, win, own, tmp_path):
+    """A project whose file is gone when it opens still builds (Resolve's Media Offline): black, said as a problem."""
+    from pr7ve.project import Project
+    win.import_media([own["red"]])
+    win.append_media("m1")
+    os.rename(tmp_path / "shoot", tmp_path / "moved")
+    win._load_project(Project.from_dict(win.project.to_dict()), None)     # nothing of the file is open now
+    win.seek(5)
+    qapp.processEvents()
+    assert max(centre(win)) < 30
+    assert any("offline" in x for x in win.timeline.problems)
+    win.answers["relink_folder"] = str(tmp_path / "moved")
+    win.acts["relink"].trigger()
+    win.seek(6)
+    qapp.processEvents()
+    assert centre(win)[0] > 200

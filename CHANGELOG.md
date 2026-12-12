@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.28.0
+
+Resolve's File > Import Timeline and Export Timeline: EDL and FCPXML, to take an edit to or from another editor
+(Resolve, Premiere, Final Cut Pro, Avid).
+
+- **File > Export Timeline… (Ctrl+Shift+O)** writes the open timeline as:
+  - **FCPXML 1.9**: every video and audio track, with each clip's file, its source range and where it sits; the cross
+    dissolves on V1 go too.
+  - **EDL (CMX 3600)**: V1 and the sound linked to it (an EDL holds one track, as in Resolve), times from 01:00:00:00,
+    dissolves as CMX's D events, with each file's name and path noted so it can be found again.
+  - What the file can't hold (titles, captions, compound clips, nested timelines, switched-off clips; speed changes are
+    written at 100%) is left out and listed afterwards. Nothing is written wrong.
+- **File > Import Timeline… (Ctrl+Shift+I)** reads an EDL or FCPXML (also Final Cut Pro's own, with connected clips,
+  storylines and transitions) into a **new timeline**, opened, and one Undo takes it back. Files already in the media
+  pool are used again; others are imported from where the file says they are; any that can't be found come in as
+  **MEDIA OFFLINE** clips, so File > Relink Media can find them, as in Resolve. Picture and sound stay linked.
+- **Fixed: a project whose file was missing when it opened couldn't be played.** It now plays black where that file's
+  clips are (Resolve's Media Offline) until Relink Media finds it.
+
 ## 0.27.0
 
 Resolve's Relink Media and Media Management.

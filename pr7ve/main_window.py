@@ -18,7 +18,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import (__version__, audio, build, backups, compound, edits, finish, fx, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
+from . import (__version__, audio, build, backups, compound, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from .audio_page import AudioPage
@@ -483,6 +483,8 @@ class MainWindow(QMainWindow):
         self._act(m, "New Timeline…", self.new_timeline, "Ctrl+N", "newtimeline")
         self._act(m, "Project Settings…", self.project_settings, "Shift+9", "projectsettings")
         self._act(m, "Project Backups…", self.project_backups, None, "projectbackups")
+        self._act(m, "Import Timeline…", self.import_timeline, "Ctrl+Shift+I", "importtimeline")
+        self._act(m, "Export Timeline…", self.export_timeline, "Ctrl+Shift+O", "exporttimeline")
         self._act(m, "Relink Media…", self.relink_media, None, "relink")
         self._act(m, "Media Management…", self.media_management, None, "mediamanagement")
         self._act(m, "Duplicate Timeline", self.duplicate_timeline, None, "duplicatetimeline")
@@ -970,6 +972,79 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             s.close()
         for mid in found:
             self.analyser.add(self.project.media[mid])  # thumbnails and peaks from the found file
+
+    def import_timeline(self, path=None):
+        """Resolve's File > Import > Timeline: an EDL or FCPXML becomes a new timeline (opened). Its files are imported
+        (or the pool's own copies used); files nobody can find come in offline, for Relink Media."""
+        path = path or self._ask("timeline_import")
+        if not path:
+            return
+        try:
+            parsed = interchange.parse(path, self.project.rate)
+        except (EditError, OSError) as e:
+            self._say("warning", str(e))
+            return
+        self.player.stop()
+        p = self.project
+        known = {os.path.normcase(m.path): m.id for m in p.files()}
+        by_name = {m.name: m.id for m in p.files()}
+        probed = {}
+        for it in parsed.items:
+            key = os.path.normcase(it.path) if it.path else ""
+            if it.path and key not in known and key not in probed and os.path.isfile(it.path):
+                try:
+                    probed[key] = (it.path, build.probe(self.engine, it.path))
+                except OSError:
+                    pass
+        made, result = [], []
+
+        def media_for(name, path):
+            key = os.path.normcase(path) if path else ""
+            if key in known:
+                return known[key]
+            if key in probed:
+                m = self.project.add_media(*probed.pop(key))
+                known[key] = m.id
+                made.append(m)
+                return m.id
+            return by_name.get(name)
+
+        at = self.player.position
+        if not self.edit(lambda q: result.append(interchange.build(q, parsed, media_for, at)), "Import timeline"):
+            return
+        self._timeline_changed(0)
+        for m in made:
+            self.analyser.add(m)
+        self.pool.set_project(self.project)
+        settings.set("timeline_folder", str(Path(path).parent))
+        _tid, offline = result[0]
+        text = f"Imported {len(parsed.items)} clips into the timeline \"{timelines.current(self.project).name}\"."
+        if offline:
+            text += "\n\nThese files couldn't be found and are offline (File > Relink Media finds them):\n"
+            text += "\n".join(sorted(set(offline)))
+        if parsed.skipped:
+            text += "\n\nLeft out:\n" + "\n".join(parsed.skipped)
+        self._say("warning" if offline or parsed.skipped else "info", text)
+
+    def export_timeline(self, path=None):
+        """Resolve's File > Export > Timeline: the open timeline as an EDL (its V1) or FCPXML (every track)."""
+        name = timelines.current(self.project).name
+        path = path or self._ask("timeline_export", name)
+        if not path:
+            return
+        q = Project.from_dict(self.project.to_dict())
+        while q.stack:                                # inside a compound clip: the whole timeline goes out
+            compound.close(q)
+        try:
+            left = interchange.export(q, path, name)
+        except (EditError, OSError) as e:
+            self._say("warning", str(e))
+            return
+        settings.set("timeline_folder", str(Path(path).parent))
+        text = f"Exported \"{name}\" to {Path(path).name}."
+        if left:
+            text += "\n\nThese can't go into that file and were left out:\n" + "\n".join(left)
+        self._say("warning" if left else "info", text)
 
     def relink_media(self):
         """Resolve's Relink Media: search a folder (and every folder in it) for the offline files by name."""
@@ -2921,6 +2996,16 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from .proxy_ui import ProxySettingsDialog
             d = ProxySettingsDialog(self, payload)
             return d.values() if d.exec() else None
+        if kind == "timeline_import":
+            return QFileDialog.getOpenFileName(self, "Import timeline", settings.get("timeline_folder", folder),
+                                               "Timelines (*.edl *.fcpxml *.xml);;EDL (*.edl);;FCPXML (*.fcpxml)")[0]
+        if kind == "timeline_export":
+            start = str(Path(settings.get("timeline_folder", folder)) / (str(payload) + ".fcpxml"))
+            path, chosen = QFileDialog.getSaveFileName(self, "Export timeline", start,
+                                                       "FCPXML 1.9 (*.fcpxml);;EDL, CMX 3600 (*.edl)")
+            if path and not interchange.kind_of(path):
+                path += ".edl" if "edl" in chosen.lower() else ".fcpxml"
+            return path
         if kind == "relink_folder":
             return QFileDialog.getExistingDirectory(self, "Find the offline files in", folder)
         if kind == "media_management":
