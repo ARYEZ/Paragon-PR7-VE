@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.65.0
+
+- Timeline > Select Clips with Clip Color (as Resolve): chooses every clip of the timeline wearing one of the
+  eight clip colours, or No Color for the clips without one. Clips on locked tracks aren't chosen, as in Resolve.
+
 ## 0.64.0
 
 - The Edit Index's markers view lists clip markers too, as Resolve's does: in time order with the timeline markers,

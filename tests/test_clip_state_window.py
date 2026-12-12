@@ -154,3 +154,22 @@ def test_trim_to_playhead_and_select_forward_keys(qapp, win):
     win.acts["undo"].trigger()
     assert [(c.start, c.end) for c in win.project.track("v1").clips] == [(0, 100), (100, 160)]
     assert win.acts["redo"].shortcut().toString() == "Ctrl+Shift+Z"
+
+
+def test_select_clips_with_clip_color(qapp, win):
+    """Timeline > Select Clips with Clip Color chooses exactly the clips wearing that colour, not on locked tracks."""
+    v2 = blue_over_bands(win)
+    blue = v2.clips[0]
+    bands_v = win.project.video_tracks()[0].clips[0]
+    win.tl.selected = {blue.id}
+    win.acts["clipcolor_orange"].trigger()
+    win.tl.selected = set()
+    win.acts["selectcolor_orange"].trigger()
+    assert win.tl.selected == {blue.id}
+    win.acts["selectcolor_none"].trigger()                   # the bands (picture + sound) have no colour
+    assert blue.id not in win.tl.selected and bands_v.id in win.tl.selected
+    win.acts["selectcolor_pink"].trigger()                   # none: said, the choice stays
+    assert "No clip" in win.said[-1][1]
+    v2.locked = True
+    win.acts["selectcolor_orange"].trigger()                 # a locked track's clip can't be chosen
+    assert "No clip" in win.said[-1][1]

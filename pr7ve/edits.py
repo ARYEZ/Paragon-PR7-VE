@@ -551,6 +551,14 @@ def set_clip_color(p: Project, clip_ids, color: str | None) -> None:
             c.props["clip_color"] = color
 
 
+def clips_with_color(p: Project, color: str | None) -> list[str]:
+    """Resolve's Timeline > Select Clips with Clip Color: every clip of the open timeline wearing that colour (None =
+    the clips with no colour of their own), on tracks that aren't locked (a locked track's clips can't be chosen)."""
+    if color is not None and color not in CLIP_COLORS:
+        raise EditError(f"There's no clip colour called {color}.")
+    return [c.id for t in p.tracks if not t.locked for c in t.clips if c.props.get("clip_color") == color]
+
+
 # ================================================================ Swap Clips (Ctrl+Shift+, / .), Delete Gaps
 def swap_clips(p: Project, clip_id: str, direction: int) -> None:
     """Resolve's Swap Clips: the clip changes places with the next clip on its track to the left (direction -1,

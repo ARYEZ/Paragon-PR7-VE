@@ -684,6 +684,11 @@ class MainWindow(QMainWindow):
             self._act(colors, name.capitalize(), lambda n=name: self.clip_color(n), None, "clipcolor_" + name)
         colors.addSeparator()
         self._act(colors, "Clear Color", lambda: self.clip_color(None), None, "clipcolor_clear")
+        pick = m.addMenu("Select Clips with Clip Color")
+        for name in edits.CLIP_COLORS:
+            self._act(pick, name.capitalize(), lambda n=name: self.select_color(n), None, "selectcolor_" + name)
+        pick.addSeparator()
+        self._act(pick, "No Color", lambda: self.select_color(None), None, "selectcolor_none")
         m.addSeparator()
         self._act(m, "Add Video Track", lambda: self.edit(lambda p: p.add_track("video"), "Add track"), None,
                   "addvideo")
@@ -1834,6 +1839,16 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.tl.selected = set(ids)
             self.tl.update()
             self._selection_changed()
+
+    def select_color(self, color):
+        """Timeline > Select Clips with Clip Color: choose every clip with that colour (the earlier choice goes)."""
+        ids = edits.clips_with_color(self.project, color)
+        if not ids:
+            return self._say("info", f"No clip on this timeline is {color or 'without a colour'}.")
+        tl = self.shown_tl()
+        tl.selected = set(ids)
+        tl.update()
+        self._selection_changed()
 
     def select_at_playhead(self):
         """Shift+V: choose the clips under the playhead (with their linked ones while linked selection is on)."""
