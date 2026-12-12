@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.25.0
+
+Video effects, as in Resolve's Effects library (Open FX) and the inspector's Effects tab.
+
+- **The Effects library has an EFFECTS tab**: Gaussian Blur, Sharpen, Mosaic, Vignette, Film Grain, Mirror, Invert,
+  Stabilizer and Chroma Key. Drag one onto a video clip on the timeline (the clip is outlined while it can take it),
+  or double-click it to put it on every chosen video clip. Each is one Undo step.
+- **The inspector's EFFECTS section** (under the transform) lists the clip's effects in the order they run: each
+  has ON / OFF, ▲ / ▼ to run it earlier or later, ✕ to take it off and a slider per setting (a drag is one Undo
+  step). A chroma key's colour opens the colour picker.
+- **Paste Attributes (Alt+V) has Effects**, so a clip's effects can be copied onto other clips.
+- Effects are MLT's FFmpeg filters (gblur, unsharp, pixelize, vignette, noise, hflip / vflip, negate, deshake,
+  chromakey), so the viewer, DELIVER and proxies all show the same picture; sizes are scaled to the render's size.
+- The Effects library's four tabs now sit in two rows, so their names fit the panel.
+
 ## 0.24.0
 
 Resolve's trims to the playhead and its forward / backward selection.

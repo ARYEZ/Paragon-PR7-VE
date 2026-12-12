@@ -14,6 +14,9 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   mixer with a strip per track (EQ, dynamics, pan, fader, meters, mute / solo) and MAIN (fader, limiter); a 4-band
   EQ with a high-pass you drag on its curve; a compressor; loudness (integrated, short-term, momentary, true peak,
   range) against YouTube / EBU R128 / podcast targets, and NORMALIZE to the target.
+- **EFFECTS**: the Effects library's EFFECTS tab (blur, sharpen, mosaic, vignette, film grain, mirror, invert,
+  stabilizer, chroma key): drag one onto a clip or double-click it for the chosen clips; the inspector's EFFECTS
+  section changes, reorders, switches off or removes them; Paste Attributes carries them.
 - **TITLES**: the Effects library beside the media pool (TRANSITIONS, TITLES, GENERATORS): drag a title (text,
   scrolling credits, lower thirds left / middle / right, a title card) or a solid colour onto a video track. The
   inspector's TITLE tab sets its text, font, style, colour, size, tracking, line spacing, alignment, position,

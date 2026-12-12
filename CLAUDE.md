@@ -227,6 +227,15 @@ writes Python; explain the why.
   time, `trims.ripple_trim` (every unlocked track moves) or `Project.trim` (a gap); `clips_from` (Y / Ctrl+Y / Alt+Y /
   Ctrl+Alt+Y). Redo is Ctrl+Shift+Z only (Ctrl+Y = Select Clips Backward). Window `_tl_frame` = the timeline's
   playhead even while the source shows.
+- **Video effects**: `pr7ve/fx.py` (no Qt, no MLT): `props["fx"]` = [{kind, on, params}] run top to bottom; `EFFECTS`
+  (kind -> name, params (label, lo, hi, default, step), hint), `of` fills defaults, `add` / `change` (clamped) /
+  `remove` / `move` (EditError on audio / subtitles / bad indexes), `filters(clip, scale)` -> (MLT service, props),
+  sizes scaled to the engine (build.py adds them before the transform). Window: the Effects library's EFFECTS tab
+  (`effects.FX_KINDS` = "fx." + kind, FX_MIME drags, `effect` on double-click -> `add_effect` on the chosen video
+  clips), `TimelineView.fx_dropped` (video clips on unlocked tracks only, a dashed outline), `fx_panel.FxPanel` in the
+  inspector's video section (`_fx_change` = a drag after `_knob_begin`, `_fx_edit` for ON / ▲▼ / ✕, `_fx_color` via
+  `_ask("colour")`); `edits.GROUPS["fx"]` for Paste Attributes. Tiles must keep family hues (invert's true negative
+  is cyan: drawn as dark / light swapped).
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

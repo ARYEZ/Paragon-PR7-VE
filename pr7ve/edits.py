@@ -31,6 +31,7 @@ GROUPS = {
     "crop": ("Cropping", "video", ("crop_l", "crop_r", "crop_t", "crop_b"), ()),
     "opacity": ("Opacity", "video", ("opacity",), ("opacity",)),
     "grade": ("Color grade", "video", tuple(GRADE), ()),
+    "fx": ("Effects", "video", ("fx",), ()),
     "volume": ("Volume", "audio", ("volume", "points"), ()),
     "pan": ("Pan", "audio", ("pan",), ("pan",)),
     "fades": ("Fades", "audio", ("fade_in", "fade_out"), ()),

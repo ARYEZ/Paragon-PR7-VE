@@ -327,6 +327,9 @@ class Inspector(QWidget):
                 bl.addLayout(sec)
             v.addWidget(box)
             self.groups[kind] = box
+        from .fx_panel import FxPanel
+        self.fx = FxPanel()                    # Resolve's effects sit under the transform, in the video section
+        self.groups["video"].layout().addWidget(self.fx)
         self.speed = SpeedPanel()
         self.speed.setVisible(False)
         v.addWidget(self.speed)
@@ -381,6 +384,7 @@ class Inspector(QWidget):
                     if key == "y":
                         knob.low, knob.high = -float(height), float(height)
         self._clips = (video, audio)
+        self.fx.show_clip(video if video is not None and title is None or self.tab == "VIDEO" else None)
         self.update_values(at)
 
     def show_transition(self, info: dict):

@@ -18,7 +18,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import (__version__, audio, build, compound, edits, finish, markers, mlt, powerbins, proxies, settings,
+from . import (__version__, audio, build, compound, edits, finish, fx, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from .audio_page import AudioPage
@@ -229,6 +229,7 @@ class MainWindow(QMainWindow):
         self.effects = EffectsLibrary()
         self.effects.place.connect(self.place_title)
         self.effects.transition.connect(lambda kind: self.add_transition(kind=kind))
+        self.effects.effect.connect(self.add_effect)
         self.standard = {"video": settings.get("standard_transition", "dissolve"),
                          "audio": settings.get("standard_audio_transition", transitions.AUDIO_DEFAULT)}
         if self.standard["video"] not in transitions.KINDS:
@@ -347,6 +348,14 @@ class MainWindow(QMainWindow):
         self.inspector.transition.options.connect(lambda opts: self.set_transition(**opts))
         self.inspector.transition.length.connect(lambda n: self.set_transition(frames=n))
         self.inspector.transition.pick.connect(self._pick_transition_colour)
+        fxp = self.inspector.fx
+        fxp.begin.connect(self._knob_begin)
+        fxp.change.connect(self._fx_change)
+        fxp.toggle.connect(lambda i, on: self._fx_edit(lambda p, cid: fx.change(p, cid, i, on=on),
+                                                       "Switch effect on" if on else "Switch effect off"))
+        fxp.remove.connect(lambda i: self._fx_edit(lambda p, cid: fx.remove(p, cid, i), "Remove effect"))
+        fxp.move.connect(lambda a, b: self._fx_edit(lambda p, cid: fx.move(p, cid, a, b), "Move effect"))
+        fxp.pick_color.connect(self._fx_color)
         scroll = QScrollArea()                  # Resolve's inspector scrolls: its sections never squeeze the timeline
         scroll.setObjectName("inspscroll")
         scroll.setWidgetResizable(True)
@@ -417,6 +426,7 @@ class MainWindow(QMainWindow):
         self.tl.marker_menu.connect(self.marker_menu)
         self.tl.trim_changed.connect(self._sync)
         self.tl.transition_dropped.connect(self.drop_transition)
+        self.tl.fx_dropped.connect(lambda cid, kind: self.add_effect(kind, cid))
         v.addWidget(self.tl, 1)
         self.hbar = QScrollBar(Qt.Orientation.Horizontal)
         self.hbar.valueChanged.connect(self._scrolled)
@@ -1860,6 +1870,57 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if hasattr(self, "audio"):
             self.audio.refresh()
         self._sync()
+
+    # ================================================================ video effects
+    def _fx_clip(self):
+        """The video clip the inspector's EFFECTS section shows (the selected video clip)."""
+        video, _audio = self._selected_pair()
+        return video
+
+    def add_effect(self, kind: str, clip_id: str | None = None):
+        """An effect from the Effects library: on `clip_id` (a drop), else on every chosen video clip (double-click,
+        as Resolve applies a double-clicked effect to the selected clips)."""
+        if clip_id is not None:
+            ids = [clip_id]
+        else:
+            ids = [c.id for t in self.project.video_tracks() for c in t.clips if c.id in self.tl.selected]
+        if not ids:
+            self._say("info", "Choose a video clip on the timeline first, or drag the effect onto one.")
+            return
+        if self.edit(lambda p: [fx.add(p, cid, kind) for cid in ids], f"Add {fx.name(kind)}"):
+            if clip_id is not None:
+                self.tl.selected = {clip_id}
+                self.tl.update()
+            self._selection_changed()
+
+    def _fx_edit(self, fn, label: str):
+        clip = self._fx_clip()
+        if clip is not None and self.edit(lambda p: fn(p, clip.id), label):
+            self._selection_changed()
+
+    def _fx_change(self, index: int, key: str, value: float):
+        """A slider drag: applied at once (one Undo step from `_knob_begin`), rebuilt after the last change."""
+        clip = self._fx_clip()
+        if clip is None:
+            return
+        try:
+            fx.change(self.project, clip.id, index, **{key: value})
+        except EditError as e:
+            self._say("warning", str(e))
+            return
+        self.tl.update()
+        self._knob_timer.start()
+
+    def _fx_color(self, index: int):
+        clip = self._fx_clip()
+        if clip is None:
+            return
+        effects = fx.of(clip)
+        if not 0 <= index < len(effects):
+            return
+        colour = self._ask("colour", str(effects[index].get("color") or "#00FF00"))
+        if colour:
+            self._fx_edit(lambda p, cid: fx.change(p, cid, index, color=str(colour).upper()), "Change key colour")
 
     def clip_name(self, clip) -> str:
         if self.project.is_title(clip):

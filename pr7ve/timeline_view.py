@@ -42,6 +42,7 @@ MEDIA_MIME = "application/x-pr7ve-media"
 SOURCE_MIME = "application/x-pr7ve-source"   # with MEDIA_MIME, a drag from the source viewer: {"in", "out", "part"}
 TITLE_MIME = "application/x-pr7ve-title"      # a title from the Effects library: the kind (project.TITLE_KINDS)
 TRANSITION_MIME = "application/x-pr7ve-transition"   # a transition from the Effects library: its kind
+FX_MIME = "application/x-pr7ve-fx"            # a video effect from the Effects library: its kind (fx.EFFECTS)
 DROP_PX = 30                                   # how near a cut a dropped transition must land
 ORANGE, PEACH, PINK = "#FF7A1A", "#F4B49A", "#F06292"
 HEAD, RULER, LANE, EDGE, SNAP_PX = 118, 26, 58, 6, 8
@@ -80,6 +81,7 @@ class TimelineView(QWidget):
     speed_menu = Signal(str, int, object)    # a click on a speed segment: clip id, a timeline frame in it, global QPoint
     transition_menu = Signal(str, object)    # right-click on a transition: the clip it goes into, global QPoint
     transition_dropped = Signal(str, str)    # a transition tile dropped on a cut: the clip after it, the kind
+    fx_dropped = Signal(str, str)            # an effect tile dropped on a video clip: the clip, the effect kind
     marker_edit = Signal(int)                # a marker's flag double-clicked: its frame
     marker_menu = Signal(int, object)        # right-click on a marker's flag: its frame, global QPoint
     trim_changed = Signal()                  # the chosen edit point (Trim Edit mode) changed
@@ -118,6 +120,7 @@ class TimelineView(QWidget):
         self.retime_ids: set[str] = set()    # clips showing the retime controls (Ctrl+R)
         self.tr_selected: str | None = None  # the chosen transition: the clip it goes into
         self._tr_drop = None                 # (track id, clip id) while a transition tile is over a cut
+        self._fx_drop = None                 # (track id, clip id) while an effect tile is over a video clip
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -736,11 +739,22 @@ class TimelineView(QWidget):
     # ------------------------------------------------------------------ dropping media from the pool
     def dragEnterEvent(self, e):
         md = e.mimeData()
-        if md.hasFormat(MEDIA_MIME) or md.hasFormat(TITLE_MIME) or md.hasFormat(TRANSITION_MIME):
+        if md.hasFormat(MEDIA_MIME) or md.hasFormat(TITLE_MIME) or md.hasFormat(TRANSITION_MIME) or \
+                md.hasFormat(FX_MIME):
             e.acceptProposedAction()
 
     def dragMoveEvent(self, e):
         if self.project is None:
+            return
+        if e.mimeData().hasFormat(FX_MIME):                 # an effect: onto a video clip
+            t, c, _part = self.hit(e.position())
+            ok = t is not None and c is not None and t.kind == "video" and not t.locked
+            self._fx_drop = (t.id, c.id) if ok else None
+            if ok:
+                e.acceptProposedAction()
+            else:
+                e.ignore()
+            self.update()
             return
         if e.mimeData().hasFormat(TRANSITION_MIME):         # onto a cut on a track of its kind
             kind = bytes(e.mimeData().data(TRANSITION_MIME)).decode()
@@ -798,10 +812,17 @@ class TimelineView(QWidget):
         return (d.get("in"), d.get("out")), d.get("part", "all")
 
     def dragLeaveEvent(self, e):
-        self._drop = self._tr_drop = None
+        self._drop = self._tr_drop = self._fx_drop = None
         self.update()
 
     def dropEvent(self, e):
+        if e.mimeData().hasFormat(FX_MIME):
+            drop, self._fx_drop = self._fx_drop, None
+            if drop is not None:
+                self.fx_dropped.emit(drop[1], bytes(e.mimeData().data(FX_MIME)).decode())
+                e.acceptProposedAction()
+            self.update()
+            return
         if e.mimeData().hasFormat(TRANSITION_MIME):
             drop, self._tr_drop = self._tr_drop, None
             if drop is not None:
@@ -899,6 +920,11 @@ class TimelineView(QWidget):
                 r = self.transition_rect(i, t, c, frames)
                 if r is not None:
                     self._transition(p, t, c, r, c.id == self.tr_selected)
+            if self._fx_drop and self._fx_drop[0] == t.id:       # the clip the effect will go on
+                c = self.project.find(self._fx_drop[1])[1]
+                p.setPen(QPen(QColor(ORANGE), 2, Qt.PenStyle.DashLine))
+                p.setBrush(QColor(255, 122, 26, 40))
+                p.drawRoundedRect(self.clip_rect(i, c), 4, 4)
             if self._tr_drop and self._tr_drop[0] == t.id:
                 c = self.project.find(self._tr_drop[1])[1]
                 half = self.project.rate / 2

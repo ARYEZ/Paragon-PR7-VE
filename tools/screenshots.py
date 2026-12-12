@@ -253,6 +253,21 @@ w.restyle()
 w.choose_transition(None)
 w.show_left("MEDIA POOL")
 
+# EFFECTS: a vignette and a mosaic on a V1 clip (the inspector's EFFECTS section, the viewer showing both), the Effects
+# library on EFFECTS
+from pr7ve import fx  # noqa: E402
+fxc = w.project.track("v1").clips[1]
+w.edit(lambda p: (fx.add(p, fxc.id, "vignette"), fx.add(p, fxc.id, "mosaic")), "Effects")
+w.tl.selected = {fxc.id}
+w.seek(fxc.start + fxc.frames // 2)
+w.show_left("EFFECTS")
+w.effects.show_tab("EFFECTS")
+app.processEvents()
+w._selection_changed()
+app.processEvents()
+w.grab().save(str(out / "8b_effects.png"))
+w.show_left("MEDIA POOL")
+
 # PROXIES: B_ROLL's proxy made for real (DNxHR LB, a Proxy folder beside it) and playing in the viewer; first_dance's
 # being made (a job shown part way); the media pool's badges and the status line
 from pr7ve import proxies  # noqa: E402

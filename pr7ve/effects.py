@@ -1,4 +1,6 @@
-"""The Effects library (Resolve's, beside the media pool): TRANSITIONS, TITLES and GENERATORS as tiles. A title or a
+"""The Effects library (Resolve's, beside the media pool): TRANSITIONS, TITLES, GENERATORS and EFFECTS as tiles. An
+effect is dragged onto a video clip (FX_MIME) or double-clicked to go on the chosen clips; its tile shows the effect on a
+stand-in shot. A title or a
 generator is dragged onto a video track (TITLE_MIME carries its kind) or double-clicked to land at the playhead. A
 transition is dragged onto a cut (TRANSITION_MIME) or double-clicked to go on the selected cut; ★ marks the standard
 one (Ctrl+T). A title tile's picture is the title itself, drawn by titles.render, so what you see is what lands on the
@@ -9,21 +11,24 @@ import math
 
 from PySide6.QtCore import QAbstractListModel, QMimeData, QModelIndex, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListView, QPushButton, QStyle, QStyledItemDelegate,
+from PySide6.QtWidgets import (QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListView, QPushButton, QStyle, QStyledItemDelegate,
                                QVBoxLayout, QWidget)
 
-from . import theme, titles, transitions
+from . import fx, theme, titles, transitions
 from .project import TITLE, TITLE_NAMES, Project
-from .timeline_view import TITLE_MIME, TRANSITION_MIME, font
+from .timeline_view import FX_MIME, TITLE_MIME, TRANSITION_MIME, font
 
 TRANSITION_KINDS = list(transitions.KINDS) + list(transitions.AUDIO_KINDS)
 TABS = {"TRANSITIONS": TRANSITION_KINDS,
         "TITLES": ["text", "scroll", "lower_left", "lower_middle", "lower_right", "card"],
-        "GENERATORS": ["solid"]}
-NAMES = {**TITLE_NAMES, **transitions.KINDS, **transitions.AUDIO_KINDS}
+        "GENERATORS": ["solid"],
+        "EFFECTS": ["fx." + k for k in fx.ORDER]}
+FX_KINDS = TABS["EFFECTS"]
+NAMES = {**TITLE_NAMES, **transitions.KINDS, **transitions.AUDIO_KINDS, **{"fx." + k: fx.name(k) for k in fx.ORDER}}
 HINTS = {"TRANSITIONS": "DRAG ONTO A CUT · ★ = CTRL+T",
          "TITLES": "DRAG A TITLE ONTO THE TIMELINE",
-         "GENERATORS": "DRAG A GENERATOR ONTO THE TIMELINE"}
+         "GENERATORS": "DRAG A GENERATOR ONTO THE TIMELINE",
+         "EFFECTS": "DRAG AN EFFECT ONTO A CLIP · DOUBLE-CLICK = THE CHOSEN CLIPS"}
 TILE = (120, 68)
 
 
@@ -95,6 +100,74 @@ def transition_picture(p: QPainter, r: QRectF, kind: str, t: float):
     p.restore()
 
 
+def fx_picture(p: QPainter, r: QRectF, kind: str):
+    """Shot B with the effect's look, drawn with Qt (the real effect is FFmpeg's; this only names it in pictures)."""
+    w, h = int(r.width()), int(r.height())
+    img = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+    q = QPainter(img)
+    q.setRenderHint(QPainter.RenderHint.Antialiasing)
+    rr = QRectF(0, 0, w, h)
+    if kind == "chroma_key":
+        # the screen (family orange) on the right; the left half keyed out: see-through, so a chequerboard
+        q.fillRect(rr, QColor("#E8641E"))
+        cell = max(4.0, h / 8)
+        for iy in range(int(h / cell) + 1):
+            for ix in range(int(w / 2 / cell) + 1):
+                q.fillRect(QRectF(ix * cell, iy * cell, cell, cell).intersected(QRectF(0, 0, w / 2, h)),
+                           QColor("#3A3034" if (ix + iy) % 2 else "#241C20"))
+        q.setPen(Qt.PenStyle.NoPen)
+        q.setBrush(QColor("#F6EEEA"))
+        q.drawEllipse(QPointF(w / 2, h * 0.55), h * 0.22, h * 0.3)
+    else:
+        shot(q, rr, 1)
+        q.setPen(Qt.PenStyle.NoPen)
+        q.setBrush(QColor("#F6EEEA"))
+        q.drawEllipse(QPointF(w * 0.32, h * 0.32), h * 0.13, h * 0.13)
+    q.end()
+    if kind == "blur":
+        img = img.scaled(max(1, w // 12), max(1, h // 12), Qt.AspectRatioMode.IgnoreAspectRatio,
+                         Qt.TransformationMode.SmoothTransformation).scaled(
+            w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    elif kind == "mosaic":
+        img = img.scaled(max(1, w // 14), max(1, h // 14)).scaled(w, h)
+    elif kind == "mirror":
+        img = img.mirrored(True, False)
+    elif kind == "invert":
+        # a true negative of the family's red is cyan, which the family forbids: dark and light swap instead (an
+        # onyx sky, a pearl hill, the sun gone dark) in the family's own colours
+        img.fill(QColor("#1A1214"))
+        q = QPainter(img)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        q.setPen(Qt.PenStyle.NoPen)
+        q.setBrush(QColor("#F6EEEA"))
+        q.drawEllipse(QPointF(img.width() / 2, img.height() * 1.25), img.width() * 0.75, img.height() * 0.62)
+        q.setBrush(QColor("#E8264A"))
+        q.drawEllipse(QPointF(img.width() * 0.6, img.height() * 0.38), img.height() * 0.15, img.height() * 0.15)
+        q.end()
+    p.drawImage(r, img)
+    if kind == "vignette":
+        from PySide6.QtGui import QRadialGradient
+        g = QRadialGradient(r.center(), max(r.width(), r.height()) * 0.62)
+        g.setColorAt(0.45, QColor(0, 0, 0, 0))
+        g.setColorAt(1.0, QColor(0, 0, 0, 235))
+        p.fillRect(r, g)
+    elif kind == "grain":
+        import random
+        rnd = random.Random(7)
+        for _ in range(int(r.width() * r.height() / 18)):
+            c = rnd.randint(0, 255)
+            p.fillRect(QRectF(r.left() + rnd.random() * r.width(), r.top() + rnd.random() * r.height(), 2, 2),
+                       QColor(c, c, c, 90))
+    elif kind == "sharpen":
+        p.setPen(QPen(QColor("#FFFFFF"), 3))
+        p.drawLine(QPointF(r.left(), r.bottom() - r.height() * 0.08), QPointF(r.right(), r.bottom() - r.height() * 0.08))
+    elif kind == "stabilize":                         # a shaky frame settling into place
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for i, (dx, dy) in enumerate(((-10, 6), (8, -5), (0, 0))):
+            p.setPen(QPen(QColor(255, 255, 255, 90 + 80 * i), 3))
+            p.drawRect(r.adjusted(18 + dx, 14 + dy, -18 + dx, -14 + dy))
+
+
 def preview(kind: str, size=TILE) -> QImage:
     """The tile's picture: the title over the family's dim gradient, or the transition partway through."""
     w, h = size
@@ -105,6 +178,8 @@ def preview(kind: str, size=TILE) -> QImage:
     p.fillRect(r, theme.family_gradient(0, 0, r.right(), r.bottom(), brightness=theme.DIM))
     if kind in TRANSITION_KINDS:
         transition_picture(p, r, kind, 0.3 if kind == "dip" else 0.45)
+    elif kind in FX_KINDS:
+        fx_picture(p, r, kind[3:])
     else:
         v = preset_values(kind)
         if kind == "scroll":
@@ -151,13 +226,16 @@ class EffectsModel(QAbstractListModel):
         return f
 
     def mimeTypes(self):
-        return [TITLE_MIME, TRANSITION_MIME]
+        return [TITLE_MIME, TRANSITION_MIME, FX_MIME]
 
     def mimeData(self, indexes):
         md = QMimeData()
         if indexes:
             kind = self.kinds[indexes[0].row()]
-            md.setData(TRANSITION_MIME if kind in TRANSITION_KINDS else TITLE_MIME, kind.encode())
+            if kind in FX_KINDS:
+                md.setData(FX_MIME, kind[3:].encode())
+            else:
+                md.setData(TRANSITION_MIME if kind in TRANSITION_KINDS else TITLE_MIME, kind.encode())
         return md
 
     def supportedDragActions(self):
@@ -205,6 +283,7 @@ class TileDelegate(QStyledItemDelegate):
 class EffectsLibrary(QWidget):
     place = Signal(str)            # double-clicked title / generator: at the playhead
     transition = Signal(str)       # double-clicked transition: on the selected cut
+    effect = Signal(str)           # double-clicked effect: on the chosen video clips (fx kind)
 
     def __init__(self):
         super().__init__()
@@ -217,18 +296,17 @@ class EffectsLibrary(QWidget):
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(lambda _t: self.refresh())
         v.addWidget(self.search)
-        row = QHBoxLayout()
+        row = QGridLayout()                   # two rows of two: four names don't fit across the panel
         row.setSpacing(6)
         self.tab_keys = {}
-        for name in TABS:
+        for n, name in enumerate(TABS):
             k = QPushButton(name)
             k.setObjectName("bin")
             k.setCheckable(True)
             k.setCursor(Qt.CursorShape.PointingHandCursor)
             k.clicked.connect(lambda _=False, n=name: self.show_tab(n))
-            row.addWidget(k)
+            row.addWidget(k, n // 2, n % 2)
             self.tab_keys[name] = k
-        row.addStretch(1)
         v.addLayout(row)
         self.model = EffectsModel()
         self.view = QListView()
@@ -244,6 +322,7 @@ class EffectsLibrary(QWidget):
         v.addWidget(self.view, 1)
         self.hint = QLabel("")
         self.hint.setProperty("role", "dim")
+        self.hint.setWordWrap(True)
         v.addWidget(self.hint)
         self.show_tab("TITLES")
 
@@ -272,6 +351,8 @@ class EffectsLibrary(QWidget):
     def activate(self, kind: str):
         if kind in TRANSITION_KINDS:
             self.transition.emit(kind)
+        elif kind in FX_KINDS:
+            self.effect.emit(kind[3:])
         else:
             self.place.emit(kind)
 

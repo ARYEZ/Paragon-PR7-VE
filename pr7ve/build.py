@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import audio, grade, keys, mlt, speed, transitions
+from . import audio, fx, grade, keys, mlt, speed, transitions
 from .project import MAIN, MIX, SOUND, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
@@ -306,6 +306,10 @@ class Timeline:
     def filters(self, kind: str, clip, head: int = 0) -> list:
         eng, out = self.engine, []
         if kind == "video":
+            # the clip's effects (fx.py) first, on its own picture, so they move and scale with it
+            scale = self.engine.width / (self.project.width or self.engine.width)
+            for service, props in fx.filters(clip, scale):
+                out.append(eng.filter(service, **props))
             t = {k: clip.get(k) for k in TRANSFORM}
             moving = [k for k in ("zoom", "x", "y") if keys.animated(clip, k)]
             turning = keys.animated(clip, "rotation")

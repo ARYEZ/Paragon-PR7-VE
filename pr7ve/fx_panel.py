@@ -1,0 +1,118 @@
+"""The inspector's EFFECTS section (Resolve's Effects tab in the inspector): the chosen video clip's effects, top to
+bottom in the order they run. Each has its name, an ON key, ▲ / ▼ to change its place, ✕ to take it off, and a slim
+slider per setting (inspector.Knob, without keyframes). A drag is one Undo step (`begin`, then `change`), as with the
+transform; a chroma key's colour is a swatch that asks for a colour (`pick_color`)."""
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+
+from . import fx
+
+
+def fmt_for(step: float):
+    if step >= 1:
+        return lambda v: f"{v:.0f}"
+    return lambda v: f"{v:.1f}"
+
+
+class FxPanel(QWidget):
+    begin = Signal()
+    change = Signal(int, str, float)        # effect index, setting, value (while dragging)
+    toggle = Signal(int, bool)
+    remove = Signal(int)
+    move = Signal(int, int)                 # from, to
+    pick_color = Signal(int)
+
+    def __init__(self):
+        super().__init__()
+        self.v = QVBoxLayout(self)
+        self.v.setContentsMargins(0, 0, 0, 0)
+        self.v.setSpacing(8)
+        head = QLabel("EFFECTS")
+        head.setProperty("role", "field")
+        self.v.addWidget(head)
+        self.body = QWidget()
+        self.rows = QVBoxLayout(self.body)
+        self.rows.setContentsMargins(0, 0, 0, 0)
+        self.rows.setSpacing(10)
+        self.v.addWidget(self.body)
+        self.none = QLabel("Drag an effect from the Effects library onto the clip.")
+        self.none.setProperty("role", "dim")
+        self.none.setWordWrap(True)
+        self.v.addWidget(self.none)
+        self.knobs: dict[tuple[int, str], object] = {}
+        self.keys: dict[tuple[int, str], QPushButton] = {}
+        self._shown: list | None = None
+
+    def _clear(self):
+        while self.rows.count():
+            w = self.rows.takeAt(0).widget()
+            if w is not None:
+                w.hide()                      # hidden at once; deleteLater waits for the event loop
+                w.deleteLater()
+        self.knobs.clear()
+        self.keys.clear()
+
+    def show_clip(self, clip):
+        """The clip's effects (None: nothing chosen). Rebuilt only when the list or a setting changed elsewhere."""
+        effects = fx.of(clip) if clip is not None else []
+        # rebuilt when the list, an ON state or a colour differs; slider values are only set
+        shape = [(e["kind"], e["on"], tuple(v for v in e.values() if isinstance(v, str))) for e in effects]
+        if self._shown == shape:
+            self._values(effects)
+            return
+        self._shown = shape
+        self._clear()
+        from .inspector import Knob
+        for i, e in enumerate(effects):
+            box = QWidget()
+            bl = QVBoxLayout(box)
+            bl.setContentsMargins(0, 0, 0, 0)
+            bl.setSpacing(2)
+            h = QHBoxLayout()
+            h.setSpacing(4)
+            name = QLabel(fx.name(e["kind"]).upper())
+            name.setProperty("role", "field" if e["on"] else "dim")
+            h.addWidget(name)
+            h.addStretch(1)
+            for text, tip, key, fn in (("ON" if e["on"] else "OFF", "Switch the effect on or off", "on",
+                                        lambda _=False, i=i, on=e["on"]: self.toggle.emit(i, not on)),
+                                       ("▲", "Run it earlier", "up", lambda _=False, i=i: self.move.emit(i, i - 1)),
+                                       ("▼", "Run it later", "down", lambda _=False, i=i: self.move.emit(i, i + 1)),
+                                       ("✕", "Take the effect off", "remove", lambda _=False, i=i: self.remove.emit(i))):
+                k = QPushButton(text)
+                k.setObjectName("bin")
+                k.setCheckable(key == "on")
+                k.setChecked(key == "on" and e["on"])
+                k.setToolTip(tip)
+                k.setCursor(Qt.CursorShape.PointingHandCursor)
+                k.setEnabled(not ((key == "up" and i == 0) or (key == "down" and i == len(effects) - 1)))
+                k.clicked.connect(fn)
+                h.addWidget(k)
+                self.keys[(i, key)] = k
+            bl.addLayout(h)
+            for key, (label, lo, hi, default, step) in fx.params(e["kind"]).items():
+                if isinstance(default, str):               # a colour: a swatch that asks
+                    sw = QPushButton(f"{label.upper()}  {e[key]}")
+                    sw.setObjectName("bin")
+                    sw.setStyleSheet(f"QPushButton {{ border-left: 14px solid {e[key]}; }}")
+                    sw.setCursor(Qt.CursorShape.PointingHandCursor)
+                    sw.clicked.connect(lambda _=False, i=i: self.pick_color.emit(i))
+                    bl.addWidget(sw)
+                    self.keys[(i, key)] = sw
+                    continue
+                k = Knob(label, lo, hi, default, fmt_for(step), keys=False)
+                k.begin.connect(self.begin)
+                k.change.connect(lambda val, i=i, key=key, step=step:
+                                 self.change.emit(i, key, round(val) if step >= 1 else val))
+                k.set_value(float(e[key]))
+                bl.addWidget(k)
+                self.knobs[(i, key)] = k
+            self.rows.addWidget(box)
+        self.none.setVisible(not effects)
+
+    def _values(self, effects):
+        for (i, key), k in self.knobs.items():
+            if i < len(effects):
+                k.set_value(float(effects[i][key]))
