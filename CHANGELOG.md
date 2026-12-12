@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.62.0
+
+- Position Lock (Timeline menu), as in Resolve: while it's on, clips already on the timeline can't be moved, trimmed,
+  bladed or removed by any drag, key or menu item; the edit is refused with a note and leaves no Undo step. Adding clips
+  in empty space and changing clips' properties (transform, grade, sound, effects) still work.
+
 ## 0.61.0
 
 - Find in Media Pool (Timeline menu, Alt+F), as in Resolve: the chosen clips' media (or the clip under the playhead's)

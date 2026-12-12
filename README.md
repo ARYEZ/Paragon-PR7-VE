@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **POSITION LOCK**: clips on the timeline can't be moved or trimmed by accident.
 - **FIND IN MEDIA POOL** (Alt+F): a timeline clip's media chosen in its bin.
 - **FLIP** horizontal / vertical in the inspector's Transform section.
 - **AUDIO CHANNELS** per clip (Clip Attributes > Audio): mono from the left or right side, swap, or a mono mix.

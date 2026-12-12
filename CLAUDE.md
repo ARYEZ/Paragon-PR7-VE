@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Position Lock**: `MainWindow.position_lock` (class default False; Timeline menu "poslock", `set_position_lock`);
+  `edit` compares `_placements()` (id -> track, start, src In / Out of the open timeline) before and after and raises
+  EditError when an existing clip moved, changed range or went (new clips and property edits pass). Any edit that
+  skips `MainWindow.edit` skips the lock. tests/test_position_lock.py.
 - **Find in Media Pool**: `MediaPool.reveal(media_ids)` (the media's own bin when they share one, else MASTER unless
   the bin on show holds them; chooses and scrolls); `MainWindow.find_in_pool` (Alt+F, Timeline menu): `_chosen_clips`
   else `edits.clip_under`, then `show_left("MEDIA POOL")`. tests/test_find_in_pool.py.

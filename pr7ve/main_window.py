@@ -131,6 +131,7 @@ class _SceneBridge(QObject):
 
 
 class MainWindow(QMainWindow):
+    position_lock = False   # Timeline > Position Lock (Resolve's): see `edit`
     sync = False        # tests set True: long jobs (media management, scene cuts) run inline, without progress boxes
     def __init__(self, project: Project | None = None, audio: bool = True):
         super().__init__()
@@ -671,6 +672,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Snapping", lambda: self.set_snapping(self.acts["snap"].isChecked()), "N", "snap", True)
         self._act(m, "Linked Selection", lambda: self.set_linked(self.acts["link"].isChecked()), "Ctrl+Shift+L",
                   "link", True)
+        self._act(m, "Position Lock", lambda: self.set_position_lock(self.acts["poslock"].isChecked()), None,
+                  "poslock", True)
         self._act(m, "Link Clips", self.link_clips, "Ctrl+Alt+L", "linkclips")
         self._act(m, "Auto Align Clips (Based on Waveform)", self.auto_align, None, "autoalign")
         self._act(m, "Find in Media Pool", self.find_in_pool, "Alt+F", "findinpool")
@@ -977,12 +980,23 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.player.show_current()
         self._sync()
 
+    def _placements(self) -> dict:
+        """Where every clip in the open timeline sits: id -> (track, start, src In, src Out). Position Lock compares it."""
+        return {c.id: (t.id, c.start, c.src_in, c.src_out) for t in self.project.tracks for c in t.clips}
+
     def edit(self, fn, label: str = "Edit"):
-        """Change the project as one Undo step."""
+        """Change the project as one Undo step. With Position Lock on, an edit that moves, trims or removes a clip
+        already on the timeline is refused (adding clips and changing their properties still work), as in Resolve."""
         self.player.stop()
         self.history.before()
+        before = self._placements() if self.position_lock else None
         try:
             fn(self.project)
+            if before is not None:
+                after = self._placements()
+                if any(after.get(i) != where for i, where in before.items()):
+                    raise EditError("Position Lock is on: clips can't be moved, trimmed or removed. Turn it off in "
+                                    "the Timeline menu.")
         except EditError as e:
             self.history.project = type(self.project).from_dict(self.history.undo_stack.pop())
             self._say("warning", str(e))
@@ -1383,6 +1397,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.audio.tl.snapping = on
         self.snap_key.setChecked(on)
         self.acts["snap"].setChecked(on)
+
+    def set_position_lock(self, on: bool):
+        """Resolve's Position Lock: clips on the timeline stay where they are (see `edit`)."""
+        self.position_lock = bool(on)
+        self.acts["poslock"].setChecked(self.position_lock)
+        self.tl.update()
 
     def set_linked(self, on: bool):
         self.tl.linked = on
