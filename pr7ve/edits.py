@@ -908,3 +908,37 @@ def set_auto(p: Project, track_id: str, on: bool | None = None) -> bool:
     else:
         t.props["auto"] = "off"
     return on
+
+
+# ================================================================ Move clips up / down a track (Alt+Up / Alt+Down)
+def move_track(p, ids, up: bool) -> list[str]:
+    """Resolve's Alt+Up / Alt+Down: each chosen clip goes one track up or down the screen at the same time (picture:
+    V1 -> V2 is up; sound: A2 -> A1 is up, since audio tracks are listed downwards). Only the chosen clips move (choose
+    the sound too to move it), the landing is overwritten as a drag would, and a transition into a moved clip is dropped
+    (its cut stays behind). Refused when a clip has no track there, a track is locked, or a caption is chosen. Returns
+    the moved clips' ids."""
+    found = [p.find(i) for i in dict.fromkeys(ids)]
+    if not found:
+        raise EditError("Choose the clips to move first.")
+    plan = []
+    for t, c in found:
+        if t.kind == "subtitle":
+            raise EditError("Captions stay on their subtitle track.")
+        same = [x for x in p.tracks if x.kind == t.kind]
+        step = (1 if up else -1) if t.kind == "video" else (-1 if up else 1)
+        i = same.index(t) + step
+        if not 0 <= i < len(same):
+            raise EditError(f"There's no {t.kind} track {'above' if up else 'below'} {t.name}.")
+        to = same[i]
+        p._writable(t)
+        p._writable(to)
+        plan.append((t, c, to))
+    moving = {c.id for _t, c, _to in plan}
+    for t, c, _to in plan:
+        t.clips.remove(c)
+    for _t, c, to in plan:
+        c.dissolve = 0
+        p.clear(to, c.start, c.end, keep=moving)
+        to.clips.append(c)
+        to.sort()
+    return [c.id for _t, c, _to in plan]

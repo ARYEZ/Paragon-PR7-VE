@@ -652,6 +652,8 @@ class MainWindow(QMainWindow):
         # Resolve's Swap Clips (Ctrl+Shift+, / .); Qt may report the shifted key as < / >, so both are listed
         self._act(m, "Swap Clip Left", lambda: self.swap_clip(-1), ["Ctrl+Shift+,", "Ctrl+<"], "swapleft")
         self._act(m, "Swap Clip Right", lambda: self.swap_clip(1), ["Ctrl+Shift+.", "Ctrl+>"], "swapright")
+        self._act(m, "Move Clips Up a Track", lambda: self.move_track(True), "Alt+Up", "trackup")
+        self._act(m, "Move Clips Down a Track", lambda: self.move_track(False), "Alt+Down", "trackdown")
         self._act(m, "Extend Edit", self.extend_edit, "E", "extend_edit")
         self._act(m, "Select Nearest Edit Point", self.select_nearest_edit, "V", "nearest_edit")
         self._act(m, "Toggle Edit Side", self.toggle_edit_side, "U", "edit_side")
@@ -1862,6 +1864,14 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         found = [self.project.find(i) for i in ids]
         lead = next((c for t, c in found if t.kind == "video"), found[0][1])
         if self.edit(lambda p: edits.swap_clips(p, lead.id, direction), "Swap clips"):
+            self.shown_tl().selected = set(ids)
+
+    def move_track(self, up: bool):
+        """Alt+Up / Alt+Down: the chosen clips one track up or down the screen, keeping their time."""
+        ids = self._chosen_clips()
+        if not ids:
+            return self._say("info", "Choose the clips to move first.")
+        if self.edit(lambda p: edits.move_track(p, ids, up), "Move clips up" if up else "Move clips down"):
             self.shown_tl().selected = set(ids)
 
     def delete_gaps(self):

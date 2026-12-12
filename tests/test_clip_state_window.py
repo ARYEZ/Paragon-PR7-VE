@@ -305,3 +305,22 @@ def test_timeline_view_options(qapp, win):
     win.acts["tlwaves"].trigger()
     win.acts["tlview_filmstrip"].trigger()
     assert win.tl.show_waves and win.tl.video_view == "filmstrip"
+
+
+def test_alt_up_and_down_move_the_chosen_clip_a_track(qapp, win):
+    """Alt+Down takes the blue clip from V2 to V1 (over the bands there), Alt+Up puts it back; one Undo step each."""
+    v2 = blue_over_bands(win)
+    blue = v2.clips[0]
+    win.tl.selected = {blue.id}
+    key(win, "Alt+Down")
+    t, c = win.project.find(blue.id)
+    assert t.name == "V1" and c.start == 0
+    assert win.tl.selected == {blue.id}
+    key(win, "Alt+Up")
+    assert win.project.find(blue.id)[0].id == v2.id
+    win.acts["undo"].trigger()
+    assert win.project.find(blue.id)[0].name == "V1"
+    key(win, "Alt+Up")
+    key(win, "Alt+Up")                                        # no V3: said, nothing changes
+    assert win.project.find(blue.id)[0].id == v2.id
+    assert any("above" in text for _k, text in win.said)

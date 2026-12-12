@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.74.0
+
+- Move Clips Up / Down a Track (Alt+Up / Alt+Down, Timeline menu), as in Resolve: the chosen clips go one track up
+  or down the screen and keep their time. Only the chosen clips move (choose the sound too to move it with the
+  picture), whatever is where they land is overwritten as a drag would, and it says why when there's no track there or
+  a track is locked.
+
 ## 0.73.0
 
 - Edit Index: CLIP COLOR and FLAGS columns, as in Resolve. The search finds clips by them too (type "orange"
