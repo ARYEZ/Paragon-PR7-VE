@@ -78,10 +78,11 @@ TITLE_KINDS = {
                     "rule": True, "tx": 0.43, "ty": -0.30},
     "card": {"text": "Our day", "size": 120.0, "card": "#1A1214", "rule": True},
     "solid": {"text": "", "card": "#1A1214"},              # GENERATORS' solid colour: a card with no text
+    "adjustment": {"text": ""},     # Resolve's Adjustment Clip: its effects, grade, transform act on the tracks below
 }
 TITLE_NAMES = {"text": "Text", "scroll": "Scroll", "lower_left": "Lower third · left",
                "lower_middle": "Lower third · middle", "lower_right": "Lower third · right", "card": "Title card",
-               "solid": "Solid color"}
+               "solid": "Solid color", "adjustment": "Adjustment clip"}
 TITLE_MEDIA = "title"            # the built-in media every title clip uses (a picture with no file: any length)
 # a clip's speed (speed.py: the retime map is props["retime"]); pitch = keep the sound's pitch (Pitch Correction)
 SPEED = {"pitch": True}
@@ -308,6 +309,11 @@ class Project:
     def is_title(self, c: Clip) -> bool:
         m = self.media.get(c.media)
         return m is not None and m.kind == "title"
+
+    def is_adjustment(self, c: Clip) -> bool:
+        """Resolve's Adjustment Clip: no picture of its own; its effects, grade and transform change everything on
+        the video tracks below it, for its frames (build.py plants them on the composite)."""
+        return self.is_title(c) and c.props.get("kind") == "adjustment"
 
     def span(self, c: Clip) -> int:
         """How many frames the clip's media gives (retimed frames for a retimed clip: speed.py)."""

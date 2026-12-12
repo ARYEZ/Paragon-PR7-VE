@@ -363,7 +363,23 @@ class Timeline:
             tractor.plant(tr, 0, index)
             self.made.append(tr)
 
-    def filters(self, kind: str, clip, head: int = 0) -> list:
+    def adjustments(self, tractor, track) -> None:
+        """The track's adjustment clips: their filters planted on the picture made so far (every track below this one,
+        composited), limited to the clip's frames; the tracks above are composited over the result."""
+        if track.hidden:
+            return
+        for c in sorted(track.clips, key=lambda c: c.start):
+            if not self.project.is_adjustment(c) or c.props.get("disabled"):
+                continue
+            for f in self.filters("video", c, 0, adjust=True):
+                tractor.plant_filter(f, 0)
+                f["in"], f["out"] = c.start, c.end - 1    # after planting: MLT's plant sets them to 0 (= always)
+                self.made.append(f)
+
+    def filters(self, kind: str, clip, head: int = 0, adjust: bool = False) -> list:
+        """A clip's own filters (effects, crop, transform, opacity, grade; or volume and pan). `adjust`: an adjustment
+        clip's, which act on the whole picture below it: no crop or opacity (they'd make the picture see-through),
+        and a moved picture leaves black, as in Resolve."""
         eng, out = self.engine, []
         if kind == "video":
             # the clip's effects (fx.py) first, on its own picture, so they move and scale with it
@@ -371,11 +387,12 @@ class Timeline:
             for service, props in fx.filters(clip, scale):
                 out.append(eng.filter(service, **props))
             t = {k: clip.get(k) for k in TRANSFORM}
-            out += self.crop_filters(t)
+            if not adjust:
+                out += self.crop_filters(t)
             moving = [k for k in ("zoom", "x", "y") if keys.animated(clip, k)]
             turning = keys.animated(clip, "rotation")
             if moving or turning or any(t[k] != TRANSFORM[k] for k in ("zoom", "x", "y", "rotation")):
-                f = eng.filter("affine", background="color:#00000000")      # outside the picture: see-through
+                f = eng.filter("affine", background="color:#000000" if adjust else "color:#00000000")
                 f["transition.rect"] = self.rect(clip, head)
                 f["transition.fix_rotate_x"] = (keys.mlt(keys.of(clip, "rotation"), head, lambda v: -v) if turning
                                                 else f"{-t['rotation']:g}")     # Resolve's angle turns anticlockwise
@@ -383,7 +400,9 @@ class Timeline:
                 f["transition.fill"] = 1
                 f["transition.repeat_off"] = 1        # after the last key: stay (MLT's default plays the keys back)
                 out.append(f)
-            if keys.animated(clip, "opacity"):
+            if adjust:
+                pass
+            elif keys.animated(clip, "opacity"):
                 out.append(eng.filter("brightness", level=1,
                                       alpha=keys.mlt(keys.of(clip, "opacity"), head, lambda v: v / 100)))
             elif t["opacity"] != TRANSFORM["opacity"]:
@@ -458,7 +477,8 @@ class Timeline:
         pl = self.engine.playlist()
         self.made.append(pl)
         # a switched-off clip (Resolve's Clip Enable, D) is a gap: what's under it shows, its sound is silent
-        clips = sorted((c for c in track.clips if not c.props.get("disabled")), key=lambda c: c.start)
+        clips = sorted((c for c in track.clips if not c.props.get("disabled") and not self.project.is_adjustment(c)),
+                       key=lambda c: c.start)        # an adjustment clip is a gap too: `adjustments` plants it
         cursor = 0
         for i, c in enumerate(clips):
             if c.start > cursor:
@@ -615,6 +635,7 @@ class Timeline:
         tractor = eng.tractor(tracks)
         for i, t in enumerate(videos, start=1):
             self.composite(tractor, t, i)
+            self.adjustments(tractor, t)
         for i, t in enumerate(audios, start=1 + len(videos)):
             tr = eng.transition("mix", always_active=1, sum=1)
             tractor.plant(tr, 0, i)

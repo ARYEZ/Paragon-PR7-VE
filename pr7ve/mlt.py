@@ -105,6 +105,7 @@ def _load():
     _sig("mlt_tractor_set_track", I, _P, _P, I)
     _sig("mlt_tractor_field", _P, _P)
     _sig("mlt_field_plant_transition", I, _P, _P, I, I)
+    _sig("mlt_field_plant_filter", I, _P, _P, I)
     _sig("mlt_tractor_close", None, _P)
     _sig("mlt_transition_properties", _P, _P)
     _sig("mlt_transition_close", None, _P)
@@ -278,6 +279,13 @@ class Producer(Service):
         _lib.mlt_field_plant_transition(_lib.mlt_tractor_field(self.tractor_handle), transition.handle,
                                         a_track, b_track)
         self.keep.append(transition)
+
+    def plant_filter(self, f: Service, track: int = 0):
+        """A filter on what the tractor has made of its tracks so far (planted after the composites below it: it sees
+        their result, and the tracks planted later go over it). `in` / `out` on `f` limit it to those frames."""
+        f["track"] = track
+        _lib.mlt_field_plant_filter(_lib.mlt_tractor_field(self.tractor_handle), f.handle, track)
+        self.keep.append(f)
 
     def _frame(self, position: int):
         _lib.mlt_producer_seek(self.producer_handle, position)

@@ -18,6 +18,8 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   Live Save and Project Backups (File > Project Backups… opens one).
 - **MEDIA MANAGEMENT**: missing files marked MEDIA OFFLINE, Relink Media (search a folder by name), and copy or move
   the used media (or all of it) to one folder, as in Resolve.
+- **ADJUSTMENT CLIPS**: GENERATORS > Adjustment clip; its effects, grade and transform change every track below it
+  for its frames, as in Resolve.
 - **COMPOSITE MODES AND CROPPING**: the inspector's COMPOSITE MODE (Normal, Add, Multiply, Screen, Overlay, Darken,
   Lighten, Color Dodge / Burn, Hard / Soft light, Difference, Exclusion, Hue, Saturation, Color, Luminosity) and
   CROPPING (left, right, top, bottom), as in Resolve.

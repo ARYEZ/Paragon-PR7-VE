@@ -2206,7 +2206,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     def selected_title(self):
         """The one selected title clip (None unless exactly one video clip, a title, is selected)."""
         video, _audio = self._selected_pair()
-        return video if video is not None and self.project.is_title(video) else None
+        return (video if video is not None and self.project.is_title(video)
+                and not self.project.is_adjustment(video) else None)     # an adjustment clip has no TITLE tab
 
     def title_track(self) -> str | None:
         """Where a double-clicked title goes: the top unlocked video track."""

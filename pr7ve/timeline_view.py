@@ -708,7 +708,7 @@ class TimelineView(QWidget):
             self.selected = {c.id}
             self.selection_changed.emit()
             self.edit_caption.emit(c.id)
-        elif c is not None and self.project.is_title(c):
+        elif c is not None and self.project.is_title(c) and not self.project.is_adjustment(c):
             self.selected = {c.id}
             self.selection_changed.emit()
             self.edit_title.emit(c.id)
@@ -872,7 +872,8 @@ class TimelineView(QWidget):
     def place_title(self, kind: str, track_id: str, at: int):
         """A title from the Effects library dropped on a video track (overwriting what's there), then selected."""
         made = []
-        self.edit(lambda p: made.append(p.add_title(kind, track_id, at)), "Add title")
+        self.edit(lambda p: made.append(p.add_title(kind, track_id, at)),
+                  "Add adjustment clip" if kind == "adjustment" else "Add title")
         if made:
             self.selected = {made[0].id}
             self.selection_changed.emit()
@@ -1144,9 +1145,11 @@ class TimelineView(QWidget):
             p.fillRect(bar, theme.family_gradient(bar.left(), 0, bar.right(), 0))
             p.setPen(QColor("#FFFFFF"))
             p.setFont(font(12, True))
-            p.drawText(QRectF(bar.left() + 8, bar.top(), 16, bar.height()), Qt.AlignmentFlag.AlignVCenter, "T")
+            adjust = self.project.is_adjustment(c)
+            p.drawText(QRectF(bar.left() + 8, bar.top(), 16, bar.height()), Qt.AlignmentFlag.AlignVCenter,
+                       "A" if adjust else "T")
             p.setFont(font(11, True))
-            text = (str(c.get("text")).split("\n")[0] or m.name).upper()
+            text = "ADJUSTMENT CLIP" if adjust else (str(c.get("text")).split("\n")[0] or m.name).upper()
             p.drawText(QRectF(bar.left() + 22, bar.top(), max(0.0, bar.width() - 26), bar.height()),
                        Qt.AlignmentFlag.AlignVCenter, p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight,
                                                                                  int(max(0.0, bar.width() - 26))))

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.30.0
+
+Resolve's Adjustment Clip.
+
+- **Effects library > GENERATORS > Adjustment clip**: drag it onto a video track above your shots (or double-click it:
+  the top video track, at the playhead). It has no picture of its own; whatever you put on it changes **everything on
+  the tracks below it** for as long as it lasts: its effects (blur, mosaic, invert ...), its grade on the COLOR page,
+  and its transform (zoom, position, rotation; a moved picture leaves black, as in Resolve). Tracks above it go over
+  the changed picture untouched.
+- It trims, blades, moves, copies, switches off (D) and saves like any clip; its keyframes play from its first frame.
+  On the timeline it's a gradient bar marked A and ADJUSTMENT CLIP.
+
 ## 0.29.0
 
 Resolve's Composite Mode and Cropping in the inspector. This is also the first published version since 0.26.0:

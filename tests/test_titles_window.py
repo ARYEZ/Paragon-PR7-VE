@@ -65,7 +65,7 @@ def test_effects_library(win):
     assert win.effects.shown() == TABS["TITLES"]
     assert win.effects.hint.text() == "DRAG A TITLE ONTO THE TIMELINE"
     win.effects.show_tab("GENERATORS")
-    assert win.effects.shown() == ["solid"]
+    assert win.effects.shown() == ["solid", "adjustment"]
     win.effects.search.setText("lower")                      # a search looks through every tab
     assert win.effects.shown() == ["lower_left", "lower_middle", "lower_right"]
     win.effects.search.setText("")

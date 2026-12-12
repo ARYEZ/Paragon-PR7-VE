@@ -21,7 +21,7 @@ from .timeline_view import FX_MIME, TITLE_MIME, TRANSITION_MIME, font
 TRANSITION_KINDS = list(transitions.KINDS) + list(transitions.AUDIO_KINDS)
 TABS = {"TRANSITIONS": TRANSITION_KINDS,
         "TITLES": ["text", "scroll", "lower_left", "lower_middle", "lower_right", "card"],
-        "GENERATORS": ["solid"],
+        "GENERATORS": ["solid", "adjustment"],
         "EFFECTS": ["fx." + k for k in fx.ORDER]}
 FX_KINDS = TABS["EFFECTS"]
 NAMES = {**TITLE_NAMES, **transitions.KINDS, **transitions.AUDIO_KINDS, **{"fx." + k: fx.name(k) for k in fx.ORDER}}
@@ -180,6 +180,13 @@ def preview(kind: str, size=TILE) -> QImage:
         transition_picture(p, r, kind, 0.3 if kind == "dip" else 0.45)
     elif kind in FX_KINDS:
         fx_picture(p, r, kind[3:])
+    elif kind == "adjustment":                       # a see-through frame over the picture it changes
+        shot(p, r, 1)
+        box = r.adjusted(r.width() * 0.12, r.height() * 0.16, -r.width() * 0.12, -r.height() * 0.16)
+        p.fillRect(box, QColor(246, 238, 234, 70))
+        p.setPen(QPen(QColor("#F6EEEA"), 3, Qt.PenStyle.DashLine))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(box)
     else:
         v = preset_values(kind)
         if kind == "scroll":

@@ -273,6 +273,12 @@ writes Python; explain the why.
   (alpha-aware). frei0r: Linux apt `frei0r-plugins`; Windows MSYS2 `frei0r-plugins`, only cairoblend staged into
   engine/lib/frei0r-1 (`mlt.py` sets FREI0R_PATH there). Inspector: Cropping section, `mode` combo -> `composite`
   signal -> `MainWindow.set_composite`; `edits.GROUPS["composite"]`.
+- **Adjustment clips**: a title clip of kind "adjustment" (`TITLE_KINDS`, `project.is_adjustment`; GENERATORS tile,
+  no TITLE tab: `selected_title` skips it, double-click does nothing). build.py: `_track` leaves it out (a gap);
+  `adjustments(tractor, track)` (after that track's `composite`) plants `filters(..., adjust=True)` (fx, transform
+  with a black background, grade; no crop / opacity) with `Producer.plant_filter` on track 0 and **sets in / out after
+  planting** (MLT's plant resets them to 0 = every frame); the field runs services in planting order, so they see the
+  tracks below composited and the tracks above go over them.
 - **Files held open (Windows)**: `MainWindow._release_files` closes the build, sources, source viewer and COLOR's
   before frame; `_load_project` calls it for the old project and Media Management before a move (then `_repath` or
   `_rebuild` opens them again). Tests move media folders only while the project is closed (`move_shoot`).
