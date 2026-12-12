@@ -704,3 +704,29 @@ def auto_align(p: Project, ids, envelopes: dict, most: int | None = None) -> dic
             p.move(g, delta)
         moved[c.id] = delta
     return moved
+
+
+# ================================================================ Change Clip Duration (Ctrl+D)
+def change_duration(p, ids, frames: int, ripple: bool) -> dict[str, int]:
+    """Resolve's Change Clip Duration: each chosen clip (with its linked ones, once per link) gets `frames` frames by
+    moving its tail. Ripple: later clips on every unlocked track move with it (`trims.ripple_trim`); else the tail
+    stops at the next clip on the track (`Project.trim`). Captions and stills / titles may grow freely; file clips stop
+    at their source's end. Returns {clip id: frames it has now} for the clips asked about."""
+    from . import trims
+    if frames < 1:
+        raise EditError("A clip needs at least one frame.")
+    done, out = set(), {}
+    for i in ids:
+        if i in done:
+            continue
+        group = p.linked([i])
+        done.update(group)
+        c = p.find(i)[1]
+        delta = frames - c.frames
+        if delta:
+            if ripple:
+                trims.ripple_trim(p, i, "out", delta)
+            else:
+                p.trim(i, "out", delta)
+        out[i] = p.find(i)[1].frames
+    return out

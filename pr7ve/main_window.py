@@ -619,6 +619,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Add Audio Only Transition", lambda: self.add_transition("audio"), "Shift+T", "transition_audio")
         self._act(m, "Change Clip Speed…", self.change_speed, "R", "speed")
         self._act(m, "Freeze Frame", self.freeze_frame, "Shift+R", "freezeframe")
+        self._act(m, "Change Clip Duration…\tCtrl+D", self.change_duration, None, "clipduration")
         self._act(m, "Retime Controls", self.toggle_retime, "Ctrl+R", "retime")
         m.addSeparator()
         # the media pool's chosen clip at the playhead (or the In / Out marks): Resolve's edit keys
@@ -722,8 +723,7 @@ class MainWindow(QMainWindow):
                   "shotmatch")
         m.addSeparator()
         self._act(m, "Add Serial Node", lambda: self.page == "COLOR" and self.color.add_node(), "Alt+S", "addnode")
-        self._act(m, "Enable / Disable Current Node", lambda: self.page == "COLOR" and self.color.toggle_node(),
-                  "Ctrl+D", "togglenode")
+        self._act(m, "Enable / Disable Current Node", self.ctrl_d, "Ctrl+D", "togglenode")
         self._act(m, "Delete Current Node", lambda: self.page == "COLOR" and self.color.delete_node(), None,
                   "deletenode")
         self._act(m, "Previous Node", lambda: self.page == "COLOR" and self.color.step_node(-1), "Alt+;",
@@ -1385,6 +1385,38 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.status_left.setText(label + "…")
         th.start()
         return True
+
+    def ctrl_d(self):
+        """Resolve's Ctrl+D: Change Clip Duration on the EDIT page, Enable / Disable Current Node on COLOR (one QAction:
+        two actions with one key and Qt fires neither)."""
+        if self.page == "COLOR":
+            self.color.toggle_node()
+        elif self.page == "EDIT":
+            self.change_duration()
+
+    def change_duration(self):
+        ids = [i for i in self._chosen_clips()]
+        if not ids:
+            return self._say("info", "Choose the clips whose duration you want to change first.")
+        p = self.project
+        first = p.find(ids[0])[1]
+        a = self._ask("clip_duration", {"frames": first.frames, "fps": p.fps,
+                                        "ripple": bool(settings.get("duration_ripple", False))})
+        if not a:
+            return
+        settings.set("duration_ripple", bool(a["ripple"]))
+        got = {}
+
+        def apply(q):
+            got.update(edits.change_duration(q, ids, int(a["frames"]), bool(a["ripple"])))
+        if not self.edit(apply, "Change clip duration"):
+            return
+        short = [i for i, n in got.items() if n != int(a["frames"])]
+        if short:
+            self._say("info", f"{len(short)} clip{'s' if len(short) != 1 else ''} couldn't reach that length: "
+                              + ("the source ends sooner." if a["ripple"] else
+                                 "the next clip or the source's end is in the way (tick Ripple Sequence to push "
+                                 "later clips along)."))
 
     def normalize_audio(self):
         """Resolve's Normalize Audio Levels (sample peak): the chosen audio clips' sound is measured (the part each
@@ -3780,6 +3812,29 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from .paste_dialog import PasteAttributesDialog
             d = PasteAttributesDialog(self, payload["name"], payload["video"], payload["audio"])
             return d.values() if d.exec() else None
+        if kind == "clip_duration":                 # Resolve's Change Clip Duration box
+            from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QLineEdit
+            from .speed_dialog import parse_timecode
+            d = QDialog(self)
+            d.setWindowTitle("Change Clip Duration")
+            form = QFormLayout(d)
+            box = QLineEdit(timecode(payload["frames"], payload["fps"]))
+            box.setToolTip("HH:MM:SS:FF, or fewer fields from the right (2:00 = two seconds)")
+            form.addRow("DURATION", box)
+            ripple = QCheckBox("RIPPLE SEQUENCE")
+            ripple.setChecked(payload["ripple"])
+            form.addRow(ripple)
+            keys = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            keys.accepted.connect(d.accept)
+            keys.rejected.connect(d.reject)
+            form.addRow(keys)
+            box.selectAll()
+            while d.exec():
+                n = parse_timecode(box.text(), payload["fps"])
+                if n and n > 0:
+                    return {"frames": n, "ripple": ripple.isChecked()}
+                self._say("warning", "Type the duration as HH:MM:SS:FF, for example 00:00:05:00.")
+            return None
         if kind == "normalize_audio":               # Resolve's Normalize Audio Levels box
             from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
                                            QLabel)

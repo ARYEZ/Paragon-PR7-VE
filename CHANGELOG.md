@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.50.0
+
+- **Change Clip Duration** (Ctrl+D on the EDIT page, Timeline menu, as in Resolve): type a new length as HH:MM:SS:FF
+  for the chosen clips; their linked sound changes with them. RIPPLE SEQUENCE (remembered) moves everything after them
+  on every unlocked track, so picture and sound stay in sync; without it the clip stops at the next clip on its track.
+  A clip can't run past the end of its source, and PR7-VE says when one couldn't reach the length. One Undo step.
+  On the COLOR page Ctrl+D still switches the current node on or off, as in Resolve.
+
 ## 0.49.0
 
 - **Normalize Audio Levels** (Timeline menu, as in Resolve): choose audio clips, pick a target peak level (default

@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Change Clip Duration**: `edits.change_duration(p, ids, frames, ripple)` (once per linked group; ripple =
+  `trims.ripple_trim` "out", else `Project.trim` "out"; returns the lengths reached). Ctrl+D is one QAction
+  (`togglenode` -> `MainWindow.ctrl_d`: COLOR toggles the node, EDIT `change_duration`); the menu item "clipduration"
+  shows the key with a tab and has no shortcut of its own. `_ask("clip_duration")`, setting `duration_ripple`.
 - **Normalize Audio Levels**: `audio.peak_db` (its own Engine, s16 through a volume filter at -MEASURE_HEADROOM:
   decoded floats go past full scale and s16 would clip them), `normalize_gains` (independent / relative, CLIP_DB),
   `normalized` (volume + points shifted). Window `normalize_audio` (`_ask("normalize_audio")` -> {target, mode},
