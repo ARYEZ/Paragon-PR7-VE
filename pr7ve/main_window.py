@@ -589,6 +589,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Blade Edit Mode", lambda: self.set_tool("blade"), ["3", "B"], "tool_blade")
         self._act(m, "Glue Mode", lambda: self.set_tool("glue"), "4", "tool_glue")
         self._act(m, "Trim Edit Mode", lambda: self.set_tool("trim"), "T", "tool_trim")
+        self._act(m, "Dynamic Trim Mode", self.toggle_dynamic_trim, "W", "dynamictrim", checkable=True)
         self._act(m, "Clear Range", self.clear_range, "Esc", "clearrange")
         m.addSeparator()
         # Resolve's Trim menu: the chosen edit point (or, with none, the chosen clips) a frame or five at a time
@@ -666,9 +667,9 @@ class MainWindow(QMainWindow):
         self._act(m, "Zoom to Fit", self.tl.fit, "Shift+Z", "fit")
         m = mb.addMenu("&Playback")
         self._act(m, "Play / Stop", self.player.toggle, "Space", "play")
-        self._act(m, "Play Reverse", lambda: self.player.shuttle(-1), "J", "j")
-        self._act(m, "Stop", self.stop, "K", "k")
-        self._act(m, "Play Forward", lambda: self.player.shuttle(1), "L", "l")
+        self._act(m, "Play Reverse", lambda: self.jkl(-1), "J", "j")
+        self._act(m, "Stop", lambda: self.jkl(0), "K", "k")
+        self._act(m, "Play Forward", lambda: self.jkl(1), "L", "l")
         m.addSeparator()
         self._act(m, "Previous Frame", lambda: self.step(-1), "Left", "prev")
         self._act(m, "Next Frame", lambda: self.step(1), "Right", "next")
@@ -1462,6 +1463,46 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             at = trims.edit_frame(self.project, sel)
             if at is not None:
                 self.seek(at)
+
+    # ---------------------------------------------------------------- Dynamic Trim (W)
+    def toggle_dynamic_trim(self):
+        """W: Resolve's Dynamic Trim mode. With an edit point chosen, J / L play from it and K applies what was
+        played as the trim; without one, J / K / L play as usual."""
+        self.dynamic_trim = not getattr(self, "dynamic_trim", False)
+        self.acts["dynamictrim"].setChecked(self.dynamic_trim)
+        self._dyn_from = None
+        self._sync()
+
+    def jkl(self, direction: int):
+        """J (-1) / K (0) / L (1); in Dynamic Trim mode with an edit point chosen they trim it."""
+        sel = self.trim_sel() if getattr(self, "dynamic_trim", False) and self.page in ("EDIT", "AUDIO") else None
+        if sel is None:
+            self._dyn_from = None
+            if direction:
+                self.player.shuttle(direction)
+            else:
+                self.stop()
+            return
+        if direction:
+            if getattr(self, "_dyn_from", None) is None:           # the first J / L: from the edit point
+                at = trims.edit_frame(self.project, sel)
+                self.player.stop()
+                if at is None:                                     # slip / slide: from the playhead
+                    at = self.player.position
+                self.seek(at)
+                self._dyn_from = at
+            self.player.shuttle(direction)
+            return
+        self.stop()                                                # K: what was played is the trim
+        start, self._dyn_from = getattr(self, "_dyn_from", None), None
+        if start is None:
+            return
+        n = self.player.position - start
+        if n and self.trim_by(sel, n):
+            at = trims.edit_frame(self.project, sel)
+            if at is not None:
+                self.seek(at)
+        self._sync()
 
     def toggle_edit_side(self):
         """U at a cut: the left clip's tail, both (roll), the right clip's head."""
@@ -3204,6 +3245,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if self.page in ("EDIT", "AUDIO") and not self.player.playing and (
                     self.shown_tl().tool == "trim" or self.trim_sel() is not None):
                 self.status_right.setText(self.trim_status())
+            if self.page in ("EDIT", "AUDIO") and getattr(self, "dynamic_trim", False):
+                said = self.status_right.text()
+                self.status_right.setText("DYNAMIC TRIM · J / L PLAY · K TRIMS" + (f" · {said}" if said else ""))
             notes = [self.proxy.viewer_note(self.player.position)]   # what plays from a proxy, whatever else is said
             mk = markers.at_or_over(p, self.player.position)
             if mk is not None:

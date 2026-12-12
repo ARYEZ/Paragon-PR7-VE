@@ -137,3 +137,35 @@ def test_nudge_moves_chosen_clips_without_an_edit_point(win):
     win.acts["nudge_right_many"].trigger()
     assert clip(win, "r").start == 39
     assert trims.still_there(win.project, None) is False
+
+
+def test_dynamic_trim_plays_from_the_edit_and_k_trims(win, qapp):
+    from conftest import wait
+    win.seek(28)
+    win.acts["l"].trigger()                                          # W off: L just plays
+    assert wait(lambda: win.player.position > 30, timeout=5)
+    win.acts["k"].trigger()
+    assert clip(win, "r").start == 30
+    win.acts["dynamictrim"].trigger()                                # W
+    assert win.dynamic_trim and win.acts["dynamictrim"].isChecked()
+    win.acts["nearest_edit"].trigger()                               # V: roll the cut at 30
+    assert "DYNAMIC TRIM" in win.status_right.text()
+    win.seek(10)
+    steps = len(win.history.undo_stack)
+    win.acts["l"].trigger()                                          # plays from the edit point, not from 10
+    assert win.player.position == 30                                 # from the edit point, not from 10
+    assert wait(lambda: win.player.position >= 36, timeout=5)
+    win.acts["k"].trigger()                                          # K: the cut moves by what was played
+    moved = clip(win, "r").start - 30
+    assert 0 < moved < 20, moved
+    assert clip(win, "a").end == clip(win, "r").start and win.player.position == clip(win, "r").start
+    assert len(win.history.undo_stack) == steps + 1
+    win.undo()
+    assert clip(win, "r").start == 30
+    win.set_trim_sel({"mode": "roll", "left": win.ids["a"], "right": win.ids["r"]})
+    win.acts["j"].trigger()                                          # J: backwards from the edit
+    assert wait(lambda: win.player.position <= 26, timeout=5)
+    win.acts["k"].trigger()
+    assert clip(win, "r").start < 30
+    win.acts["dynamictrim"].trigger()                                # W again: off
+    assert not win.dynamic_trim

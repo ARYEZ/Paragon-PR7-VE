@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Dynamic Trim**: `MainWindow.dynamic_trim` (W, `toggle_dynamic_trim`); J / K / L go through `jkl(direction)`: with
+  the mode on and `trim_sel()` set, the first J / L seeks to `trims.edit_frame` (the playhead for slip / slide) and
+  keeps it in `_dyn_from`, K stops and `trim_by(sel, position - _dyn_from)` (one Undo step), then seeks to the new
+  edit. Tests spin `conftest.wait` (QTest.qWait keeps the player thread from running).
 - **Shot Match**: `grade.shot_match(g, rgb, reference)` -> {lift, gain}: per channel the AUTO_CLIP percentiles of
   `before_wheels(rgb)` onto the reference's (k = ref range / own range; clamped to the wheels). `ColorPage.shot_match`:
   reference = `current()` (its graded frame from `win.timeline`, MATCH_WIDTH wide), targets = `_chosen_clips()` video
