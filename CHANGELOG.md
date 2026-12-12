@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.77.0
+
+- Audio Scrubbing (Shift+S, Timeline menu), as in Resolve: with it on, every move of the playhead (a click or drag on
+  the ruler, the arrow keys, a jump to a marker) plays the sound of the frame it lands on, so you can find a word or a
+  beat by ear. Off, moving the playhead is silent. It starts on, as in Resolve, and PR7-VE remembers your choice.
+  Redraws after an edit never make a sound.
+
 ## 0.76.0
 
 - Fade handles on the EDIT timeline, as in Resolve: point at a clip (or choose it) and a small handle shows under

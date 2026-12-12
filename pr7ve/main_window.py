@@ -172,6 +172,7 @@ class MainWindow(QMainWindow):
         self.restyle()
         self._load_project(p)
         self.set_timeline_view()                        # Timeline View Options as they were left
+        self.set_audio_scrub(settings.get_bool("audio_scrub", True))    # on unless turned off, as in Resolve
         if settings.get_bool("follow_playhead", False):    # Selection Follows Playhead was left on
             self.set_follow_playhead(True)
         self._autosave = QTimer(self, interval=5000)    # Live Save and Project Backups look every 5 s
@@ -679,6 +680,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Match Frame", self.match_frame, "F", "matchframe")
         m.addSeparator()
         self._act(m, "Snapping", lambda: self.set_snapping(self.acts["snap"].isChecked()), "N", "snap", True)
+        self._act(m, "Audio Scrubbing", lambda: self.set_audio_scrub(self.acts["scrub"].isChecked()), "Shift+S",
+                  "scrub", True)
         self._act(m, "Linked Selection", lambda: self.set_linked(self.acts["link"].isChecked()), "Ctrl+Shift+L",
                   "link", True)
         self._act(m, "Position Lock", lambda: self.set_position_lock(self.acts["poslock"].isChecked()), None,
@@ -1451,6 +1454,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         for key, _label in VIDEO_VIEWS:
             self.acts["tlview_" + key].setChecked(key == video)
         self.acts["tlwaves"].setChecked(waves)
+
+    def set_audio_scrub(self, on: bool):
+        """Resolve's Audio Scrubbing (Shift+S): every seek (a click or drag on the ruler, the arrow keys) plays the
+        sound of the frame it lands on; off, moving the playhead is silent. Remembered."""
+        self.player.scrub = bool(on)
+        self.acts["scrub"].setChecked(self.player.scrub)
+        settings.set("audio_scrub", "1" if on else "0")
 
     def set_follow_playhead(self, on: bool):
         """Resolve's Selection Follows Playhead: the clip under the playhead is chosen as it moves (remembered)."""

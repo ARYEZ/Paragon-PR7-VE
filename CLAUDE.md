@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Audio Scrubbing: `Player.scrub` (Shift+S, `MainWindow.set_audio_scrub`, setting `audio_scrub`, on by default):
+  `seek` calls `show_current(scrub=True)`, which reads the frame with its sound and writes it to the sink
+  (`scrubbed` signal for tests); plain `show_current()` (redraws after edits) stays silent. tests/test_audio_scrub.py.
 - Video fades: a video clip's `fade_in` / `fade_out` (the sound's props, so `fit_sound` / glue / Undo keep them) ->
   `Timeline.fade_filter` (brightness alpha keys, shared with titles), not on adjustment clips; `edits.GROUPS
   ["video_fades"]`. Timeline: `fade_handle` / `fade_hit` (FADE_HANDLE under the name bar, FADE_INSET clear of the trim

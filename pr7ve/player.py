@@ -37,6 +37,7 @@ class Player(QObject):
     _played = Signal(QImage, int, bytes, object, int)      # frame, position (-1: the end), sound, meters, which play
     metered = Signal(object)             # a played frame's meters (`probe`'s result)
     state = Signal(float)                # the speed: 0 = stopped
+    scrubbed = Signal(bytes)             # Audio Scrubbing: the sound of the frame a seek landed on (S16)
 
     def __init__(self, fps: float, audio: bool = True):
         super().__init__()
@@ -51,6 +52,7 @@ class Player(QObject):
         self.loop_from = 0                   # where a loop starts again (the In while playing In to Out)
         self.back_to = None                  # Play Around: the playhead goes back here when it ends
         self.probe = None                    # probe(producer) -> meters, run in the player's thread
+        self.scrub = False                   # Audio Scrubbing (Shift+S): a seek also plays that frame's sound
         self._calls: list = []
         self._calls_lock = threading.Lock()
         self._thread: threading.Thread | None = None
@@ -80,14 +82,29 @@ class Player(QObject):
         """Show one frame (stops playback first)."""
         self.stop()
         self.position = max(0, min(position, self.length))      # the end: the first frame after the last clip (Resolve's)
-        self.show_current()
+        self.show_current(scrub=self.scrub)
 
-    def show_current(self):
+    def show_current(self, scrub: bool = False):
+        """Show the frame at the playhead; `scrub`: also play its sound (Resolve's Audio Scrubbing: one frame's
+        worth, so dragging the playhead or stepping frames sounds as it goes). Redraws after an edit don't scrub."""
         if self.producer is None or self.length <= 0:
             self.shown.emit(QImage(), self.position)
             return
-        pic, _ = self.producer.frame(self.position, *self.size, sound=False)
+        if not scrub or self.position >= self.length:           # the end has no sound
+            pic, _ = self.producer.frame(self.position, *self.size, sound=False)
+            self.shown.emit(to_image(pic), self.position)
+            return
+        try:
+            pic, snd = self.producer.frame(self.position, *self.size, frequency=RATE, channels=CHANNELS)
+        except OSError:                                          # no sound there: the picture alone
+            pic, snd = self.producer.frame(self.position, *self.size, sound=False)
         self.shown.emit(to_image(pic), self.position)
+        pcm = snd.s16 if snd else b""
+        if pcm:
+            if self.sink is not None:
+                self.out = self.sink.start()                     # the next seek's stop() cuts it short, as Resolve's
+                self.out.write(pcm)
+            self.scrubbed.emit(pcm)
 
     def call(self, fn):
         """Run fn() on the timeline from the thread allowed to use it."""
