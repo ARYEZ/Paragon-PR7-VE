@@ -38,6 +38,7 @@ GROUPS = {
     "volume": ("Volume", "audio", ("volume", "points"), ()),
     "pan": ("Pan", "audio", ("pan",), ("pan",)),
     "fades": ("Fades", "audio", ("fade_in", "fade_out"), ()),
+    "channels": ("Audio channels", "audio", ("channels",), ()),
 }
 VIDEO_GROUPS = tuple(k for k, g in GROUPS.items() if g[1] == "video")
 AUDIO_GROUPS = tuple(k for k, g in GROUPS.items() if g[1] == "audio")

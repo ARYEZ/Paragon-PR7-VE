@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **AUDIO CHANNELS** per clip (Clip Attributes > Audio): mono from the left or right side, swap, or a mono mix.
 - **SCALING** per clip: Fit, Fill, Stretch or Crop for media of another shape.
 - **AUTO TRACK SELECTOR** in every track head: switched-off tracks stay put on ripples and inserts.
 - **NOISE REDUCTION, LENS DISTORTION, DEBAND** in the EFFECTS library.

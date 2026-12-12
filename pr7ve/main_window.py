@@ -409,6 +409,7 @@ class MainWindow(QMainWindow):
         self.inspector.key_menu.connect(self.key_menu)
         self.inspector.composite.connect(self.set_composite)
         self.inspector.scaling.connect(self.set_scaling)
+        self.inspector.channels.connect(self.set_channels)
         self.inspector.title.begin.connect(self._knob_begin)
         self.inspector.title.change.connect(self._title_change)
         self.inspector.title.pick.connect(self._pick_colour)
@@ -3042,6 +3043,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not ids:
             return
         self.edit(lambda p: p.set_props(ids, scaling=mode), f"Scaling {scaling.MODES.get(mode, mode)}")
+
+    def set_channels(self, mode: str):
+        """Resolve's Clip Attributes > Audio: which channels every chosen audio clip plays (one Undo step)."""
+        from .project import CHANNELS
+        ids = [c.id for t in self.project.audio_tracks() for c in t.clips if c.id in self.tl.selected]
+        _video, audio = self._selected_pair()
+        if not ids and audio is not None:
+            ids = [audio.id]
+        if not ids:
+            return
+        self.edit(lambda p: p.set_props(ids, channels=mode), f"Audio channels {CHANNELS.get(mode, mode)}")
 
     # ================================================================ keyframes
     def _kind_clip(self, kind: str):

@@ -39,7 +39,10 @@ COMPOSITE_MODES = {"normal": "Normal", "add": "Add", "multiply": "Multiply", "sc
                    "hslluminosity": "Luminosity"}
 # a clip's sound: level in dB, pan -1 left .. 1 right, fades in frames, volume points ((frame from the clip's start,
 # dB), ...): with points the level follows them (straight lines in dB between, held before the first / after the last)
-SOUND = {"volume": 0.0, "pan": 0.0, "fade_in": 0, "fade_out": 0, "points": ()}
+SOUND = {"volume": 0.0, "pan": 0.0, "fade_in": 0, "fade_out": 0, "points": (), "channels": ""}
+# Clip Attributes > Audio: "" as recorded, "left" / "right" = that channel on both sides, "swap", "mix" = mono mix
+CHANNELS = {"": "As recorded", "left": "Mono from left", "right": "Mono from right", "swap": "Swap left and right",
+            "mix": "Mono mix"}
 # an audio track's mixer strip (the AUDIO page): fader dB, pan, solo, the EQ (high-pass Hz, 0 = off; band 1 low shelf,
 # 2 and 3 bells, 4 high shelf: frequency Hz, gain dB, Q) and the compressor (threshold dBFS, ratio, attack / release
 # ms, make-up dB). Mute is the track's `hidden`, as on the EDIT page.

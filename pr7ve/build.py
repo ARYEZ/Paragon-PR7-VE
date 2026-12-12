@@ -471,6 +471,17 @@ class Timeline:
             if clip.id not in self.ungraded:
                 out += self.grade_filters(clip)
         else:
+            # Clip Attributes > Audio channels first (MLT's own channelcopy / mono: FFmpeg's sound filters don't run
+            # in MLT 7.22), so volume and pan act on what the clip now plays
+            ch = clip.get("channels")
+            if ch == "left":
+                out.append(eng.filter("channelcopy", **{"from": 0, "to": 1}))
+            elif ch == "right":
+                out.append(eng.filter("channelcopy", **{"from": 1, "to": 0}))
+            elif ch == "swap":
+                out.append(eng.filter("channelcopy", **{"from": 0, "to": 1, "swap": 1}))
+            elif ch == "mix":
+                out.append(eng.filter("mono", channels=2))
             level = audio.clip_level(clip, head)          # volume, fades, points
             if level is not None:
                 out.append(eng.filter("volume", level=level))

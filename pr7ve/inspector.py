@@ -257,6 +257,7 @@ class Inspector(QWidget):
     key_menu = Signal(str, str, object)       # right-click on ◆ (a global QPoint)
     composite = Signal(str)                   # the Composite Mode chosen (COMPOSITE_MODES' key)
     scaling = Signal(str)                     # Retime and Scaling > Scaling (scaling.MODES' key)
+    channels = Signal(str)                    # Clip Attributes > Audio (project.CHANNELS' key)
 
     def __init__(self):
         super().__init__()
@@ -360,6 +361,22 @@ class Inspector(QWidget):
                         lambda _i: self.scaling.emit(str(self.scale_mode.currentData())))
                     row.addWidget(self.scale_mode)
                     sec.insertLayout(2, row)
+                if title == "Audio":                # Resolve's Clip Attributes > Audio: which channels play
+                    from .project import CHANNELS
+                    row = QHBoxLayout()
+                    lab = QLabel("CHANNELS")
+                    lab.setProperty("role", "field")
+                    row.addWidget(lab)
+                    row.addStretch(1)
+                    self.channel_mode = QComboBox()
+                    for value, name in CHANNELS.items():
+                        self.channel_mode.addItem(name.upper(), value)
+                    self.channel_mode.setToolTip("A microphone recorded on one side only: MONO FROM LEFT / RIGHT puts "
+                                                 "it on both")
+                    self.channel_mode.currentIndexChanged.connect(
+                        lambda _i: self.channels.emit(str(self.channel_mode.currentData())))
+                    row.addWidget(self.channel_mode)
+                    sec.addLayout(row)
             v.addWidget(box)
             self.groups[kind] = box
         from .fx_panel import FxPanel
@@ -463,6 +480,11 @@ class Inspector(QWidget):
                 self.scale_mode.blockSignals(True)
                 self.scale_mode.setCurrentIndex(max(0, i))
                 self.scale_mode.blockSignals(False)
+            else:
+                i = self.channel_mode.findData(str(clip.get("channels") or ""))
+                self.channel_mode.blockSignals(True)
+                self.channel_mode.setCurrentIndex(max(0, i))
+                self.channel_mode.blockSignals(False)
             for kd, ks, tag in self.tags:
                 if kd == kind:
                     tag.setVisible(any(keyframes.animated(clip, x) for x in ks))

@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Audio channels**: clip prop `channels` (in project.SOUND; `project.CHANNELS`: "" / left / right / swap / mix).
+  build.py's audio branch adds MLT's `channelcopy` (from / to, swap 1) or `mono` (channels 2) before the volume;
+  FFmpeg's sound filters don't run in MLT 7.22. Inspector `channel_mode` (AUDIO section) -> `MainWindow.set_channels`;
+  `edits.GROUPS["channels"]`. tests/test_channels.py (a left-only WAV).
 - **Scaling**: `pr7ve/scaling.py` (no Qt): clip prop `scaling` (in project.COMPOSITE; "" = Fit), `active` (None
   when it changes nothing: same shape, not a file / subclip), `stretch_factor`, `box`. **MLT letterboxes a picture to the
   frame's shape before our filters see it**, so build.py's `stretch_for` gives a scaled clip its own producer (`source` /

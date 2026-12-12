@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.59.0
+
+- Audio channels per clip, as Resolve's Clip Attributes > Audio: the inspector's AUDIO section has CHANNELS with
+  AS RECORDED, MONO FROM LEFT, MONO FROM RIGHT, SWAP LEFT AND RIGHT and MONO MIX. A microphone recorded on one side
+  only now plays on both. Works on every chosen audio clip in one Undo step, is saved, and Paste Attributes carries it
+  ("Audio channels"). Played and rendered by MLT's own channelcopy / mono filters.
+
 ## 0.58.0
 
 - **Scaling** (Resolve's Retime and Scaling > Scaling) in the inspector's video section, under Composite Mode: how a
