@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **RENDER IN PLACE / DECOMPOSE TO ORIGINAL**: bake heavy clips into new files, and go back to the original.
 - **CHANGE CLIP DURATION** (Ctrl+D): give chosen clips an exact length, with or without rippling what follows.
 - **NORMALIZE AUDIO LEVELS**: set chosen clips' peaks to a target level, each on its own or keeping their balance.
 - **DETECT SCENE CUTS**: blades a clip wherever its picture changes shot.

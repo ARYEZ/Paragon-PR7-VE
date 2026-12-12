@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, Q
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import multicam, scenecuts
+from . import multicam, render_place, scenecuts
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -657,6 +657,8 @@ class MainWindow(QMainWindow):
         self._act(m, "New Compound Clip…", self.new_compound, None, "newcompound")
         self._act(m, "Open in Timeline", self.open_compound, None, "opencompound")
         self._act(m, "Decompose in Place", self.decompose_compound, None, "decompose")
+        self._act(m, "Render in Place…", self.render_in_place, None, "renderinplace")
+        self._act(m, "Decompose to Original", self.decompose_original, None, "decomposeoriginal")
         self._act(m, "Back to Parent Timeline", lambda: self.close_compound(1), None, "closecompound")
         self._act(m, "Flatten Multicam Clip", self.flatten_multicam, None, "flattenmulticam")
         sw = m.addMenu("Switch Multicam Clip Angle")
@@ -1385,6 +1387,95 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.status_left.setText(label + "…")
         th.start()
         return True
+
+    def _render_folder(self, ids) -> Path:
+        """Where Render in Place writes: the folder chosen before, else the first clip's media folder when it can take
+        files (Resolve's default is beside the media), else the local data folder."""
+        chosen = settings.get("render_place_folder", "")
+        if chosen:
+            return Path(chosen)
+        p = self.project
+        for i in ids:
+            m = p.media[p.find(i)[1].media]
+            if m.path and Path(m.path).is_file() and proxies.writable(Path(m.path).parent):
+                return Path(m.path).parent
+        return proxies.fallback_dir().parent / "Render in Place"
+
+    def render_in_place(self):
+        """Resolve's Render in Place: each chosen video clip baked (grade, effects, speed, transform) into a new file
+        on a thread, then swapped in as one Undo step."""
+        p = self.project
+        ids = [i for i in self._chosen_clips() if p.find(i)[0].kind == "video"]
+        if not ids:
+            return self._say("info", "Choose the video clips to render in place first.")
+        for i in ids:
+            try:
+                render_place.check(p, i)
+            except EditError as e:
+                return self._say("warning", str(e))
+        a = self._ask("render_in_place", {"folder": str(self._render_folder(ids)),
+                                          "format": settings.get("render_place_format", render_place.DEFAULT_FORMAT)})
+        if not a:
+            return
+        settings.set("render_place_format", a["format"])
+        folder = Path(a["folder"])
+        snap = Project.from_dict(p.to_dict())        # what's rendered: the project as it is now
+        jobs = []
+        for i in ids:
+            c = p.find(i)[1]
+            m = p.media[c.media]
+            name = m.name if m.path else (TITLE_NAMES.get(c.props.get("kind"), "") or m.name or "Clip")
+            jobs.append((i, repr(c), render_place.out_path(folder, name, a["format"])))
+        taken = set()
+        for k, (i, r, out) in enumerate(jobs):         # two clips of one file: two names
+            while str(out) in taken:
+                out = out.with_name(out.stem + " b" + out.suffix)
+            taken.add(str(out))
+            jobs[k] = (i, r, out)
+
+        def work(eng, progress, stop):
+            got = {}
+            total = sum(snap.find(i)[1].frames for i, _r, _o in jobs)
+            done = 0
+            for i, _r, out in jobs:
+                step = (lambda k, n, d=done: progress(d + k, total)) if progress else None
+                if not render_place.render(snap, i, out, a["format"], step, stop):
+                    return None
+                got[i] = (str(out), build.probe(eng, str(out)))
+                done += snap.find(i)[1].frames
+            return got
+
+        def done(got):
+            if got is None:
+                return self._say("info", "Render in Place stopped: nothing was changed.")
+            if "error" in got:
+                return self._say("warning", "Render in Place couldn't render: " + got["error"])
+            states = {i: r for i, r, _o in jobs}
+            keep = {i: v for i, v in got.items() if self._clip_state(i) == states[i]}
+
+            def apply(q):
+                for i, (path, info) in keep.items():
+                    render_place.swap(q, i, q.add_media(path, info).id)
+            if keep and self.edit(apply, "Render in place"):
+                n = len(keep)
+                self._say("info", f"Rendered {n} clip{'s' if n != 1 else ''} in place to {folder}."
+                          + (" Clips edited during the render were left as they were." if len(keep) < len(got)
+                             else ""))
+            elif not keep:
+                self._say("info", "The clips were edited during the render, so they were left as they were.")
+
+        self.run_job("RENDERING IN PLACE", work, done)
+
+    def decompose_original(self):
+        p = self.project
+        ids = [i for i in self._chosen_clips() if "rendered_from" in p.find(i)[1].props]
+        if not ids:
+            return self._say("info", "Choose clips that were rendered in place first.")
+
+        def apply(q):
+            for i in ids:
+                render_place.decompose(q, i)
+        self.edit(apply, "Decompose to original")
 
     def ctrl_d(self):
         """Resolve's Ctrl+D: Change Clip Duration on the EDIT page, Enable / Disable Current Node on COLOR (one QAction:
@@ -3812,6 +3903,34 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from .paste_dialog import PasteAttributesDialog
             d = PasteAttributesDialog(self, payload["name"], payload["video"], payload["audio"])
             return d.values() if d.exec() else None
+        if kind == "render_in_place":               # Resolve's Render in Place box
+            from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit
+            d = QDialog(self)
+            d.setWindowTitle("Render in Place")
+            form = QFormLayout(d)
+            fmt = QComboBox()
+            for k, (name, ext, _p) in render_place.FORMATS.items():
+                fmt.addItem(f"{name} ({ext})", k)
+            fmt.setCurrentIndex(max(0, fmt.findData(payload["format"])))
+            form.addRow("FORMAT", fmt)
+            row = QHBoxLayout()
+            where = QLineEdit(payload["folder"])
+            pick = QPushButton("BROWSE")
+            pick.clicked.connect(lambda: where.setText(
+                QFileDialog.getExistingDirectory(d, "Render in Place to", where.text()) or where.text()))
+            row.addWidget(where, 1)
+            row.addWidget(pick)
+            form.addRow("RENDER TO", row)
+            keys = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            keys.button(QDialogButtonBox.StandardButton.Ok).setText("RENDER")
+            keys.accepted.connect(d.accept)
+            keys.rejected.connect(d.reject)
+            form.addRow(keys)
+            if not d.exec():
+                return None
+            if where.text() != payload["folder"]:
+                settings.set("render_place_folder", where.text())
+            return {"format": fmt.currentData(), "folder": where.text()}
         if kind == "clip_duration":                 # Resolve's Change Clip Duration box
             from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QLineEdit
             from .speed_dialog import parse_timecode

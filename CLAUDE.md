@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Render in Place**: `pr7ve/render_place.py` (no Qt): `isolated` (a project copy with only the clip; opacity /
+  composite / opacity keys left out: kept live), `render` (own Engine at the project size, `.part` + os.replace, `an`),
+  `out_path` ("<name> Render in Place.<ext>", numbered), `swap` (props cleared but KEPT; the old media / src / props in
+  `props["rendered_from"]`), `decompose` (src_in + the head trimmed since). Window `render_in_place` (`_ask
+  ("render_in_place")` -> {format, folder}; settings render_place_format / render_place_folder; `_render_folder`) on
+  `run_job` from a snapshot, `_clip_state` skips clips edited meanwhile; `decompose_original`.
 - **Change Clip Duration**: `edits.change_duration(p, ids, frames, ripple)` (once per linked group; ripple =
   `trims.ripple_trim` "out", else `Project.trim` "out"; returns the lengths reached). Ctrl+D is one QAction
   (`togglenode` -> `MainWindow.ctrl_d`: COLOR toggles the node, EDIT `change_duration`); the menu item "clipduration"

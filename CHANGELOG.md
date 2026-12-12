@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.51.0
+
+- **Render in Place** (Timeline menu, as in Resolve): the chosen video clips are rendered with everything done to them
+  (grade and nodes, effects, speed changes, Dynamic Zoom, transform and crop) into new files, in the background, and
+  the timeline then plays those files instead, so heavy clips play smoothly. Formats: DNxHR HQ (default), ProRes 422
+  HQ or H.264; the files go beside the media unless you choose a folder. Opacity, the composite mode and transitions
+  stay live; linked sound isn't touched. The new files appear in the media pool. One Undo step.
+- **Decompose to Original** (Timeline menu) gives a rendered clip its original media and every setting back, keeping
+  trims made since.
+
 ## 0.50.0
 
 - **Change Clip Duration** (Ctrl+D on the EDIT page, Timeline menu, as in Resolve): type a new length as HH:MM:SS:FF
