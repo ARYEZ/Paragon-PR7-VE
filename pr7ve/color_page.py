@@ -1730,6 +1730,24 @@ class ColorPage(QWidget):
         data = nodes.grade_props(prev)
         self.win.edit(lambda p: p.set_props([clip.id], **data), "Grade from previous clip")
 
+    def auto_color(self):
+        """Alt+Shift+C (Resolve's Auto Color): the current node's lift and gain balanced from the frame it gets."""
+        clip = self.current()
+        if clip is None:
+            self.win._say("warning", "There's no clip under the playhead to balance.")
+            return
+        rgb = self.node_input()
+        if rgb is None:
+            self.win._say("warning", "Stop playback to balance the clip.")
+            return
+        index = self.node
+        try:
+            change = grade.auto_color(nodes.node_grade(clip, index), rgb)
+        except ValueError as e:
+            self.win._say("warning", str(e))
+            return
+        self._clip_edit(lambda c: nodes.node_props(c, index, **change), "Auto color")
+
     def reset(self):
         clip = self.current()
         if clip is not None:

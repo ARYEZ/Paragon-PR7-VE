@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.42.0
+
+Resolve's Auto Color on the COLOR page.
+
+- **Color > Auto Color (Alt+Shift+C)** balances the clip under the playhead from the frame you're on: it sets the
+  current node's LIFT and GAIN for each of red, green and blue so the darkest pixels of each channel reach black and
+  the brightest reach white (half a percent may pass either end). A dull picture gets its full range back and a colour
+  cast in the blacks and whites goes, as Resolve's does.
+- The node's own offset, temperature, tint and contrast are kept and taken into account; other nodes and the curves
+  aren't touched. It's one Undo step, and the wheels show what it set, so you can carry on from there.
+- A picture of one flat colour can't be balanced: PR7-VE says so and changes nothing. A channel that would need more
+  than the wheels allow (GAIN 2.00) goes as far as they do.
+
 ## 0.41.0
 
 Resolve's Edit Index on the EDIT page.

@@ -315,6 +315,11 @@ writes Python; explain the why.
   keyframed; the affine is added whenever it's on. `edits.GROUPS["dynzoom"]`. Window: `dynzoom_panel.DynZoomPanel`
   in the inspector's video section, `_dynzoom_edit` (ON / ease / SWAP), `_dynzoom_change` (a slider drag after
   `_knob_begin`).
+- **Auto Color**: `grade.before_wheels` (offset, temp / tint, contrast: the steps `run` takes before lift / gain) and
+  `grade.auto_color(g, rgb)` -> {lift, gain}: per channel the AUTO_CLIP % / 100 - AUTO_CLIP % percentiles of the
+  node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
+  wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
+  `_clip_edit` = one Undo step).
 - **Edit Index**: `pr7ve/edit_index.py` (no Qt, no MLT): `rows(project, "edits" | "markers", timecode, search)` ->
   `Row` (cells in EDIT_COLUMNS / MARKER_COLUMNS, frame, clip, track, off, color); edits sorted by start then track
   (subtitle, video top-down, audio), `clip_name` (file, title kind, caption words). `index_panel.IndexPanel`

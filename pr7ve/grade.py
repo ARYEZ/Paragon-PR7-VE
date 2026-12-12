@@ -295,11 +295,7 @@ def _user_lut(path):
 def run(g: dict, rgb: np.ndarray) -> np.ndarray:
     """The grade on float RGB values (..., 3) in 0..1."""
     g = normal(g)
-    v = rgb.astype(np.float32) + np.array(g["offset"], np.float32)
-    t = g["temperature"] / TEMP_RANGE * TEMP_STRENGTH
-    k = g["tint"] / 100.0 * TINT_STRENGTH
-    v = v * np.array([1 + t, 1 - k, 1 - t], np.float32)
-    v = (v - g["pivot"]) * g["contrast"] + g["pivot"]
+    v = before_wheels(g, rgb)
     lift, gain = np.array(g["lift"], np.float32), np.array(g["gain"], np.float32)
     v = v * gain + lift * (1 - v)
     v = np.maximum(v, 0) ** (1 / np.maximum(np.array(g["gamma"], np.float32), 0.05))
@@ -341,6 +337,41 @@ def log_wheels(g: dict, v: np.ndarray) -> np.ndarray:
     for w, o in zip(ws, offs):
         v = v + w * o
     return v
+
+
+def before_wheels(g: dict, rgb: np.ndarray) -> np.ndarray:
+    """The steps of `run` before lift / gain: offset, temperature / tint, contrast about the pivot."""
+    v = rgb.astype(np.float32) + np.array(g["offset"], np.float32)
+    t = g["temperature"] / TEMP_RANGE * TEMP_STRENGTH
+    k = g["tint"] / 100.0 * TINT_STRENGTH
+    v = v * np.array([1 + t, 1 - k, 1 - t], np.float32)
+    return (v - g["pivot"]) * g["contrast"] + g["pivot"]
+
+
+AUTO_CLIP = 0.5        # percent of the pixels allowed past black / white in each channel (Auto Color)
+
+
+def auto_color(g: dict, rgb: np.ndarray) -> dict:
+    """Resolve's Auto Color: lift and gain per channel so each channel's darkest pixels (AUTO_CLIP %) reach black and
+    its brightest reach white, which also takes a colour cast out of the blacks and whites. `rgb` is the picture the
+    node gets (0..1 floats or bytes); the node's offset / temperature / contrast are kept and worked through first.
+    Returns {"lift": ..., "gain": ...}; ValueError when the picture is too flat to balance."""
+    g = normal(g)
+    v = np.asarray(rgb, np.float32)
+    if v.dtype != np.float32 or v.max() > 1.5:
+        v = v / 255.0
+    v = before_wheels(g, v.reshape(-1, 3))
+    lift, gain = [], []
+    for c in range(3):
+        lo, hi = np.percentile(v[:, c], [AUTO_CLIP, 100 - AUTO_CLIP])
+        if hi - lo < 0.05:
+            raise ValueError("The picture is too flat to balance.")
+        k = 1.0 / (hi - lo)                       # v * gain + lift * (1 - v) = lift + v * (gain - lift)
+        lo_, hi_ = WHEELS["lift"][2], WHEELS["gain"][2]
+        l = float(np.clip(-lo * k, *lo_))
+        lift.append(round(l, 4))
+        gain.append(round(float(np.clip(l + k, *hi_)), 4))
+    return {"lift": tuple(lift), "gain": tuple(gain)}
 
 
 def table(g: dict, size: int = SIZE) -> np.ndarray:
