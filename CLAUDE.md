@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Detect Scene Cuts**: `pr7ve/scenecuts.py` (no Qt): `read` (frames at SIZE through its own Engine), `score`
+  (half histogram change, half pixel change), `find` (>= THRESHOLD and the highest within MIN_SHOT), `detect` -> source
+  frames, `check` (file video clips, no retime, unlocked), `blade_at` (`Project.blade` on the clip's + linked tracks).
+  Window `detect_scene_cuts`: a thread with `_SceneBridge` queued signals (inline when `sync`), `_scene_found` skips a
+  clip whose `repr` changed meanwhile. `MainWindow.sync` is a class attribute (False): never read `self.sync` of
+  something only tests set (Media Management crashed for real from 0.27.0 to 0.47.0).
 - **Bypass Color Grades**: `MainWindow.bypass_grades` (Shift+D, `toggle_bypass`); `timeline_ungraded()` gives
   `build.ALL` (contains every id; nested builds share it) to the viewer's build only (DELIVER builds its own);
   `ColorPage.show_preview` keeps the before frame while it's on.

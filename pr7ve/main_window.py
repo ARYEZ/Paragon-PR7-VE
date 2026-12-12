@@ -12,7 +12,9 @@ import copy
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QTimer
+import threading
+
+from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
@@ -21,7 +23,7 @@ from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, Q
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import multicam
+from . import multicam, scenecuts
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -105,7 +107,13 @@ class PageKey(QWidget):
             p.drawRoundedRect(bar, 1.5, 1.5)
 
 
+class _SceneBridge(QObject):
+    found = Signal(object, int)          # {clip id: source frames} (or {"error": text}, None when stopped), which run
+    progress = Signal(int, int)
+
+
 class MainWindow(QMainWindow):
+    sync = False        # tests set True: long jobs (media management, scene cuts) run inline, without progress boxes
     def __init__(self, project: Project | None = None, audio: bool = True):
         super().__init__()
         self.answers: dict = {}
@@ -563,6 +571,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Delete", lambda: self.delete(ripple=False), "Backspace", "delete")
         self._act(m, "Ripple Delete", lambda: self.delete(ripple=True), ["Delete", "Shift+Backspace"], "ripple")
         self._act(m, "Delete Gaps", self.delete_gaps, None, "deletegaps")
+        self._act(m, "Detect Scene Cuts", self.detect_scene_cuts, None, "scenecuts")
         m.addSeparator()
         # Resolve's Trim Start / End to the playhead (Qt may report Shift+[ as {), and their ripple forms
         self._act(m, "Trim Start", lambda: self.trim_to_playhead("start", False), ["Shift+[", "{"], "trimstart")
@@ -1336,6 +1345,99 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not ids:
             return self._say("info", "Choose the clips to link or unlink first.")
         self.edit(lambda p: edits.link_clips(p, ids), "Link clips")
+
+    def detect_scene_cuts(self):
+        """Resolve's Timeline > Detect Scene Cuts: the chosen video clips (each from a file) are read on a thread
+        with their own engine and bladed where their picture changes shot (linked sound too). Asked again while
+        reading: stop."""
+        if getattr(self, "_scene_run", None) is not None:
+            self._scene_run[1].set()
+            return
+        p = self.project
+        ids = [i for i in self._chosen_clips() if p.find(i)[0].kind == "video"]
+        if not ids:
+            return self._say("info", "Choose the video clips to look for scene cuts in first.")
+        try:
+            for i in ids:
+                scenecuts.check(p, i)
+        except EditError as e:
+            return self._say("warning", f"Detect Scene Cuts: {e}.")
+        jobs = []
+        for i in ids:
+            c = p.find(i)[1]
+            jobs.append((i, p.media[c.media].path, c.src_in, c.src_out, repr(c)))
+        fps = p.fps
+        stop = threading.Event()
+        self._scene_gen = getattr(self, "_scene_gen", 0) + 1
+        gen = self._scene_gen
+        if not hasattr(self, "_scene_bridge"):
+            self._scene_bridge = _SceneBridge()
+            self._scene_bridge.found.connect(self._scene_found, Qt.ConnectionType.QueuedConnection)
+            self._scene_bridge.progress.connect(self._scene_progress, Qt.ConnectionType.QueuedConnection)
+        self._scene_jobs = {i: state for i, _p, _a, _b, state in jobs}
+
+        def run(progress=None):
+            eng = mlt.Engine(scenecuts.SIZE[0], scenecuts.SIZE[1], fps)
+            try:
+                out = {}
+                total = sum(b - a + 1 for _i, _p, a, b, _s in jobs)
+                done = 0
+                for i, path, a, b, _s in jobs:
+                    step = (lambda k, n, d=done: progress(d + k, total)) if progress else None
+                    got = scenecuts.detect(eng, path, a, b, progress=step, stop=stop)
+                    if got is None:
+                        return None
+                    out[i] = got
+                    done += b - a + 1
+                return out
+            except Exception as e:                 # an engine problem: say it, never crash the window
+                return {"error": str(e)}
+            finally:
+                eng.close()
+
+        if self.sync:                             # tests: inline
+            self._scene_run = (None, stop)
+            self._scene_found(run(), gen)
+            return
+        th = threading.Thread(target=lambda: self._scene_bridge.found.emit(
+            run(lambda k, n: self._scene_bridge.progress.emit(k, n)), gen), name="pr7ve-scenecuts", daemon=True)
+        self._scene_run = (th, stop)
+        self.status_left.setText("DETECTING SCENE CUTS…")
+        th.start()
+
+    def _scene_progress(self, k: int, n: int):
+        if getattr(self, "_scene_run", None) is not None:
+            self.status_left.setText(f"DETECTING SCENE CUTS · {100 * k // max(1, n)}% · AGAIN TO STOP")
+
+    def _scene_found(self, got, gen: int):
+        if gen != getattr(self, "_scene_gen", 0):
+            return
+        self._scene_run = None
+        self._sync_after_scene()
+        if got is None:
+            return                                   # stopped
+        if "error" in got:
+            return self._say("warning", "Detect Scene Cuts couldn't read the clip: " + got["error"])
+        p = self.project
+        # a clip edited (or gone) while it was being read is left alone: its frames no longer match
+        ready = {i: f for i, f in got.items() if self._clip_state(i) == self._scene_jobs.get(i)}
+        made = []
+        if any(ready.values()):
+            self.edit(lambda q: made.extend(scenecuts.blade_at(q, i, f) for i, f in ready.items()),
+                      "Detect scene cuts")
+        n = sum(made)
+        skipped = len(got) - len(ready)
+        note = f" {skipped} clip{'s' if skipped > 1 else ''} changed while being read and {'were' if skipped > 1 else 'was'} left alone." if skipped else ""
+        self._say("info", (f"Found {n} scene cut{'s' if n != 1 else ''}." if n else "No scene cuts found.") + note)
+
+    def _sync_after_scene(self):
+        self._sync()
+
+    def _clip_state(self, clip_id: str):
+        try:
+            return repr(self.project.find(clip_id)[1])
+        except KeyError:
+            return None
 
     def auto_align(self):
         """Resolve's Clip > Auto Align Clips > Based on Waveform: the chosen clips (each with what's linked to it)

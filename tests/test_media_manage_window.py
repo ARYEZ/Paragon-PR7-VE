@@ -126,3 +126,15 @@ def test_project_opened_with_a_missing_file_plays_black(qapp, win, own, tmp_path
     win.seek(6)
     qapp.processEvents()
     assert centre(win)[0] > 200
+
+
+def test_media_management_with_its_progress_box(qapp, win, own, tmp_path):
+    """The real app's path (no `sync`: Resolve's progress box). 0.27.0 - 0.47.0 crashed here: `sync` only existed in
+    tests."""
+    win.sync = False
+    win.import_media([own["red"]])
+    win.append_media("m1")
+    win.answers["media_management"] = {"dest": str(tmp_path / "out"), "used_only": True, "move": False}
+    win.acts["mediamanagement"].trigger()
+    assert (tmp_path / "out" / "red.mp4").exists()
+    assert "Copied" in win.said[-1][1]

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.48.0
+
+- Detect Scene Cuts, as Resolve's, in the Timeline menu: choose video clips that hold several shots (an edited
+  programme, a screen recording) and PR7-VE reads them, finds where the picture changes shot and blades the clip
+  there, its linked sound too. One Undo step. It reads on its own thread with the progress in the status line; choose
+  it again to stop. A clip edited while it's being read is left alone.
+- Fixed: File > Media Management crashed when it started copying or moving (since 0.27.0). The progress box path
+  only worked in the tests; a test now runs it the way the app does.
+
 ## 0.47.0
 
 - Bypass Color Grades (Shift+D, Color menu), as Resolve's: the viewer shows every clip without its grade, inside
