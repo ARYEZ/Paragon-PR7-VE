@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **TRACK MENU**: add tracks above / below, move, rename and colour tracks.
 - **TRACK HEIGHTS** for video and audio tracks (Timeline View Options).
 - **VOLUME OVERLAY**: drag the line in a sound clip on the EDIT timeline to set its level.
 - **AUDIO SCRUBBING** (Shift+S): moving the playhead plays the sound under it.

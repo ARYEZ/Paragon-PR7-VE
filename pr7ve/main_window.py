@@ -3741,13 +3741,35 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.delete_tracks(edits.empty_tracks(self.project), "Delete empty tracks")
 
     def track_menu(self, track_id: str, at):
-        """Right-click on a track's head (Resolve's): Delete Track, Delete Empty Tracks."""
+        """Right-click on a track's head (Resolve's): Add Track above / below, Move Track Up / Down, Change Track Name,
+        Change Track Color, Delete Track, Delete Empty Tracks."""
         t = self.project.track(track_id)
         what = self._ask("track_menu", (t, at))
+        if what:
+            self.track_action(track_id, what)
+
+    def track_action(self, track_id: str, what: str):
+        """One of the track menu's choices (each one Undo step): "add_above" / "add_below", "up" / "down", "rename",
+        "color_<name>" / "color_none", "delete", "delete_empty"."""
+        t = self.project.track(track_id)
         if what == "delete":
             self.delete_tracks([track_id])
         elif what == "delete_empty":
             self.delete_empty_tracks()
+        elif what in ("add_above", "add_below"):
+            self.edit(lambda p: edits.add_track_next_to(p, track_id, what == "add_above"), "Add Track")
+        elif what in ("up", "down"):
+            self.edit(lambda p: edits.move_track_order(p, track_id, what == "up"),
+                      "Move Track Up" if what == "up" else "Move Track Down")
+        elif what == "rename":
+            name = self._ask("track_name", t.name)
+            if name is not None and name != t.name:
+                self.edit(lambda p: edits.rename_track(p, track_id, name), "Rename Track")
+        elif what.startswith("color_"):
+            color = what[len("color_"):]
+            color = None if color == "none" else color
+            if color != t.get("track_color"):
+                self.edit(lambda p: edits.set_track_color(p, track_id, color), "Track Color")
 
     def match_frame(self):
         """F (Resolve's Match Frame): on the timeline, the clip's file into the source viewer at the frame shown; in
@@ -4375,11 +4397,31 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from PySide6.QtWidgets import QMenu
             t, at = payload
             menu = QMenu(self)
+            word = {"video": "Video", "audio": "Audio", "subtitle": "Subtitle"}[t.kind]
+            choices = {menu.addAction(f"Add {word} Track Above"): "add_above",
+                       menu.addAction(f"Add {word} Track Below"): "add_below"}
+            menu.addSeparator()
+            choices[menu.addAction("Move Track Up")] = "up"
+            choices[menu.addAction("Move Track Down")] = "down"
+            menu.addSeparator()
+            choices[menu.addAction("Change Track Name…")] = "rename"
+            colors = menu.addMenu("Change Track Color")
+            now = t.get("track_color")
+            for name in (None,) + edits.CLIP_COLORS:
+                a = colors.addAction("None" if name is None else name.capitalize())
+                a.setCheckable(True)
+                a.setChecked(name == now)
+                choices[a] = "color_" + (name or "none")
+            menu.addSeparator()
             gone = menu.addAction(f"Delete Track {t.name}")
             gone.setEnabled(not t.locked)
-            empty = menu.addAction("Delete Empty Tracks")
-            chosen = menu.exec(at)
-            return "delete" if chosen is gone else "delete_empty" if chosen is empty else None
+            choices[gone] = "delete"
+            choices[menu.addAction("Delete Empty Tracks")] = "delete_empty"
+            return choices.get(menu.exec(at))
+        if kind == "track_name":                    # Change Track Name
+            from PySide6.QtWidgets import QInputDialog
+            text, ok = QInputDialog.getText(self, "Change Track Name", "NAME", text=payload)
+            return text if ok else None
         if kind == "render_in_place":               # Resolve's Render in Place box
             from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit
             d = QDialog(self)

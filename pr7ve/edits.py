@@ -943,3 +943,59 @@ def move_track(p, ids, up: bool) -> list[str]:
         to.clips.append(c)
         to.sort()
     return [c.id for _t, c, _to in plan]
+
+
+# ================================================================ the track head's menu (Resolve's)
+def screen_order(p: Project) -> list:
+    """The tracks as the EDIT timeline draws them, top to bottom (TimelineView.lanes)."""
+    subs = [t for t in p.tracks if t.kind == "subtitle"]
+    return list(reversed(subs)) + list(reversed(p.video_tracks())) + p.audio_tracks()
+
+
+def move_track_order(p: Project, track_id: str, up: bool) -> None:
+    """Resolve's Move Track Up / Down: swap the track with its neighbour of the same kind on screen (a video track
+    above another plays over it), then V1 / A1 / ST1 are numbered again in the new order. Clips go with their track."""
+    t = p.track(track_id)
+    same = [x for x in screen_order(p) if x.kind == t.kind]
+    i = same.index(t)
+    j = i - 1 if up else i + 1
+    if not 0 <= j < len(same):
+        word = {"video": "video", "audio": "audio", "subtitle": "subtitle"}[t.kind]
+        raise EditError(f"{t.name} is already the {'top' if up else 'bottom'} {word} track.")
+    a, b = p.tracks.index(t), p.tracks.index(same[j])
+    p.tracks[a], p.tracks[b] = p.tracks[b], p.tracks[a]
+    _renumber(p)
+
+
+def rename_track(p: Project, track_id: str, name: str) -> None:
+    """Resolve's track name (double-click it, or Change Track Name): any words up to 32 letters; empty is refused."""
+    name = " ".join(str(name).split())
+    if not name:
+        raise EditError("A track needs a name.")
+    if len(name) > 32:
+        raise EditError("Track names can be at most 32 letters long.")
+    p.track(track_id).name = name
+
+
+def set_track_color(p: Project, track_id: str, color: str | None) -> None:
+    """Resolve's Change Track Color: clips on the track without a clip colour of their own take it (None: none)."""
+    if color is not None and color not in CLIP_COLORS:
+        raise EditError(f"There's no track colour called {color}.")
+    t = p.track(track_id)
+    if color is None:
+        t.props.pop("track_color", None)
+    else:
+        t.props["track_color"] = color
+
+
+def add_track_next_to(p: Project, track_id: str, above: bool = True):
+    """Resolve's Add Track on a track's head: a new empty track of the same kind just above (or below) it on screen,
+    numbered in order with the others."""
+    ref = p.track(track_id)
+    t = p.add_track(ref.kind)
+    p.tracks.remove(t)
+    i = p.tracks.index(ref)
+    later = (ref.kind != "audio") == above          # video / subtitles go up the list as they go up the screen
+    p.tracks.insert(i + 1 if later else i, t)
+    _renumber(p)
+    return t

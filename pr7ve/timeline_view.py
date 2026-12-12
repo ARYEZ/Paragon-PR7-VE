@@ -1228,6 +1228,9 @@ class TimelineView(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(theme.WIDGET))
         p.drawRoundedRect(head, 5, 5)
+        if t.get("track_color") in markers.COLORS:           # Change Track Color: a strip down the head's left edge
+            p.setBrush(QColor(markers.COLORS[t.get("track_color")]))
+            p.drawRoundedRect(QRectF(head.left(), head.top() + 4, 4, head.height() - 8), 2, 2)
         self._patch(p, t, self.patch_rect(head))
         if t.kind in ("video", "audio"):
             self._auto(p, t, self.auto_rect(head))
@@ -1448,8 +1451,8 @@ class TimelineView(QWidget):
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawRoundedRect(r, 4, 4)
             return
-        tint = c.props.get("clip_color")
-        tint = QColor(markers.COLORS[tint]) if tint in markers.COLORS else None   # Resolve's Clip Color
+        tint = c.props.get("clip_color") or t.get("track_color")                # the clip's, else its track's
+        tint = QColor(markers.COLORS[tint]) if tint in markers.COLORS else None   # Resolve's Clip / Track Color
         if tint is not None and t.kind == "audio":           # sound: the body in that colour
             body = QColor(tint)
             body.setAlpha(110)

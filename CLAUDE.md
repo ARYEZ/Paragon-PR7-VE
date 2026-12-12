@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Track menu: `edits.screen_order` (= TimelineView.lanes), `move_track_order` (swap with the same-kind neighbour in
+  `p.tracks`, then `_renumber`), `rename_track`, `set_track_color` (`Track.props["track_color"]`, CLIP_COLORS; the
+  timeline paints clips with `clip_color or track_color`, a strip on the head), `add_track_next_to`. Window
+  `track_action(id, what)` (also what `_ask("track_menu")` returns; `_ask("track_name")`). tests/test_track_menu.py.
 - Track heights: `TimelineView.track_heights` ({kind: "small" | "medium" | "large"}, TRACK_HEIGHTS px) ->
   `lane_hs()` (per lane, scaled together to fit, >= LANE_MIN); `lane_h()` = their average (drag track counts),
   `lane_top` / `lane_rect` / `lane_index` walk the list; `AudioTimeline.lane_hs` = even. Window: View Options submenus

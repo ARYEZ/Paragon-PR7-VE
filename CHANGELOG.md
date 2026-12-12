@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.80.0
+
+- More of Resolve's track menu (right-click a track's name on the EDIT timeline):
+  - Add Video / Audio / Subtitle Track Above or Below puts a new empty track right next to that one.
+  - Move Track Up / Down swaps it with its neighbour, clips and all. A video track above another plays over it, so
+    this changes which picture is on top. The tracks are numbered again in their new order (V1, V2 ...).
+  - Change Track Name… gives the track your own name (up to 32 letters).
+  - Change Track Color colours every clip on the track that has no clip colour of its own, and puts a strip of that
+    colour on the track's head.
+  Each is one Undo step.
+
 ## 0.79.0
 
 - Track heights in Timeline > Timeline View Options, as in Resolve: Video Track Height and Audio Track Height, each
