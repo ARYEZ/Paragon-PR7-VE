@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.49.0
+
+- **Normalize Audio Levels** (Timeline menu, as in Resolve): choose audio clips, pick a target peak level (default
+  -9 dBFS) and whether each clip is set on its own (INDEPENDENT) or all keep their balance (RELATIVE). PR7-VE reads each
+  clip's loudest sample in the background and sets its clip volume so that peak lands on the target, as one Undo step.
+  Volume points on a clip keep their shape. Clips edited while being read are left alone.
+- Peaks are read 24 dB lower and added back, so sound that decodes past full scale (AAC often does) is measured
+  correctly instead of being clipped at 0 dBFS.
+
 ## 0.48.0
 
 - Detect Scene Cuts, as Resolve's, in the Timeline menu: choose video clips that hold several shots (an edited

@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Normalize Audio Levels**: `audio.peak_db` (its own Engine, s16 through a volume filter at -MEASURE_HEADROOM:
+  decoded floats go past full scale and s16 would clip them), `normalize_gains` (independent / relative, CLIP_DB),
+  `normalized` (volume + points shifted). Window `normalize_audio` (`_ask("normalize_audio")` -> {target, mode},
+  settings normalize_target / normalize_mode) on `run_job(label, work(eng, progress, stop), done)`: the generic
+  background job (own small Engine, inline when `sync`).
 - **Detect Scene Cuts**: `pr7ve/scenecuts.py` (no Qt): `read` (frames at SIZE through its own Engine), `score`
   (half histogram change, half pixel change), `find` (>= THRESHOLD and the highest within MIN_SHOT), `detect` -> source
   frames, `check` (file video clips, no retime, unlocked), `blade_at` (`Project.blade` on the clip's + linked tracks).

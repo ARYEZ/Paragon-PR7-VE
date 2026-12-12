@@ -637,6 +637,7 @@ class MainWindow(QMainWindow):
                   "link", True)
         self._act(m, "Link Clips", self.link_clips, "Ctrl+Alt+L", "linkclips")
         self._act(m, "Auto Align Clips (Based on Waveform)", self.auto_align, None, "autoalign")
+        self._act(m, "Normalize Audio Levels…", self.normalize_audio, None, "normalizeaudio")
         self._act(m, "Enable / Disable Clip", self.toggle_enabled, "D", "enableclip")
         colors = m.addMenu("Clip Color")
         for name in edits.CLIP_COLORS:
@@ -1345,6 +1346,103 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not ids:
             return self._say("info", "Choose the clips to link or unlink first.")
         self.edit(lambda p: edits.link_clips(p, ids), "Link clips")
+
+    def run_job(self, label: str, work, done):
+        """A long reading job on a thread: `work(engine, progress, stop)` gets its own small engine at the project's
+        rate (MLT: one thread per engine) and returns a result; `done(result)` runs in the window (None = stopped,
+        {"error": text} = an engine problem). Progress goes to the status line; asking again stops it. Inline when
+        `sync` (tests). Returns False when another job is still running."""
+        if getattr(self, "_job", None) is not None:
+            return False
+        fps = self.project.fps
+        stop = threading.Event()
+
+        def run(progress=None):
+            eng = mlt.Engine(64, 36, fps)
+            try:
+                return work(eng, progress, stop)
+            except Exception as e:                 # an engine problem: say it, never crash the window
+                return {"error": str(e)}
+            finally:
+                eng.close()
+
+        def finish(result):
+            self._job = None
+            self._sync()
+            done(result)
+
+        if self.sync:
+            self._job = (None, stop, label)
+            finish(run())
+            return True
+        bridge = _SceneBridge()
+        bridge.found.connect(lambda result, _g: finish(result), Qt.ConnectionType.QueuedConnection)
+        bridge.progress.connect(lambda k, n: self.status_left.setText(
+            f"{label} · {100 * k // max(1, n)}%"), Qt.ConnectionType.QueuedConnection)
+        th = threading.Thread(target=lambda: bridge.found.emit(run(bridge.progress.emit), 0), name="pr7ve-job",
+                              daemon=True)
+        self._job = (th, stop, label, bridge)
+        self.status_left.setText(label + "…")
+        th.start()
+        return True
+
+    def normalize_audio(self):
+        """Resolve's Normalize Audio Levels (sample peak): the chosen audio clips' sound is measured (the part each
+        shows, on a thread), then their volume set so the peaks reach the target: each its own, or relative = one
+        gain for all. One Undo step. Asked again while measuring: stop."""
+        if getattr(self, "_job", None) is not None:
+            self._job[1].set()
+            return
+        p = self.project
+        ids = []
+        for i in self._chosen_clips():
+            t, c = p.find(i)
+            m = p.media.get(c.media)
+            if t.kind == "audio" and m is not None and m.kind == "file" and m.audio and not t.locked:
+                ids.append(i)
+        if not ids:
+            return self._say("info", "Choose the audio clips to normalize first.")
+        a = self._ask("normalize_audio", len(ids))
+        if not a:
+            return
+        jobs = []
+        for i in ids:
+            c = p.find(i)[1]
+            jobs.append((i, p.media[c.media].path, c.src_in, c.src_out, repr(c)))
+
+        def work(eng, progress, stop):
+            total = sum(b - s + 1 for _i, _p, s, b, _r in jobs)
+            out, done = {}, 0
+            for i, path, s, b, _r in jobs:
+                step = (lambda k, n, d=done: progress(d + k, total)) if progress else None
+                got = audio.peak_db(eng, path, s, b, step, stop)
+                if got is None:
+                    return None
+                out[i] = got
+                done += b - s + 1
+            return out
+
+        def done(got):
+            if got is None:
+                return
+            if "error" in got:
+                return self._say("warning", "Normalize Audio Levels couldn't read the sound: " + got["error"])
+            states = {i: r for i, _p, _s, _b, r in jobs}
+            got = {i: v for i, v in got.items() if self._clip_state(i) == states[i]}   # edited meanwhile: left alone
+            gains = audio.normalize_gains({i: v[0] for i, v in got.items()}, a["target"], a["mode"])
+            if not gains:
+                return self._say("info", "Those clips are silent: there's nothing to normalize.")
+
+            def apply(q):
+                for i, g in gains.items():
+                    q.set_props([i], **audio.normalized(q.find(i)[1], g, got[i][1]))
+            if self.edit(apply, "Normalize audio levels"):
+                held = [i for i, g in gains.items() if g in audio.CLIP_DB]
+                n = len(gains)
+                self._say("info", f"Normalized {n} clip{'s' if n != 1 else ''} to {a['target']:g} dBFS"
+                                  + (" (some couldn't go that far: the volume stops at +12 / -60 dB)." if held else "."))
+
+        self.run_job("MEASURING AUDIO LEVELS", work, done)
 
     def detect_scene_cuts(self):
         """Resolve's Timeline > Detect Scene Cuts: the chosen video clips (each from a file) are read on a thread
@@ -3682,6 +3780,34 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from .paste_dialog import PasteAttributesDialog
             d = PasteAttributesDialog(self, payload["name"], payload["video"], payload["audio"])
             return d.values() if d.exec() else None
+        if kind == "normalize_audio":               # Resolve's Normalize Audio Levels box
+            from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
+                                           QLabel)
+            d = QDialog(self)
+            d.setWindowTitle("Normalize Audio Levels")
+            form = QFormLayout(d)
+            form.addRow(QLabel("NORMALIZATION MODE"), QLabel("Sample Peak Program"))
+            target = QDoubleSpinBox()
+            target.setRange(-60.0, 0.0)
+            target.setDecimals(1)
+            target.setSuffix(" dBFS")
+            target.setValue(float(settings.get("normalize_target", audio.NORMALIZE_TARGET)))
+            form.addRow("TARGET LEVEL", target)
+            mode = QComboBox()
+            for key, name in audio.NORMALIZE_MODES.items():
+                mode.addItem(name, key)
+            mode.setCurrentIndex(max(0, mode.findData(settings.get("normalize_mode", "independent"))))
+            form.addRow("SET LEVEL", mode)
+            keys = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            keys.button(QDialogButtonBox.StandardButton.Ok).setText("NORMALIZE")
+            keys.accepted.connect(d.accept)
+            keys.rejected.connect(d.reject)
+            form.addRow(keys)
+            if not d.exec():
+                return None
+            settings.set("normalize_target", target.value())
+            settings.set("normalize_mode", mode.currentData())
+            return {"target": target.value(), "mode": mode.currentData()}
         if kind == "transition_duration":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getInt(self, "Change duration", "FRAMES", int(payload), 2, 100000)

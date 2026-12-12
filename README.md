@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **NORMALIZE AUDIO LEVELS**: set chosen clips' peaks to a target level, each on its own or keeping their balance.
 - **DETECT SCENE CUTS**: blades a clip wherever its picture changes shot.
 - **BYPASS COLOR GRADES** (Shift+D): the viewer without any grade; renders keep them.
 - **AUTO ALIGN CLIPS**: line a separately recorded sound up with the camera by its waveform.

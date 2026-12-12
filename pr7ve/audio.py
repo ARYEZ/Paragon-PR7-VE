@@ -236,3 +236,60 @@ def normalize_gain(measured: float | None, target: float, fader: float) -> float
         return None
     return max(-60.0, min(12.0, fader + (target - measured)))
 
+
+
+# ---------------------------------------------------------------------- Normalize Audio Levels (clips)
+NORMALIZE_TARGET = -9.0             # dBFS: Resolve's default sample peak target
+NORMALIZE_MODES = {"independent": "Independent", "relative": "Relative"}
+CLIP_DB = (-60.0, 12.0)             # the clip volume's range (the AUDIO page's drag, the inspector)
+MEASURE_HEADROOM = 24.0             # dB: decoders give floats past full scale (AAC: +3 dB and more), and 16-bit
+#                                     samples would clip them at 0 dBFS, so the sound is read this much quieter
+
+
+def peak_db(engine, path: str, first: int, last: int, progress=None, stop=None):
+    """(the loudest sample of a file's sound in frames first..last in dBFS (-inf when silent), the frame it's in,
+    counted from `first`); None when stopped."""
+    import array
+    src = engine.media(path)
+    try:
+        src["video_index"] = -1
+        src.attach(engine.filter("volume", level=f"{-MEASURE_HEADROOM:g}"))
+        top, at = 0, 0
+        for n in range(first, last + 1):
+            if stop is not None and stop.is_set():
+                return None
+            data = array.array("h", src.sound(n, frequency=48000, channels=2).s16)
+            here = max((abs(x) for x in data), default=0)
+            if here > top:
+                top, at = here, n - first
+            if progress is not None:
+                progress(n - first + 1, last - first + 1)
+        return (db(top / 32768) + MEASURE_HEADROOM if top else -math.inf), at
+    finally:
+        src.close()
+
+
+def normalize_gains(peaks: dict, target: float = NORMALIZE_TARGET, mode: str = "independent") -> dict:
+    """{clip id: peak dBFS} -> {clip id: clip volume in dB} so the peaks reach `target`: each clip its own
+    ("independent") or one gain for all, the loudest reaching it ("relative"). Silent clips are left out; volumes are
+    held to CLIP_DB."""
+    heard = {i: p for i, p in peaks.items() if p is not None and p > -math.inf}
+    if not heard:
+        return {}
+    if mode == "relative":
+        gain = target - max(heard.values())
+        wanted = {i: gain for i in heard}
+    else:
+        wanted = {i: target - p for i, p in heard.items()}
+    return {i: round(max(CLIP_DB[0], min(CLIP_DB[1], g)), 2) for i, g in wanted.items()}
+
+
+def normalized(clip, gain: float, at: int = 0) -> dict:
+    """A clip's props with `gain` as its level. Its volume points (which replace the volume) move together so the
+    line's level at frame `at` (where the peak is) becomes `gain`, keeping its shape."""
+    out = {"volume": gain}
+    pts = clip.get("points") or ()
+    if pts:
+        delta = gain - base_db(clip, at)
+        out["points"] = tuple((f, round(max(CLIP_DB[0], min(CLIP_DB[1], v + delta)), 2)) for f, v in pts)
+    return out
