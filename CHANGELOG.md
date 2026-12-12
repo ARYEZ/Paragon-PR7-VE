@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.63.0
+
+- Clip markers, as in Resolve: M with clips chosen under the playhead marks the clips instead of the timeline. A clip
+  marker belongs to the clip's source, so it moves with the clip, hides when trimmed away (and returns with Undo),
+  stays on the right half after a blade and goes along with copies. It shows as a small flag in the clip's name bar;
+  M on it opens the marker dialog (name, note, colour, delete). Shift+Up / Shift+Down stop at clip markers too. With
+  no clip chosen, M marks the timeline as before.
+
 ## 0.62.0
 
 - Position Lock (Timeline menu), as in Resolve: while it's on, clips already on the timeline can't be moved, trimmed,

@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, Q
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import multicam, render_place, scenecuts, subclips, tcentry
+from . import clipmarkers, multicam, render_place, scenecuts, subclips, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -2277,8 +2277,19 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
 
     # ================================================================ markers (markers.py)
     def add_marker(self):
-        """M: a marker at the playhead in the last colour used; M on a marker opens it (Resolve's)."""
+        """M: a marker at the playhead in the last colour used; M on a marker opens it (Resolve's). With clips chosen
+        under the playhead the marker goes on those clips (clip markers travel with the clip), else on the timeline."""
         at = self.player.position
+        under = [i for i in self._chosen_clips()
+                 if (f := self.project.find(i)) is not None and f[1].start <= at < f[1].end]
+        if self.viewing == "timeline" and under:
+            marked = next((i for i in under if clipmarkers.at(self.project.find(i)[1], at) is not None), None)
+            if marked is not None:
+                self.edit_clip_marker(marked, at)
+                return
+            colour = settings.get("marker_color", markers.DEFAULT_COLOR)
+            self.edit(lambda p: clipmarkers.add(p, under, at, color=colour), "Add clip marker")
+            return
         if at in self.project.markers:
             self.edit_marker(at)
             return
@@ -2298,6 +2309,21 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             settings.set("marker_color", answer["color"])
             self.edit(lambda p: markers.update(p, frame, **answer), "Marker")
 
+    def edit_clip_marker(self, clip_id: str, frame: int):
+        """The marker dialog for a clip marker (the same as a timeline marker's); delete removes it from the clip."""
+        found = self.project.find(clip_id)
+        m = None if found is None else clipmarkers.at(found[1], frame)
+        if m is None:
+            return
+        self.seek(frame)
+        answer = self._ask("marker", {"marker": m, "where": timecode(frame, self.project.rate),
+                                      "rate": self.project.rate, "clip": True})
+        if answer == "delete":
+            self.edit(lambda p: clipmarkers.delete(p, clip_id, frame), "Delete clip marker")
+        elif answer:
+            settings.set("marker_color", answer["color"])
+            self.edit(lambda p: clipmarkers.update(p, clip_id, frame, **answer), "Clip marker")
+
     def marker_menu(self, frame: int, where=None):
         m = markers.of(self.project, frame)
         if m is None:
@@ -2314,8 +2340,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.delete_all_markers()
 
     def jump_marker(self, direction: int):
-        """Shift+Up / Shift+Down: the previous / next marker."""
-        f = markers.near(self.project, self.player.position, direction)
+        """Shift+Up / Shift+Down: the previous / next marker, timeline or clip marker."""
+        here = self.player.position
+        frames = sorted(set(self.project.markers) | set(clipmarkers.all_frames(self.project)))
+        f = next((x for x in frames if x > here), None) if direction > 0 else \
+            next((x for x in reversed(frames) if x < here), None)
         if f is not None:
             self.seek(f)
 

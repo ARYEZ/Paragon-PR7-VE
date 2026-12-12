@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Clip markers**: `pr7ve/clipmarkers.py` (no Qt): `props["markers"]` = [{frame (the clip's SOURCE frame), name,
+  note, color, frames}] so every edit carries them; `shown(clip)` -> (timeline frame, marker) inside src_in..src_out,
+  `at`, `add(p, ids, frame)` (EditError when none is under it), `update`, `delete`, `all_frames`. Window `add_marker`
+  (chosen clips under the playhead -> clip markers; M on one -> `edit_clip_marker`, `_ask("marker")` with "clip": True),
+  `jump_marker` merges both kinds; timeline `_clip_markers` (flag in the name bar). tests/test_clip_markers.py.
 - **Position Lock**: `MainWindow.position_lock` (class default False; Timeline menu "poslock", `set_position_lock`);
   `edit` compares `_placements()` (id -> track, start, src In / Out of the open timeline) before and after and raises
   EditError when an existing clip moved, changed range or went (new clips and property edits pass). Any edit that

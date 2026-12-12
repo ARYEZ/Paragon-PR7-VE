@@ -1153,6 +1153,29 @@ class TimelineView(QWidget):
         p.drawText(box, Qt.AlignmentFlag.AlignVCenter,
                    p.fontMetrics().elidedText(words, Qt.TextElideMode.ElideRight, int(max(0.0, box.width()))))
 
+    def _clip_markers(self, p, c, r):
+        """Clip markers: a small flag in the name bar in the marker's colour, a line down the clip under it."""
+        from . import clipmarkers
+        for frame, m in clipmarkers.shown(c):
+            x = self.x_of(frame)
+            if not r.left() - 1 <= x <= r.right() + 1:
+                continue
+            colour = QColor(markers.COLORS.get(m["color"], markers.COLORS[markers.DEFAULT_COLOR]))
+            line = QColor(colour)
+            line.setAlpha(150)
+            p.setPen(QPen(line, 1))
+            p.drawLine(QPointF(x, r.top() + NAME_H), QPointF(x, r.bottom()))
+            flag = QPainterPath()
+            flag.moveTo(x - 4, r.top() + 2)
+            flag.lineTo(x + 4, r.top() + 2)
+            flag.lineTo(x + 4, r.top() + NAME_H - 6)
+            flag.lineTo(x, r.top() + NAME_H - 2)
+            flag.lineTo(x - 4, r.top() + NAME_H - 6)
+            flag.closeSubpath()
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(colour)
+            p.drawPath(flag)
+
     def _clip(self, p, t, c, r, ghost=False, lifted=False):
         m = self.project.media[c.media]
         p.save()
@@ -1234,6 +1257,7 @@ class TimelineView(QWidget):
             segs = speed.clip_segments(c)
             name += "  ·  " + (speed.label(segs[0][2]) if len(segs) == 1 else "RETIMED")
         p.drawText(QRectF(r.left() + 6, r.top(), r.width() - 8, NAME_H), Qt.AlignmentFlag.AlignVCenter, name)
+        self._clip_markers(p, c, r)
         if c.id in self.retime_ids:
             self._speed_bar(p, t, c, r)
         p.restore()
