@@ -273,6 +273,8 @@ class Viewer(QWidget):
     window_begin = Signal()                  # the COLOR page's power window: a drag starts (one Undo step)
     window_moved = Signal(int, float, float) # ... (-1 = the window, n = polygon point n) by frame fractions since the press
     picked = Signal(float, float)            # the qualifier's picker: a click while `picking`, as frame fractions
+    zoom_changed = Signal(object)            # Resolve's viewer zoom: None = fit, else 1.0 = one project pixel a screen pixel
+    ZOOMS = (0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0)
 
     def __init__(self, aspect: float = 16 / 9):
         super().__init__()
@@ -290,7 +292,60 @@ class Viewer(QWidget):
         self._press = None
         self.drag_data = None                # callable(part) -> QMimeData | None: the source viewer's picture drags out
         self._drag_from = None
+        self.zoom = None                     # None = fit the panel; else project pixels to screen (device) pixels
+        self.pan = QPointF(0, 0)             # the picture's centre off the panel's centre (zoomed), logical pixels
+        self._pan_from = None
         self.setMinimumSize(320, 180)
+
+    # ------------------------------------------------------------------ zoom (Resolve's viewer zoom menu, Ctrl+wheel)
+    def fit_zoom(self) -> float:
+        """The zoom that fitting the panel works out at (for the steps from Fit)."""
+        w = min(self.width(), self.height() * self.aspect)
+        return w * self.devicePixelRatioF() / max(1, self.project_size[0])
+
+    def set_zoom(self, zoom, about: QPointF | None = None):
+        """Zoom to `zoom` (None = fit), keeping the picture point under `about` (a panel position) where it is."""
+        if zoom is not None:
+            zoom = max(self.ZOOMS[0], min(self.ZOOMS[-1], float(zoom)))
+        old = self.picture_rect()
+        frac = None
+        if about is not None and old.width() > 0:
+            frac = ((about.x() - old.left()) / old.width(), (about.y() - old.top()) / old.height())
+        self.zoom = zoom
+        if zoom is None:
+            self.pan = QPointF(0, 0)
+        elif frac is not None:
+            r = self.picture_rect(pan=QPointF(0, 0))
+            self.pan = QPointF(about.x() - (r.left() + frac[0] * r.width()),
+                               about.y() - (r.top() + frac[1] * r.height()))
+        self._clamp_pan()
+        self._emit_size()
+        self.update()
+        self.zoom_changed.emit(zoom)
+
+    def step_zoom(self, steps: int, about: QPointF | None = None):
+        here = self.zoom if self.zoom is not None else self.fit_zoom()
+        if steps > 0:
+            bigger = [z for z in self.ZOOMS if z > here * 1.001]
+            self.set_zoom(bigger[0] if bigger else self.ZOOMS[-1], about)
+        elif steps < 0:
+            smaller = [z for z in self.ZOOMS if z < here * 0.999]
+            self.set_zoom(smaller[-1] if smaller else self.ZOOMS[0], about)
+
+    def _clamp_pan(self):
+        """A picture bigger than the panel can't be dragged past its edges; a smaller one stays centred."""
+        if self.zoom is None:
+            return
+        r = self.picture_rect(pan=QPointF(0, 0))
+        mx, my = max(0.0, (r.width() - self.width()) / 2), max(0.0, (r.height() - self.height()) / 2)
+        self.pan = QPointF(max(-mx, min(mx, self.pan.x())), max(-my, min(my, self.pan.y())))
+
+    def wheelEvent(self, e):
+        if e.modifiers() & Qt.KeyboardModifier.ControlModifier and e.angleDelta().y():
+            self.step_zoom(1 if e.angleDelta().y() > 0 else -1, e.position())
+            e.accept()
+            return
+        super().wheelEvent(e)
 
     def set_path(self, points=None, knots=(), current=0, project_size=(1920, 1080), key_index=False, key_count=0):
         """The selected clip's motion path (Resolve's): `points` = its centre on every frame from the first position key
@@ -348,6 +403,10 @@ class Viewer(QWidget):
                       self.box.height() * k)
 
     def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.MiddleButton and self.zoom is not None:   # Resolve: middle drag pans
+            self._pan_from = (e.position(), QPointF(self.pan))
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            return
         if self.picking and e.button() == Qt.MouseButton.LeftButton:
             r = self.picture_rect()
             if r.contains(e.position()):
@@ -368,6 +427,12 @@ class Viewer(QWidget):
             self._drag_from = e.position()
 
     def mouseMoveEvent(self, e):
+        if self._pan_from is not None:
+            at, pan = self._pan_from
+            self.pan = pan + (e.position() - at)
+            self._clamp_pan()
+            self.update()
+            return
         if self._window_press is not None:
             which, at = self._window_press
             r = self.picture_rect()
@@ -385,6 +450,10 @@ class Viewer(QWidget):
             self.box_moved.emit(d.x() * k, d.y() * k)
 
     def mouseReleaseEvent(self, e):
+        if self._pan_from is not None:
+            self._pan_from = None
+            self.unsetCursor()
+            return
         self._drag_from = None
         if self._window_press is not None:
             self._window_press = None
@@ -393,9 +462,14 @@ class Viewer(QWidget):
             self._press = None
             self.unsetCursor()
 
-    def picture_rect(self) -> QRectF:
-        w = min(self.width(), self.height() * self.aspect)
-        return QRectF((self.width() - w) / 2, (self.height() - w / self.aspect) / 2, w, w / self.aspect)
+    def picture_rect(self, pan: QPointF | None = None) -> QRectF:
+        if self.zoom is None:
+            w = min(self.width(), self.height() * self.aspect)
+            return QRectF((self.width() - w) / 2, (self.height() - w / self.aspect) / 2, w, w / self.aspect)
+        pan = self.pan if pan is None else pan
+        w = self.project_size[0] * self.zoom / self.devicePixelRatioF()
+        h = w / self.aspect
+        return QRectF((self.width() - w) / 2 + pan.x(), (self.height() - h) / 2 + pan.y(), w, h)
 
     def set_image(self, img: QImage):
         self.image = img
@@ -410,9 +484,13 @@ class Viewer(QWidget):
     def _emit_size(self):
         r = self.picture_rect()
         dpr = self.devicePixelRatioF()
-        self.resized.emit(int(r.width() * dpr), int(r.height() * dpr))
+        w, h = r.width() * dpr, r.height() * dpr
+        if self.zoom is not None and w > self.project_size[0]:   # zoomed past 100 %: the project's own pixels, scaled up
+            w, h = self.project_size[0], self.project_size[0] / self.aspect
+        self.resized.emit(int(w), int(h))
 
     def resizeEvent(self, e):
+        self._clamp_pan()
         self._emit_size()
         super().resizeEvent(e)
 

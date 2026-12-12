@@ -17,7 +17,7 @@ import threading
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtGui import QColor, QImage
-from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
+from PySide6.QtWidgets import (QColorDialog, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
@@ -342,11 +342,22 @@ class MainWindow(QMainWindow):
         self.viewer_head = row
         self.viewer_info = dim()
         row.addWidget(self.viewer_info)
+        row.addSpacing(8)
+        self.zoom_combo = QComboBox()                   # Resolve's viewer zoom menu (Ctrl+wheel, middle drag pans)
+        self.zoom_combo.setObjectName("viewerzoom")
+        self.zoom_combo.addItem("FIT", None)
+        for z in Viewer.ZOOMS:
+            self.zoom_combo.addItem(f"{round(z * 100)}%", z)
+        self.zoom_combo.setToolTip("Viewer zoom (Ctrl+scroll in the viewer; drag with the middle button to move)")
+        self.zoom_combo.activated.connect(lambda i: self.viewer.set_zoom(self.zoom_combo.itemData(i)))
+        row.addWidget(self.zoom_combo)
         v.addLayout(row)
         self.cinema = None                            # the Cinema Viewer window while it's open
         self.viewer = Viewer()
         self.viewer.drag_data = lambda part: self.source_mime(part)
         self.viewer.resized.connect(self._viewer_resized)
+        self.viewer.zoom_changed.connect(
+            lambda z: self.zoom_combo.setCurrentIndex(max(0, self.zoom_combo.findData(z)) if z is not None else 0))
         self.viewer.box_begin.connect(self._box_begin)
         self.viewer.box_moved.connect(self._box_moved)
         pair = QHBoxLayout()
@@ -978,6 +989,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.engine = mlt.Engine(p.width, p.height, p.fps)
         self.player.fps = p.rate
         if hasattr(self, "viewer"):
+            self.viewer.project_size = (p.width, p.height)
             self.viewer.set_aspect(p.width / p.height)    # a vertical or square project: a vertical / square viewer
         self.analyser = Analyser(p.width, p.height, p.fps) if not self.analyser.sync else self.analyser
         self.analyser.changed = lambda _id: (self.pool.view.viewport().update(), self.tl.update())

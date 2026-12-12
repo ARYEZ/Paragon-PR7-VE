@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.88.0
+
+- Viewer zoom, as Resolve: a zoom menu over the viewer (FIT, 10 % to 400 %), Ctrl+scroll in the viewer zooms in and
+  out about the pointer (the part of the picture under it stays put), and dragging with the middle mouse button moves
+  the zoomed picture (never past its edges). At 100 % one project pixel is one screen pixel; past it the project's
+  own pixels are scaled up, so zooming never asks the engine for more than the project's size.
+
 ## 0.87.0
 
 - DELIVER renders Individual clips, as Resolve (Render: Single clip / Individual clips): a file per clip of the
