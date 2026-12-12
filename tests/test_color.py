@@ -79,11 +79,11 @@ def test_the_page_shows_the_timeline_clips(win):
     s = win.color.strip
     assert [it[2] for it in s.items] == ["bands.mp4", "red.mp4"] and s.current == win.project.track("v1").clips[0].id
     assert [it[3] for it in s.items] == [False, False]
-    assert win.status_left.text() == "CLIP 01 OF 02 · 0 GRADED"
+    assert win.status_left.text() == "CLIP 01 OF 02 · NODE 01 OF 01 · 0 GRADED"
     assert win.status_right.text() == "COPY GRADE · CTRL+C / CTRL+V"
     QTest.mouseClick(s, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(160 + 80, 40))
     assert win.player.position == 100 and win.color.current().media == "m2"       # the playhead goes to the clip
-    assert win.status_left.text() == "CLIP 02 OF 02 · 0 GRADED"
+    assert win.status_left.text() == "CLIP 02 OF 02 · NODE 01 OF 01 · 0 GRADED"
     win.acts["page_edit"].trigger()
     assert win.viewer.split is None and not win.color.split_key.isVisible()
 
@@ -183,7 +183,7 @@ def test_copy_paste_previous_and_reset(win):
     win.acts["paste"].trigger()                            # Ctrl+V
     red = win.project.track("v1").clips[1]
     assert tuple(red.get("gain")) == (1.2, 1.0, 0.8) and red.get("saturation") == 1.3
-    assert win.status_left.text() == "CLIP 02 OF 02 · 2 GRADED"
+    assert win.status_left.text() == "CLIP 02 OF 02 · NODE 01 OF 01 · 2 GRADED"
     win.acts["resetgrade"].trigger()                       # Shift+Home
     assert grade.neutral(grade.of(win.project.track("v1").clips[1]))
     win.acts["previousgrade"].trigger()                    # "=": the clip before's grade

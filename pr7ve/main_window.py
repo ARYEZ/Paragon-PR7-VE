@@ -196,6 +196,8 @@ class MainWindow(QMainWindow):
         self.player.metered.connect(self.audio.metered)
         self.viewer_head.insertWidget(self.viewer_head.count() - 1, self.color.split_key)
         self.color.split_key.hide()
+        self.viewer.window_begin.connect(self.color.window_begin)
+        self.viewer.window_moved.connect(self.color.window_drag)
         self._grade_timer = QTimer(self, singleShot=True, interval=REBUILD_MS)
         self._grade_timer.timeout.connect(self._rebuild)
         self.page = "EDIT"
@@ -685,6 +687,15 @@ class MainWindow(QMainWindow):
         self._act(m, "Apply Grade from One Clip Prior", lambda: self.page == "COLOR" and self.color.grade_from_previous(),
                   "=", "previousgrade")
         self._act(m, "Reset Grade", lambda: self.page == "COLOR" and self.color.reset(), "Shift+Home", "resetgrade")
+        m.addSeparator()
+        self._act(m, "Add Serial Node", lambda: self.page == "COLOR" and self.color.add_node(), "Alt+S", "addnode")
+        self._act(m, "Enable / Disable Current Node", lambda: self.page == "COLOR" and self.color.toggle_node(),
+                  "Ctrl+D", "togglenode")
+        self._act(m, "Delete Current Node", lambda: self.page == "COLOR" and self.color.delete_node(), None,
+                  "deletenode")
+        self._act(m, "Previous Node", lambda: self.page == "COLOR" and self.color.step_node(-1), "Alt+;",
+                  "prevnode")
+        self._act(m, "Next Node", lambda: self.page == "COLOR" and self.color.step_node(1), "Alt+'", "nextnode")
         m.addSeparator()
         self._act(m, "Split Before / After", lambda: self.page == "COLOR" and self.color.split_key.toggle(),
                   "Shift+W", "split_view")
@@ -2984,6 +2995,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.color.split_key.setVisible(name == "COLOR")
         if name != "COLOR":
             self.viewer.split = None
+            self.viewer.set_window(None)
             self.color.drop_before()
         else:
             self.color.fill()
@@ -3091,6 +3103,18 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if kind == "media_paths":
             return QFileDialog.getOpenFileNames(self, "Import media", settings.get("media_folder", folder),
                                                 MEDIA_FILTER)[0]
+        if kind == "node_menu":                      # the node graph's right-click (payload: the node's index)
+            from PySide6.QtGui import QCursor
+            from PySide6.QtWidgets import QMenu
+            menu = QMenu(self)
+            acts = {menu.addAction("ADD SERIAL NODE"): "add"}
+            t = menu.addAction("ENABLE / DISABLE NODE")
+            t.setEnabled(payload != 0)
+            acts[t] = "toggle"
+            acts[menu.addAction("RESET NODE GRADE")] = "reset"
+            menu.addSeparator()
+            acts[menu.addAction("DELETE NODE")] = "delete"
+            return acts.get(menu.exec(QCursor.pos()))
         if kind == "key_menu":                       # (param, its ease, a global QPoint)
             from PySide6.QtWidgets import QMenu
             param, ease, where = payload

@@ -289,6 +289,17 @@ writes Python; explain the why.
   -> `show_multicam` (`multicam_view.AngleGrid` beside the viewer; its own small Engine `_mc_engine`, refreshed by
   `_shown`, throttled while playing; `_mc_drop` before files are let go), `new_multicam` (`_ask("multicam")`), `cut_angle`
   (Ctrl+1..9 both, Alt+1..9 picture), `flatten_multicam`; pool menu "multicam".
+- **Nodes / power windows**: `pr7ve/nodes.py` (no Qt, no MLT): node 01 = the clip's GRADE props + `props["window"]`,
+  more nodes in `props["nodes"]` ({grade, window, on, label}); `chain`, `active`, `simple` (one node, no window = the
+  old single lut3d), edits return props (`node_props`, `set_window`, `add_node`, `delete_node`, `toggle_node`,
+  `grade_props` / `reset_props` for copy / paste / reset; `edits.GROUPS["grade"]` has "window" and "nodes"). `mask`
+  (frame-height units), `map_file` (calibrated PGM for MLT's `shape` threshold path: LO / HI, mix < 100), `preview`
+  (numpy, the same blend), `outline`. build.py `grade_filters`: lut3d per active node, windowed ones inside
+  mask_start(shape) ... mask_apply(affine). Window: `color_page.NodeStrip`, the WINDOW palette (`shape_keys`,
+  `invert_key`, `window_scrubs`), `ColorPage.node` (every control reads / writes `nodes.node_grade` /
+  `node_props`), `show_outline` -> `Viewer.set_window` (cleared off COLOR), `Viewer.window_begin` / `window_moved` ->
+  `ColorPage.window_begin` / `window_drag` (-1 = the window, n = a polygon point); `_ask("node_menu")`; keys addnode
+  Alt+S, togglenode Ctrl+D, prevnode Alt+;, nextnode Alt+'.
 - **Files held open (Windows)**: `MainWindow._release_files` closes the build, sources, source viewer and COLOR's
   before frame; `_load_project` calls it for the old project and Media Management before a move (then `_repath` or
   `_rebuild` opens them again). Tests move media folders only while the project is closed (`move_shoot`).

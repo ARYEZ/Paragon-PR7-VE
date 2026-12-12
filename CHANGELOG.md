@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.32.0
+
+Resolve's COLOR page nodes and power windows.
+
+- **NODES** (top right of the COLOR page): a clip's grade is now a chain of serial nodes, as in Resolve's node editor.
+  **+ SERIAL** or **Alt+S** adds a node after the current one; click a node to grade it (the wheels, scrubbed values,
+  curves and LUT show that node). Each node works on the picture the one before it made. **Ctrl+D** switches the
+  current node off and on again; **Alt+;** / **Alt+'** go to the previous / next node; right-click a node to add,
+  switch off, reset or delete it. A node with a grade has an orange dot, one with a window a ring.
+- **WINDOW** palette: give the current node a **Circle**, **Linear** (rectangle), **Polygon** or **Gradient** window,
+  and its correction only goes inside it (**INVERT**: only outside, for a vignette). PAN, TILT, WIDTH, HEIGHT, ROTATE
+  and SOFT are scrubbed like the other values. The window is drawn over the viewer: drag inside it to move it, drag a
+  polygon's corners to reshape it. Every drag is one Undo step.
+- The preview while you drag is worked out the same way the render does it, and the render reads it back the same:
+  windowed nodes use MLT's `mask_start` / `shape` / `mask_apply` with the window drawn as a soft map.
+- Copy / Paste Grade, Apply Grade from One Clip Prior, Reset Grade (Shift+Home) and Paste Attributes' Color grade now
+  carry every node and window. Clips graded before keep playing exactly as they did (one node, no window).
+- The status line names the node: "CLIP 02 OF 06 · NODE 02 OF 02 · 3 GRADED".
+
 ## 0.31.0
 
 Resolve's multicam editing.

@@ -20,7 +20,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialGradient
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget)
 
-from . import build, grade, settings, theme, widgets
+from . import build, grade, nodes, settings, theme, widgets
 from .player import to_image
 from .project import GRADE, EditError
 from .timeline_view import ORANGE, PEACH, font, timecode
@@ -225,10 +225,11 @@ class Scrub(QWidget):
     begin = Signal()
     change = Signal(str, float)
 
-    def __init__(self, key: str, label: str, low: float, high: float, per_px: float, fmt, to_shown=None):
+    def __init__(self, key: str, label: str, low: float, high: float, per_px: float, fmt, to_shown=None,
+                 default=None):
         super().__init__()
         self.key, self.label, self.low, self.high, self.per_px, self.fmt = key, label, low, high, per_px, fmt
-        self.default = GRADE[key]
+        self.default = GRADE[key] if default is None else default
         self.value = self.default
         self._x = None
         self.setFixedHeight(28)
@@ -492,6 +493,88 @@ class Scopes(QWidget):
 
 
 # ------------------------------------------------------------------------------------------------------ clip strip
+class NodeStrip(QWidget):
+    """Resolve's node graph, serial only: boxes 01, 02 ... joined left to right (wrapping onto more rows), the current
+    one outlined in the family gradient; a node that's off is dim, a graded one has an orange dot, one with a window
+    a ring. Click = choose, right-click = the node's menu."""
+
+    chosen = Signal(int)
+    menu = Signal(int)
+
+    BOX_W, BOX_H, GAP = 58, 40, 18
+
+    def __init__(self):
+        super().__init__()
+        self.items: list[tuple] = []        # (on, graded, has window)
+        self.current = 0
+        self.setMinimumHeight(self.BOX_H + 12)
+
+    def set_items(self, items, current):
+        self.items, self.current = list(items), current
+        self.setMinimumHeight(self._rows() * (self.BOX_H + 14) + 2)
+        self.update()
+
+    def _per_row(self) -> int:
+        return max(1, int((self.width() - 8 + self.GAP) // (self.BOX_W + self.GAP)))
+
+    def _rows(self) -> int:
+        return max(1, -(-len(self.items) // self._per_row()))
+
+    def box(self, i: int) -> QRectF:
+        per = self._per_row()
+        return QRectF(4 + (i % per) * (self.BOX_W + self.GAP), 6 + (i // per) * (self.BOX_H + 14),
+                      self.BOX_W, self.BOX_H)
+
+    def index_at(self, pos) -> int | None:
+        for i in range(len(self.items)):
+            if self.box(i).contains(pos):
+                return i
+        return None
+
+    def resizeEvent(self, e):
+        self.setMinimumHeight(self._rows() * (self.BOX_H + 14) + 2)
+        super().resizeEvent(e)
+
+    def mousePressEvent(self, e):
+        i = self.index_at(e.position())
+        if i is None:
+            return
+        self.chosen.emit(i)
+        if e.button() == Qt.MouseButton.RightButton:
+            self.menu.emit(i)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        for i, (on, done, windowed) in enumerate(self.items):
+            r = self.box(i)
+            if i + 1 < len(self.items):            # the link to the next node
+                n = self.box(i + 1)
+                p.setPen(QPen(QColor(theme.TEXT_DIM), 1.5))
+                if abs(n.top() - r.top()) < 1:
+                    p.drawLine(QPointF(r.right(), r.center().y()), QPointF(n.left(), n.center().y()))
+            p.setOpacity(1.0 if on else 0.35)
+            p.setPen(QPen(QColor("#3A3236"), 1))
+            p.setBrush(QColor("#1A1214"))
+            p.drawRoundedRect(r, 5, 5)
+            p.setPen(QColor("#FFFFFF"))
+            p.setFont(font(13, True))
+            p.drawText(r, Qt.AlignmentFlag.AlignCenter, f"{i + 1:02d}")
+            if done:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(ORANGE))
+                p.drawEllipse(QPointF(r.right() - 8, r.top() + 8), 3.5, 3.5)
+            if windowed:
+                p.setPen(QPen(QColor(PEACH), 1.4))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawEllipse(QPointF(r.left() + 9, r.top() + 9), 4.5, 4.5)
+            p.setOpacity(1.0)
+            if i == self.current:
+                p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2.5))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(r.adjusted(-1.5, -1.5, 1.5, 1.5), 6, 6)
+
+
 class ClipStrip(QWidget):
     """The timeline's video clips in order as thumbnails (graded), numbered, with their start, name and GRADED."""
 
@@ -561,6 +644,9 @@ class ColorPage(QWidget):
         super().__init__()
         self.win = win
         self.clip_id: str | None = None          # the current clip
+        self.node = 0                            # the current node (0 = node 01, the clip's own grade props)
+        self._tables: dict = {}                  # grade.table cache for the nodes' preview
+        self._window_at_press = None             # the window when a viewer drag started
         self.clipboard: dict | None = None       # Copy Grade
         self.preview: QImage | None = None       # the drag's preview (until the rebuild)
         self._before: build.Timeline | None = None
@@ -575,6 +661,7 @@ class ColorPage(QWidget):
         self.viewer_slot = QVBoxLayout()
         top.addLayout(self.viewer_slot, 5)
         top.addWidget(self._scopes_panel(), 3)
+        top.addWidget(self._nodes_panel(), 2)
         lay.addLayout(top, 10)
         strip = panel("strip")
         sv = QVBoxLayout(strip)
@@ -619,6 +706,70 @@ class ColorPage(QWidget):
         mode = settings.get("scope", "waveform")
         if mode in self.scope_keys:
             self.set_scope(mode)
+        return f
+
+    def _nodes_panel(self):
+        """Resolve's node editor (serial nodes) with the Window palette under it."""
+        f = panel("nodes")
+        v = QVBoxLayout(f)
+        v.setContentsMargins(12, 10, 12, 10)
+        row = QHBoxLayout()
+        row.addWidget(heading("Nodes"))
+        row.addStretch(1)
+        self.add_node_key = QPushButton("+ SERIAL")
+        self.add_node_key.setObjectName("tab")
+        self.add_node_key.setToolTip("Add a serial node after the current one (Alt+S)")
+        self.add_node_key.clicked.connect(self.add_node)
+        row.addWidget(self.add_node_key)
+        v.addLayout(row)
+        self.node_strip = NodeStrip()
+        self.node_strip.chosen.connect(self.choose_node)
+        self.node_strip.menu.connect(self.node_menu)
+        v.addWidget(self.node_strip)
+        v.addSpacing(4)
+        row = QHBoxLayout()
+        row.addWidget(heading("Window"))
+        row.addStretch(1)
+        self.invert_key = QPushButton("INVERT")
+        self.invert_key.setObjectName("tab")
+        self.invert_key.setCheckable(True)
+        self.invert_key.setToolTip("Correct outside the window instead of inside")
+        self.invert_key.clicked.connect(lambda on: self.set_window_value("invert", bool(on)))
+        row.addWidget(self.invert_key)
+        v.addLayout(row)
+        row = QHBoxLayout()
+        row.setSpacing(4)
+        self.shape_keys = {}
+        for shape, text in (("", "NONE"), *((k, n.upper()) for k, n in nodes.SHAPES.items())):
+            b = QPushButton(text)
+            b.setObjectName("tab")
+            b.setCheckable(True)
+            b.clicked.connect(lambda _c, s=shape: self.set_shape(s))
+            self.shape_keys[shape] = b
+            row.addWidget(b)
+        row.addStretch(1)
+        v.addLayout(row)
+        W = nodes.WINDOW
+        self.window_scrubs = {
+            "x": Scrub("x", "PAN", -0.5, 1.5, 0.002, lambda x: f"{x * 100:.1f}", default=W["x"]),
+            "y": Scrub("y", "TILT", -0.5, 1.5, 0.002, lambda x: f"{x * 100:.1f}", default=W["y"]),
+            "w": Scrub("w", "WIDTH", 0.005, 3, 0.002, lambda x: f"{x * 100:.1f}", default=W["w"]),
+            "h": Scrub("h", "HEIGHT", 0.005, 3, 0.002, lambda x: f"{x * 100:.1f}", default=W["h"]),
+            "angle": Scrub("angle", "ROTATE", -180, 180, 0.5, lambda x: f"{x:+.1f}°", default=W["angle"]),
+            "soft": Scrub("soft", "SOFT", 0, 1, 0.001, lambda x: f"{x * 100:.1f}", default=W["soft"]),
+        }
+        grid = QHBoxLayout()
+        cols = [QVBoxLayout(), QVBoxLayout()]
+        for i, s in enumerate(self.window_scrubs.values()):
+            s.setMinimumWidth(96)
+            s.begin.connect(self.win._knob_begin)
+            s.change.connect(self.set_window_value)
+            cols[i % 2].addWidget(s)
+        for c in cols:
+            grid.addLayout(c, 1)
+            grid.addSpacing(8)
+        v.addLayout(grid)
+        v.addStretch(1)
         return f
 
     def _primaries_panel(self):
@@ -740,7 +891,9 @@ class ColorPage(QWidget):
         self.fill()
 
     def controls_enabled(self, on: bool):
-        for w in (*self.wheels.values(), *self.scrubs.values(), self.curves, self.lut_combo, self.reset_key):
+        for w in (*self.wheels.values(), *self.scrubs.values(), self.curves, self.lut_combo, self.reset_key,
+                  self.add_node_key, self.node_strip, self.invert_key, *self.shape_keys.values(),
+                  *self.window_scrubs.values()):
             w.setEnabled(on)
 
     def fill(self):
@@ -748,13 +901,18 @@ class ColorPage(QWidget):
         clip = self.current()
         items = []
         for c in self.video_clips():
-            g = clip_grade(c)
-            done = not grade.neutral(g)
-            items.append((c, timecode(c.start, self.win.project.rate), self.win.project.media[c.media].name, done,
-                          self._thumb(c, g)))
+            items.append((c, timecode(c.start, self.win.project.rate), self.win.project.media[c.media].name,
+                          not nodes.neutral(c), self._thumb(c)))
         self.strip.set_items(items, clip.id if clip else None)
         self.controls_enabled(clip is not None)
-        g = clip_grade(clip) if clip else grade.normal({})
+        chain = nodes.chain(clip) if clip else [{"grade": grade.normal({}), "window": None, "on": True}]
+        if (clip.id if clip else None) != getattr(self, "_node_for", None):
+            self.node, self._node_for = 0, clip.id if clip else None
+        self.node = max(0, min(self.node, len(chain) - 1))
+        self.node_strip.set_items([(n["on"], not grade.neutral(n["grade"]), n["window"] is not None) for n in chain],
+                                  self.node)
+        g = chain[self.node]["grade"]
+        self._fill_window(chain[self.node]["window"])
         for k, w in self.wheels.items():
             w.set_value(g[k])
         for k, s in self.scrubs.items():
@@ -762,19 +920,186 @@ class ColorPage(QWidget):
         self.curves.set_points(g)
         self._fill_luts(g["lut"])
 
-    def _thumb(self, clip, g):
+    def _thumb(self, clip):
         base = self.win.analyser.thumbs.get(clip.media)
         if base is None or base.isNull():
             return None
-        if grade.neutral(g):
+        if nodes.neutral(clip):
             return base
-        k = (clip.media, grade.key(g))
+        k = (clip.media, repr(nodes.grade_props(clip)))
         if k not in self._thumbs:
-            try:
-                self._thumbs[k] = graded(base, grade.table(g))
-            except grade.CubeError:
-                self._thumbs[k] = base
+            self._thumbs[k] = self.through_nodes(base, clip)
         return self._thumbs[k]
+
+    def through_nodes(self, img: QImage, clip) -> QImage:
+        """A picture through the clip's nodes (the render's result, worked out in numpy for the preview)."""
+        a = as_array(img)
+        a[..., :3] = nodes.preview(a[..., :3].copy(), clip, self._tables)
+        return as_image(a)
+
+    # ------------------------------------------------------------------ nodes
+    def step_node(self, d: int):
+        clip = self.current()
+        if clip is not None:
+            self.choose_node(max(0, min(len(nodes.chain(clip)) - 1, self.node + d)))
+
+    def choose_node(self, index: int):
+        self.node = index
+        self.fill()
+        self.win._sync()
+
+    def _clip_edit(self, fn, label: str):
+        """An edit of the current clip's nodes as one Undo step (fn(clip) -> props)."""
+        clip = self.current()
+        if clip is None:
+            return False
+        try:
+            props = fn(clip)
+        except EditError as e:
+            self.win._say("warning", str(e))
+            return False
+        self.win.edit(lambda p: p.set_props([clip.id], **props), label)
+        return True
+
+    def add_node(self):
+        """Alt+S: a serial node after the current one, which becomes current."""
+        made = {}
+
+        def fn(clip):
+            props, made["index"] = nodes.add_node(clip, self.node)
+            return props
+        if self._clip_edit(fn, "Add serial node"):
+            self.node = made["index"]
+            self.fill()
+            self.win._sync()
+
+    def delete_node(self, index: int | None = None):
+        index = self.node if index is None else index
+        if self._clip_edit(lambda c: nodes.delete_node(c, index), "Delete node"):
+            self.node = max(0, index - 1)
+            self.fill()
+            self.win._sync()
+
+    def toggle_node(self, index: int | None = None):
+        """Ctrl+D: the current node off (passes the picture through) or on again."""
+        index = self.node if index is None else index
+        self._clip_edit(lambda c: nodes.toggle_node(c, index), "Enable / disable node")
+
+    def reset_node(self, index: int | None = None):
+        index = self.node if index is None else index
+        self._clip_edit(lambda c: {**nodes.node_props(c, index, **dict(GRADE)), **nodes.set_window(c, index, None)},
+                        "Reset node")
+
+    def node_menu(self, index: int):
+        what = self.win._ask("node_menu", index)
+        if what == "delete":
+            self.delete_node(index)
+        elif what == "toggle":
+            self.toggle_node(index)
+        elif what == "reset":
+            self.reset_node(index)
+        elif what == "add":
+            self.add_node()
+
+    # ------------------------------------------------------------------ the current node's window
+    def window(self):
+        clip = self.current()
+        return nodes.chain(clip)[self.node]["window"] if clip is not None else None
+
+    def _fill_window(self, w):
+        for s, b in self.shape_keys.items():
+            b.setChecked(s == (w["shape"] if w else ""))
+        self.invert_key.setChecked(bool(w and w["invert"]))
+        self.invert_key.setEnabled(w is not None and self.current() is not None)
+        shown = w or nodes.WINDOW
+        for k, s in self.window_scrubs.items():
+            s.set_value(shown[k])
+            s.setEnabled(w is not None and self.current() is not None
+                         and not (w["shape"] == "polygon" and k in ("w", "h", "angle"))
+                         and not (w["shape"] == "gradient" and k in ("w", "h")))
+        self.show_outline()
+
+    def set_shape(self, shape: str):
+        """A Window palette key: the node's window takes this shape (NONE takes it away); its place is kept."""
+        clip = self.current()
+        if clip is None:
+            return
+        old = self.window()
+        if not shape:
+            new = None
+        elif old is None:
+            new = {**nodes.WINDOW, "shape": shape}
+        else:
+            new = {**old, "shape": shape}
+            if shape == "polygon":
+                cx, cy, hw, hh = old["x"], old["y"], old["w"] / 2, old["h"] / 2
+                new["points"] = ((cx - hw, cy - hh), (cx + hw, cy - hh), (cx + hw, cy + hh), (cx - hw, cy + hh))
+        if new is not None and shape == "polygon" and old is None:
+            new["points"] = nodes.POLYGON
+        index = self.node
+        self._clip_edit(lambda c: nodes.set_window(c, index, new), "Window")
+
+    def _put_window(self, new):
+        """A drag's change: stored now (one Undo step from its begin), previewed, rebuilt later."""
+        clip = self.current()
+        if clip is None:
+            return
+        try:
+            self.win.project.set_props([clip.id], **nodes.set_window(clip, self.node, new))
+        except EditError as e:
+            self.win._say("warning", str(e))
+            return
+        self._fill_window(nodes.window_of(new))
+        self.show_preview(clip)
+        self.win._grade_timer.start()
+
+    def set_window_value(self, key: str, value):
+        w = self.window()
+        if w is None:
+            return
+        if key == "invert":
+            index = self.node
+            self._clip_edit(lambda c: nodes.set_window(c, index, {**w, "invert": value}), "Invert window")
+            return
+        new = dict(w)
+        if w["shape"] == "polygon" and key in ("x", "y"):       # the polygon's centre moves its points
+            d = value - w[key]
+            k = 0 if key == "x" else 1
+            new["points"] = tuple(tuple(c + d if j == k else c for j, c in enumerate(pt)) for pt in w["points"])
+        new[key] = value
+        self._put_window(new)
+
+    def show_outline(self):
+        """The current node's window drawn over the viewer (COLOR page only)."""
+        v = self.win.viewer
+        w = self.window() if self.win.page == "COLOR" else None
+        if w is None:
+            v.set_window(None)
+            return
+        pw, ph = self.win.project.width, self.win.project.height
+        pts = nodes.outline(w, pw, ph)
+        v.set_window(pts, closed=w["shape"] != "gradient",
+                     handles=list(w["points"]) if w["shape"] == "polygon" else [], centre=(w["x"], w["y"]))
+
+    def window_begin(self):
+        self.win._knob_begin()
+        self._window_at_press = self.window()
+
+    def window_drag(self, index: int, dx: float, dy: float):
+        """A drag on the viewer, in frame fractions since the press: index -1 moves the window, n a polygon point."""
+        w = self._window_at_press
+        if w is None:
+            return
+        new = dict(w)
+        if index < 0:
+            new["x"], new["y"] = w["x"] + dx, w["y"] + dy
+            new["points"] = tuple((x + dx, y + dy) for x, y in w["points"])
+        else:
+            pts = list(w["points"])
+            x, y = pts[index]
+            pts[index] = (x + dx, y + dy)
+            new["points"] = tuple(pts)
+        self._put_window(new)
 
     def _fill_luts(self, current: str):
         recent = [x for x in settings.get_list("luts") if x]
@@ -806,7 +1131,8 @@ class ColorPage(QWidget):
             settings.set("luts", recent[:RECENT_LUTS])
         clip = self.current()
         if clip is not None:
-            self.win.edit(lambda p: p.set_props([clip.id], lut=path or ""), "LUT")
+            index = self.node
+            self._clip_edit(lambda c: nodes.node_props(c, index, lut=path or ""), "LUT")
 
     # ------------------------------------------------------------------ changing the grade
     def set_value(self, key: str, value):
@@ -815,7 +1141,7 @@ class ColorPage(QWidget):
         if clip is None:
             return
         try:
-            self.win.project.set_props([clip.id], **{key: value})
+            self.win.project.set_props([clip.id], **nodes.node_props(clip, self.node, **{key: value}))
         except EditError as e:
             self.win._say("warning", str(e))
             return
@@ -826,11 +1152,7 @@ class ColorPage(QWidget):
         before = self.before_image()
         if before is None or before.isNull():
             return
-        try:
-            tbl = grade.table(clip_grade(clip))
-        except grade.CubeError:
-            tbl = grade.table({**clip_grade(clip), "lut": ""})
-        self.preview = graded(before, tbl)
+        self.preview = self.through_nodes(before, clip)
         self.win.viewer.set_image(self.compose(self.preview, before))
         self.scopes.set_image(self.preview)
 
@@ -895,7 +1217,7 @@ class ColorPage(QWidget):
     def copy_grade(self):
         clip = self.current()
         if clip is not None:
-            self.clipboard = {k: clip.get(k) for k in GRADE}
+            self.clipboard = nodes.grade_props(clip)
 
     def paste_grade(self, clip_ids=None):
         clip = self.current()
@@ -912,18 +1234,21 @@ class ColorPage(QWidget):
         if clip is None or clip not in clips or clips.index(clip) == 0:
             return
         prev = clips[clips.index(clip) - 1]
-        data = {k: prev.get(k) for k in GRADE}
+        data = nodes.grade_props(prev)
         self.win.edit(lambda p: p.set_props([clip.id], **data), "Grade from previous clip")
 
     def reset(self):
         clip = self.current()
         if clip is not None:
-            self.win.edit(lambda p: p.set_props([clip.id], **dict(GRADE)), "Reset grade")
+            self.node = 0
+            self.win.edit(lambda p: p.set_props([clip.id], **nodes.reset_props()), "Reset grade")
 
     def status(self) -> str:
         clips = self.video_clips()
         clip = self.current()
-        done = sum(1 for c in clips if not grade.neutral(clip_grade(c)))
+        done = sum(1 for c in clips if not nodes.neutral(c))
         if clip is None:
             return f"NO CLIP UNDER THE PLAYHEAD · {done} GRADED"
-        return f"CLIP {clips.index(clip) + 1:02d} OF {len(clips):02d} · {done} GRADED"
+        count = len(nodes.chain(clip))
+        return (f"CLIP {clips.index(clip) + 1:02d} OF {len(clips):02d} · NODE {self.node + 1:02d} OF {count:02d} · "
+                f"{done} GRADED")

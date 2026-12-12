@@ -81,6 +81,8 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   Color marks them in one of the family's colours.
 - **FIT TO FILL / RIPPLE OVERWRITE**: Shift+F11 speeds the source's In..Out to fill the timeline's; Shift+F10 replaces
   a clip and moves everything after it.
+- **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
+  optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
 - **DESTINATION TRACKS**: click a track's name in its head to make it where F9 ... F12 edit; click the destination
   again to leave its picture or sound out.
 - **POWER BINS**: File > New Power Bin… makes a bin every project shows (stock footage, music, logos). Add media from

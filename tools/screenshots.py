@@ -509,6 +509,38 @@ w.show_multicam(False)
 while len(w.history.undo_stack) > _steps:
     w.undo()
 
+# NODES: a clip with a warm node 01 and a node 02 that takes colour out around a soft circle (a vignette)
+_steps = len(w.history.undo_stack)
+w.show_page("COLOR")
+c = w.color
+if c.split_key.isChecked():
+    c.split_key.click()
+_clip = c.video_clips()[4]
+c.choose(_clip.id)
+c.set_value("gain", (1.1, 1.0, 0.92))
+w.acts["addnode"].trigger()
+c.set_value("saturation", 0.25)
+c.set_value("lift", (-0.04, -0.04, -0.04))
+c.set_shape("circle")
+c.window_begin()
+c.set_window_value("w", 0.62)
+c.set_window_value("h", 0.7)
+c.set_window_value("soft", 0.18)
+c.invert_key.click()
+w._grade_timer.stop()
+w._rebuild()
+app.processEvents()
+w.grab().save(str(out / "20_nodes.png"))
+theme.set_finish("aurora")
+w.restyle()
+app.processEvents()
+w.grab().save(str(out / "20_nodes_aurora.png"))
+theme.set_finish("obsidian")
+w.restyle()
+while len(w.history.undo_stack) > _steps:
+    w.undo()
+w.show_page("EDIT")
+
 # DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
 d = w.deliver

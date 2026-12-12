@@ -18,7 +18,7 @@ import threading
 import time
 
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPolygonF
 from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 from PySide6.QtWidgets import QApplication, QPushButton, QWidget
 
@@ -230,6 +230,8 @@ class Viewer(QWidget):
     resized = Signal(int, int)
     box_begin = Signal()                     # a drag of the title's box starts (one Undo step)
     box_moved = Signal(float, float)         # ... and moves: by so many project pixels (right, down) since the press
+    window_begin = Signal()                  # the COLOR page's power window: a drag starts (one Undo step)
+    window_moved = Signal(int, float, float) # ... (-1 = the window, n = polygon point n) by frame fractions since the press
 
     def __init__(self, aspect: float = 16 / 9):
         super().__init__()
@@ -239,6 +241,8 @@ class Viewer(QWidget):
         self.box: QRectF | None = None       # the selected title's box in project pixels (dashed, dragged to move)
         self.project_size = (1920, 1080)
         self.path = None                     # the motion path: centre points per frame (project pixels), see set_path
+        self.window = None                   # the power window: (points, closed, handles, centre) in frame fractions
+        self._window_press = None            # (which, press position) while a window drag runs
         self._press = None
         self.drag_data = None                # callable(part) -> QMimeData | None: the source viewer's picture drags out
         self._drag_from = None
@@ -262,6 +266,31 @@ class Viewer(QWidget):
         pts = [QPointF(r.left() + x * k, r.top() + y * k) for x, y in self.path[0]]
         return pts, [pts[i] for i in self.path[1]], pts[self.path[2]]
 
+    def set_window(self, points=None, closed=True, handles=(), centre=(0.5, 0.5)):
+        """The COLOR page's current node window (Resolve's power window outline): points, polygon handles and the
+        centre, all as fractions of the frame; None hides it."""
+        self.window = None if not points else (list(points), closed, list(handles), centre)
+        self.update()
+
+    def _on_screen(self, pt) -> QPointF:
+        r = self.picture_rect()
+        return QPointF(r.left() + pt[0] * r.width(), r.top() + pt[1] * r.height())
+
+    def window_hit(self, pos: QPointF):
+        """What a press at `pos` grabs: a polygon point's index, -1 = the whole window, None = nothing."""
+        if self.window is None:
+            return None
+        points, closed, handles, centre = self.window
+        for i, h in enumerate(handles):
+            if (self._on_screen(h) - pos).manhattanLength() <= 10:
+                return i
+        if (self._on_screen(centre) - pos).manhattanLength() <= 12:
+            return -1
+        if not closed:                       # a gradient: anywhere on the picture moves its line
+            return -1 if self.picture_rect().contains(pos) else None
+        poly = QPolygonF([self._on_screen(p) for p in points])
+        return -1 if poly.containsPoint(pos, Qt.FillRule.OddEvenFill) else None
+
     def set_box(self, box: QRectF | None, project_size=(1920, 1080)):
         self.box, self.project_size = box, project_size
         self.update()
@@ -275,6 +304,12 @@ class Viewer(QWidget):
                       self.box.height() * k)
 
     def mousePressEvent(self, e):
+        hit = self.window_hit(e.position()) if e.button() == Qt.MouseButton.LeftButton else None
+        if hit is not None:
+            self._window_press = (hit, e.position())
+            self.window_begin.emit()
+            self.setCursor(Qt.CursorShape.SizeAllCursor)
+            return
         b = self.box_on_screen()
         if b is not None and e.button() == Qt.MouseButton.LeftButton and b.adjusted(-6, -6, 6, 6).contains(e.position()):
             self._press = e.position()
@@ -284,6 +319,12 @@ class Viewer(QWidget):
             self._drag_from = e.position()
 
     def mouseMoveEvent(self, e):
+        if self._window_press is not None:
+            which, at = self._window_press
+            r = self.picture_rect()
+            d = e.position() - at
+            self.window_moved.emit(which, d.x() / max(1.0, r.width()), d.y() / max(1.0, r.height()))
+            return
         if self._drag_from is not None and self._press is None:
             if (e.position() - self._drag_from).manhattanLength() >= QApplication.startDragDistance():
                 self._drag_from = None
@@ -296,6 +337,9 @@ class Viewer(QWidget):
 
     def mouseReleaseEvent(self, e):
         self._drag_from = None
+        if self._window_press is not None:
+            self._window_press = None
+            self.unsetCursor()
         if self._press is not None:
             self._press = None
             self.unsetCursor()
@@ -352,6 +396,22 @@ class Viewer(QWidget):
             p.setBrush(QColor("#FF7A1A"))
             for c in (b.topLeft(), b.topRight(), b.bottomLeft(), b.bottomRight()):
                 p.drawRect(QRectF(c.x() - 3, c.y() - 3, 6, 6))
+        if self.window is not None:          # the power window: a white outline, orange handles and centre
+            points, closed, handles, centre = self.window
+            pts = [self._on_screen(q) for q in points]
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.save()
+            p.setClipRect(r)
+            for colour, width in ((QColor(0, 0, 0, 140), 3.2), (QColor("#FFFFFF"), 1.4)):
+                p.setPen(QPen(colour, width))
+                (p.drawPolygon if closed else p.drawPolyline)(QPolygonF(pts))
+            p.restore()
+            p.setPen(QPen(QColor("#1A1214"), 1.2))
+            p.setBrush(QColor("#FF7A1A"))
+            for h in handles:
+                c = self._on_screen(h)
+                p.drawRect(QRectF(c.x() - 4, c.y() - 4, 8, 8))
+            p.drawEllipse(self._on_screen(centre), 5, 5)
         on = self.path_on_screen()
         if on is not None:                   # the mock-up's dashed orange path, white knots, the playhead's dot
             pts, knots, here = on
