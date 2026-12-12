@@ -41,6 +41,7 @@ GROUPS = {
     "pan": ("Pan", "audio", ("pan",), ("pan",)),
     "fades": ("Fades", "audio", ("fade_in", "fade_out"), ()),
     "channels": ("Audio channels", "audio", ("channels",), ()),
+    "audio_fx": ("Audio effects", "audio", ("fx",), ()),       # a sound clip's fx list holds only audio effects
 }
 VIDEO_GROUPS = tuple(k for k, g in GROUPS.items() if g[1] == "video")
 AUDIO_GROUPS = tuple(k for k, g in GROUPS.items() if g[1] == "audio")

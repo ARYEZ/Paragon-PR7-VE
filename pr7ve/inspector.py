@@ -404,6 +404,8 @@ class Inspector(QWidget):
         self.groups["video"].layout().addWidget(self.dynzoom)
         self.fx = FxPanel()                    # Resolve's effects sit under the transform, in the video section
         self.groups["video"].layout().addWidget(self.fx)
+        self.afx = FxPanel("AUDIO EFFECTS", "Drag an effect from the library's AUDIO FX onto the sound clip.")
+        self.groups["audio"].layout().addWidget(self.afx)       # Fairlight FX on the sound clip
         self.speed = SpeedPanel()
         self.speed.setVisible(False)
         v.addWidget(self.speed)
@@ -464,6 +466,7 @@ class Inspector(QWidget):
         self._clips = (video, audio)
         self.fx.show_clip(video if video is not None and title is None or self.tab == "VIDEO" else None)
         self.dynzoom.show_clip(video if video is not None and title is None or self.tab == "VIDEO" else None)
+        self.afx.show_clip(audio)
         self.update_values(at)
 
     def show_transition(self, info: dict):

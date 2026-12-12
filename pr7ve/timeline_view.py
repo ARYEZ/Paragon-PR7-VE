@@ -37,7 +37,7 @@ from PySide6.QtGui import QFontMetricsF, QColor, QFont, QPainter, QPainterPath, 
 from PySide6.QtWidgets import QWidget
 
 from . import keys as keyframes
-from . import audio, edits, markers, speed, theme, transitions, trims, widgets
+from . import audio, edits, fx, markers, speed, theme, transitions, trims, widgets
 from .project import Clip, EditError, Project, Track
 
 MEDIA_MIME = "application/x-pr7ve-media"
@@ -916,9 +916,10 @@ class TimelineView(QWidget):
     def dragMoveEvent(self, e):
         if self.project is None:
             return
-        if e.mimeData().hasFormat(FX_MIME):                 # an effect: onto a video clip
+        if e.mimeData().hasFormat(FX_MIME):                 # an effect: onto a clip of its kind
             t, c, _part = self.hit(e.position())
-            ok = t is not None and c is not None and t.kind == "video" and not t.locked
+            want = "audio" if fx.is_audio(bytes(e.mimeData().data(FX_MIME)).decode()) else "video"
+            ok = t is not None and c is not None and t.kind == want and not t.locked
             self._fx_drop = (t.id, c.id) if ok else None
             if ok:
                 e.acceptProposedAction()

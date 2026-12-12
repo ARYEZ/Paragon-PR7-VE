@@ -35,17 +35,41 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
 }
 ORDER = list(EFFECTS)
 
+# Resolve's Fairlight FX on a sound clip: echo, reverb and modulation are SoX effects run by MLT's `sox` filter (the
+# AUDIO page's EQ engine), the gate FFmpeg's agate (as the page's compressor is acompressor: SoX's compand changes
+# nothing in MLT). SoX's `pitch` changes the length and plays silence in MLT, and MLT's rubberband filter isn't in
+# every engine, so there's no pitch effect.
+AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
+    "echo": ("Echo", {"delay": ("Delay ms", 20.0, 1000.0, 250.0, 10.0),
+                      "feedback": ("Decay", 0.0, 90.0, 40.0, 1.0),
+                      "mix": ("Wet", 0.0, 100.0, 50.0, 1.0)}, "Repeats of the sound, each quieter"),
+    "reverb": ("Reverb", {"amount": ("Reverberance", 0.0, 100.0, 50.0, 1.0),
+                          "room": ("Room size", 0.0, 100.0, 60.0, 1.0),
+                          "wet": ("Wet dB", -20.0, 6.0, -6.0, 0.5)}, "The sound in a room"),
+    "tremolo": ("Modulation", {"speed": ("Speed Hz", 0.1, 20.0, 5.0, 0.1),
+                               "depth": ("Depth", 0.0, 100.0, 50.0, 1.0)}, "The level rising and falling"),
+    "gate": ("Noise Gate", {"threshold": ("Threshold dB", -80.0, -10.0, -45.0, 1.0),
+                            "release": ("Release ms", 10.0, 1000.0, 150.0, 10.0)},
+             "Silences what's quieter than the threshold (hiss between words)"),
+}
+AUDIO_ORDER = list(AUDIO_EFFECTS)
+ALL = {**EFFECTS, **AUDIO_EFFECTS}
+
+
+def is_audio(kind: str) -> bool:
+    return kind in AUDIO_EFFECTS
+
 
 def name(kind: str) -> str:
-    return EFFECTS[kind][0]
+    return ALL[kind][0]
 
 
 def params(kind: str) -> dict:
-    return EFFECTS[kind][1]
+    return ALL[kind][1]
 
 
 def new(kind: str) -> dict:
-    if kind not in EFFECTS:
+    if kind not in ALL:
         raise EditError(f"There's no effect called {kind}.")
     return {"kind": kind, "on": True, **{k: p[3] for k, p in params(kind).items()}}
 
@@ -54,23 +78,32 @@ def of(clip) -> list[dict]:
     """The clip's effects, each with every parameter (defaults filled in for older ones)."""
     out = []
     for e in clip.props.get("fx") or ():
-        if e.get("kind") in EFFECTS:
+        if e.get("kind") in ALL:
             out.append({**new(e["kind"]), **e})
     return out
 
 
 # ------------------------------------------------------------------ edits (through the window's `edit`)
-def _video_clip(p, clip_id):
+def _video_clip(p, clip_id, kind: str | None = None):
+    """The clip an effect is on or goes on: video effects on video clips, audio effects on sound clips (kind None:
+    an effect already on the clip, so either)."""
     t, c = p.find(clip_id)
-    if t.kind != "video":
-        raise EditError("Effects go on video clips (the picture), not on sound or captions.")
+    want = ("video", "audio") if kind is None else ("audio",) if is_audio(kind) else ("video",)
+    if t.kind not in want:
+        if kind is None:
+            raise EditError("Captions have no effects.")
+        if is_audio(kind):
+            raise EditError(f"{name(kind)} is an audio effect: it goes on a sound clip.")
+        raise EditError(f"{name(kind)} is a video effect: it goes on a video clip (the picture).")
     p._writable(t)
     return c
 
 
 def add(p, clip_id: str, kind: str) -> int:
     """Put an effect on the clip, after the ones it has. Returns its place."""
-    c = _video_clip(p, clip_id)
+    if kind not in ALL:
+        raise EditError(f"There's no effect called {kind}.")
+    c = _video_clip(p, clip_id, kind)
     fx = list(c.props.get("fx") or ())
     fx.append(new(kind))
     c.props["fx"] = fx
@@ -124,11 +157,39 @@ def _rgb(color: str) -> str:
     return "0x" + color.lstrip("#")[:6].upper()
 
 
-def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
-    """(MLT service, properties) per effect that's on; `scale` = engine width / project width."""
+def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
+    """The sound clip's audio effects that are on, in order, as (MLT service, resource, properties): a SoX effect line
+    is the `sox` filter's resource."""
     out = []
     for e in of(clip):
-        if not e["on"]:
+        if not e["on"] or not is_audio(e["kind"]):
+            continue
+        k = e["kind"]
+        if k == "echo":
+            # echo gain-in gain-out delay decay, three taps; gain-out keeps the dry level and the taps out of clipping
+            d, f, wet = e["delay"], e["feedback"] / 100, e["mix"] / 100
+            if wet > 0 and f > 0:
+                taps = " ".join(f"{d * n:g} {wet * f ** n:.4f}" for n in (1, 2, 3))
+                out.append(("sox", f"echo 1 {1 / (1 + wet * f * 1.5):.4f} {taps}", {}))
+        elif k == "reverb":
+            if e["amount"] > 0:
+                out.append(("sox", f"reverb {e['amount']:g} 50 {e['room']:g} 100 0 {e['wet']:g}", {}))
+        elif k == "tremolo":
+            if e["depth"] > 0:
+                out.append(("sox", f"tremolo {e['speed']:g} {e['depth']:g}", {}))
+        elif k == "gate":
+            # agate: under the threshold the sound drops by 80 dB (ratio at FFmpeg's top), 1 ms to open
+            out.append(("avfilter.agate", None, {"av.threshold": f"{10 ** (e['threshold'] / 20):.6g}",
+                                                 "av.range": "0.0001", "av.ratio": "9000", "av.attack": "1",
+                                                 "av.release": f"{e['release']:g}"}))
+    return out
+
+
+def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
+    """(MLT service, properties) per video effect that's on; `scale` = engine width / project width."""
+    out = []
+    for e in of(clip):
+        if not e["on"] or is_audio(e["kind"]):
             continue
         k = e["kind"]
         if k == "blur":

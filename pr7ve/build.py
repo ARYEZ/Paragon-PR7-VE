@@ -500,6 +500,8 @@ class Timeline:
             level = audio.clip_level(clip, head)          # volume, fades, points
             if level is not None:
                 out.append(eng.filter("volume", level=level))
+            for service, resource, props in fx.audio_filters(clip):   # Fairlight FX (fx.AUDIO_EFFECTS) after
+                out.append(eng.filter(service, resource, **props))    # the clip gain, as Fairlight runs them
             pan = clip.get("pan")
             # `start` (0 left, 0.5 centre, 1 right): documented as deprecated, but MLT 7.22 ignores its
             # replacement `split` (tests/test_build.py::test_volume_pan_and_mute checks both engines)

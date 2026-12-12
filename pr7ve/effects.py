@@ -22,13 +22,16 @@ TRANSITION_KINDS = list(transitions.KINDS) + list(transitions.AUDIO_KINDS)
 TABS = {"TRANSITIONS": TRANSITION_KINDS,
         "TITLES": ["text", "scroll", "lower_left", "lower_middle", "lower_right", "card"],
         "GENERATORS": ["solid", "adjustment"],
-        "EFFECTS": ["fx." + k for k in fx.ORDER]}
-FX_KINDS = TABS["EFFECTS"]
-NAMES = {**TITLE_NAMES, **transitions.KINDS, **transitions.AUDIO_KINDS, **{"fx." + k: fx.name(k) for k in fx.ORDER}}
+        "EFFECTS": ["fx." + k for k in fx.ORDER],
+        "AUDIO FX": ["fx." + k for k in fx.AUDIO_ORDER]}           # Resolve's Audio FX (Fairlight FX)
+FX_KINDS = TABS["EFFECTS"] + TABS["AUDIO FX"]
+NAMES = {**TITLE_NAMES, **transitions.KINDS, **transitions.AUDIO_KINDS,
+         **{"fx." + k: fx.name(k) for k in fx.ORDER + fx.AUDIO_ORDER}}
 HINTS = {"TRANSITIONS": "DRAG ONTO A CUT · ★ = CTRL+T",
          "TITLES": "DRAG A TITLE ONTO THE TIMELINE",
          "GENERATORS": "DRAG A GENERATOR ONTO THE TIMELINE",
-         "EFFECTS": "DRAG AN EFFECT ONTO A CLIP · DOUBLE-CLICK = THE CHOSEN CLIPS"}
+         "EFFECTS": "DRAG AN EFFECT ONTO A CLIP · DOUBLE-CLICK = THE CHOSEN CLIPS",
+         "AUDIO FX": "DRAG ONTO A SOUND CLIP · DOUBLE-CLICK = THE CHOSEN SOUND CLIPS"}
 TILE = (120, 68)
 
 
@@ -98,6 +101,39 @@ def transition_picture(p: QPainter, r: QRectF, kind: str, t: float):
         p.setClipPath(shape, Qt.ClipOperation.IntersectClip)
         shot(p, r, 1)
     p.restore()
+
+
+def audio_picture(p: QPainter, r: QRectF, kind: str):
+    """An audio effect's tile: a waveform (the family's orange, its repeats / room in peach) shaped by the effect."""
+    p.fillRect(r, QColor("#1A1416"))
+    mid, w, h = r.center().y(), r.width(), r.height()
+    steps = int(w)
+
+    def wave(env, colour, x0=0.0, width=1.0):
+        path = QPainterPath()
+        for i in range(steps + 1):
+            x = r.left() + i
+            u = i / steps
+            a = env(u) * math.sin(u * 90) * h * 0.36
+            (path.moveTo if i == 0 else path.lineTo)(QPointF(x, mid - a))
+        p.setPen(QPen(QColor(colour), width * 2.2))
+        p.drawPath(path)
+
+    burst = lambda u, at=0.08, n=0.22, g=1.0: g * (1.0 if at <= u < at + n else 0.0)
+    if kind == "echo":
+        for k, g in enumerate((0.38, 0.6)[::-1]):
+            wave(lambda u, k=k, g=g: burst(u, 0.08 + 0.3 * (2 - k), g=g * 0.8), "#F5A07A")
+        wave(lambda u: burst(u), "#FF7A1A")
+    elif kind == "reverb":
+        wave(lambda u: (1.0 if 0.08 <= u < 0.3 else math.exp(-(u - 0.3) * 5) * 0.7 if u >= 0.3 else 0), "#F5A07A")
+        wave(lambda u: burst(u), "#FF7A1A")
+    elif kind == "tremolo":
+        wave(lambda u: 0.15 + 0.85 * abs(math.sin(u * math.pi * 4)), "#FF7A1A")
+    elif kind == "gate":
+        wave(lambda u: 0.95 if 0.3 <= u < 0.7 else 0.0, "#FF7A1A")
+        p.setPen(QPen(QColor("#F5A07A"), 2, Qt.PenStyle.DashLine))
+        y = mid - h * 0.36 * 0.3
+        p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
 
 
 def fx_picture(p: QPainter, r: QRectF, kind: str):
@@ -211,6 +247,8 @@ def preview(kind: str, size=TILE) -> QImage:
     p.fillRect(r, theme.family_gradient(0, 0, r.right(), r.bottom(), brightness=theme.DIM))
     if kind in TRANSITION_KINDS:
         transition_picture(p, r, kind, 0.3 if kind == "dip" else 0.45)
+    elif kind in FX_KINDS and fx.is_audio(kind[3:]):
+        audio_picture(p, r, kind[3:])
     elif kind in FX_KINDS:
         fx_picture(p, r, kind[3:])
     elif kind == "adjustment":                       # a see-through frame over the picture it changes
@@ -345,7 +383,8 @@ class EffectsLibrary(QWidget):
             k.setCheckable(True)
             k.setCursor(Qt.CursorShape.PointingHandCursor)
             k.clicked.connect(lambda _=False, n=name: self.show_tab(n))
-            row.addWidget(k, n // 2, n % 2)
+            last_alone = n == len(TABS) - 1 and n % 2 == 0
+            row.addWidget(k, n // 2, n % 2, 1, 2 if last_alone else 1)
             self.tab_keys[name] = k
         v.addLayout(row)
         self.model = EffectsModel()

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.83.0
+
+- Audio effects on sound clips, as Resolve's Fairlight FX: the Effects library has an AUDIO FX tab with Echo, Reverb,
+  Modulation (tremolo) and Noise Gate. Drag one onto a sound clip, or double-click it to put it on the chosen sound
+  clips; the inspector's AUDIO EFFECTS section sets them (ON, order, remove; a slider drag is one Undo step) and Paste
+  Attributes carries them ("Audio effects"). They run after the clip's volume, as Fairlight's clip effects do.
+- An audio effect can't go on a picture, nor a video effect on sound: the timeline refuses the drop and says so.
+
 ## 0.82.0
 
 - WebVTT captions, as Resolve: File > Import Subtitle now reads .vtt files as well as .srt (headers, notes, cue

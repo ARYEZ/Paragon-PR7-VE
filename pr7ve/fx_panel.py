@@ -24,12 +24,12 @@ class FxPanel(QWidget):
     move = Signal(int, int)                 # from, to
     pick_color = Signal(int)
 
-    def __init__(self):
+    def __init__(self, title: str = "EFFECTS", empty: str = "Drag an effect from the Effects library onto the clip."):
         super().__init__()
         self.v = QVBoxLayout(self)
         self.v.setContentsMargins(0, 0, 0, 0)
         self.v.setSpacing(8)
-        head = QLabel("EFFECTS")
+        head = QLabel(title)
         head.setProperty("role", "field")
         self.v.addWidget(head)
         self.body = QWidget()
@@ -37,7 +37,7 @@ class FxPanel(QWidget):
         self.rows.setContentsMargins(0, 0, 0, 0)
         self.rows.setSpacing(10)
         self.v.addWidget(self.body)
-        self.none = QLabel("Drag an effect from the Effects library onto the clip.")
+        self.none = QLabel(empty)
         self.none.setProperty("role", "dim")
         self.none.setWordWrap(True)
         self.v.addWidget(self.none)

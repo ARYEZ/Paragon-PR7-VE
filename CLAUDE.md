@@ -320,6 +320,13 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Audio FX: `fx.AUDIO_EFFECTS` (echo / reverb / tremolo = SoX lines for MLT's `sox` filter; gate = FFmpeg's
+  `avfilter.agate`: SoX's compand does nothing in MLT, its `pitch` plays silence, the rubberband filter isn't in
+  Linux's engine) in the same `props["fx"]` list; `ALL`, `is_audio`; `_video_clip(p, id, kind)` keeps each kind on its
+  own clip kind; `audio_filters(clip)` -> (service, resource, props), added after the clip's volume in build.py;
+  `filters` skips them. Library tab "AUDIO FX", `effects.audio_picture`; timeline FX drops check the kind;
+  `Inspector.afx` (a second `FxPanel(title, empty)`), window `_fx_clip(side)` / `_fx_edit(..., side)`;
+  `edits.GROUPS["audio_fx"]`. tests/test_audio_fx.py (measured sound), tests/test_audio_fx_window.py.
 - WebVTT: `subtitles.is_vtt`, `parse_vtt` (blocks WEBVTT / NOTE / STYLE / REGION skipped, short times given hours,
   then `parse_srt`), `to_vtt` / `export_vtt`, `write_file(p, tid, path)` (by suffix: .vtt LF, else SubRip CRLF);
   window import converts VTT to SRT text for `import_srt`; DELIVER `Settings.subtitles` "vtt" ->

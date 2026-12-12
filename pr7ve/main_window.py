@@ -429,14 +429,16 @@ class MainWindow(QMainWindow):
         self.inspector.transition.options.connect(lambda opts: self.set_transition(**opts))
         self.inspector.transition.length.connect(lambda n: self.set_transition(frames=n))
         self.inspector.transition.pick.connect(self._pick_transition_colour)
-        fxp = self.inspector.fx
-        fxp.begin.connect(self._knob_begin)
-        fxp.change.connect(self._fx_change)
-        fxp.toggle.connect(lambda i, on: self._fx_edit(lambda p, cid: fx.change(p, cid, i, on=on),
-                                                       "Switch effect on" if on else "Switch effect off"))
-        fxp.remove.connect(lambda i: self._fx_edit(lambda p, cid: fx.remove(p, cid, i), "Remove effect"))
-        fxp.move.connect(lambda a, b: self._fx_edit(lambda p, cid: fx.move(p, cid, a, b), "Move effect"))
-        fxp.pick_color.connect(self._fx_color)
+        for fxp, side in ((self.inspector.fx, "video"), (self.inspector.afx, "audio")):
+            fxp.begin.connect(self._knob_begin)
+            fxp.change.connect(lambda i, k, v, s=side: self._fx_change(i, k, v, s))
+            fxp.toggle.connect(lambda i, on, s=side: self._fx_edit(
+                lambda p, cid: fx.change(p, cid, i, on=on), "Switch effect on" if on else "Switch effect off", s))
+            fxp.remove.connect(lambda i, s=side: self._fx_edit(lambda p, cid: fx.remove(p, cid, i),
+                                                               "Remove effect", s))
+            fxp.move.connect(lambda a, b, s=side: self._fx_edit(lambda p, cid: fx.move(p, cid, a, b),
+                                                                "Move effect", s))
+        self.inspector.fx.pick_color.connect(self._fx_color)
         dz = self.inspector.dynzoom
         dz.begin.connect(self._knob_begin)
         dz.change.connect(self._dynzoom_change)
@@ -3109,20 +3111,24 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self._sync()
 
     # ================================================================ video effects
-    def _fx_clip(self):
-        """The video clip the inspector's EFFECTS section shows (the selected video clip)."""
-        video, _audio = self._selected_pair()
-        return video
+    def _fx_clip(self, side: str = "video"):
+        """The clip the inspector's EFFECTS ("video") or AUDIO EFFECTS ("audio") section shows."""
+        video, audio = self._selected_pair()
+        return audio if side == "audio" else video
 
     def add_effect(self, kind: str, clip_id: str | None = None):
-        """An effect from the Effects library: on `clip_id` (a drop), else on every chosen video clip (double-click,
-        as Resolve applies a double-clicked effect to the selected clips)."""
+        """An effect from the Effects library: on `clip_id` (a drop), else on every chosen clip of its kind (video
+        effects on pictures, audio effects on sound; double-click, as Resolve applies a double-clicked effect to the
+        selected clips)."""
+        on_sound = fx.is_audio(kind)
         if clip_id is not None:
             ids = [clip_id]
         else:
-            ids = [c.id for t in self.project.video_tracks() for c in t.clips if c.id in self.tl.selected]
+            tracks = self.project.audio_tracks() if on_sound else self.project.video_tracks()
+            ids = [c.id for t in tracks if not t.locked for c in t.clips if c.id in self.tl.selected]
         if not ids:
-            self._say("info", "Choose a video clip on the timeline first, or drag the effect onto one.")
+            self._say("info", "Choose a sound clip on the timeline first, or drag the effect onto one." if on_sound
+                      else "Choose a video clip on the timeline first, or drag the effect onto one.")
             return
         if self.edit(lambda p: [fx.add(p, cid, kind) for cid in ids], f"Add {fx.name(kind)}"):
             if clip_id is not None:
@@ -3157,14 +3163,14 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.tl.update()
         self._knob_timer.start()
 
-    def _fx_edit(self, fn, label: str):
-        clip = self._fx_clip()
+    def _fx_edit(self, fn, label: str, side: str = "video"):
+        clip = self._fx_clip(side)
         if clip is not None and self.edit(lambda p: fn(p, clip.id), label):
             self._selection_changed()
 
-    def _fx_change(self, index: int, key: str, value: float):
+    def _fx_change(self, index: int, key: str, value: float, side: str = "video"):
         """A slider drag: applied at once (one Undo step from `_knob_begin`), rebuilt after the last change."""
-        clip = self._fx_clip()
+        clip = self._fx_clip(side)
         if clip is None:
             return
         try:
