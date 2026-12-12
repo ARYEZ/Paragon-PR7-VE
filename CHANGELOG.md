@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.39.0
+
+Resolve's Cinema Viewer and Select Clips at Playhead.
+
+- **Workspace > Viewer Mode > Cinema Viewer (P or Ctrl+F)** shows the viewer's picture alone over the whole screen,
+  black around it, without the safe-area corners. Playback and every other key keep working there (Space, J / K / L,
+  the arrows, marks, the edit keys); Esc or P again goes back. While it's open, frames are made at the screen's size,
+  so the picture is sharp.
+- **Timeline > Select Clips at Playhead (Shift+V)** chooses the clips under the playhead on every track that isn't
+  locked or hidden (with their linked sound while linked selection is on).
+
 ## 0.38.0
 
 Resolve's RGB Parade scope.

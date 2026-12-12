@@ -408,6 +408,17 @@ def ripple_overwrite(p: Project, media_id: str, playhead: int, marks=(None, None
 
 
 # ================================================================ Match Frame (F) and Mark Clip (X)
+def clips_at(p: Project, playhead: int) -> list[str]:
+    """Shift+V (Resolve's Select Clip at Playhead): every clip under the playhead on tracks that aren't locked or
+    hidden (captions too: a subtitle track is a track like the others)."""
+    out = []
+    for t in p.tracks:
+        if t.locked or t.hidden:
+            continue
+        out += [c.id for c in t.clips if c.start <= playhead < c.end]
+    return out
+
+
 def clip_under(p: Project, playhead: int, selected=()) -> Clip | None:
     """The clip Resolve's F / X act on at the playhead: a chosen clip under it first, else the topmost visible video
     track's, else the first audio track's (hidden = muted tracks are skipped, as Resolve's disabled ones are)."""

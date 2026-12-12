@@ -300,6 +300,7 @@ class MainWindow(QMainWindow):
         self.viewer_info = dim()
         row.addWidget(self.viewer_info)
         v.addLayout(row)
+        self.cinema = None                            # the Cinema Viewer window while it's open
         self.viewer = Viewer()
         self.viewer.drag_data = lambda part: self.source_mime(part)
         self.viewer.resized.connect(self._viewer_resized)
@@ -566,6 +567,7 @@ class MainWindow(QMainWindow):
                   "rippletrimend")
         m.addSeparator()
         self._act(m, "Select Clips Forward", lambda: self.select_from(True, False), "Y", "selectforward")
+        self._act(m, "Select Clips at Playhead", self.select_at_playhead, "Shift+V", "selectatplayhead")
         self._act(m, "Select Clips Backward", lambda: self.select_from(False, False), "Ctrl+Y", "selectbackward")
         self._act(m, "Select Clips Forward on This Track", lambda: self.select_from(True, True), "Alt+Y",
                   "selectforwardtrack")
@@ -723,6 +725,8 @@ class MainWindow(QMainWindow):
         for _icon, name, key, built in PAGES:
             a = self._act(m, f"{name.title()} Page", lambda n=name: self.show_page(n), key, "page_" + name.lower())
             a.setEnabled(built)
+        vm = m.addMenu("Viewer Mode")                 # Resolve's Workspace > Viewer Mode
+        self._act(vm, "Cinema Viewer", self.toggle_cinema, ["P", "Ctrl+F"], "cinema")
         m = mb.addMenu("&View")
         fm = m.addMenu("Finish")
         group = QActionGroup(self)
@@ -1350,6 +1354,16 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         tl.selected = set(edits.clips_from(self.project, self._tl_frame(), forward, track))
         tl.update()
         self._sync()
+
+    def select_at_playhead(self):
+        """Shift+V: choose the clips under the playhead (with their linked ones while linked selection is on)."""
+        ids = edits.clips_at(self.project, self._tl_frame())
+        if self.tl.linked:
+            ids = self.project.linked(ids)
+        tl = self.shown_tl()
+        tl.selected = set(ids)
+        tl.update()
+        self._selection_changed()
 
     def shown_tl(self):
         """The timeline the user sees (the AUDIO page has its own view of the same tracks)."""
@@ -2748,7 +2762,32 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                              rel in fs and fs.index(rel), len(fs))
 
     # ================================================================ playback
+    def toggle_cinema(self):
+        """P / Ctrl+F: Resolve's Cinema Viewer, the viewer's picture alone over the whole screen (Esc or P leaves).
+        While it's open the player makes frames at its size, and every key of the window works there too."""
+        if self.cinema is not None:
+            self.cinema.close()
+            return
+        from .cinema import CinemaViewer
+        self.cinema = CinemaViewer(list(self.acts.values()), self.viewer.aspect)
+        self.cinema.resized.connect(self._cinema_resized)
+        self.cinema.closed.connect(self._cinema_closed)
+        self.cinema.set_image(self.viewer.image)
+        self.cinema.open()
+
+    def _cinema_resized(self, w, h):
+        self.player.frame_size(w, h)
+        if not self.player.playing and self.timeline is not None:
+            self.player.show_current()
+
+    def _cinema_closed(self):
+        self.cinema = None
+        self.viewer._emit_size()                      # frames at the viewer's own size again
+        self.activateWindow()
+
     def _viewer_resized(self, w, h):
+        if self.cinema is not None:                   # the cinema window decides the frame size while it's open
+            return
         self.player.frame_size(w, h)
         if not self.player.playing and self.timeline is not None:
             self.player.show_current()
@@ -2757,6 +2796,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.viewing == "source":                  # a media file: only the viewer, its timecode and marks follow
             self.source["pos"] = position
             self.viewer.set_image(img)
+            if self.cinema is not None:
+                self.cinema.set_image(img)
             self.tc.setText(timecode(position, self.project.rate))
             self.scrubber.set(position, self.source["length"], tuple(self.source["marks"]))
             return
@@ -2771,6 +2812,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.page == "COLOR":
             img = self.color.shown(img, position)
         self.viewer.set_image(img)
+        if self.cinema is not None:
+            self.cinema.set_image(img)
         self.tc.setText(timecode(position, self.project.rate))
         self.audio.shown(position)
         self.scrubber.set(position, self.project.length, tuple(self.marks))
@@ -3492,6 +3535,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not self._may_leave():
             e.ignore()
             return
+        if self.cinema is not None:
+            self.cinema.close()
         self.deliver.queue.stop()
         self.proxy.queue.stop()                       # a half-made proxy's part file goes
         self.player.stop()

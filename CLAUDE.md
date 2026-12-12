@@ -315,6 +315,11 @@ writes Python; explain the why.
   keyframed; the affine is added whenever it's on. `edits.GROUPS["dynzoom"]`. Window: `dynzoom_panel.DynZoomPanel`
   in the inspector's video section, `_dynzoom_edit` (ON / ease / SWAP), `_dynzoom_change` (a slider drag after
   `_knob_begin`).
+- **Cinema Viewer**: `pr7ve/cinema.py` `CinemaViewer` (frameless full screen, its own `Viewer` with `safe` off) holds
+  the window's actions (WindowShortcut fires in any window holding them; Esc actions left out, its own Esc closes).
+  `MainWindow.cinema` (None when shut), `toggle_cinema` (P / Ctrl+F), `_shown` feeds it, `_cinema_resized` sets the
+  player's frame size and `_viewer_resized` yields while it's open; closing re-emits the viewer's size. Shift+V
+  `select_at_playhead` = `edits.clips_at` (unlocked, visible tracks).
 - **Parade**: `grade.parade` = counts [channel, level, column]; `Scopes` mode "parade" draws three panes (theme.ACCENT,
   PEACH, ORANGE: the family's stand-ins for R / G / B) with the waveform's 0-1023 lines.
 - **Flat curves**: grade keys `curve_hue_hue` / `_hue_sat` / `_hue_lum` / `_lum_sat` / `_sat_sat` (`grade.FLAT`; y 0.5 =

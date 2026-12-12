@@ -246,6 +246,7 @@ class Viewer(QWidget):
         self.window = None                   # the power window: (points, closed, handles, centre) in frame fractions
         self._window_press = None            # (which, press position) while a window drag runs
         self.picking = False                 # the COLOR page's qualifier picker is on: a click picks a colour
+        self.safe = True                     # the safe-area corners (off in the Cinema Viewer)
         self._press = None
         self.drag_data = None                # callable(part) -> QMimeData | None: the source viewer's picture drags out
         self._drag_from = None
@@ -449,7 +450,7 @@ class Viewer(QWidget):
         p.setPen(QPen(QColor(255, 255, 255, 60), 1))
         safe = r.adjusted(r.width() * .05, r.height() * .05, -r.width() * .05, -r.height() * .05)
         for corner, dx, dy in ((safe.topLeft(), 1, 1), (safe.topRight(), -1, 1), (safe.bottomLeft(), 1, -1),
-                               (safe.bottomRight(), -1, -1)):
+                               (safe.bottomRight(), -1, -1)) if self.safe else ():
             p.drawLine(corner, corner + QPointF(16 * dx, 0))
             p.drawLine(corner, corner + QPointF(0, 16 * dy))
 
