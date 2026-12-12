@@ -11,6 +11,10 @@ Resolve's Adjustment Clip.
   the changed picture untouched.
 - It trims, blades, moves, copies, switches off (D) and saves like any clip; its keyframes play from its first frame.
   On the timeline it's a gradient bar marked A and ADJUSTMENT CLIP.
+- 0.29.0 never published: on Windows its composite modes played as Normal and FCPXML lost file paths. Both are fixed
+  here. Windows' MLT ignores FREI0R_PATH and only looks for frei0r plugins next to the running program, so PR7-VE now
+  points it at its own engine folder and registers frei0r again; and a path like /media/clip.mov no longer turns into
+  a broken `file://D%3A...` address when exported on Windows.
 
 ## 0.29.0
 

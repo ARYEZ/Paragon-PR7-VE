@@ -137,7 +137,28 @@ def _load():
         raise EngineMissing("MLT found no modules")
     if data:
         _lib.mlt_environment_set(b"MLT_DATA", _b(data))
+    if os.name == "nt" and root is not None and modules is not None:
+        _frei0r_windows(root, modules)
     return _lib
+
+
+def _frei0r_windows(root: Path, modules: Path) -> None:
+    """Windows' MLT ignores FREI0R_PATH: its frei0r module only looks in MLT_APPDIR\\lib\\frei0r-1, and MLT_APPDIR is
+    worked out from the running program (python.exe / PR7-VE.exe) inside mlt_factory_init, which also registers the
+    modules. So point MLT_APPDIR at the engine (whose lib\\frei0r-1 holds cairoblend) and register the frei0r module
+    again; it stays set because the module looks the plugin up there again each time it makes a blend."""
+    module = modules / "libmltfrei0r.dll"
+    if not (root / "lib" / "frei0r-1").is_dir() or not module.is_file():
+        return
+    _lib.mlt_environment_set(b"MLT_APPDIR", _b(root))
+    try:
+        frei0r = ctypes.CDLL(str(module))         # MLT has it loaded already: the same module comes back
+        frei0r.mlt_register.argtypes = [_P]
+        frei0r.mlt_register.restype = None
+        _lib.mlt_factory_repository.restype = _P
+        frei0r.mlt_register(_lib.mlt_factory_repository())
+    except (OSError, AttributeError):
+        pass                                      # no frei0r: composite modes play as Normal (a Timeline problem)
 
 
 def _b(s) -> bytes | None:

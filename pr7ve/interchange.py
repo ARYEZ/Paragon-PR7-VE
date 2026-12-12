@@ -272,9 +272,12 @@ def _sec(text: str | None) -> Fraction:
 
 
 def file_url(path: str) -> str:
-    if re.match(r"^[A-Za-z]:[\\/]", path) or path.startswith("\\\\"):
+    windows = re.compile(r"^[A-Za-z]:[\\/]|^\\\\")
+    if not windows.match(path) and not path.startswith("/"):
+        path = os.path.abspath(path)     # on Windows a drive path (D:\\...), so it takes the branch below
+    if windows.match(path):
         return "file:///" + quote(path.replace("\\", "/"), safe="/:")
-    return "file://" + quote(os.path.abspath(path), safe="/")
+    return "file://" + quote(path, safe="/")
 
 
 def url_path(url: str) -> str:
