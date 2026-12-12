@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import markers as markers_mod
+from . import flags, markers as markers_mod
 from .project import TITLE_NAMES
 
-EDIT_COLUMNS = ("#", "NAME", "TRACK", "REC IN", "REC OUT", "SRC IN", "SRC OUT", "DUR")
+EDIT_COLUMNS = ("#", "NAME", "TRACK", "REC IN", "REC OUT", "SRC IN", "SRC OUT", "DUR", "CLIP COLOR", "FLAGS")
 MARKER_COLUMNS = ("#", "NAME", "COLOR", "START", "DUR", "NOTES")
 
 
@@ -61,7 +61,8 @@ def edits(project, timecode) -> list[Row]:
     rows = []
     for n, (_s, _r, t, c) in enumerate(found, 1):
         rows.append(Row((n, clip_name(project, c), t.name, timecode(c.start, rate), timecode(c.end, rate),
-                         timecode(c.src_in, rate), timecode(c.src_out + 1, rate), timecode(c.end - c.start, rate)),
+                         timecode(c.src_in, rate), timecode(c.src_out + 1, rate), timecode(c.end - c.start, rate),
+                         str(c.get("clip_color") or "").upper(), " ".join(flags.of(c)).upper()),
                         c.start, c.id, t.id, bool(c.get("disabled")), str(c.get("clip_color") or "")))
     return rows
 

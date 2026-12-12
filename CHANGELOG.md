@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.73.0
+
+- Edit Index: CLIP COLOR and FLAGS columns, as in Resolve. The search finds clips by them too (type "orange"
+  to list every clip that is orange or carries an orange flag).
+
 ## 0.72.0
 
 - Timeline > Timeline View Options (as Resolve's): video clips show a Filmstrip (as before), a Thumbnail at their

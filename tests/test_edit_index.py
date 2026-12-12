@@ -87,3 +87,23 @@ def test_clip_markers_are_listed_once_with_their_clip(win):  # noqa: F811
     win.tl.selected = set()
     win.index_chosen(edit_index.rows(win.project, "markers", timecode)[1])
     assert v.id in win.tl.selected and win.player.position == 37
+
+
+def test_clip_color_and_flags_columns():
+    """Resolve's Edit Index has CLIP COLOR and FLAGS columns, and the search finds clips by them."""
+    from pr7ve import flags
+    p = Project(320, 180)
+    a = p.add_title("text", "v1", 0, 50)
+    b = p.add_title("text", "v1", 60, 50)
+    ida = a if isinstance(a, str) else a.id
+    p.set_props([ida], clip_color="pink")
+    flags.toggle(p, [ida], "orange")
+    flags.toggle(p, [ida], "red")
+    cols = edit_index.EDIT_COLUMNS
+    rows = edit_index.rows(p, "edits", timecode)
+    (ra,) = [r for r in rows if r.clip == ida]
+    assert ra.cells[cols.index("CLIP COLOR")] == "PINK"
+    assert set(ra.cells[cols.index("FLAGS")].split()) == {"ORANGE", "RED"}
+    (rb,) = [r for r in rows if r.clip != ida]
+    assert rb.cells[cols.index("CLIP COLOR")] == "" and rb.cells[cols.index("FLAGS")] == ""
+    assert [r.clip for r in edit_index.rows(p, "edits", timecode, "orange")] == [ida]
