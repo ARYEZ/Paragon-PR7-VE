@@ -769,6 +769,47 @@ class ColorPage(QWidget):
             grid.addLayout(c, 1)
             grid.addSpacing(8)
         v.addLayout(grid)
+        v.addSpacing(4)
+        row = QHBoxLayout()
+        row.addWidget(heading("Qualifier"))
+        self.swatch = QLabel()
+        self.swatch.setFixedSize(18, 18)
+        row.addWidget(self.swatch)
+        row.addStretch(1)
+        self.qual_keys = {}
+        for key, text, tip in (("pick", "PICK", "Click the viewer to choose the colour this node changes"),
+                               ("invert", "INVERT", "Change everything but the chosen colour"),
+                               ("highlight", "HIGHLIGHT", "Show what the qualifier chose, the rest grey (Shift+H)"),
+                               ("off", "OFF", "Take the qualifier away")):
+            b = QPushButton(text)
+            b.setObjectName("tab")
+            b.setCheckable(key != "off")
+            b.setToolTip(tip)
+            self.qual_keys[key] = b
+            row.addWidget(b)
+        self.qual_keys["pick"].toggled.connect(self._picking)
+        self.qual_keys["invert"].clicked.connect(lambda on: self.set_qualifier_value("invert", bool(on)))
+        self.qual_keys["highlight"].toggled.connect(lambda _on: self.refresh_view())
+        self.qual_keys["off"].clicked.connect(self.remove_qualifier)
+        v.addLayout(row)
+        Q = nodes.QUALIFIER
+        self.qual_scrubs = {
+            "hue": Scrub("hue", "HUE", 0, 0.5, 0.0005, lambda x: f"{x * 360:.0f}°", default=Q["hue"]),
+            "sat": Scrub("sat", "SAT", 0, 1, 0.001, lambda x: f"{x * 100:.1f}", default=Q["sat"]),
+            "lum": Scrub("lum", "LUM", 0, 1, 0.001, lambda x: f"{x * 100:.1f}", default=Q["lum"]),
+            "soft": Scrub("soft", "SOFT", 0, 1, 0.001, lambda x: f"{x * 100:.1f}", default=Q["soft"]),
+        }
+        grid = QHBoxLayout()
+        cols = [QVBoxLayout(), QVBoxLayout()]
+        for i, s in enumerate(self.qual_scrubs.values()):
+            s.setMinimumWidth(96)
+            s.begin.connect(self.win._knob_begin)
+            s.change.connect(self.set_qualifier_value)
+            cols[i % 2].addWidget(s)
+        for c in cols:
+            grid.addLayout(c, 1)
+            grid.addSpacing(8)
+        v.addLayout(grid)
         v.addStretch(1)
         return f
 
@@ -893,7 +934,7 @@ class ColorPage(QWidget):
     def controls_enabled(self, on: bool):
         for w in (*self.wheels.values(), *self.scrubs.values(), self.curves, self.lut_combo, self.reset_key,
                   self.add_node_key, self.node_strip, self.invert_key, *self.shape_keys.values(),
-                  *self.window_scrubs.values()):
+                  *self.window_scrubs.values(), *self.qual_keys.values(), *self.qual_scrubs.values()):
             w.setEnabled(on)
 
     def fill(self):
@@ -913,6 +954,7 @@ class ColorPage(QWidget):
                                   self.node)
         g = chain[self.node]["grade"]
         self._fill_window(chain[self.node]["window"])
+        self._fill_qualifier(chain[self.node].get("qualifier"), clip is not None)
         for k, w in self.wheels.items():
             w.set_value(g[k])
         for k, s in self.scrubs.items():
@@ -1069,6 +1111,94 @@ class ColorPage(QWidget):
         new[key] = value
         self._put_window(new)
 
+    # ------------------------------------------------------------------ the current node's qualifier
+    def qualifier(self):
+        clip = self.current()
+        return nodes.chain(clip)[self.node].get("qualifier") if clip is not None else None
+
+    def _fill_qualifier(self, q, on: bool):
+        self.qual_keys["invert"].setChecked(bool(q and q["invert"]))
+        for k in ("invert", "off"):
+            self.qual_keys[k].setEnabled(on and q is not None)
+        shown = q or nodes.QUALIFIER
+        for k, s in self.qual_scrubs.items():
+            s.set_value(shown[k])
+            s.setEnabled(on and q is not None)
+        if q is None:
+            self.swatch.setStyleSheet(f"border: 1px dashed {theme.TEXT_DIM}; border-radius: 3px;")
+        else:
+            self.swatch.setStyleSheet("background: #%02x%02x%02x; border-radius: 3px;" % q["key"])
+
+    def _picking(self, on: bool):
+        self.win.viewer.picking = bool(on) and self.win.page == "COLOR"
+        self.win.viewer.setCursor(Qt.CursorShape.CrossCursor) if on else self.win.viewer.unsetCursor()
+
+    def node_input(self) -> np.ndarray | None:
+        """The picture the current node gets (the frame through the nodes before it), RGB bytes."""
+        clip, before = self.current(), self.before_image()
+        if clip is None or before is None or before.isNull():
+            return None
+        return nodes.preview(as_array(before)[..., :3].copy(), clip, self._tables, upto=self.node)
+
+    def pick_at(self, fx: float, fy: float):
+        """The picker's click: the colour there (in what this node gets) becomes the qualifier's key."""
+        self.qual_keys["pick"].setChecked(False)
+        rgb = self.node_input()
+        if rgb is None:
+            return
+        h, w = rgb.shape[:2]
+        x, y = min(w - 1, max(0, int(fx * w))), min(h - 1, max(0, int(fy * h)))
+        patch = rgb[max(0, y - 1):y + 2, max(0, x - 1):x + 2].reshape(-1, 3)     # a 3 x 3 average, as Resolve's
+        key = tuple(int(round(v)) for v in patch.mean(axis=0))
+        q = self.qualifier() or dict(nodes.QUALIFIER)
+        index = self.node
+        self._clip_edit(lambda c: nodes.set_qualifier(c, index, {**q, "key": key}), "Qualifier")
+
+    def set_qualifier_value(self, key: str, value):
+        q = self.qualifier()
+        clip = self.current()
+        if q is None or clip is None:
+            return
+        if key == "invert":
+            index = self.node
+            self._clip_edit(lambda c: nodes.set_qualifier(c, index, {**q, "invert": value}), "Invert qualifier")
+            return
+        try:
+            self.win.project.set_props([clip.id], **nodes.set_qualifier(clip, self.node, {**q, key: value}))
+        except EditError as e:
+            self.win._say("warning", str(e))
+            return
+        self.show_preview(clip)
+        self.win._grade_timer.start()
+
+    def remove_qualifier(self):
+        index = self.node
+        self._clip_edit(lambda c: nodes.set_qualifier(c, index, None), "Remove qualifier")
+
+    def toggle_highlight(self):
+        self.qual_keys["highlight"].toggle()
+
+    def refresh_view(self):
+        if not self.win.player.playing:
+            self.win.player.show_current()
+
+    def highlighted(self, img: QImage) -> QImage:
+        """Resolve's Highlight: the current node's selection as it shows, everything else mid grey."""
+        clip = self.current()
+        if not self.qual_keys["highlight"].isChecked() or clip is None:
+            return img
+        n = nodes.chain(clip)[self.node]
+        rgb = self.node_input()
+        if rgb is None or (n["window"] is None and n.get("qualifier") is None):
+            return img
+        m = nodes.node_matte(rgb, n)
+        a = as_array(img)
+        if a.shape[:2] != rgb.shape[:2]:
+            return img
+        m = m[..., None]
+        a[..., :3] = np.clip(a[..., :3] * m + 128 * (1 - m) + 0.5, 0, 255).astype(np.uint8)
+        return as_image(a)
+
     def show_outline(self):
         """The current node's window drawn over the viewer (COLOR page only)."""
         v = self.win.viewer
@@ -1175,6 +1305,7 @@ class ColorPage(QWidget):
         self._before, self._before_for = None, None
 
     def compose(self, after: QImage, before: QImage | None = None) -> QImage:
+        after = self.highlighted(after)
         if not self.split_key.isChecked():
             self.win.viewer.split = None
             return after

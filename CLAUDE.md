@@ -271,7 +271,7 @@ writes Python; explain the why.
   size MLT hands it, before the affine (FFmpeg 9.1's drawbox painted video crops black on Windows); `composite(tractor, track, index)`: a track with no blended clip keeps one always-active affine, else
   affine transitions with in / out over the normal stretches and `frei0r.cairoblend` ("1" = mode) per blended clip
   (alpha-aware). frei0r: Linux apt `frei0r-plugins`; Windows MSYS2 `frei0r-plugins`, only cairoblend staged into
-  engine/lib/frei0r-1. **Windows' MLT ignores FREI0R_PATH** (only MLT_APPDIR\lib\frei0r-1, MLT_APPDIR = the running
+  engine/lib/frei0r-1 (and select0r for the qualifier). **Windows' MLT ignores FREI0R_PATH** (only MLT_APPDIR\lib\frei0r-1, MLT_APPDIR = the running
   program's folder): `mlt._frei0r_windows` sets MLT_APPDIR to the engine and calls the frei0r module's mlt_register again. Inspector: Cropping section, `mode` combo -> `composite`
   signal -> `MainWindow.set_composite`; `edits.GROUPS["composite"]`.
 - **Adjustment clips**: a title clip of kind "adjustment" (`TITLE_KINDS`, `project.is_adjustment`; GENERATORS tile,
@@ -300,6 +300,12 @@ writes Python; explain the why.
   `node_props`), `show_outline` -> `Viewer.set_window` (cleared off COLOR), `Viewer.window_begin` / `window_moved` ->
   `ColorPage.window_begin` / `window_drag` (-1 = the window, n = a polygon point); `_ask("node_menu")`; keys addnode
   Alt+S, togglenode Ctrl+D, prevnode Alt+;, nextnode Alt+'.
+- **Qualifier**: a node's `qualifier` ({key RGB, hue / sat / lum half-ranges, soft, invert}; node 01's in
+  `props["qualifier"]`); `nodes.select0r_params` / `qualifier_matte` = frei0r select0r's maths (HCI, box, slope; pixels
+  /256, key /255, alpha truncated), `node_matte` = window min qualifier. build.py: a qualifier alone is mask_start with
+  filter frei0r.select0r; with a window, a second select0r with "9" = 0.5 (min) after the shape. Window: `Viewer.picking`
+  / `picked` -> `ColorPage.pick_at` (3 x 3 average of the node's input), `qual_keys` / `qual_scrubs`, `highlighted`
+  (Shift+H, matte over grey 128).
 - **Files held open (Windows)**: `MainWindow._release_files` closes the build, sources, source viewer and COLOR's
   before frame; `_load_project` calls it for the old project and Media Management before a move (then `_repath` or
   `_rebuild` opens them again). Tests move media folders only while the project is closed (`move_shoot`).

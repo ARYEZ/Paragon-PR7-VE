@@ -463,11 +463,19 @@ class Timeline:
                 continue
             if not lut:
                 continue
-            if n["window"] is None:
+            q = n.get("qualifier")
+            if n["window"] is None and q is None:
                 out.append(eng.filter("avfilter.lut3d", **{"av.file": lut, "av.interp": "tetrahedral"}))
                 continue
-            path = nodes.map_file(n["window"], eng.width, eng.height)
-            out.append(eng.filter("mask_start", filter="shape", **{"filter.resource": path, **nodes.SHAPE}))
+            sel = nodes.select0r_params(q) if q is not None else None
+            if n["window"] is not None:
+                path = nodes.map_file(n["window"], eng.width, eng.height)
+                out.append(eng.filter("mask_start", filter="shape", **{"filter.resource": path, **nodes.SHAPE}))
+                if sel is not None:              # the qualifier's matte on the same picture, keeping the smaller alpha
+                    out.append(eng.filter("frei0r.select0r", **{**sel, "9": 0.5}))
+            else:
+                out.append(eng.filter("mask_start", filter="frei0r.select0r",
+                                      **{"filter." + k: v for k, v in sel.items()}))
             out.append(eng.filter("avfilter.lut3d", **{"av.file": lut, "av.interp": "tetrahedral"}))
             out.append(eng.filter("mask_apply", transition="affine"))
         return out

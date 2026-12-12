@@ -16,6 +16,17 @@ A window limits a node to part of the frame, as Resolve's power windows do:
 `mask(window, w, h)` is the window as 0..1 per pixel; `map_file` writes it as a 16-bit PGM that MLT's `shape` filter
 reads (build.py: mask_start(shape) -> the node's lut3d -> mask_apply(affine)), and `preview` uses the same masks on a
 numpy frame for the COLOR page's live preview, so the drag and the render agree.
+
+A qualifier (Resolve's HSL qualifier) limits a node to the pixels near a colour, worked out from each frame:
+  key     the picked colour, (r, g, b) 0..255
+  hue     how far round the hue circle from the key's hue is still in (a fraction of the circle, either side)
+  sat     how far the colourfulness (chroma) may differ, either side
+  lum     how far the brightness may differ, either side
+  soft    the soft edge beyond those limits
+  invert  everything but those pixels
+The render runs frei0r's `select0r` (hue / chroma / intensity space, box shape, slope edge) on the picture that node
+gets; `qualifier_matte` is the same arithmetic in numpy (select0r.c's, frei0r 1.8 to 2.x), so the preview agrees. With a
+window too, select0r runs after mask_start(shape) and keeps the smaller of the two (its "min" operation).
 """
 from __future__ import annotations
 
@@ -47,6 +58,9 @@ A_PER_V = 219 / 235
 SHAPE = {"filter.use_luminance": 1, "filter.use_mix": 1, "filter.mix": HI * 100, "filter.softness": (HI - LO) / (1 - HI)}
 _T = np.linspace(0.0, 1.0, 4097)
 _S3 = _T * _T * (3 - 2 * _T)
+QUALIFIER = {"key": (200, 40, 40), "hue": 0.06, "sat": 0.2, "lum": 0.35, "soft": 0.15, "invert": False}
+K32 = np.float32(math.sqrt(3.0) / 2.0)
+IPI2 = np.float32(0.5 / 3.14159265358979)
 KEYS = ("window", "nodes")      # the clip props besides GRADE that make up its grade (copy / paste / reset)
 MAX_NODES = 16
 
@@ -71,16 +85,32 @@ def window_of(value) -> dict | None:
     return w
 
 
+def qualifier_of(value) -> dict | None:
+    """A qualifier, normalised (defaults filled in, the key as three bytes), or None."""
+    if not value:
+        return None
+    q = dict(QUALIFIER)
+    q.update({k: v for k, v in dict(value).items() if k in QUALIFIER})
+    q["key"] = tuple(max(0, min(255, int(round(float(c))))) for c in tuple(q["key"])[:3])
+    for k in ("hue", "sat", "lum", "soft"):
+        q[k] = max(0.0, float(q[k]))
+    q["hue"] = min(q["hue"], 0.5)
+    q["invert"] = bool(q["invert"])
+    return q
+
+
 def new_node(label: str = "") -> dict:
-    return {"grade": dict(GRADE), "window": None, "on": True, "label": label}
+    return {"grade": dict(GRADE), "window": None, "on": True, "label": label, "qualifier": None}
 
 
 def chain(clip) -> list[dict]:
     """Every node of a clip, node 01 first: {"grade" (normalised), "window", "on", "label"}."""
-    out = [{"grade": grade.of(clip), "window": window_of(clip.get("window")), "on": True, "label": ""}]
+    out = [{"grade": grade.of(clip), "window": window_of(clip.get("window")), "on": True, "label": "",
+            "qualifier": qualifier_of(clip.get("qualifier"))}]
     for n in clip.get("nodes") or ():
         out.append({"grade": grade.normal(n.get("grade") or {}), "window": window_of(n.get("window")),
-                    "on": bool(n.get("on", True)), "label": str(n.get("label") or "")})
+                    "on": bool(n.get("on", True)), "label": str(n.get("label") or ""),
+                    "qualifier": qualifier_of(n.get("qualifier"))})
     return out
 
 
@@ -90,8 +120,9 @@ def active(clip) -> list[dict]:
 
 
 def simple(clip) -> bool:
-    """One node, no window: the clip's grade is the one LUT it has always been."""
-    return not (clip.get("nodes") or ()) and window_of(clip.get("window")) is None
+    """One node, no window, no qualifier: the clip's grade is the one LUT it has always been."""
+    return (not (clip.get("nodes") or ()) and window_of(clip.get("window")) is None
+            and qualifier_of(clip.get("qualifier")) is None)
 
 
 def neutral(clip) -> bool:
@@ -146,9 +177,10 @@ def delete_node(clip, index: int) -> dict:
     nodes = _extra(clip)
     if index == 0:
         if not nodes:
-            return {**dict(GRADE), "window": None}
+            return {**dict(GRADE), "window": None, "qualifier": None}
         first = nodes.pop(0)
-        return {**grade.normal(first.get("grade") or {}), "window": window_of(first.get("window")), "nodes": nodes}
+        return {**grade.normal(first.get("grade") or {}), "window": window_of(first.get("window")),
+                "qualifier": qualifier_of(first.get("qualifier")), "nodes": nodes}
     if not 0 < index <= len(nodes):
         raise EditError("There's no such node.")
     del nodes[index - 1]
@@ -171,12 +203,59 @@ def grade_props(clip) -> dict:
     """Everything that makes up a clip's grade (Copy Grade / Apply Grade from One Clip Prior)."""
     out = {k: clip.get(k) for k in GRADE}
     out["window"] = window_of(clip.get("window"))
+    out["qualifier"] = qualifier_of(clip.get("qualifier"))
     out["nodes"] = _extra(clip)
     return out
 
 
 def reset_props() -> dict:
-    return {**dict(GRADE), "window": None, "nodes": []}
+    return {**dict(GRADE), "window": None, "qualifier": None, "nodes": []}
+
+
+def set_qualifier(clip, index: int, qualifier) -> dict:
+    """Props for node `index`'s qualifier (None removes it)."""
+    q = qualifier_of(qualifier)
+    if index == 0:
+        return {"qualifier": q}
+    nodes = _extra(clip)
+    if not 0 < index <= len(nodes):
+        raise EditError("There's no such node.")
+    nodes[index - 1]["qualifier"] = q
+    return {"nodes": nodes}
+
+
+# ----------------------------------------------------------------------------------------------------- the qualifier
+def _hci(r, g, b):
+    a = r - np.float32(0.5) * g - np.float32(0.5) * b
+    bb = K32 * (g - b)
+    return (np.arctan2(bb, a) * IPI2).astype(np.float32), np.hypot(a, bb).astype(np.float32), \
+        (np.float32(0.3333) * (r + g + b)).astype(np.float32)
+
+
+def select0r_params(q) -> dict:
+    """The qualifier as select0r's parameters (by index: names differ between frei0r versions' spellings)."""
+    q = qualifier_of(q)
+    return {"0": "#%02x%02x%02x" % q["key"], "1": 1.0 if q["invert"] else 0.0, "2": q["hue"], "3": q["sat"],
+            "4": q["lum"], "5": q["soft"], "6": 1.0, "7": 0.0, "8": 1.0, "9": 0.0}
+
+
+def qualifier_matte(rgb8: np.ndarray, q) -> np.ndarray:
+    """What select0r writes as alpha, 0..255 (uint8), for a picture (h, w, 3 uint8): HCI space, box shape, slope."""
+    q = qualifier_of(q)
+    px = rgb8.astype(np.float32) * np.float32(1 / 256)          # select0r reads bytes / 256
+    h, c, i = _hci(px[..., 0], px[..., 1], px[..., 2])
+    kr, kg, kb = (np.float32(v / 255) for v in q["key"])       # MLT hands frei0r the colour as bytes / 255
+    kh, kc, ki = _hci(np.array(kr), np.array(kg), np.array(kb))
+    inv = (lambda d: np.float32(1.0 / d) if d != 0 else np.float32(1e6))
+    ax = (np.float32(0.5) - np.abs(np.abs(h - kh) - np.float32(0.5))) * inv(np.float32(q["hue"]))
+    ay = np.abs(c - kc) * inv(np.float32(q["sat"]))
+    az = np.abs(i - ki) * inv(np.float32(q["lum"]))
+    dd = np.maximum(np.maximum(ax, ay), az) ** 2
+    islp = np.float32(0.2 / q["soft"]) if q["soft"] > 0.000001 else np.float32(200000.0)
+    a = np.where(dd < 1, np.float32(1.0), np.maximum(np.float32(0), np.float32(1) - islp * (dd - 1)))
+    if q["invert"]:
+        a = np.float32(1) - a
+    return (a * np.float32(255.0)).astype(np.uint8)
 
 
 # ------------------------------------------------------------------------------------------------------ the masks
@@ -267,12 +346,28 @@ def map_file(window, width: int, height: int, long: int = MAP_LONG) -> str:
 
 
 # ------------------------------------------------------------------------------------------------------ previewing
-def preview(rgb8: np.ndarray, clip, tables: dict | None = None) -> np.ndarray:
-    """A picture (h, w, 3 uint8) through the clip's nodes, as the render does: each node's LUT, blended through its
-    window. `tables` caches grade.table by grade.key."""
-    out = rgb8
+def node_matte(rgb8: np.ndarray, node: dict) -> np.ndarray | None:
+    """Where a node's correction goes on this picture (the one the node gets), 0..1 (h, w), None = everywhere: its
+    window, its qualifier, or the smaller of the two."""
     h, w = rgb8.shape[:2]
-    for n in active(clip):
+    m = None if node.get("window") is None else mask(node["window"], w, h)
+    q = node.get("qualifier")
+    if q is not None:
+        qm = qualifier_matte(rgb8, q).astype(np.float32) / 255
+        m = qm if m is None else np.minimum(m, qm)
+    return m
+
+
+def preview(rgb8: np.ndarray, clip, tables: dict | None = None, upto: int | None = None) -> np.ndarray:
+    """A picture (h, w, 3 uint8) through the clip's nodes, as the render does: each node's LUT, blended through its
+    window / qualifier. `tables` caches grade.table by grade.key; `upto` stops before that node (what it gets)."""
+    out = rgb8
+    chain_ = chain(clip)
+    for i, n in enumerate(chain_):
+        if upto is not None and i >= upto:
+            break
+        if not n["on"] or grade.neutral(n["grade"]):
+            continue
         k = grade.key(n["grade"])
         tbl = tables.get(k) if tables is not None else None
         if tbl is None:
@@ -283,10 +378,11 @@ def preview(rgb8: np.ndarray, clip, tables: dict | None = None) -> np.ndarray:
             if tables is not None:
                 tables[k] = tbl
         done = grade.apply(out, tbl)
-        if n["window"] is None:
+        m = node_matte(out, n)
+        if m is None:
             out = done
         else:
-            m = mask(n["window"], w, h)[..., None]
+            m = m[..., None]
             out = np.clip(done * m + out * (1 - m) + 0.5, 0, 255).astype(np.uint8)
     return out
 

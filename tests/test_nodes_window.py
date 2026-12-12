@@ -131,3 +131,63 @@ def test_page_change_hides_the_window_outline(win):
     assert win.viewer.window is None
     win.acts["page_color"].trigger()
     assert win.viewer.window is not None
+
+
+def test_qualifier_pick_ranges_highlight_and_off(qapp, tmp_path):
+    import colorsys
+
+    import numpy as np
+    from PySide6.QtGui import QImage
+
+    from pr7ve.main_window import MainWindow
+    a = np.zeros((180, 320, 3), np.uint8)
+    for x in range(320):
+        a[:, x] = [round(v * 230) for v in colorsys.hsv_to_rgb(x / 320, 0.8, 1.0)]
+    path = tmp_path / "hues.png"
+    QImage(a.tobytes(), 320, 180, 960, QImage.Format.Format_RGB888).save(str(path))
+    w = MainWindow(audio=False)
+    w.analyser.sync = True
+    w.said_list = []
+    w.answers["say"] = lambda kind, text: w.said_list.append(text)
+    w.resize(1500, 1000)
+    w.show()
+    try:
+        w.import_media([str(path)])
+        w.append_media("m1")
+        w.seek(10)
+        w.acts["page_color"].trigger()
+        w.color.set_value("saturation", 0.0)               # node 01: take the colour out ...
+        w.color.qual_keys["pick"].click()                  # ... only of the colour picked in the viewer
+        assert w.viewer.picking
+        r = w.viewer.picture_rect()
+        at = QPointF(r.left() + r.width() * 0.05, r.center().y())                # the reds on the left
+        QTest.mouseClick(w.viewer, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at.toPoint())
+        assert not w.viewer.picking and not w.color.qual_keys["pick"].isChecked()
+        clip = w.project.track("v1").clips[0]
+        q = nodes.qualifier_of(clip.get("qualifier"))
+        assert q is not None and q["key"][0] > 180 and q["key"][2] < 90             # a red was picked
+        assert w.color.qual_scrubs["hue"].isEnabled()
+        settle(w)
+        assert grey(px(w, 10, 0.05)) and not grey(px(w, 10, 0.65), 60)              # the reds only; blue stays
+        w._knob_begin()                                    # a scrub's press (one Undo step), then its moves
+        w.color.set_qualifier_value("hue", 0.5)            # every hue
+        w.color.set_qualifier_value("sat", 1.0)
+        w.color.set_qualifier_value("lum", 1.0)
+        settle(w)
+        assert grey(px(w, 10, 0.65))
+        w.undo()                                           # the three changes were one step (from _knob_begin)
+        settle(w)
+        assert not grey(px(w, 10, 0.65), 60)
+        w.acts["highlight"].trigger()                      # Shift+H: the unpicked part shows mid grey
+        img = w.viewer.image
+        c = img.pixelColor(int(img.width() * 0.65), img.height() // 2)
+        assert abs(c.red() - 128) < 6 and abs(c.blue() - 128) < 6
+        w.acts["highlight"].trigger()
+        w.color.qual_keys["off"].click()                   # OFF: the whole picture again
+        settle(w)
+        assert nodes.qualifier_of(w.project.track("v1").clips[0].get("qualifier")) is None
+        assert grey(px(w, 10, 0.65))
+    finally:
+        w.player.stop()
+        w.answers["unsaved"] = "discard"
+        w.close()

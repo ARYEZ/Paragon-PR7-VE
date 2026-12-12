@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.33.0
+
+Resolve's HSL qualifier on the COLOR page.
+
+- **QUALIFIER** (under WINDOW in the NODES column): press **PICK** and click a colour in the viewer, and the current
+  node's correction only goes where the picture has that colour, as with Resolve's qualifier picker. A 3 × 3 pixel
+  average is taken, so one noisy pixel doesn't decide it.
+- **HUE**, **SAT**, **LUM** widen or narrow what's picked (hue in degrees around the picked colour), **SOFT** feathers
+  its edge, **INVERT** grades everything except that colour. Each change is one Undo step.
+- **HIGHLIGHT** (**Shift+H**) shows what's picked in its colours over grey, as Resolve's highlight mode does, so you see
+  the matte while you adjust it. **OFF** removes the qualifier.
+- A qualifier and a window together: only where both choose (a face inside a circle, say).
+- The render uses frei0r's **select0r** keyer (HCI colour space, the same maths as the preview), through MLT's
+  `mask_start` / `mask_apply`. The Windows engine now ships select0r beside cairoblend.
+
 ## 0.32.0
 
 Resolve's COLOR page nodes and power windows.

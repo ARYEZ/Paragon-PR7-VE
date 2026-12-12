@@ -6,7 +6,7 @@ OUT=${1:-engine}
 P=/ucrt64
 MODULES="core avformat xml plus plusgpl resample normalize sox rubberband frei0r"   # normalize: the volume filter;
 # sox: the EQ; rubberband: timewarp's pitch correction (rbpitch); frei0r: composite modes (its cairoblend plugin)
-FREI0R="cairoblend"
+FREI0R="cairoblend select0r"   # composite modes; the COLOR qualifier
 # where MSYS2's package put things (asked, not guessed: the folders differ between MLT builds)
 FILES=$(pacman -Ql mingw-w64-ucrt-x86_64-mlt | awk '{print $2}')
 LIB=$(echo "$FILES" | grep -iE '/bin/libmlt-?7\.dll$' | head -1)

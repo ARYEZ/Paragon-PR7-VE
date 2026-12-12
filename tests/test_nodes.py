@@ -122,3 +122,65 @@ def test_single_node_projects_build_as_before(eng, proj):
     want = grade.run({"gain": (1.2, 0.8, 1.0)}, np.array(build.Timeline(eng, proj, ungraded={c.id})
                                                           .producer.picture(25).pixel(160, 90)[:3]) / 255) * 255
     assert close_to(tl.producer.picture(25).pixel(160, 90), [round(v) for v in want], 6)
+
+
+@pytest.fixture
+def ramps(eng, tmp_path):
+    """A still: every hue left to right in the top half (full colour), a grey ramp in the bottom half."""
+    import colorsys
+    a = np.zeros((180, 320, 3), np.uint8)
+    for x in range(320):
+        a[:90, x] = [round(v * 230) for v in colorsys.hsv_to_rgb(x / 320, 0.8, 1.0)]
+        a[90:, x] = round(x / 319 * 255)
+    from PySide6.QtGui import QImage
+    path = tmp_path / "ramps.png"
+    QImage(a.tobytes(), 320, 180, 960, QImage.Format.Format_RGB888).save(str(path))
+    p = Project(320, 180)
+    p.add_media(str(path), build.probe(eng, str(path)))
+    return p
+
+
+def test_a_qualifier_picks_one_colour_and_the_preview_agrees(eng, ramps):
+    proj = ramps
+    c = proj.place("m1", "v1", None, 0, 0, 49)[0]
+    plain = build.Timeline(eng, proj, ungraded={c.id}).producer
+    src = frame_rgb(plain, 25)
+    key = tuple(int(x) for x in src[40, 20])                                # an orange red on the left
+    far = 200                                                               # blue
+    proj.set_props([c.id], qualifier={"key": key, "hue": 0.04, "sat": 0.1, "lum": 0.1, "soft": 0.05}, **DARK)
+    assert not nodes.simple(c)
+    m = nodes.qualifier_matte(src, nodes.chain(c)[0]["qualifier"])
+    assert m[40, 20] == 255 and m[40, far] == 0 and m[140, 20] == 0         # the hue picked, not blue, not grey
+    assert 0 < (m[40] > 0).sum() < 100                                      # a narrow stretch of hues
+    tl = build.Timeline(eng, proj)
+    assert not tl.problems
+    out = frame_rgb(tl.producer, 25)
+    assert close_to([int(x) for x in out[40, 20]], [round(v * 0.3) for v in key], 12)
+    assert close_to([int(x) for x in out[40, far]], [int(x) for x in src[40, far]], 6)
+    want = nodes.preview(src, c)
+    assert np.abs(want.astype(int) - out.astype(int)).mean() < 2
+    assert (np.abs(want.astype(int) - out.astype(int)).max(axis=2) > 20).mean() < 0.01
+    proj.set_props([c.id], qualifier={**nodes.chain(c)[0]["qualifier"], "invert": True})
+    out = frame_rgb(build.Timeline(eng, proj).producer, 25)                  # everything but that colour
+    assert close_to([int(x) for x in out[40, 20]], list(key), 6)
+    assert np.abs(nodes.preview(src, c).astype(int) - out.astype(int)).mean() < 2
+
+
+def test_a_qualifier_inside_a_window_keeps_the_smaller_matte(eng, ramps):
+    proj = ramps
+    c = proj.place("m1", "v1", None, 0, 0, 49)[0]
+    src = frame_rgb(build.Timeline(eng, proj, ungraded={c.id}).producer, 25)
+    q = {"key": (128, 128, 128), "hue": 0.5, "sat": 0.1, "lum": 1.0, "soft": 0.0}    # the greys qualify
+    proj.set_props([c.id], qualifier=q, window={"shape": "linear", "x": 0.25, "y": 0.5, "w": 0.5, "h": 1.0,
+                                                "soft": 0.0}, **DARK)
+    out = frame_rgb(build.Timeline(eng, proj).producer, 25)
+    assert abs(int(out[140, 120][0]) - round(int(src[140, 120][0]) * 0.3)) < 12    # grey inside the window
+    assert close_to([int(x) for x in out[40, 60]], [int(x) for x in src[40, 60]], 6)     # colour: not qualified
+    assert close_to([int(x) for x in out[140, 260]], [int(x) for x in src[140, 260]], 6)  # grey outside the window
+    assert np.abs(nodes.preview(src, c).astype(int) - out.astype(int)).mean() < 2
+    proj.set_props([c.id], qualifier={**q, "invert": True})                 # inverted: the colours, not the greys
+    out = frame_rgb(build.Timeline(eng, proj).producer, 25)
+    assert abs(int(out[40, 60][0]) - round(int(src[40, 60][0]) * 0.3)) < 12
+    assert close_to([int(x) for x in out[140, 120]], [int(x) for x in src[140, 120]], 6)
+    assert close_to([int(x) for x in out[40, 260]], [int(x) for x in src[40, 260]], 6)   # still only in the window
+    assert np.abs(nodes.preview(src, c).astype(int) - out.astype(int)).mean() < 2

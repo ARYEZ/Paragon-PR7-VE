@@ -232,6 +232,7 @@ class Viewer(QWidget):
     box_moved = Signal(float, float)         # ... and moves: by so many project pixels (right, down) since the press
     window_begin = Signal()                  # the COLOR page's power window: a drag starts (one Undo step)
     window_moved = Signal(int, float, float) # ... (-1 = the window, n = polygon point n) by frame fractions since the press
+    picked = Signal(float, float)            # the qualifier's picker: a click while `picking`, as frame fractions
 
     def __init__(self, aspect: float = 16 / 9):
         super().__init__()
@@ -243,6 +244,7 @@ class Viewer(QWidget):
         self.path = None                     # the motion path: centre points per frame (project pixels), see set_path
         self.window = None                   # the power window: (points, closed, handles, centre) in frame fractions
         self._window_press = None            # (which, press position) while a window drag runs
+        self.picking = False                 # the COLOR page's qualifier picker is on: a click picks a colour
         self._press = None
         self.drag_data = None                # callable(part) -> QMimeData | None: the source viewer's picture drags out
         self._drag_from = None
@@ -304,6 +306,11 @@ class Viewer(QWidget):
                       self.box.height() * k)
 
     def mousePressEvent(self, e):
+        if self.picking and e.button() == Qt.MouseButton.LeftButton:
+            r = self.picture_rect()
+            if r.contains(e.position()):
+                self.picked.emit((e.position().x() - r.left()) / r.width(), (e.position().y() - r.top()) / r.height())
+            return
         hit = self.window_hit(e.position()) if e.button() == Qt.MouseButton.LeftButton else None
         if hit is not None:
             self._window_press = (hit, e.position())

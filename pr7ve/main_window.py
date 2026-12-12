@@ -198,6 +198,7 @@ class MainWindow(QMainWindow):
         self.color.split_key.hide()
         self.viewer.window_begin.connect(self.color.window_begin)
         self.viewer.window_moved.connect(self.color.window_drag)
+        self.viewer.picked.connect(self.color.pick_at)
         self._grade_timer = QTimer(self, singleShot=True, interval=REBUILD_MS)
         self._grade_timer.timeout.connect(self._rebuild)
         self.page = "EDIT"
@@ -696,6 +697,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Previous Node", lambda: self.page == "COLOR" and self.color.step_node(-1), "Alt+;",
                   "prevnode")
         self._act(m, "Next Node", lambda: self.page == "COLOR" and self.color.step_node(1), "Alt+'", "nextnode")
+        self._act(m, "Highlight", lambda: self.page == "COLOR" and self.color.toggle_highlight(), "Shift+H",
+                  "highlight")
         m.addSeparator()
         self._act(m, "Split Before / After", lambda: self.page == "COLOR" and self.color.split_key.toggle(),
                   "Shift+W", "split_view")
@@ -2996,6 +2999,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if name != "COLOR":
             self.viewer.split = None
             self.viewer.set_window(None)
+            self.color.qual_keys["pick"].setChecked(False)
             self.color.drop_before()
         else:
             self.color.fill()
