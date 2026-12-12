@@ -35,7 +35,7 @@ from .player import DragKey, Player, Scrubber, Viewer, to_image
 from .pool import Analyser, MediaPool
 from .proxy_ui import ProxyManager
 from .project import COMPOSITE_MODES, SUFFIX, TITLE_NAMES, EditError, History, Project
-from .timeline_view import ORANGE, TimelineView, timecode
+from .timeline_view import ORANGE, TRACK_SIZES, TimelineView, timecode
 from .deliver import output_size as deliver_size
 
 MEDIA_FILTER = ("Media (*.mp4 *.mov *.mkv *.avi *.mts *.m2ts *.mxf *.webm *.wmv *.mpg *.mpeg *.m4v *.3gp *.flv "
@@ -697,6 +697,12 @@ class MainWindow(QMainWindow):
         view.addSeparator()
         self._act(view, "Show Audio Waveforms", lambda: self.set_timeline_view(waves=self.acts["tlwaves"].isChecked()),
                   None, "tlwaves", True)
+        view.addSeparator()
+        for kind, title in (("video", "Video Track Height"), ("audio", "Audio Track Height")):
+            sizes = view.addMenu(title)
+            for size in TRACK_SIZES:
+                self._act(sizes, size.capitalize(), lambda _=False, k=kind, s=size: self.set_timeline_view(**{k: s}),
+                          None, f"tlheight_{kind}_{size}", True)
         self._act(m, "Normalize Audio Levels…", self.normalize_audio, None, "normalizeaudio")
         self._act(m, "Enable / Disable Clip", self.toggle_enabled, "D", "enableclip")
         colors = m.addMenu("Clip Color")
@@ -1438,13 +1444,29 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.snap_key.setChecked(on)
         self.acts["snap"].setChecked(on)
 
-    def set_timeline_view(self, video: str | None = None, waves: bool | None = None):
+    def set_timeline_view(self, video: str | None = None, waves: bool | None = None, **heights):
         """Timeline > Timeline View Options (Resolve's): how video clips show their picture (filmstrip, a thumbnail at
-        each end, or names only) and whether audio clips draw their waveforms; both timelines, remembered."""
+        each end, or names only), whether audio clips draw their waveforms (both timelines) and the EDIT timeline's
+        video / audio track heights (`video=` takes a view; heights come as video_height / audio_height through the
+        menu: set_timeline_view(audio="large")); all remembered."""
+        if video in TRACK_SIZES:                                   # the Video Track Height menu
+            heights["video_height"], video = video, None
+        for kind in ("video", "audio"):
+            if heights.get(kind) in TRACK_SIZES:
+                heights[kind + "_height"] = heights.pop(kind)
+            if heights.get(kind + "_height") in TRACK_SIZES:
+                settings.set(f"track_height_{kind}", heights[kind + "_height"])
         if video is not None:
             settings.set("timeline_video", video)
         if waves is not None:
             settings.set("timeline_waves", "1" if waves else "0")
+        sizes = {}
+        for kind in ("video", "audio"):
+            s = settings.get(f"track_height_{kind}", "medium")
+            sizes[kind] = s if s in TRACK_SIZES else "medium"
+            for size in TRACK_SIZES:
+                self.acts[f"tlheight_{kind}_{size}"].setChecked(size == sizes[kind])
+        self.tl.track_heights = sizes
         video = settings.get("timeline_video", "filmstrip")
         video = video if video in dict(VIDEO_VIEWS) else "filmstrip"
         waves = settings.get("timeline_waves", "1") != "0"

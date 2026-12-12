@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.79.0
+
+- Track heights in Timeline > Timeline View Options, as in Resolve: Video Track Height and Audio Track Height, each
+  Small, Medium (as before) or Large, so you can give the picture big filmstrips and keep sound tracks slim, or the
+  other way round. When the tracks wouldn't fit, they all shrink together. PR7-VE remembers both choices.
+
 ## 0.78.0
 
 - The volume overlay on sound clips in the EDIT timeline, as in Resolve: a thin line runs through each sound clip at

@@ -693,6 +693,9 @@ class AudioTimeline(TimelineView):
         n = max(1, len(self.lanes()))
         return max(58.0, (self.height() - RULER - 6) / n)
 
+    def lane_hs(self) -> list[float]:
+        return [self.lane_h()] * len(self.lanes())         # the AUDIO page shares the height out evenly
+
     # ------------------------------------------------------------------ a clip's sound on screen
     def line_y(self, r: QRectF, db: float) -> float:
         t = (max(LINE_BOTTOM, min(LINE_TOP, db)) - LINE_BOTTOM) / (LINE_TOP - LINE_BOTTOM)

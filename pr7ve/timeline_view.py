@@ -50,6 +50,8 @@ ORANGE, PEACH, PINK = "#FF7A1A", "#F4B49A", "#F06292"
 HEAD, RULER, LANE, EDGE, SNAP_PX = 118, 26, 58, 6, 8
 ROLL_PX = 3                                     # Trim Edit mode: this close to a cut, both clips roll
 LANE_MIN = 34
+TRACK_HEIGHTS = {"small": LANE_MIN, "medium": LANE, "large": 96}   # View Options' track heights (video / audio apart)
+TRACK_SIZES = tuple(TRACK_HEIGHTS)
 KEY_ROW, KEY_PAD, KEY_TOP = 26, 6, 18          # the KEYFRAMES lane: its heading, a row per animated value
 NAME_H, SPEED_H = 16, 18                       # a clip's name bar, the retime controls' speed bar under it
 FADE_HANDLE = 8                                # a fade handle's square (Resolve's, under the clip's top corners)
@@ -94,14 +96,23 @@ class TimelineView(QWidget):
     trim_changed = Signal()                  # the chosen edit point (Trim Edit mode) changed
     HEAD = HEAD                              # the track heads' width (the AUDIO page's are wider)
 
+    track_heights = {"video": "medium", "audio": "medium"}     # Resolve's View Options: video / audio track height
+
+    def lane_hs(self) -> list[float]:
+        """Each track's height: its kind's View Options height (subtitles: medium), all shrunk by one factor when the
+        tracks (and an open KEYFRAMES lane) wouldn't fit otherwise, down to LANE_MIN."""
+        lanes = self.lanes()
+        want = [float(TRACK_HEIGHTS.get(self.track_heights.get(t.kind, "medium"), LANE)) for t in lanes]
+        room = self.height() - RULER - 6 - self._rows_h()
+        if sum(want) > room > 0:
+            k = room / sum(want)
+            want = [max(LANE_MIN, h * k) for h in want]
+        return want
+
     def lane_h(self) -> float:
-        """One track's height: LANE, less when the tracks (and an open KEYFRAMES lane) wouldn't fit otherwise, down to
-        LANE_MIN (the AUDIO page's lanes share the height their own way)."""
-        n = len(self.lanes())
-        if not n:
-            return LANE
-        room = (self.height() - RULER - 6 - self._rows_h()) / n
-        return max(LANE_MIN, min(LANE, room))
+        """A typical track's height (the average; LANE with no tracks): drags count tracks by it."""
+        hs = self.lane_hs()
+        return sum(hs) / len(hs) if hs else LANE
 
     def __init__(self, edit, peaks=None):
         super().__init__()
@@ -187,14 +198,17 @@ class TimelineView(QWidget):
         return h + 3 if h else 0.0
 
     def lane_top(self, i: int) -> float:
-        top = RULER + 3 + i * self.lane_h()
+        hs = self.lane_hs()
+        top = RULER + 3 + sum(hs[:max(0, i)]) + max(0, i - len(hs)) * (hs[-1] if hs else LANE) + min(0, i) * LANE
         kc = self.key_clip()
         if kc is not None and kc[0] < i:
             top += self.band_h()
         return top
 
     def lane_rect(self, i: int) -> QRectF:
-        return QRectF(0, self.lane_top(i), self.width(), self.lane_h() - 3)
+        hs = self.lane_hs()
+        h = hs[i] if 0 <= i < len(hs) else (hs[-1] if hs else LANE)
+        return QRectF(0, self.lane_top(i), self.width(), h - 3)
 
     def lane_index(self, y: float) -> int:
         """The lane under y (may be outside 0..len - 1; the KEYFRAMES lane counts as its track's)."""
@@ -203,7 +217,15 @@ class TimelineView(QWidget):
             if y < self.lane_top(kc[0] + 1):
                 return kc[0]
             y -= self.band_h()
-        return int((y - RULER - 3) // self.lane_h())
+        y -= RULER + 3
+        if y < 0:
+            return int(y // LANE)
+        hs = self.lane_hs()
+        for i, h in enumerate(hs):
+            if y < h:
+                return i
+            y -= h
+        return len(hs) + int(y // (hs[-1] if hs else LANE))
 
     def key_toggle_rect(self, r: QRectF) -> QRectF:
         """The ◆ key on a clip's name bar (clips with keys)."""
