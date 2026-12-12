@@ -70,3 +70,20 @@ def test_the_index_panel(win):  # noqa: F811
     win.tl.selected = {clip.id}
     win.acts["delete"].trigger()
     assert panel.model.rowCount() < before                   # follows the project after an edit
+
+
+def test_clip_markers_are_listed_once_with_their_clip(win):  # noqa: F811
+    from pr7ve import clipmarkers
+    v = win.project.video_tracks()[0].clips[0]
+    ids = win.project.linked([v.id])                                 # the picture and its sound: one row
+    win.edit(lambda p: clipmarkers.add(p, ids, 30, name="Slate", color="orange"), "Clip marker")
+    win.edit(lambda p: markers.add(p, 20, name="Intro"), "Marker")
+    rows = edit_index.rows(win.project, "markers", timecode)
+    assert [r.frame for r in rows] == [20, 30]
+    assert rows[1].cells[1].startswith("Slate · ") and rows[1].clip == v.id and rows[1].cells[2] == "ORANGE"
+    assert rows[0].clip is None
+    win.edit(lambda p: p.move(ids, 7), "Move")                       # it travels with the clip
+    assert [r.frame for r in edit_index.rows(win.project, "markers", timecode)] == [20, 37]
+    win.tl.selected = set()
+    win.index_chosen(edit_index.rows(win.project, "markers", timecode)[1])
+    assert v.id in win.tl.selected and win.player.position == 37

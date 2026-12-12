@@ -324,7 +324,8 @@ writes Python; explain the why.
   note, color, frames}] so every edit carries them; `shown(clip)` -> (timeline frame, marker) inside src_in..src_out,
   `at`, `add(p, ids, frame)` (EditError when none is under it), `update`, `delete`, `all_frames`. Window `add_marker`
   (chosen clips under the playhead -> clip markers; M on one -> `edit_clip_marker`, `_ask("marker")` with "clip": True),
-  `jump_marker` merges both kinds; timeline `_clip_markers` (flag in the name bar). tests/test_clip_markers.py.
+  `jump_marker` merges both kinds; timeline `_clip_markers` (flag in the name bar); `edit_index.marker_rows` lists them
+  (one row per link group, `Row.clip` set). tests/test_clip_markers.py.
 - **Position Lock**: `MainWindow.position_lock` (class default False; Timeline menu "poslock", `set_position_lock`);
   `edit` compares `_placements()` (id -> track, start, src In / Out of the open timeline) before and after and raises
   EditError when an existing clip moved, changed range or went (new clips and property edits pass). Any edit that

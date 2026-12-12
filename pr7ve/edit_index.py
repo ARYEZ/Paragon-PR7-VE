@@ -67,12 +67,27 @@ def edits(project, timecode) -> list[Row]:
 
 
 def marker_rows(project, timecode) -> list[Row]:
+    """Timeline markers and clip markers (Resolve lists both), in time order; a clip marker's row carries its clip
+    (choosing the row chooses it) and its name says which clip. A marker shared by linked clips (M marks the picture
+    and its sound alike) is one row."""
+    from . import clipmarkers
     rate = project.rate
+    found = [(f, 0, markers_mod.normal(project.markers[f]), None, None) for f in project.markers]
+    seen = set()
+    for t in project.tracks:
+        for c in t.clips:
+            for f, m in clipmarkers.shown(c):
+                key = (f, c.link or c.id, m["name"], m["color"], m["note"])
+                if key in seen:
+                    continue
+                seen.add(key)
+                found.append((f, 1, m, c, t.id))
+    found.sort(key=lambda x: (x[0], x[1]))
     rows = []
-    for n, f in enumerate(sorted(project.markers), 1):
-        m = markers_mod.normal(project.markers[f])
-        rows.append(Row((n, m["name"], m["color"].upper(), timecode(f, rate), timecode(m["frames"], rate), m["note"]),
-                        f, color=m["color"]))
+    for n, (f, _kind, m, c, tid) in enumerate(found, 1):
+        name = m["name"] if c is None else f"{m['name'] or 'Clip marker'} · {clip_name(project, c)}"
+        rows.append(Row((n, name, m["color"].upper(), timecode(f, rate), timecode(m["frames"], rate), m["note"]),
+                        f, clip=None if c is None else c.id, track=tid, color=m["color"]))
     return rows
 
 

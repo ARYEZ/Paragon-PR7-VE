@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.64.0
+
+- The Edit Index's markers view lists clip markers too, as Resolve's does: in time order with the timeline markers,
+  named with their clip ("Slate · bands.mp4"); a marker on a picture and its linked sound is one row, and choosing the
+  row moves the playhead there and chooses the clip.
+
 ## 0.63.0
 
 - Clip markers, as in Resolve: M with clips chosen under the playhead marks the clips instead of the timeline. A clip
