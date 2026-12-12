@@ -18,7 +18,7 @@ from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import (__version__, audio, build, backups, compound, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
+from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import multicam
@@ -382,6 +382,13 @@ class MainWindow(QMainWindow):
         fxp.remove.connect(lambda i: self._fx_edit(lambda p, cid: fx.remove(p, cid, i), "Remove effect"))
         fxp.move.connect(lambda a, b: self._fx_edit(lambda p, cid: fx.move(p, cid, a, b), "Move effect"))
         fxp.pick_color.connect(self._fx_color)
+        dz = self.inspector.dynzoom
+        dz.begin.connect(self._knob_begin)
+        dz.change.connect(self._dynzoom_change)
+        dz.toggle.connect(lambda on: self._dynzoom_edit(lambda c: dynzoom.change(c, on=on),
+                                                        "Dynamic zoom on" if on else "Dynamic zoom off"))
+        dz.ease.connect(lambda e: self._dynzoom_edit(lambda c: dynzoom.change(c, ease=e), "Dynamic zoom ease"))
+        dz.swap.connect(lambda: self._dynzoom_edit(dynzoom.swap, "Swap dynamic zoom"))
         scroll = QScrollArea()                  # Resolve's inspector scrolls: its sections never squeeze the timeline
         scroll.setObjectName("inspscroll")
         scroll.setWidgetResizable(True)
@@ -2339,6 +2346,33 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self.tl.selected = {clip_id}
                 self.tl.update()
             self._selection_changed()
+
+    def _dynzoom_ids(self) -> list[str]:
+        clip = self._fx_clip()
+        if clip is None:
+            return []
+        return [c.id for t in self.project.video_tracks() for c in t.clips if c.id in self.tl.selected] or [clip.id]
+
+    def _dynzoom_edit(self, fn, label: str):
+        """ON / ease / SWAP on the chosen video clips (fn(clip) -> props), one Undo step."""
+        ids = self._dynzoom_ids()
+
+        def apply(p):
+            for cid in ids:
+                _t, c = p.find(cid)
+                c.props.update(fn(c))
+        if ids and self.edit(apply, label):
+            self._selection_changed()
+
+    def _dynzoom_change(self, which: str, index: int, value: float):
+        """A START / END slider drag (one Undo step from `_knob_begin`), rebuilt after the last change."""
+        for cid in self._dynzoom_ids():
+            _t, c = self.project.find(cid)
+            box = list(dynzoom.settings(c)[which])
+            box[index] = value
+            c.props.update(dynzoom.change(c, **{which: tuple(box)}))
+        self.tl.update()
+        self._knob_timer.start()
 
     def _fx_edit(self, fn, label: str):
         clip = self._fx_clip()

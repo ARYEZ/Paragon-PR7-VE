@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from . import audio, fx, grade, keys, mlt, nodes, speed, transitions
+from . import audio, dynzoom, fx, grade, keys, mlt, nodes, speed, transitions
 from .project import COMPOSITE_MODES, MAIN, MIX, SOUND, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
@@ -416,7 +416,8 @@ class Timeline:
                 out += self.crop_filters(t)
             moving = [k for k in ("zoom", "x", "y") if keys.animated(clip, k)]
             turning = keys.animated(clip, "rotation")
-            if moving or turning or any(t[k] != TRANSFORM[k] for k in ("zoom", "x", "y", "rotation")):
+            if moving or turning or dynzoom.of(clip) is not None or \
+                    any(t[k] != TRANSFORM[k] for k in ("zoom", "x", "y", "rotation")):
                 f = eng.filter("affine", background="color:#000000" if adjust else "color:#00000000")
                 f["transition.rect"] = self.rect(clip, head)
                 f["transition.fix_rotate_x"] = (keys.mlt(keys.of(clip, "rotation"), head, lambda v: -v) if turning
@@ -515,6 +516,19 @@ class Timeline:
             return f"{left:g} {top:g} {zw:g} {zh:g} 1"
 
         moving = [k for k in ("zoom", "x", "y") if keys.animated(clip, k)]
+        d = dynzoom.of(clip)
+        if d is not None:                         # Resolve's Dynamic Zoom: the box first, then the Transform
+            last = max(1, clip.frames - 1)
+
+            def framed(f) -> str:
+                box = dynzoom.box_at(d, f / last)
+                r = dynzoom.transformed(dynzoom.framed(box, w, h), keys.value_at(clip, "zoom", f),
+                                        keys.value_at(clip, "x", f) * sx, -keys.value_at(clip, "y", f) * sy, w, h)
+                return " ".join(f"{v:g}" for v in r) + " 1"
+
+            if not moving:                        # two keys, eased by MLT (the same sinusoids as keys.eased)
+                return f"{head}{keys.MLT_OP[d['ease']]}={framed(0)};{last + head}={framed(last)}"
+            return ";".join(f"{f + head}={framed(f)}" for f in range(0, last + 1))
         if not moving:
             return at(0)
         sets = {tuple((f, e) for f, _v, e in keys.of(clip, k)) for k in moving}

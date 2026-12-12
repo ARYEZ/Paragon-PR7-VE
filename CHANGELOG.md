@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.35.0
+
+Resolve's Dynamic Zoom, and a Paste Attributes fix.
+
+- **DYNAMIC ZOOM** (the inspector's video section, under Composite): **ON** gives the clip a slow push in from the
+  whole frame to a slightly smaller box (Resolve's default). The **START BOX** and **END BOX** are set with PAN X,
+  PAN Y and SIZE (percent of the frame); **EASE** is Linear, Ease In, Ease Out or Ease In and Out; **SWAP** turns a
+  push in into a pull out. It works under the clip's Transform (zoom and position still apply on top), and with
+  keyframed Transform values too. Each change is one Undo step; switching it off keeps the settings.
+- The render eases it with MLT's own keyframe easing, the same curve the preview uses.
+- **Paste Attributes** has a **Dynamic zoom** group, and **Color grade** now carries the qualifier too (0.33.0's
+  qualifier was left behind when pasting a grade that way).
+
 ## 0.34.0
 
 Resolve's Gallery on the COLOR page.

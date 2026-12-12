@@ -292,7 +292,7 @@ writes Python; explain the why.
 - **Nodes / power windows**: `pr7ve/nodes.py` (no Qt, no MLT): node 01 = the clip's GRADE props + `props["window"]`,
   more nodes in `props["nodes"]` ({grade, window, on, label}); `chain`, `active`, `simple` (one node, no window = the
   old single lut3d), edits return props (`node_props`, `set_window`, `add_node`, `delete_node`, `toggle_node`,
-  `grade_props` / `reset_props` for copy / paste / reset; `edits.GROUPS["grade"]` has "window" and "nodes"). `mask`
+  `grade_props` / `reset_props` for copy / paste / reset; `edits.GROUPS["grade"]` has "window", "qualifier" and "nodes"). `mask`
   (frame-height units), `map_file` (calibrated PGM for MLT's `shape` threshold path: LO / HI, mix < 100), `preview`
   (numpy, the same blend), `outline`. build.py `grade_filters`: lut3d per active node, windowed ones inside
   mask_start(shape) ... mask_apply(affine). Window: `color_page.NodeStrip`, the WINDOW palette (`shape_keys`,
@@ -306,6 +306,13 @@ writes Python; explain the why.
   filter frei0r.select0r; with a window, a second select0r with "9" = 0.5 (min) after the shape. Window: `Viewer.picking`
   / `picked` -> `ColorPage.pick_at` (3 x 3 average of the node's input), `qual_keys` / `qual_scrubs`, `highlighted`
   (Shift+H, matte over grey 128).
+- **Dynamic Zoom**: `pr7ve/dynzoom.py` (no Qt, no MLT): `props["dynamic_zoom"]` = {on, ease (keys.EASES), start, end};
+  a box = (centre x, centre y, size) in frame fractions. `framed(box, w, h)` = the picture's rect filling the frame
+  with the box; `transformed` puts the Transform on top; `box_at` reads the box back from the linearly interpolated
+  rect (what MLT interpolates). build.py `rect`: two MLT keys with the ease's op, or per frame when zoom / x / y are
+  keyframed; the affine is added whenever it's on. `edits.GROUPS["dynzoom"]`. Window: `dynzoom_panel.DynZoomPanel`
+  in the inspector's video section, `_dynzoom_edit` (ON / ease / SWAP), `_dynzoom_change` (a slider drag after
+  `_knob_begin`).
 - **Gallery**: `pr7ve/gallery.py` (no Qt, no MLT): `project.stills` = [{id "g…", label ("<timeline>.<n>.1"), grade
   (`nodes.grade_props`), image (base64 JPEG, <= KEEP_WIDTH), clip, frame, timeline}] (in to_dict, so Undo and the file
   carry it; `new_id` skips still ids); `grab`, `apply` (video clips), `rename`, `delete`, `move`. Window:

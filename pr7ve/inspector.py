@@ -347,6 +347,9 @@ class Inspector(QWidget):
             v.addWidget(box)
             self.groups[kind] = box
         from .fx_panel import FxPanel
+        from .dynzoom_panel import DynZoomPanel
+        self.dynzoom = DynZoomPanel()          # Resolve's Dynamic Zoom, under Composite
+        self.groups["video"].layout().addWidget(self.dynzoom)
         self.fx = FxPanel()                    # Resolve's effects sit under the transform, in the video section
         self.groups["video"].layout().addWidget(self.fx)
         self.speed = SpeedPanel()
@@ -408,6 +411,7 @@ class Inspector(QWidget):
                         knob.high = float(height)
         self._clips = (video, audio)
         self.fx.show_clip(video if video is not None and title is None or self.tab == "VIDEO" else None)
+        self.dynzoom.show_clip(video if video is not None and title is None or self.tab == "VIDEO" else None)
         self.update_values(at)
 
     def show_transition(self, info: dict):
