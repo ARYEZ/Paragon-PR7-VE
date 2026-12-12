@@ -123,3 +123,17 @@ def test_deliver_chapters_box(win, qapp):
     assert not d.chapters.isChecked()
     d.chapters.setChecked(True)
     assert d.settings.chapters
+
+
+def test_ctrl_m_adds_and_opens_the_marker(win):
+    """Ctrl+M (Add and Modify Marker): the dialog opens on the new marker; Cancel takes it away again."""
+    win.seek(40)
+    win.answers["marker"] = lambda info: {"name": "Toast", "note": "", "color": "red", "frames": 1}
+    win.acts["markermodify"].trigger()
+    assert win.acts["markermodify"].shortcut().toString() == "Ctrl+M"
+    assert markers.of(win.project, 40)["name"] == "Toast"
+    win.seek(70)
+    win.answers["marker"] = lambda info: None                         # Cancel
+    win.acts["markermodify"].trigger()
+    assert markers.of(win.project, 70) is None
+    assert markers.of(win.project, 40)["name"] == "Toast"

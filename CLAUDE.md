@@ -320,6 +320,7 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Ctrl+M `add_marker(modify=True)` -> `edit_marker` / `edit_clip_marker(..., fresh=True)`: Cancel or Delete undoes the add.
 - `edits.move_track(p, ids, up)` (Alt+Up / Alt+Down, `MainWindow.move_track`): only the chosen clips, up the screen =
   V index + 1 / A index - 1, landing cleared like a drag, dissolve dropped; captions refused. tests/test_move_track.py.
 - Edit Index: EDIT_COLUMNS end with CLIP COLOR and FLAGS (`flags.of`, upper case), so `Row.text` search finds them.

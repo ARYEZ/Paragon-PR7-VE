@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.75.0
+
+- Add and Modify Marker (Ctrl+M, Mark menu), as in Resolve: adds a marker at the playhead (on the chosen clips when
+  they're under it) and opens its dialog straight away. Cancel takes the new marker away again.
+
 ## 0.74.0
 
 - Move Clips Up / Down a Track (Alt+Up / Alt+Down, Timeline menu), as in Resolve: the chosen clips go one track up

@@ -732,6 +732,7 @@ class MainWindow(QMainWindow):
                       f"angle{n}v")
         self._act(m, "Add Marker", lambda: self.audio_key("mute") if self.page == "AUDIO" else self.add_marker(), "M",
                   "marker")
+        self._act(m, "Add and Modify Marker…", lambda: self.add_marker(modify=True), "Ctrl+M", "markermodify")
         self._act(m, "Previous Marker", lambda: self.jump_marker(-1), "Shift+Up", "prevmarker")
         self._act(m, "Next Marker", lambda: self.jump_marker(1), "Shift+Down", "nextmarker")
         self._act(m, "Delete Marker", self.delete_marker, None, "deletemarker")
@@ -2416,9 +2417,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 f"{name} · {secs} · {align}")
 
     # ================================================================ markers (markers.py)
-    def add_marker(self):
+    def add_marker(self, modify: bool = False):
         """M: a marker at the playhead in the last colour used; M on a marker opens it (Resolve's). With clips chosen
-        under the playhead the marker goes on those clips (clip markers travel with the clip), else on the timeline."""
+        under the playhead the marker goes on those clips (clip markers travel with the clip), else on the timeline.
+        Ctrl+M (`modify`) opens the new marker's dialog at once; cancelling it takes the marker away again."""
         at = self.player.position
         under = [i for i in self._chosen_clips()
                  if (f := self.project.find(i)) is not None and f[1].start <= at < f[1].end]
@@ -2428,28 +2430,33 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self.edit_clip_marker(marked, at)
                 return
             colour = settings.get("marker_color", markers.DEFAULT_COLOR)
-            self.edit(lambda p: clipmarkers.add(p, under, at, color=colour), "Add clip marker")
+            if self.edit(lambda p: clipmarkers.add(p, under, at, color=colour), "Add clip marker") and modify:
+                self.edit_clip_marker(under[0], at, fresh=True)
             return
         if at in self.project.markers:
             self.edit_marker(at)
             return
         colour = settings.get("marker_color", markers.DEFAULT_COLOR)
-        self.edit(lambda p: markers.add(p, at, color=colour), "Add marker")
+        if self.edit(lambda p: markers.add(p, at, color=colour), "Add marker") and modify:
+            self.edit_marker(at, fresh=True)
 
-    def edit_marker(self, frame: int):
+    def edit_marker(self, frame: int, fresh: bool = False):
+        """The marker dialog. `fresh` = the marker was just added (Ctrl+M): Cancel or Delete undoes the add."""
         m = markers.of(self.project, frame)
         if m is None:
             return
         self.seek(frame)
         answer = self._ask("marker", {"marker": m, "where": timecode(frame, self.project.rate),
                                       "rate": self.project.rate})
-        if answer == "delete":
+        if fresh and (not answer or answer == "delete"):
+            self.undo()
+        elif answer == "delete":
             self.edit(lambda p: markers.delete(p, frame), "Delete marker")
         elif answer:
             settings.set("marker_color", answer["color"])
             self.edit(lambda p: markers.update(p, frame, **answer), "Marker")
 
-    def edit_clip_marker(self, clip_id: str, frame: int):
+    def edit_clip_marker(self, clip_id: str, frame: int, fresh: bool = False):
         """The marker dialog for a clip marker (the same as a timeline marker's); delete removes it from the clip."""
         found = self.project.find(clip_id)
         m = None if found is None else clipmarkers.at(found[1], frame)
@@ -2458,7 +2465,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.seek(frame)
         answer = self._ask("marker", {"marker": m, "where": timecode(frame, self.project.rate),
                                       "rate": self.project.rate, "clip": True})
-        if answer == "delete":
+        if fresh and (not answer or answer == "delete"):
+            self.undo()
+        elif answer == "delete":
             self.edit(lambda p: clipmarkers.delete(p, clip_id, frame), "Delete clip marker")
         elif answer:
             settings.set("marker_color", answer["color"])
