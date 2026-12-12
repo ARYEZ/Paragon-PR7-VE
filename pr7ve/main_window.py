@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, Q
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import multicam, render_place, scenecuts
+from . import multicam, render_place, scenecuts, subclips
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -461,6 +461,8 @@ class MainWindow(QMainWindow):
         self.tl = TimelineView(self.edit, peaks=lambda mid: self.analyser.peaks.get(mid))
         self.tl.outside = self._power_media                      # power bin items dragged onto the timeline
         self.tl.take = self.take_power
+        self.tl.sub_range = lambda mid: (subclips.resolve(self.project, mid) if subclips.is_subclip(
+            self.project.media.get(mid)) else None)
         self.tl.thumbs = lambda mid: self.analyser.thumbs.get(mid)
         self.tl.seek.connect(self._timeline_seek)
         self.tl.selection_changed.connect(self._selection_changed)
@@ -694,6 +696,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Go to Start", self.go_start, "Home", "start")
         self._act(m, "Go to End", self.go_end, "End", "end")
         m.addSeparator()
+        self._act(m, "Make Subclip", self.make_subclip, "Alt+B", "makesubclip")
         self._act(m, "Mark In", lambda: self.mark(0), "I", "markin")
         self._act(m, "Mark Out", lambda: self.mark(1), "O", "markout")
         self._act(m, "Mark Clip", self.mark_clip, "X", "markclip")
@@ -1088,11 +1091,16 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return
         self.player.stop()
         media_manage.relink(self.project, found)
+        for m in self.project.media.values():         # subclips follow their file (their own names stay)
+            if subclips.is_subclip(m) and m.parent in found:
+                m.path = str(found[m.parent])
         for stack in (self.history.undo_stack, self.history.redo_stack):
             for d in stack:
                 for m in d["media"]:
                     if m["id"] in found:
                         m["path"], m["name"] = str(found[m["id"]]), Path(found[m["id"]]).name
+                    elif m.get("parent") in found:
+                        m["path"] = str(found[m["parent"]])
         old = [self.sources.pop(k) for k in list(self.sources) if k[0] in found]   # producers of the old files
         self.links_changed = True                     # the project changed: Save
         self._rebuild()
@@ -1304,9 +1312,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self.append_media(mid, tuple(self.source["marks"]))
             return
         for m in self.pool.selected():
-            mid = self.take_power(m.id)
+            mid, source = subclips.resolve(self.project, m.id)
+            mid = self.take_power(mid)
             if mid is not None:
-                self.append_media(mid)
+                self.append_media(mid, source)
 
     # ================================================================ timeline edits
     def audio_key(self, what: str):
@@ -1400,6 +1409,22 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if m.path and Path(m.path).is_file() and proxies.writable(Path(m.path).parent):
                 return Path(m.path).parent
         return proxies.fallback_dir().parent / "Render in Place"
+
+    def make_subclip(self):
+        """Alt+B (Resolve's Make Subclip): the source viewer's file between its In and Out (In to the end, the start to
+        Out) becomes a subclip in the media pool, in the file's bin. One Undo step."""
+        if self.source is None or self.viewing != "source":
+            return self._say("info", "Open a clip in the source viewer and mark its In and Out first.")
+        mid = self.take_power(self.source["media"])
+        if mid is None:
+            return
+        m = self.project.media[mid]
+        a, b = self.source["marks"]
+        a = 0 if a is None else a
+        b = m.frames - 1 if b is None else b
+        made = []
+        if self.edit(lambda q: made.append(subclips.make(q, mid, a, b)), "Make subclip"):
+            self._say("info", f"{made[0].name} is in the media pool ({timecode(made[0].frames, self.project.rate)}).")
 
     def render_in_place(self):
         """Resolve's Render in Place: each chosen video clip baked (grade, effects, speed, transform) into a new file
@@ -1974,6 +1999,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self._say("info", "Choose a clip in the media pool (double-click it for the source viewer) first.")
                 return
             chosen_id = chosen[0].id
+            chosen_id, source = subclips.resolve(self.project, chosen_id)
         mid = self.take_power(chosen_id)
         if mid is None:
             return
@@ -2244,7 +2270,18 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     # ================================================================ timelines (timelines.py)
     def pool_open(self, media_id: str):
         """A double-click in the media pool (Resolve's): a file goes into the source viewer, a timeline opens, a
-        compound clip goes at the timeline's end."""
+        compound clip goes at the timeline's end. A subclip opens as its file with its In / Out set."""
+        m = self.project.media.get(media_id)
+        if subclips.is_subclip(m):
+            parent, (a, b) = subclips.resolve(self.project, media_id)
+            if parent in self.project.media and self.load_source(parent):
+                self.source["marks"] = [a, b]
+                self.source["pos"] = a
+                self.player.seek(a)
+                self._sync()
+            elif parent not in self.project.media:
+                self._say("warning", f"The file {m.name} was made from isn't in the project any more.")
+            return
         if self.load_source(media_id):
             return
         media_id = self.take_power(media_id)

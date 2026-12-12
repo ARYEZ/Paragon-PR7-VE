@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Subclips**: `pr7ve/subclips.py` (no Qt): Media kind "subclip" (`Media.parent`, `sub_in`, `frames`; path = the
+  parent's, kept in step by `_repath`), `make` (Alt+B `make_subclip` from the source viewer's marks), `resolve(p, id,
+  source)` -> (parent, (In, Out)) for every way in: `pool_open` (source viewer with marks), `append_selected`, `edit_key`,
+  the timeline drop (`tl.sub_range`). Never on a timeline itself; `pool_items` lists it, the pool badge says SUBCLIP.
 - **Render in Place**: `pr7ve/render_place.py` (no Qt): `isolated` (a project copy with only the clip; opacity /
   composite / opacity keys left out: kept live), `render` (own Engine at the project size, `.part` + os.replace, `an`),
   `out_path` ("<name> Render in Place.<ext>", numbered), `swap` (props cleared but KEPT; the old media / src / props in

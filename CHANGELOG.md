@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.52.0
+
+- **Subclips** (Mark > Make Subclip, Alt+B, as in Resolve): in the source viewer, mark an In and Out and press Alt+B;
+  that part of the file appears in the media pool as its own item (named "<file>.sub", with a SUBCLIP badge), in the
+  file's bin. Double-click it to open the file in the source viewer with that In and Out set; drag it onto the
+  timeline, append it (Shift+F12) or use the edit keys (F9 to F12) and only its frames go in. On the timeline it's an
+  ordinary clip of the file, so every edit, grade, render and export works as before. Smart bins can match the type
+  "subclip". One Undo step; saved in the project.
+
 ## 0.51.0
 
 - **Render in Place** (Timeline menu, as in Resolve): the chosen video clips are rendered with everything done to them

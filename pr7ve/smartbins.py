@@ -18,7 +18,7 @@ TEXT_OPS = {"contains": "contains", "not_contains": "does not contain", "is": "i
             "ends": "ends with"}
 IS_OPS = {"is": "is", "is_not": "is not"}
 TYPES = {"video": "video", "audio": "audio", "still": "still", "compound": "compound clip", "timeline": "timeline",
-         "multicam": "multicam clip"}
+         "multicam": "multicam clip", "subclip": "subclip"}
 # field -> (label, ops {key: label}, choices {key: label} or None for typed values, kind of typed value)
 FIELDS = {
     "name": ("Name", TEXT_OPS, None, "text"),
@@ -32,7 +32,7 @@ FIELDS = {
 
 
 def kind_of(m: Media) -> str:
-    if m.kind in ("compound", "timeline", "multicam"):
+    if m.kind in ("compound", "timeline", "multicam", "subclip"):
         return m.kind
     if m.still:
         return "still"

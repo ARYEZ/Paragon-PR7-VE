@@ -102,6 +102,7 @@ class TimelineView(QWidget):
         super().__init__()
         self.outside = lambda media_id: None     # a power bin item (not the project's yet): its Media, for the drop box
         self.take = lambda media_id: media_id    # at the drop: the project's media id for it (imported when needed)
+        self.sub_range = lambda media_id: None   # a subclip: (In, Out) of its parent (the window's subclips.resolve)
         self.edit = edit                     # edit(fn, label) from the window
         self.peaks = peaks or (lambda media_id: None)   # media id -> list of 0..1 per frame, or None (not yet)
         self.thumbs = lambda media_id: None             # media id -> QImage, or None (not yet)
@@ -842,7 +843,11 @@ class TimelineView(QWidget):
             e.acceptProposedAction()
             return
         source, part = self._source_of(e.mimeData())
-        media_id = self.take(bytes(e.mimeData().data(MEDIA_MIME)).decode())
+        raw = bytes(e.mimeData().data(MEDIA_MIME)).decode()
+        sub = self.sub_range(raw)
+        if sub is not None:                      # a subclip: its parent, its frames
+            raw, source = sub
+        media_id = self.take(raw)
         if media_id is None:                     # a power bin's file that can't be read now
             return
         self.place(media_id, drop[0], drop[1], source, part)

@@ -113,6 +113,8 @@ class Media:
     kind: str = "file"             # "title" / "subtitle": built-in (no file; not in the pool); "compound":
     #                                compound.py; "timeline": timelines.py; "multicam": multicam.py
     proxy: str = ""                # its proxy file (proxies.py), "" = none linked
+    parent: str = ""               # a subclip (kind "subclip", subclips.py): the file media it's a part of ...
+    sub_in: int = 0                # ... from this frame, `frames` long
 
 
 @dataclass
@@ -334,8 +336,8 @@ class Project:
         return [m for m in self.media.values() if m.kind == "file"]
 
     def pool_items(self) -> list[Media]:
-        """What the media pool shows: the files, the compound clips and the timelines."""
-        clips = [m for m in self.media.values() if m.kind in ("file", "compound", "multicam")]
+        """What the media pool shows: the files, subclips, compound clips and timelines."""
+        clips = [m for m in self.media.values() if m.kind in ("file", "subclip", "compound", "multicam")]
         return clips + [m for m in self.media.values() if m.kind == "timeline"]
 
     # ------------------------------------------------------------------ a clip's sound after an edit
