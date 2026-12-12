@@ -61,6 +61,18 @@ def still(engine: mlt.Engine, path: str) -> mlt.Producer:
     return pl
 
 
+class _All:
+    """Every clip: `Timeline(ungraded=ALL)` shows the whole timeline without grades (Bypass Color Grades)."""
+    def __contains__(self, _item):
+        return True
+
+    def __repr__(self):
+        return "ALL"
+
+
+ALL = _All()
+
+
 def envelope(engine: mlt.Engine, path: str) -> list[float]:
     """A file's loudness, one peak (0..1) per frame at the engine's rate (multicam's Sync by Sound; the pool's
     waveforms read the same)."""
@@ -105,7 +117,8 @@ class Timeline:
         self.loudness = None              # MAIN's loudness_meter (meter=True)
         self.track_index: dict[str, int] = {}     # track id -> its index in the tractor (frame levels)
         self.sources = sources if sources is not None else {}
-        self.ungraded = set(ungraded)     # clips shown without their grade (the COLOR page's "before")
+        # clips shown without their grade (the COLOR page's "before"; ALL = Bypass Color Grades)
+        self.ungraded = ungraded if ungraded is ALL else set(ungraded)
         self.problems: list[str] = []     # what couldn't be applied (a LUT file gone)
         self.made: list = []              # everything this build made (not the shared sources): closed with it
         self.title_keys: set = set()      # the title pictures this build uses (`prune` closes the others)

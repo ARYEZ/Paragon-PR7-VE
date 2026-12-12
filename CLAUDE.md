@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Bypass Color Grades**: `MainWindow.bypass_grades` (Shift+D, `toggle_bypass`); `timeline_ungraded()` gives
+  `build.ALL` (contains every id; nested builds share it) to the viewer's build only (DELIVER builds its own);
+  `ColorPage.show_preview` keeps the before frame while it's on.
 - **Auto Align Clips**: `edits.auto_align(p, ids, envelopes)` (envelopes = {media id: peak per media frame}, the
   pool's `analyser.peaks` or `build.envelope`): `align_groups` (each chosen clip + its linked ones; the reference first =
   a group with a picture, else the earliest), `sound_clip` (the group's audio clip), lag from `multicam.offsets_by_sound`,

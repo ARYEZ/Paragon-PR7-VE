@@ -1549,7 +1549,8 @@ class ColorPage(QWidget):
         before = self.before_image()
         if before is None or before.isNull():
             return
-        self.preview = self.through_nodes(before, clip)
+        # Bypass Color Grades: the viewer stays ungraded while the controls change the grade
+        self.preview = before if getattr(self.win, "bypass_grades", False) else self.through_nodes(before, clip)
         self.last_after = self.preview
         self.win.viewer.set_image(self.compose(self.preview, before))
         self.scopes.set_image(self.preview)

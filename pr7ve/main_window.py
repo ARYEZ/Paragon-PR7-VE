@@ -721,6 +721,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Next Node", lambda: self.page == "COLOR" and self.color.step_node(1), "Alt+'", "nextnode")
         self._act(m, "Highlight", lambda: self.page == "COLOR" and self.color.toggle_highlight(), "Shift+H",
                   "highlight")
+        self._act(m, "Bypass Color Grades", self.toggle_bypass, "Shift+D", "bypassgrades", True)
         m.addSeparator()
         self._act(m, "Split Before / After", lambda: self.page == "COLOR" and self.color.split_key.toggle(),
                   "Shift+W", "split_view")
@@ -869,6 +870,20 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.player.seek(0)
         self.tl.fit()
 
+    def timeline_ungraded(self):
+        """What the viewer's build leaves ungraded: everything while Bypass Color Grades is on (renders never)."""
+        return build.ALL if getattr(self, "bypass_grades", False) else ()
+
+    def toggle_bypass(self):
+        """Resolve's Bypass Color Grades (Shift+D): the viewer shows every clip without its grade; the project and
+        renders are unchanged."""
+        self.bypass_grades = not getattr(self, "bypass_grades", False)
+        self.acts["bypassgrades"].setChecked(self.bypass_grades)
+        pos = self._tl_frame()
+        self._rebuild()
+        if self.viewing == "timeline":
+            self.seek(pos)
+
     def _rebuild(self):
         """The timeline built again from the project (after every change)."""
         playing = self.player.speed if self.player.playing else 0
@@ -876,8 +891,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         old = self.timeline
         if self.loudness_meter is None:
             self.loudness_meter = self.engine.filter("loudness_meter", calc_range=1, calc_true_peak=1)
-        self.timeline = build.Timeline(self.engine, self.project, self.sources, meter=self.loudness_meter,
-                                       proxies=self.proxy.in_use())
+        self.timeline = build.Timeline(self.engine, self.project, self.sources, self.timeline_ungraded(),
+                                       meter=self.loudness_meter, proxies=self.proxy.in_use())
         if self.viewing == "timeline":
             self.player.set_producer(self.timeline.producer, self.project.length)
         else:
@@ -3225,7 +3240,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.status_left.setText(rendering or f"{count} · {len(p.tracks)} TRACKS")
         if self.page == "COLOR":
             self.status_left.setText(rendering or self.color.status())
-            self.status_right.setText("COPY GRADE · CTRL+C / CTRL+V")
+            self.status_right.setText("GRADES BYPASSED · SHIFT+D" if getattr(self, "bypass_grades", False)
+                                      else "COPY GRADE · CTRL+C / CTRL+V")
             missing = self.timeline.problems if self.timeline is not None else []
             self.viewer_info.setText("LUT NOT FOUND: " + os.path.basename(missing[0].split(": ")[0])
                                      if missing else "")
@@ -3272,6 +3288,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if self.page in ("EDIT", "AUDIO") and getattr(self, "dynamic_trim", False):
                 said = self.status_right.text()
                 self.status_right.setText("DYNAMIC TRIM · J / L PLAY · K TRIMS" + (f" · {said}" if said else ""))
+            if getattr(self, "bypass_grades", False):
+                said = self.status_right.text()
+                self.status_right.setText("GRADES BYPASSED" + (f" · {said}" if said else ""))
             notes = [self.proxy.viewer_note(self.player.position)]   # what plays from a proxy, whatever else is said
             mk = markers.at_or_over(p, self.player.position)
             if mk is not None:

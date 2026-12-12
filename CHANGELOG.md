@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.47.0
+
+- Bypass Color Grades (Shift+D, Color menu), as Resolve's: the viewer shows every clip without its grade, inside
+  compound clips and nested timelines too, so you can compare the whole edit before and after grading. Grading still
+  works while it's on (the viewer stays ungraded); renders always carry the grade, and the project doesn't change.
+  The status line says GRADES BYPASSED while it's on.
+
 ## 0.46.0
 
 - Auto Align Clips (Based on Waveform), as Resolve's, in the Timeline menu: choose a camera clip and the sound recorded
