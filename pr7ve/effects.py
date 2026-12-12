@@ -158,6 +158,39 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             c = rnd.randint(0, 255)
             p.fillRect(QRectF(r.left() + rnd.random() * r.width(), r.top() + rnd.random() * r.height(), 2, 2),
                        QColor(c, c, c, 90))
+    elif kind == "denoise":                           # speckles on the left, smooth on the right
+        import random
+        rnd = random.Random(3)
+        for _ in range(int(r.width() * r.height() / 36)):
+            x = rnd.random() * r.width() / 2
+            c = rnd.randint(0, 255)
+            p.fillRect(QRectF(r.left() + x, r.top() + rnd.random() * r.height(), 2, 2), QColor(c, c, c, 110))
+        p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
+        p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
+    elif kind == "lens":                              # a grid bowed like a wide lens
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(255, 255, 255, 170), 2))
+        for i in range(1, 4):
+            y = r.top() + r.height() * i / 4
+            bow = (i - 2) * r.height() * 0.06
+            path = QPainterPath(QPointF(r.left(), y))
+            path.quadTo(QPointF(r.center().x(), y + bow), QPointF(r.right(), y))
+            p.drawPath(path)
+            x = r.left() + r.width() * i / 4
+            bow = (i - 2) * r.width() * 0.04
+            path = QPainterPath(QPointF(x, r.top()))
+            path.quadTo(QPointF(x + bow, r.center().y()), QPointF(x, r.bottom()))
+            p.drawPath(path)
+    elif kind == "deband":                            # steps above, a smooth sweep below
+        steps = 6
+        for i in range(steps):
+            shade = QColor(232, 100 - i * 10, 30 + i * 4, 200)
+            p.fillRect(QRectF(r.left() + r.width() * i / steps, r.top(), r.width() / steps + 1, r.height() / 2), shade)
+        from PySide6.QtGui import QLinearGradient
+        g = QLinearGradient(r.left(), 0, r.right(), 0)
+        g.setColorAt(0, QColor(232, 100, 30, 200))
+        g.setColorAt(1, QColor(232, 50, 50, 200))
+        p.fillRect(QRectF(r.left(), r.center().y(), r.width(), r.height() / 2), g)
     elif kind == "sharpen":
         p.setPen(QPen(QColor("#FFFFFF"), 3))
         p.drawLine(QPointF(r.left(), r.bottom() - r.height() * 0.08), QPointF(r.right(), r.bottom() - r.height() * 0.08))

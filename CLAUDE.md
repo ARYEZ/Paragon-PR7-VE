@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Clean-up effects** (fx.py): "denoise" = `avfilter.bilateral` (spatial; hqdn3d's spatial part hardly changes one
+  frame) + `avfilter.hqdn3d` with spatial 0 (temporal), "lens" = `avfilter.lenscorrection` k1 = amount / 100 * 0.3
+  (larger pushes the picture out of frame), "deband" = `avfilter.deband`. tests/test_fx_cleanup.py.
 - **Timecode entry**: `pr7ve/tcentry.py` (no Qt) `parse(text, rate, current)` -> ("seek", frame) / ("move", n)
   (pairs from the right, "." = "00", untyped fields from the current timecode). Window: `_TcEntry` (a QLineEdit over
   `tc`; takes Esc via ShortcutOverride), actions `tcnum0`..`tcnum9`, `tcnum+`, `tcnum-`, `tcnum.` on "Num+…" keys

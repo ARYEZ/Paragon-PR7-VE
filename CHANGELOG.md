@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.56.0
+
+- **Noise Reduction, Lens Distortion and Deband** join the EFFECTS library (Resolve's ResolveFX Revival / Warp
+  effects). Noise Reduction has SPATIAL (FFmpeg's bilateral filter: smooths flat areas and keeps edges) and TEMPORAL
+  (hqdn3d's time average, strongest where the picture is still). Lens Distortion bends straight lines: minus pulls a
+  wide lens' barrel out (straightens it), plus adds it. Deband smooths the steps in skies and gradients. Drag one onto
+  a clip, or double-click it for the chosen clips; every setting is in the inspector and can be pasted with Paste
+  Attributes.
+
 ## 0.55.0
 
 - **Typing a timecode**, as in Resolve: press a digit, + or - on the number pad (or click the viewer's timecode, or

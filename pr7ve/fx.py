@@ -19,6 +19,12 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "mosaic": ("Mosaic", {"size": ("Block size", 2.0, 200.0, 24.0, 1.0)}, "Square blocks, e.g. to hide a face"),
     "vignette": ("Vignette", {"amount": ("Amount", 0.0, 100.0, 50.0, 1.0)}, "Darker corners"),
     "grain": ("Film Grain", {"amount": ("Amount", 0.0, 100.0, 20.0, 1.0)}, "Moving grain"),
+    "denoise": ("Noise Reduction", {"spatial": ("Spatial", 0.0, 20.0, 4.0, 0.5),
+                                    "temporal": ("Temporal", 0.0, 20.0, 6.0, 0.5)},
+                "Smooths sensor noise within a frame and across frames"),
+    "lens": ("Lens Distortion", {"amount": ("Amount", -100.0, 100.0, -20.0, 1.0)},
+             "Bends straight lines: minus straightens a wide lens' barrel, plus adds it"),
+    "deband": ("Deband", {"strength": ("Strength", 0.0, 100.0, 30.0, 1.0)}, "Smooths steps in skies and gradients"),
     "mirror": ("Mirror", {"axis": ("Axis", 0.0, 1.0, 0.0, 1.0)}, "Flip left-right (axis 0) or upside down (1)"),
     "invert": ("Invert", {}, "A negative"),
     "stabilize": ("Stabilizer", {"range": ("Search range", 4.0, 64.0, 16.0, 1.0)}, "Steadies shaky footage"),
@@ -143,6 +149,27 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
         elif k == "grain":
             if e["amount"] > 0:
                 out.append(("avfilter.noise", {"av.alls": round(e["amount"]), "av.allf": "t+u"}))
+        elif k == "denoise":
+            # Spatial: FFmpeg's bilateral (smooths flat areas, keeps edges; hqdn3d's own spatial part hardly
+            # touches one frame). Temporal: hqdn3d with its spatial part off (averages along time where still).
+            if e["spatial"] > 0:
+                s = e["spatial"] / 20
+                out.append(("avfilter.bilateral", {"av.sigmaS": f"{max(0.1, (0.5 + 3.5 * s) * scale):.3f}",
+                                                    "av.sigmaR": f"{0.02 + 0.13 * s:.3f}", "av.planes": 7}))
+            if e["temporal"] > 0:
+                t = e["temporal"]
+                out.append(("avfilter.hqdn3d", {"av.luma_spatial": "0", "av.chroma_spatial": "0",
+                                                 "av.luma_tmp": f"{t:g}", "av.chroma_tmp": f"{t * 0.75:g}"}))
+        elif k == "lens":
+            if e["amount"]:
+                k1 = e["amount"] / 100 * 0.3
+                out.append(("avfilter.lenscorrection", {"av.k1": f"{k1:.4f}", "av.k2": "0",
+                                                         "av.i": "bilinear"}))
+        elif k == "deband":
+            if e["strength"] > 0:
+                th = 0.005 + e["strength"] / 100 * 0.045
+                out.append(("avfilter.deband", {"av.1thr": f"{th:.4f}", "av.2thr": f"{th:.4f}",
+                                                 "av.3thr": f"{th:.4f}", "av.range": max(4, round(16 * scale))}))
         elif k == "mirror":
             out.append(("avfilter.vflip" if e["axis"] >= 0.5 else "avfilter.hflip", {}))
         elif k == "invert":
