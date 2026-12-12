@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.43.0
+
+Resolve's Shot Match on the COLOR page.
+
+- **Color > Shot Match to This Clip**: choose the clips you want to match on the timeline (Ctrl+click), put the
+  playhead on the clip they should look like, and run it. Each chosen clip's node 01 gets LIFT and GAIN for red, green
+  and blue so its black and white points (read at its middle frame) land on the reference's, as it looks graded. Shots
+  from different cameras or times of day start out matched; you fine-tune from there.
+- The reference keeps its grade; all the matched clips change in one Undo step. A clip of one flat colour is left as
+  it is, and PR7-VE says how many were.
+
 ## 0.42.0
 
 Resolve's Auto Color on the COLOR page.

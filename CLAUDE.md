@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Shot Match**: `grade.shot_match(g, rgb, reference)` -> {lift, gain}: per channel the AUTO_CLIP percentiles of
+  `before_wheels(rgb)` onto the reference's (k = ref range / own range; clamped to the wheels). `ColorPage.shot_match`:
+  reference = `current()` (its graded frame from `win.timeline`, MATCH_WIDTH wide), targets = `_chosen_clips()` video
+  clips but the reference, each read ungraded at its middle frame from one `build.Timeline(ungraded=ids)`, node 01
+  changed, one `win.edit`.
 - **Edit Index**: `pr7ve/edit_index.py` (no Qt, no MLT): `rows(project, "edits" | "markers", timecode, search)` ->
   `Row` (cells in EDIT_COLUMNS / MARKER_COLUMNS, frame, clip, track, off, color); edits sorted by start then track
   (subtitle, video top-down, audio), `clip_name` (file, title kind, caption words). `index_panel.IndexPanel`

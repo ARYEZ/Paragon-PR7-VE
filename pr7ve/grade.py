@@ -357,10 +357,7 @@ def auto_color(g: dict, rgb: np.ndarray) -> dict:
     node gets (0..1 floats or bytes); the node's offset / temperature / contrast are kept and worked through first.
     Returns {"lift": ..., "gain": ...}; ValueError when the picture is too flat to balance."""
     g = normal(g)
-    v = np.asarray(rgb, np.float32)
-    if v.dtype != np.float32 or v.max() > 1.5:
-        v = v / 255.0
-    v = before_wheels(g, v.reshape(-1, 3))
+    v = before_wheels(g, _floats(rgb))
     lift, gain = [], []
     for c in range(3):
         lo, hi = np.percentile(v[:, c], [AUTO_CLIP, 100 - AUTO_CLIP])
@@ -371,6 +368,32 @@ def auto_color(g: dict, rgb: np.ndarray) -> dict:
         l = float(np.clip(-lo * k, *lo_))
         lift.append(round(l, 4))
         gain.append(round(float(np.clip(l + k, *hi_)), 4))
+    return {"lift": tuple(lift), "gain": tuple(gain)}
+
+
+def _floats(rgb) -> np.ndarray:
+    v = np.asarray(rgb)
+    v = v.astype(np.float32) / 255.0 if v.dtype == np.uint8 else v.astype(np.float32)
+    return v[..., :3].reshape(-1, 3)
+
+
+def shot_match(g: dict, rgb, reference) -> dict:
+    """Resolve's Shot Match to This Clip: lift and gain per channel so this picture's black and white points (the
+    AUTO_CLIP % percentiles, after the node's offset / temperature / contrast) land on the reference picture's.
+    `reference` is what the reference clip looks like graded. ValueError when this picture is too flat."""
+    g = normal(g)
+    v = before_wheels(g, _floats(rgb))
+    ref = _floats(reference)
+    lift, gain = [], []
+    for c in range(3):
+        lo, hi = np.percentile(v[:, c], [AUTO_CLIP, 100 - AUTO_CLIP])
+        rlo, rhi = np.percentile(ref[:, c], [AUTO_CLIP, 100 - AUTO_CLIP])
+        if hi - lo < 0.05:
+            raise ValueError("The picture is too flat to match.")
+        k = (rhi - rlo) / (hi - lo)               # lift + v * k: lo -> rlo, hi -> rhi
+        l = float(np.clip(rlo - lo * k, *WHEELS["lift"][2]))
+        lift.append(round(l, 4))
+        gain.append(round(float(np.clip(l + k, *WHEELS["gain"][2])), 4))
     return {"lift": tuple(lift), "gain": tuple(gain)}
 
 

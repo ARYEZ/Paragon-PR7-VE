@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **SHOT MATCH** (COLOR page, Color menu): the chosen clips' black and white points matched to the clip under the playhead.
 - **AUTO COLOR** (COLOR page, Alt+Shift+C): lift and gain per channel from the frame, black and white balanced.
 - **EDIT INDEX** (INDEX beside the media pool): every edit or marker in a list; click one to go there.
 - **LOG WHEELS** (COLOR page, LOG key): Shadow / Midtone / Highlight wheels with LOW / HIGH RANGE.

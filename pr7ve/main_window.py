@@ -706,6 +706,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Reset Grade", lambda: self.page == "COLOR" and self.color.reset(), "Shift+Home", "resetgrade")
         self._act(m, "Auto Color", lambda: self.page == "COLOR" and self.color.auto_color(), "Alt+Shift+C",
                   "autocolor")
+        self._act(m, "Shot Match to This Clip", lambda: self.page == "COLOR" and self.color.shot_match(), None,
+                  "shotmatch")
         m.addSeparator()
         self._act(m, "Add Serial Node", lambda: self.page == "COLOR" and self.color.add_node(), "Alt+S", "addnode")
         self._act(m, "Enable / Disable Current Node", lambda: self.page == "COLOR" and self.color.toggle_node(),

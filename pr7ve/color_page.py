@@ -1748,6 +1748,47 @@ class ColorPage(QWidget):
             return
         self._clip_edit(lambda c: nodes.node_props(c, index, **change), "Auto color")
 
+    MATCH_WIDTH = 384        # Shot Match compares pictures this wide (black / white points don't need more)
+
+    def shot_match(self):
+        """Resolve's Shot Match to This Clip: the clip under the playhead is the reference; every other video clip
+        chosen on the timeline gets node 01's lift and gain set so its black and white points (at its middle frame,
+        ungraded) land on the reference's graded frame. One Undo step."""
+        ref = self.current()
+        if ref is None:
+            self.win._say("warning", "Put the playhead on the clip to match to.")
+            return
+        video = {c.id: c for c in self.video_clips()}
+        ids = [cid for cid in self.win._chosen_clips() if cid in video and cid != ref.id]
+        if not ids:
+            self.win._say("warning", "Choose the clips to match on the timeline first (Ctrl+click), then put the "
+                                     "playhead on the clip to match them to.")
+            return
+        p = self.win.project
+        w = self.MATCH_WIDTH
+        h = max(2, round(w * p.height / p.width / 2) * 2)
+        self.win.player.stop()
+        target = np.frombuffer(self.win.timeline.producer.picture(self.win.player.position, w, h).rgba,
+                               np.uint8).reshape(h, w, 4)
+        plain = build.Timeline(self.win.engine, p, self.win.sources, ungraded=set(ids))
+        changes, flat = {}, []
+        try:
+            for cid in ids:
+                c = video[cid]
+                mid = c.start + (c.end - c.start) // 2
+                rgb = np.frombuffer(plain.producer.picture(mid, w, h).rgba, np.uint8).reshape(h, w, 4)
+                try:
+                    changes[cid] = nodes.node_props(c, 0, **grade.shot_match(nodes.node_grade(c, 0), rgb, target))
+                except ValueError:
+                    flat.append(cid)
+        finally:
+            plain.close()
+        if changes:
+            self.win.edit(lambda pr: [pr.set_props([cid], **props) for cid, props in changes.items()], "Shot match")
+        if flat:
+            self.win._say("warning", f"{len(flat)} of the clips {'is' if len(flat) == 1 else 'are'} one flat colour "
+                                     "and can't be matched.")
+
     def reset(self):
         clip = self.current()
         if clip is not None:

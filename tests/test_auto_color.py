@@ -96,3 +96,68 @@ def test_auto_color_on_the_color_page(qapp, picture):
         w.player.stop()
         w.answers["unsaved"] = "discard"
         w.close()
+
+
+# ------------------------------------------------------------------------------------------------ Shot Match
+def test_shot_match_moves_black_and_white_onto_the_reference():
+    img = cast_picture()
+    ref = cast_picture(seed=9) * np.array([0.9, 1.0, 1.2], np.float32) - 0.05
+    ref = np.clip(ref, 0, 1)
+    out = grade.run(dict(GRADE, **grade.shot_match(GRADE, img, ref)), img).reshape(-1, 3)
+    got = np.percentile(out, [grade.AUTO_CLIP, 100 - grade.AUTO_CLIP], axis=0)
+    want = np.percentile(ref.reshape(-1, 3), [grade.AUTO_CLIP, 100 - grade.AUTO_CLIP], axis=0)
+    assert np.allclose(got, want, atol=0.01), (got, want)
+    assert grade.shot_match(GRADE, (img * 255).astype(np.uint8), ref)["lift"] == pytest.approx(
+        grade.shot_match(GRADE, img, ref)["lift"], abs=0.01)
+    with pytest.raises(ValueError):
+        grade.shot_match(GRADE, np.full((9, 9, 3), 0.5, np.float32), ref)
+
+
+def gradient_png(path, dark, light):
+    img = QImage(320, 180, QImage.Format.Format_RGB32)
+    p = QPainter(img)
+    g = QLinearGradient(0, 0, 320, 180)
+    g.setColorAt(0, QColor(*dark))
+    g.setColorAt(1, QColor(*light))
+    p.fillRect(img.rect(), g)
+    p.end()
+    img.save(str(path))
+    return str(path)
+
+
+def test_shot_match_on_the_color_page(qapp, tmp_path):
+    w = MainWindow(audio=False)
+    w.analyser.sync = True
+    w.said_list = []
+    w.answers["say"] = lambda kind, text: w.said_list.append(text)
+    w.resize(1500, 1000)
+    w.show()
+    try:
+        a = gradient_png(tmp_path / "dull.png", (70, 60, 50), (190, 185, 175))
+        b = gradient_png(tmp_path / "ref.png", (30, 25, 40), (230, 215, 200))
+        w.import_media([a, b])
+        w.append_media("m1")
+        w.append_media("m2")
+        first, ref = w.project.track("v1").clips
+        w.acts["page_color"].trigger()
+        w.seek(ref.start + 10)
+        w.color.shot_match()
+        assert w.said_list and "Choose" in w.said_list[-1]         # nothing chosen yet
+        w.tl.selected = {first.id, ref.id}
+        w.color.shot_match()
+        first = w.project.track("v1").clips[0]
+        assert first.get("lift") != (0.0, 0.0, 0.0)
+        assert nodes.neutral(w.project.track("v1").clips[1])        # the reference keeps its grade
+        settle(w)
+        mid = first.start + (first.end - first.start) // 2
+        got = w.timeline.producer.picture(mid, 320, 180)
+        want = w.timeline.producer.picture(ref.start + 10, 320, 180)
+        for x, y in ((6, 6), (313, 173)):                           # the darkest and lightest corners agree
+            assert all(abs(g - h) <= 12 for g, h in zip(got.pixel(x, y)[:3], want.pixel(x, y)[:3])), \
+                (x, got.pixel(x, y), want.pixel(x, y))
+        w.undo()
+        assert nodes.neutral(w.project.track("v1").clips[0])
+    finally:
+        w.player.stop()
+        w.answers["unsaved"] = "discard"
+        w.close()
