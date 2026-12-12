@@ -256,6 +256,7 @@ class Inspector(QWidget):
     key_step = Signal(str, str, int)          # ◀ / ▶
     key_menu = Signal(str, str, object)       # right-click on ◆ (a global QPoint)
     composite = Signal(str)                   # the Composite Mode chosen (COMPOSITE_MODES' key)
+    scaling = Signal(str)                     # Retime and Scaling > Scaling (scaling.MODES' key)
 
     def __init__(self):
         super().__init__()
@@ -344,6 +345,21 @@ class Inspector(QWidget):
                         lambda _i: self.composite.emit(str(self.mode.currentData())))
                     row.addWidget(self.mode)
                     sec.insertLayout(1, row)
+                    from . import scaling
+                    row = QHBoxLayout()                 # Resolve's Retime and Scaling > Scaling
+                    lab = QLabel("SCALING")
+                    lab.setProperty("role", "field")
+                    row.addWidget(lab)
+                    row.addStretch(1)
+                    self.scale_mode = QComboBox()
+                    for value, name in scaling.MODES.items():
+                        self.scale_mode.addItem(name.upper(), value)
+                    self.scale_mode.setToolTip("How a picture of another shape fills the frame: Fit (bars), Fill "
+                                               "(covered, edges cut), Stretch (squashed) or Crop (pixel for pixel)")
+                    self.scale_mode.currentIndexChanged.connect(
+                        lambda _i: self.scaling.emit(str(self.scale_mode.currentData())))
+                    row.addWidget(self.scale_mode)
+                    sec.insertLayout(2, row)
             v.addWidget(box)
             self.groups[kind] = box
         from .fx_panel import FxPanel
@@ -443,6 +459,10 @@ class Inspector(QWidget):
                 self.mode.blockSignals(True)
                 self.mode.setCurrentIndex(max(0, i))
                 self.mode.blockSignals(False)
+                i = self.scale_mode.findData(str(clip.get("scaling") or ""))
+                self.scale_mode.blockSignals(True)
+                self.scale_mode.setCurrentIndex(max(0, i))
+                self.scale_mode.blockSignals(False)
             for kd, ks, tag in self.tags:
                 if kd == kind:
                     tag.setVisible(any(keyframes.animated(clip, x) for x in ks))

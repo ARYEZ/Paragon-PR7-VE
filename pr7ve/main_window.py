@@ -408,6 +408,7 @@ class MainWindow(QMainWindow):
         self.inspector.key_step.connect(lambda kind, key, d: self.jump_key(d, [key], kind))
         self.inspector.key_menu.connect(self.key_menu)
         self.inspector.composite.connect(self.set_composite)
+        self.inspector.scaling.connect(self.set_scaling)
         self.inspector.title.begin.connect(self._knob_begin)
         self.inspector.title.change.connect(self._title_change)
         self.inspector.title.pick.connect(self._pick_colour)
@@ -3030,6 +3031,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return
         name = COMPOSITE_MODES.get(mode, mode)
         self.edit(lambda p: p.set_props(ids, composite=mode), f"Composite mode {name}")
+
+    def set_scaling(self, mode: str):
+        """Resolve's Retime and Scaling > Scaling: on every chosen video clip (one Undo step); "" = Project Settings."""
+        from . import scaling
+        ids = [c.id for t in self.project.video_tracks() for c in t.clips if c.id in self.tl.selected]
+        video, _audio = self._selected_pair()
+        if not ids and video is not None:
+            ids = [video.id]
+        if not ids:
+            return
+        self.edit(lambda p: p.set_props(ids, scaling=mode), f"Scaling {scaling.MODES.get(mode, mode)}")
 
     # ================================================================ keyframes
     def _kind_clip(self, kind: str):

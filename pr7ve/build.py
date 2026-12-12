@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from . import audio, dynzoom, fx, grade, keys, mlt, nodes, speed, transitions
+from . import audio, dynzoom, fx, grade, keys, mlt, nodes, scaling, speed, transitions
 from .project import COMPOSITE_MODES, MAIN, MIX, SOUND, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
@@ -138,8 +138,9 @@ class Timeline:
             return proxy
         return m.path
 
-    def source(self, media_id: str, kind: str) -> mlt.Producer:
-        """One producer per media, track kind and file: the video one decodes no sound, the audio one no pictures."""
+    def source(self, media_id: str, kind: str, stretch: float | None = None) -> mlt.Producer:
+        """One producer per media, track kind and file: the video one decodes no sound, the audio one no pictures.
+        `stretch`: a pixel aspect forced on it (scaling.py: the picture then fills the frame), its own producer."""
         m = self.project.media[media_id]
         if m.kind in ("compound", "timeline"):
             return self.compound_source(media_id)
@@ -152,6 +153,8 @@ class Timeline:
             self.proxy_keys.add(key)
             return self.sources[key]
         key = (media_id, kind) if path == m.path else (media_id, kind, "proxy", path)
+        if stretch:
+            key += ("stretch", round(stretch, 6))
         if path != m.path:
             self.proxy_keys.add(key)
         if key not in self.sources:
@@ -160,8 +163,17 @@ class Timeline:
                 p["audio_index"] = -1
             if kind == "audio" and m.video:
                 p["video_index"] = -1
+            if stretch:
+                p["force_aspect_ratio"] = f"{stretch:.6f}"
             self.sources[key] = p
         return self.sources[key]
+
+    def stretch_for(self, clip, kind: str) -> float | None:
+        """The forced pixel aspect a scaled clip's picture needs (scaling.py), None when it needs none."""
+        m = self.project.media.get(clip.media)
+        if kind != "video" or m is None or scaling.active(clip, m, self.project) is None:
+            return None
+        return scaling.stretch_factor(m.width, m.height, self.project.width or m.width, self.project.height or m.height)
 
     def compound_source(self, media_id: str, angle: int | None = None) -> mlt.Producer:
         """A compound clip's inside as a nested timeline (one per build: its inside changes with edits). Its picture
@@ -225,7 +237,7 @@ class Timeline:
             from . import multicam
             src = self.compound_source(clip.media, multicam.angle_of(clip))
         else:
-            src = self.source(clip.media, track.kind)
+            src = self.source(clip.media, track.kind, self.stretch_for(clip, track.kind))
         if m.still:
             first, last = 0, clip.frames + head + tail - 1
         else:
@@ -241,13 +253,15 @@ class Timeline:
             self.made.append(f)
         return wrap
 
-    def warped(self, media_id: str, kind: str, pct: float, pitch: bool) -> mlt.Producer:
+    def warped(self, media_id: str, kind: str, pct: float, pitch: bool, stretch: float | None = None) -> mlt.Producer:
         """The media at a speed: MLT's timewarp producer (frame n shows source n x speed; backwards, n shows what frame
         length-1-n shows forwards), one per media, kind, speed and pitch, kept with the sources."""
         pitch = bool(pitch) and kind == "audio" and abs(pct) != 100
         path = self.path(media_id, kind)
         m = self.project.media[media_id]
         key = (media_id, kind, float(pct), pitch) + (() if path == m.path else ("proxy", path))
+        if stretch:
+            key += ("stretch", round(stretch, 6))
         if path != m.path:
             self.proxy_keys.add(key)
         if key not in self.sources:
@@ -258,6 +272,8 @@ class Timeline:
                 p["video_index"] = -1
             if pitch:
                 p["warp_pitch"] = 1              # rubberband keeps the pitch (Pitch Correction)
+            if stretch:
+                p["force_aspect_ratio"] = f"{stretch:.6f}"
             self.sources[key] = p
         return self.sources[key]
 
@@ -273,14 +289,14 @@ class Timeline:
                     wrap.gap(n)
                     continue
                 i = max(0, min(last_src, round(s_a)))
-                wrap.append(self.source(clip.media, kind), i, i)
+                wrap.append(self.source(clip.media, kind, self.stretch_for(clip, kind)), i, i)
                 wrap.repeat(wrap.count - 1, n)
                 continue
             if pct == 100:
                 i = max(0, min(last_src - n + 1, round(s_a)))
-                wrap.append(self.source(clip.media, kind), i, i + n - 1)
+                wrap.append(self.source(clip.media, kind, self.stretch_for(clip, kind)), i, i + n - 1)
                 continue
-            p = self.warped(clip.media, kind, pct, clip.get("pitch"))
+            p = self.warped(clip.media, kind, pct, clip.get("pitch"), self.stretch_for(clip, kind))
             v = abs(pct) / 100
             top = int(last_src / v + 1e-6)            # the last forward frame still inside the source
             f = round(s_a / v)
@@ -429,13 +445,17 @@ class Timeline:
                 out += self.crop_filters(t)
             moving = [k for k in ("zoom", "x", "y") if keys.animated(clip, k)]
             turning = keys.animated(clip, "rotation")
-            if moving or turning or dynzoom.of(clip) is not None or \
+            m = self.project.media.get(clip.media)
+            boxed = m is not None and kind == "video" and scaling.active(clip, m, self.project) in ("fill", "crop")
+            if moving or turning or dynzoom.of(clip) is not None or boxed or \
                     any(t[k] != TRANSFORM[k] for k in ("zoom", "x", "y", "rotation")):
                 f = eng.filter("affine", background="color:#000000" if adjust else "color:#00000000")
                 f["transition.rect"] = self.rect(clip, head)
                 f["transition.fix_rotate_x"] = (keys.mlt(keys.of(clip, "rotation"), head, lambda v: -v) if turning
                                                 else f"{-t['rotation']:g}")     # Resolve's angle turns anticlockwise
-                f["transition.distort"] = 0
+                # a Fill / Crop clip arrives stretched to the frame (scaling.py): its box has the picture's real shape,
+                # so distorting into it puts the proportions back
+                f["transition.distort"] = 1 if boxed else 0
                 f["transition.fill"] = 1
                 f["transition.repeat_off"] = 1        # after the last key: stay (MLT's default plays the keys back)
                 out.append(f)
@@ -521,9 +541,16 @@ class Timeline:
         sx = w / (self.project.width or w)        # X / Y are in the project's pixels: a render at
         sy = h / (self.project.height or h)       # another size (or the viewer's) scales them
 
+        bw, bh = float(w), float(h)               # the picture's box before zoom: the frame (Fit), or scaling.py's
+        m = self.project.media.get(clip.media)
+        sc = scaling.active(clip, m, self.project) if m is not None else None
+        if sc in ("fill", "crop"):
+            _l, _t, bw, bh = scaling.box(sc, m.width, m.height, w, h, self.project.width or w,
+                                         self.project.height or h)
+
         def at(f) -> str:
             z = keys.value_at(clip, "zoom", f)
-            zw, zh = w * z, h * z
+            zw, zh = bw * z, bh * z
             left = (w - zw) / 2 + keys.value_at(clip, "x", f) * sx
             top = (h - zh) / 2 - keys.value_at(clip, "y", f) * sy          # Resolve's Y goes up
             return f"{left:g} {top:g} {zw:g} {zh:g} 1"

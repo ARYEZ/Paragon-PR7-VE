@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.58.0
+
+- **Scaling** (Resolve's Retime and Scaling > Scaling) in the inspector's video section, under Composite Mode: how a
+  clip whose shape isn't the project's fills the frame, such as a vertical phone clip in a 16:9 timeline. **Fit** (the
+  default) shows all of it with black bars; **Fill** covers the frame and cuts off what overflows, never squashed;
+  **Stretch** squashes it to the frame's shape; **Crop** shows it pixel for pixel, centred. Zoom, position, rotation
+  and keyframes still work on top. One Undo step, saved with the project, and in Paste Attributes.
+
 ## 0.57.0
 
 - **Auto Track Selector**, as in Resolve: the small box in each video and audio track head, between the track's name

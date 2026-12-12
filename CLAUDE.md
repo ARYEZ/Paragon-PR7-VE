@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Scaling**: `pr7ve/scaling.py` (no Qt): clip prop `scaling` (in project.COMPOSITE; "" = Fit), `active` (None
+  when it changes nothing: same shape, not a file / subclip), `stretch_factor`, `box`. **MLT letterboxes a picture to the
+  frame's shape before our filters see it**, so build.py's `stretch_for` gives a scaled clip its own producer (`source` /
+  `warped` key + "stretch") with `force_aspect_ratio` (the picture then fills the frame = Stretch), and Fill / Crop add
+  the affine with `distort` 1 and a box of the picture's real shape (`rect`'s bw / bh; zoom / x / y on top).
+  Inspector `scale_mode` -> `MainWindow.set_scaling`; `edits.GROUPS["scaling"]`. Dynamic Zoom ignores it (frame boxes).
 - **Auto Track Selector**: `Track.props["auto"] = "off"` (absent = on); `Project.ripples(t)` (unlocked and on) and
   `ripple_ids(*extra)` (+ the tracks being edited) decide what moves in `trims.ripple_trim` (the group's own tracks
   always), `edits.make_room(also=)` (insert / paste insert: destinations / targets), replace / ripple overwrite,

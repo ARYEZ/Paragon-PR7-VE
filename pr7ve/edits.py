@@ -31,6 +31,7 @@ GROUPS = {
     "crop": ("Cropping", "video", ("crop_l", "crop_r", "crop_t", "crop_b"), ()),
     "opacity": ("Opacity", "video", ("opacity",), ("opacity",)),
     "composite": ("Composite mode", "video", ("composite",), ()),
+    "scaling": ("Scaling", "video", ("scaling",), ()),
     "grade": ("Color grade", "video", (*GRADE, "window", "qualifier", "nodes"), ()),
     "dynzoom": ("Dynamic zoom", "video", ("dynamic_zoom",), ()),
     "fx": ("Effects", "video", ("fx",), ()),
