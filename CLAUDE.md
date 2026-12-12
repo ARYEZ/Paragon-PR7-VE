@@ -236,6 +236,17 @@ writes Python; explain the why.
   inspector's video section (`_fx_change` = a drag after `_knob_begin`, `_fx_edit` for ON / ▲▼ / ✕, `_fx_color` via
   `_ask("colour")`); `edits.GROUPS["fx"]` for Paste Attributes. Tiles must keep family hues (invert's true negative
   is cyan: drawn as dark / light swapped).
+- **Project Settings**: `pr7ve/project_settings.py` (no Qt, no MLT): `RESOLUTIONS`, `RATES`, `has_clips` (any track
+  in the open timeline, `compounds`, `stack`), `problem` (even sizes 16..LARGEST, 1..240 fps, rate locked by clips),
+  `changed(p, w, h, fps)` -> a new Project from the dict (x / y / their keys, titles' tx / ty / size scaled; with no
+  clips a new rate rescales file media frames and markers). Window: `project_settings` (Shift+9, `_ask
+  ("project_settings")` = `settings_dialog.ProjectSettingsDialog`) reloads through `_load_project` (Undo starts again,
+  `saved_at = -1`); `Viewer.set_aspect` follows the project's shape (frames asked for at that shape).
+- **Backups / Live Save**: `pr7ve/backups.py` (no Qt): <data>/Backups/<key_for(path, untitled token)>/<stamp>.pr7ve
+  (Project.save = .part + os.replace; a counter for the same second), `listing` newest first (times from the names),
+  `prune(keep)`, `due`. Window: `change_count` (+1 per `_rebuild`), `_backup_count` / `_saved_count`, `autosave_tick
+  (now)` on a 5 s QTimer (`_autosave`; tests stop it and pass `now`), settings `live_save` / `backups` /
+  `backup_minutes` / `backup_keep` (`save_options`), `project_backups` (`_ask("backup", listing)`).
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

@@ -18,7 +18,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import (__version__, audio, build, compound, edits, finish, fx, markers, mlt, powerbins, proxies, settings,
+from . import (__version__, audio, build, backups, compound, edits, finish, fx, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from .audio_page import AudioPage
@@ -106,6 +106,8 @@ class MainWindow(QMainWindow):
     def __init__(self, project: Project | None = None, audio: bool = True):
         super().__init__()
         self.answers: dict = {}
+        import uuid
+        self._untitled = uuid.uuid4().hex[:8]     # this session's backups of a project with no file yet
         self.said: list = []
         self.path: Path | None = None
         self.saved_at = 0                       # the Undo depth when last saved
@@ -136,6 +138,9 @@ class MainWindow(QMainWindow):
         self._menus()
         self.restyle()
         self._load_project(p)
+        self._autosave = QTimer(self, interval=5000)    # Live Save and Project Backups look every 5 s
+        self._autosave.timeout.connect(lambda: self.autosave_tick())
+        self._autosave.start()
 
     @property
     def project(self) -> Project:
@@ -476,6 +481,8 @@ class MainWindow(QMainWindow):
         m = mb.addMenu("&File")
         self._act(m, "New Project", self.new_project, None, "new")
         self._act(m, "New Timeline…", self.new_timeline, "Ctrl+N", "newtimeline")
+        self._act(m, "Project Settings…", self.project_settings, "Shift+9", "projectsettings")
+        self._act(m, "Project Backups…", self.project_backups, None, "projectbackups")
         self._act(m, "Duplicate Timeline", self.duplicate_timeline, None, "duplicatetimeline")
         self._act(m, "Rename Timeline…", self.rename_timeline, None, "renametimeline")
         self._act(m, "Delete Timeline", self.delete_timeline, None, "deletetimeline")
@@ -737,6 +744,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.loudness_meter = None
         self.engine = mlt.Engine(p.width, p.height, p.fps)
         self.player.fps = p.rate
+        if hasattr(self, "viewer"):
+            self.viewer.set_aspect(p.width / p.height)    # a vertical or square project: a vertical / square viewer
         self.analyser = Analyser(p.width, p.height, p.fps) if not self.analyser.sync else self.analyser
         self.analyser.changed = lambda _id: (self.pool.view.viewport().update(), self.tl.update())
         self.pool.analyser = self.analyser
@@ -752,6 +761,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.links_changed = False
         self.proxy.auto_link()                        # proxies already made (Proxy folders): linked quietly
         self._rebuild()
+        self._backup_count = self._saved_count = self.change_count     # nothing new to back up / save yet
+        self._backup_at = None
         self.player.seek(0)
         self.tl.fit()
 
@@ -774,6 +785,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             old.close()
         build.prune(self.sources, self.timeline)
         self.tl.set_project(self.project)
+        self.change_count = getattr(self, "change_count", 0) + 1     # Live Save / backups look at this
         timelines.sync(self.project)                  # the open timeline's length, for the pool
         self.pool.follow(self.project)                # compound clips and timelines come and go with edits, Undo
         if hasattr(self, "audio"):
@@ -845,6 +857,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return False
         self.saved_at = len(self.history.undo_stack)
         self.links_changed = False
+        self._saved_count = self.change_count
         settings.set("folder", str(self.path.parent))
         self._sync()
         return True
@@ -859,6 +872,81 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.project.name = path.stem
         self.path = path
         return self.save()
+
+    # ================================================================ project settings, Live Save, backups
+    def save_options(self) -> dict:
+        return {"live_save": settings.get_bool("live_save", False), "backups": settings.get_bool("backups", True),
+                "minutes": settings.get_int("backup_minutes", backups.DEFAULT_MINUTES),
+                "keep": settings.get_int("backup_keep", backups.DEFAULT_KEEP)}
+
+    def project_settings(self):
+        """Resolve's Project Settings (Shift+9): resolution / frame rate and how the project is saved. A new
+        resolution or rate rebuilds the engine; as in Resolve it isn't an Undo step (Undo starts again from here)."""
+        p = self.project
+        a = self._ask("project_settings", {"project": p, "rate_locked": project_settings.has_clips(p),
+                                           "save": self.save_options()})
+        if not a:
+            return
+        settings.set("live_save", bool(a["live_save"]))
+        settings.set("backups", bool(a["backups"]))
+        settings.set("backup_minutes", int(a["minutes"]))
+        settings.set("backup_keep", int(a["keep"]))
+        if (int(a["width"]), int(a["height"]), tuple(a["fps"])) == (p.width, p.height, tuple(p.fps)):
+            return
+        try:
+            q = project_settings.changed(p, a["width"], a["height"], a["fps"])
+        except EditError as e:
+            self._say("warning", str(e))
+            return
+        at = self._tl_frame()
+        self._load_project(q, self.path)
+        self.saved_at = -1                            # changed: Save asks to be pressed
+        self._saved_count = -1
+        self.seek(min(at, self.project.length))
+        self._sync()
+
+    def autosave_tick(self, now: float | None = None):
+        """Every few seconds (a QTimer; tests call it with `now`): Live Save, and a backup when one is due."""
+        import time
+        now = time.time() if now is None else now
+        opts = self.save_options()
+        if opts["live_save"] and self.path is not None and self.change_count != self._saved_count and self.modified:
+            if not self.save():
+                settings.set("live_save", False)      # said once by save(); not again every few seconds
+        if (opts["backups"] and self.change_count != self._backup_count
+                and backups.due(self._backup_at, now, opts["minutes"])):
+            try:
+                backups.write(self.project, backups.key_for(self.path, self._untitled), now, opts["keep"])
+            except OSError as e:
+                if not getattr(self, "_backup_warned", False):  # said once, not every few seconds
+                    self._backup_warned = True
+                    self._say("warning", f"PR7-VE couldn't save a project backup: {e}")
+                return
+            self._backup_at = now
+            self._backup_count = self.change_count
+
+    def project_backups(self):
+        """Resolve's Project Backups: the list of this project's backups, newest first; one opens in place of the
+        project (with its file kept, so Save writes it there)."""
+        found = backups.listing(backups.key_for(self.path, self._untitled))
+        if not found:
+            self._say("info", "This project has no backups yet. They are saved every "
+                              f"{self.save_options()['minutes']} minutes while it changes (File > Project Settings).")
+            return
+        b = self._ask("backup", found)
+        if not b:
+            return
+        if not self._may_leave():
+            return
+        try:
+            q = Project.load(b.path)
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            self._say("error", f"PR7-VE can't open that backup: {e}")
+            return
+        self._load_project(q, self.path)
+        self.saved_at = -1
+        self._saved_count = -1
+        self._say("info", f"Opened the backup from {b.label}. Save to keep it.")
 
     def _may_leave(self) -> bool:
         if not self.modified or (len(self.history.undo_stack) == 0 and self.path is None):
@@ -2753,6 +2841,15 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from .proxy_ui import ProxySettingsDialog
             d = ProxySettingsDialog(self, payload)
             return d.values() if d.exec() else None
+        if kind == "project_settings":
+            from .settings_dialog import ProjectSettingsDialog
+            d = ProjectSettingsDialog(self, payload["project"], payload["rate_locked"], payload["save"])
+            return d.values() if d.exec() else None
+        if kind == "backup":                         # the project's backups, newest first: the one to open
+            from PySide6.QtWidgets import QInputDialog
+            labels = [f"{b.label}   ·   {b.size // 1024 + 1} KB" for b in payload]
+            text, ok = QInputDialog.getItem(self, "Project Backups", "OPEN THIS BACKUP", labels, 0, False)
+            return payload[labels.index(text)] if ok and text in labels else None
         if kind == "marker":
             from .marker_dialog import MarkerDialog
             d = MarkerDialog(self, payload["marker"], payload["where"], payload["rate"])

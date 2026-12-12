@@ -14,6 +14,8 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   mixer with a strip per track (EQ, dynamics, pan, fader, meters, mute / solo) and MAIN (fader, limiter); a 4-band
   EQ with a high-pass you drag on its curve; a compressor; loudness (integrated, short-term, momentary, true peak,
   range) against YouTube / EBU R128 / podcast targets, and NORMALIZE to the target.
+- **PROJECT SETTINGS** (Shift+9): timeline resolution and frame rate (locked once clips are placed, as in Resolve),
+  Live Save and Project Backups (File > Project Backups… opens one).
 - **EFFECTS**: the Effects library's EFFECTS tab (blur, sharpen, mosaic, vignette, film grain, mirror, invert,
   stabilizer, chroma key): drag one onto a clip or double-click it for the chosen clips; the inspector's EFFECTS
   section changes, reorders, switches off or removes them; Paste Attributes carries them.

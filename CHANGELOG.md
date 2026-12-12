@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.26.0
+
+Resolve's Project Settings and its Live Save / Project Backups.
+
+- **File > Project Settings… (Shift+9)**: the timeline's resolution (HD, Ultra HD, DCI 4K, QHD, 720p, vertical 1080 ×
+  1920, 4:5, square, or a custom even size) and frame rate (23.976 to 60). A new resolution keeps everything where it
+  was on the picture: positions (and their keyframes) and titles are scaled to the new size, in every timeline and
+  compound clip. As in Resolve, the frame rate is locked once a timeline has clips in it (every cut is counted in
+  frames); while nothing is placed, the media lengths and markers follow the new rate. Changing these isn't an Undo
+  step (Resolve's aren't either).
+- **The viewer takes the project's shape**: a vertical or square project shows a vertical or square picture (the viewer
+  was always 16:9 before).
+- **Project Backups** (on by default): while the project changes, a full copy is saved every 10 minutes into
+  %APPDATA%\Paragon\PR7-VE\Backups, keeping the newest 20; a project with no file yet is backed up too.
+  **File > Project Backups…** lists them, newest first, and opens one in place of the project (Save then writes it
+  over the project's file).
+- **Live Save** (off by default, as in Resolve): saves a project that has a file a few seconds after each change.
+- Both are set in Project Settings' SAVE part.
+
 ## 0.25.0
 
 Video effects, as in Resolve's Effects library (Open FX) and the inspector's Effects tab.

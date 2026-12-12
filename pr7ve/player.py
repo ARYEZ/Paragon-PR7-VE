@@ -308,10 +308,19 @@ class Viewer(QWidget):
         self.image = img
         self.update()
 
-    def resizeEvent(self, e):
+    def set_aspect(self, aspect: float):
+        """The project's shape (width / height): the picture's box, and the size frames are asked for, follow it."""
+        self.aspect = max(0.05, float(aspect))
+        self._emit_size()
+        self.update()
+
+    def _emit_size(self):
         r = self.picture_rect()
         dpr = self.devicePixelRatioF()
         self.resized.emit(int(r.width() * dpr), int(r.height() * dpr))
+
+    def resizeEvent(self, e):
+        self._emit_size()
         super().resizeEvent(e)
 
     def paintEvent(self, _):
