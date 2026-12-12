@@ -40,14 +40,24 @@ def own(media, tmp_path):
     return {k: shutil.copy(media[k], d / media[k].name) for k in ("red", "blue")}
 
 
+def move_shoot(win, tmp_path):
+    """The folder moves while the project is closed (Windows won't move files a program has open): the project is
+    closed, the folder renamed, the project opened again from its saved dict."""
+    from pr7ve.project import Project
+    d = win.project.to_dict()
+    win._load_project(Project(1920, 1080, (25, 1)))
+    os.rename(tmp_path / "shoot", tmp_path / "moved")
+    win._load_project(Project.from_dict(d))
+
+
 def test_offline_then_relinked(qapp, win, own, tmp_path):
     win.import_media([own["red"], own["blue"]])        # m1 red, m2 blue
     win.append_media("m1")
     win.seek(5)
     qapp.processEvents()
     assert centre(win)[0] > 200
-    os.rename(tmp_path / "shoot", tmp_path / "moved")   # the drive letter changed, say
-    win._rebuild()
+    move_shoot(win, tmp_path)                           # the drive letter changed, say
+    win.append_media("m2")                              # an edit made while offline: its Undo snapshot holds old paths
     assert win.pool.offline == {"m1", "m2"} and win.tl.offline == {"m1", "m2"}
     win.answers["relink_folder"] = str(tmp_path / "moved")
     win.acts["relink"].trigger()
@@ -59,14 +69,14 @@ def test_offline_then_relinked(qapp, win, own, tmp_path):
     r, g, b = centre(win)
     assert r > 200 and g < 60 and b < 60
     assert "Relinked 2 of 2" in win.said[-1][1]
-    win.undo()                                          # the append undone; the paths stay the found ones
+    win.undo()                                          # the second append undone; the paths stay the found ones
+    assert len(win.project.tracks[0].clips) == 1
     assert win.project.media["m1"].path == str(tmp_path / "moved" / "Day 1" / "red.mp4")
 
 
 def test_relink_says_what_is_still_missing(win, own, tmp_path):
     win.import_media([own["red"]])
-    os.rename(tmp_path / "shoot", tmp_path / "moved")
-    win._rebuild()
+    move_shoot(win, tmp_path)
     empty = tmp_path / "empty"
     empty.mkdir()
     win.answers["relink_folder"] = str(empty)
@@ -106,8 +116,7 @@ def test_project_opened_with_a_missing_file_plays_black(qapp, win, own, tmp_path
     from pr7ve.project import Project
     win.import_media([own["red"]])
     win.append_media("m1")
-    os.rename(tmp_path / "shoot", tmp_path / "moved")
-    win._load_project(Project.from_dict(win.project.to_dict()), None)     # nothing of the file is open now
+    move_shoot(win, tmp_path)
     win.seek(5)
     qapp.processEvents()
     assert max(centre(win)) < 30

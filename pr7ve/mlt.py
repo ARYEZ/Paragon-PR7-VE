@@ -67,6 +67,9 @@ def _load():
         os.environ.setdefault("MLT_REPOSITORY", str(modules))
         os.environ.setdefault("MLT_DATA", str(data))
         os.environ.setdefault("MLT_PROFILES_PATH", str(data / "profiles"))
+        frei0r = root / "lib" / "frei0r-1"            # composite modes: frei0r's cairoblend (stage_engine.sh)
+        if frei0r.is_dir():
+            os.environ["FREI0R_PATH"] = str(frei0r)
         if os.name == "nt":
             os.add_dll_directory(str(root / "bin"))
             os.environ["PATH"] = str(root / "bin") + os.pathsep + os.environ.get("PATH", "")

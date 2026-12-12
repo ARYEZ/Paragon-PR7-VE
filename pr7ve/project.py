@@ -30,6 +30,13 @@ SUFFIX = ".pr7ve"
 
 TRANSFORM = {"zoom": 1.0, "x": 0.0, "y": 0.0, "rotation": 0.0, "crop_l": 0.0, "crop_r": 0.0, "crop_t": 0.0,
              "crop_b": 0.0, "opacity": 100.0}
+# Resolve's Composite Mode (frei0r's cairoblend in build.py): how a clip's picture mixes with what's under it
+COMPOSITE = {"composite": "normal"}
+COMPOSITE_MODES = {"normal": "Normal", "add": "Add", "multiply": "Multiply", "screen": "Screen", "overlay": "Overlay",
+                   "darken": "Darken", "lighten": "Lighten", "colordodge": "Color Dodge", "colorburn": "Color Burn",
+                   "hardlight": "Hardlight", "softlight": "Softlight", "difference": "Difference",
+                   "exclusion": "Exclusion", "hslhue": "Hue", "hslsaturation": "Saturation", "hslcolor": "Color",
+                   "hslluminosity": "Luminosity"}
 # a clip's sound: level in dB, pan -1 left .. 1 right, fades in frames, volume points ((frame from the clip's start,
 # dB), ...): with points the level follows them (straight lines in dB between, held before the first / after the last)
 SOUND = {"volume": 0.0, "pan": 0.0, "fade_in": 0, "fade_out": 0, "points": ()}
@@ -122,7 +129,7 @@ class Clip:
         return self.start + self.frames
 
     def get(self, key):
-        for table in (TRANSFORM, SOUND, GRADE, TITLE, SPEED, TRANSITION):
+        for table in (TRANSFORM, COMPOSITE, SOUND, GRADE, TITLE, SPEED, TRANSITION):
             if key in table:
                 return self.props.get(key, table[key])
         return self.props.get(key)

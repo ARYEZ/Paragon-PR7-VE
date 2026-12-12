@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: MLT and FFmpeg (Ubuntu's)
-        run: sudo apt-get update && sudo apt-get install -y libmlt7 melt ffmpeg libegl1 libxkbcommon0 libpulse0
+        run: sudo apt-get update && sudo apt-get install -y libmlt7 melt ffmpeg frei0r-plugins libegl1 libxkbcommon0 libpulse0
       - run: python -m pip install -r requirements.txt -r requirements-dev.txt
       - run: python -m pytest -v --timeout=600
       - name: The self-test (what CI runs on the installed exe, here from source)
@@ -52,6 +52,7 @@ jobs:
             mingw-w64-ucrt-x86_64-fftw
             mingw-w64-ucrt-x86_64-rubberband
             mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-frei0r-plugins
       # curl: MSYS2's FFmpeg 9.1 links libcurl-4.dll without declaring it (avformat-63.dll failed to load, 0.15.0)
       - name: Which MLT and FFmpeg
         shell: msys2 {0}

@@ -30,6 +30,7 @@ GROUPS = {
     "rotation": ("Rotation", "video", ("rotation",), ("rotation",)),
     "crop": ("Cropping", "video", ("crop_l", "crop_r", "crop_t", "crop_b"), ()),
     "opacity": ("Opacity", "video", ("opacity",), ("opacity",)),
+    "composite": ("Composite mode", "video", ("composite",), ()),
     "grade": ("Color grade", "video", tuple(GRADE), ()),
     "fx": ("Effects", "video", ("fx",), ()),
     "volume": ("Volume", "audio", ("volume", "points"), ()),

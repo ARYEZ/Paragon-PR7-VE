@@ -18,6 +18,9 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   Live Save and Project Backups (File > Project Backups… opens one).
 - **MEDIA MANAGEMENT**: missing files marked MEDIA OFFLINE, Relink Media (search a folder by name), and copy or move
   the used media (or all of it) to one folder, as in Resolve.
+- **COMPOSITE MODES AND CROPPING**: the inspector's COMPOSITE MODE (Normal, Add, Multiply, Screen, Overlay, Darken,
+  Lighten, Color Dodge / Burn, Hard / Soft light, Difference, Exclusion, Hue, Saturation, Color, Luminosity) and
+  CROPPING (left, right, top, bottom), as in Resolve.
 - **TIMELINE INTERCHANGE**: File > Export / Import Timeline as FCPXML (every track) or EDL (CMX 3600), so an edit
   goes to and from Resolve, Premiere, Final Cut Pro or Avid; missing files come in offline for Relink Media.
 - **EFFECTS**: the Effects library's EFFECTS tab (blur, sharpen, mosaic, vignette, film grain, mirror, invert,

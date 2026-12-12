@@ -21,7 +21,7 @@ import os
 from pathlib import Path
 
 from . import audio, fx, grade, keys, mlt, speed, transitions
-from .project import MAIN, MIX, SOUND, TRANSFORM, Project
+from .project import COMPOSITE_MODES, MAIN, MIX, SOUND, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
 PICTURES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".tga", ".exr", ".dpx"}
@@ -311,6 +311,58 @@ class Timeline:
             out.append(eng.filter("brightness", level=1, alpha=alpha))
         return out
 
+    def crop_filters(self, t: dict) -> list:
+        """Resolve's Cropping: each edge's strip made see-through with FFmpeg's drawbox, before the transform, so
+        what's under the clip shows there and the crop moves and scales with the picture. The strips are fractions of
+        the frame the filter gets (`iw` / `ih`): MLT hands it the clip at its own size, not the project's."""
+        pw, ph = float(self.project.width or 1), float(self.project.height or 1)
+        fl, fr = min(1.0, t["crop_l"] / pw), min(1.0, t["crop_r"] / pw)
+        ft, fb = min(1.0, t["crop_t"] / ph), min(1.0, t["crop_b"] / ph)
+        out = []
+        for x, y, w, h, on in (("0", "0", f"iw*{fl:.6f}", "ih", fl), (f"iw*{1 - fr:.6f}", "0", f"iw*{fr:.6f}", "ih", fr),
+                               ("0", "0", "iw", f"ih*{ft:.6f}", ft), ("0", f"ih*{1 - fb:.6f}", "iw", f"ih*{fb:.6f}", fb)):
+            if on > 0:
+                out.append(self.engine.filter("avfilter.drawbox", **{
+                    "av.x": x, "av.y": y, "av.w": w, "av.h": h, "av.color": "black@0", "av.t": "fill",
+                    "av.replace": "1"}))
+        return out
+
+    def composite(self, tractor, track, index: int) -> None:
+        """Track `index` composited onto the result below: the affine transition (a clip's own alpha honoured), and
+        over a clip with a composite mode, frei0r's cairoblend in that mode for the clip's frames only."""
+        eng, p = self.engine, self.project
+        spans = []
+        for c in sorted(track.clips, key=lambda c: c.start):
+            mode = str(c.get("composite") or "normal")
+            if mode != "normal" and not c.props.get("disabled") and mode in COMPOSITE_MODES:
+                spans.append((c.start, c.end - 1, mode))
+        if spans:
+            try:
+                eng.transition("frei0r.cairoblend").close()
+            except mlt.EngineMissing:
+                self.problems.append("composite modes need frei0r's cairoblend, which this engine lacks: "
+                                     "those clips play as Normal")
+                spans = []
+        if not spans:
+            tr = eng.transition("affine", always_active=1, distort=0, fill=1)
+            tractor.plant(tr, 0, index)
+            self.made.append(tr)
+            return
+        at, last = 0, max(p.length, max(b for _a, b, _m in spans) + 1) - 1
+        for a, b, mode in spans:
+            if a > at:
+                tr = eng.transition("affine", distort=0, fill=1, **{"in": at, "out": a - 1})
+                tractor.plant(tr, 0, index)
+                self.made.append(tr)
+            tr = eng.transition("frei0r.cairoblend", **{"1": mode, "in": a, "out": b})
+            tractor.plant(tr, 0, index)
+            self.made.append(tr)
+            at = b + 1
+        if at <= last:
+            tr = eng.transition("affine", distort=0, fill=1, **{"in": at, "out": last})
+            tractor.plant(tr, 0, index)
+            self.made.append(tr)
+
     def filters(self, kind: str, clip, head: int = 0) -> list:
         eng, out = self.engine, []
         if kind == "video":
@@ -319,6 +371,7 @@ class Timeline:
             for service, props in fx.filters(clip, scale):
                 out.append(eng.filter(service, **props))
             t = {k: clip.get(k) for k in TRANSFORM}
+            out += self.crop_filters(t)
             moving = [k for k in ("zoom", "x", "y") if keys.animated(clip, k)]
             turning = keys.animated(clip, "rotation")
             if moving or turning or any(t[k] != TRANSFORM[k] for k in ("zoom", "x", "y", "rotation")):
@@ -561,9 +614,7 @@ class Timeline:
             tracks.append(self._track(t))
         tractor = eng.tractor(tracks)
         for i, t in enumerate(videos, start=1):
-            tr = eng.transition("affine", always_active=1, distort=0, fill=1)
-            tractor.plant(tr, 0, i)
-            self.made.append(tr)
+            self.composite(tractor, t, i)
         for i, t in enumerate(audios, start=1 + len(videos)):
             tr = eng.transition("mix", always_active=1, sum=1)
             tractor.plant(tr, 0, i)

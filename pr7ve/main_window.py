@@ -29,7 +29,7 @@ from .inspector import Inspector
 from .player import DragKey, Player, Scrubber, Viewer
 from .pool import Analyser, MediaPool
 from .proxy_ui import ProxyManager
-from .project import SUFFIX, TITLE_NAMES, EditError, History, Project
+from .project import COMPOSITE_MODES, SUFFIX, TITLE_NAMES, EditError, History, Project
 from .timeline_view import ORANGE, TimelineView, timecode
 from .deliver import output_size as deliver_size
 
@@ -343,6 +343,7 @@ class MainWindow(QMainWindow):
         self.inspector.key_toggle.connect(self.toggle_key)
         self.inspector.key_step.connect(lambda kind, key, d: self.jump_key(d, [key], kind))
         self.inspector.key_menu.connect(self.key_menu)
+        self.inspector.composite.connect(self.set_composite)
         self.inspector.title.begin.connect(self._knob_begin)
         self.inspector.title.change.connect(self._title_change)
         self.inspector.title.pick.connect(self._pick_colour)
@@ -735,7 +736,30 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.restyle()
 
     # ================================================================ the project
+    def _release_files(self):
+        """Close every producer reading the project's files (the build, the source viewer, COLOR's before frame).
+        Windows won't move, rename or delete a file a program has open: the next `_rebuild` opens them again."""
+        self.player.stop()
+        self.player.set_producer(None, 0)
+        if hasattr(self, "color"):
+            self.color.drop_before()
+        if self.timeline is not None:
+            self.timeline.close()
+            self.timeline = None
+        for prod in self.sources.values():
+            prod.close()
+        self.sources = {}
+        if self.source_tl is not None:
+            self.source_tl.close()
+            self.source_tl = None
+        for prod in self.source_sources.values():
+            prod.close()
+        self.source_sources = {}
+
     def _load_project(self, p: Project, path: Path | None = None):
+        if getattr(self, "timeline", None) is not None:
+            self._drop_source()
+            self._release_files()                     # the old project's files are free once it's closed
         self.player.stop()
         if hasattr(self, "color"):
             self.color.drop_before()                  # it belongs to the old project's engine
@@ -1093,12 +1117,20 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 box.setValue(int(1000 * done / max(1, total)))
                 QApplication.processEvents()
                 stop[0] = box.wasCanceled()
+        if a["move"]:
+            self._drop_source()
+            self._release_files()                     # Windows won't move a file PR7-VE has open
         try:
             done = media_manage.run(steps, a["move"], progress, lambda: stop[0])
         except OSError as e:
             self._say("error", f"Media Management stopped: {e}")
+            done = None
+        if done:
+            self._repath(done)
+        elif a["move"]:
+            self._rebuild()                           # nothing moved: the files are opened again where they were
+        if done is None:
             return
-        self._repath(done)
         verb = "Moved" if a["move"] else "Copied"
         left = len(steps) - len(done)
         self._say("info", f"{verb} {len(done)} files to {a['dest']}." + (f" {left} weren't (stopped)." if left else ""))
@@ -2260,6 +2292,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self._motion_path()
         self.tl.update()
         self._knob_timer.start()
+
+    def set_composite(self, mode: str):
+        """Resolve's Composite Mode: on every chosen video clip (one Undo step)."""
+        ids = [c.id for t in self.project.video_tracks() for c in t.clips if c.id in self.tl.selected]
+        video, _audio = self._selected_pair()
+        if not ids and video is not None:
+            ids = [video.id]
+        if not ids:
+            return
+        name = COMPOSITE_MODES.get(mode, mode)
+        self.edit(lambda p: p.set_props(ids, composite=mode), f"Composite mode {name}")
 
     # ================================================================ keyframes
     def _kind_clip(self, kind: str):

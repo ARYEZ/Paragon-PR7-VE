@@ -265,6 +265,17 @@ writes Python; explain the why.
   `import_timeline` (probes files first, one Undo step) / `export_timeline` (closes compound clips on a copy),
   `_ask("timeline_import" / "timeline_export")`. build.py: a missing file = a black `colour` stand-in (key "offline",
   a problem), so a project with offline media always builds.
+- **Composite modes / Cropping**: `project.COMPOSITE` ({"composite": "normal"}), `COMPOSITE_MODES` (cairoblend's
+  names -> Resolve's); crop_l / r / t / b in TRANSFORM (project pixels). build.py `crop_filters`: avfilter.drawbox
+  strips sized as **fractions of iw / ih** (MLT hands filters the clip at its own size, not the project's), before the
+  affine; `composite(tractor, track, index)`: a track with no blended clip keeps one always-active affine, else
+  affine transitions with in / out over the normal stretches and `frei0r.cairoblend` ("1" = mode) per blended clip
+  (alpha-aware). frei0r: Linux apt `frei0r-plugins`; Windows MSYS2 `frei0r-plugins`, only cairoblend staged into
+  engine/lib/frei0r-1 (`mlt.py` sets FREI0R_PATH there). Inspector: Cropping section, `mode` combo -> `composite`
+  signal -> `MainWindow.set_composite`; `edits.GROUPS["composite"]`.
+- **Files held open (Windows)**: `MainWindow._release_files` closes the build, sources, source viewer and COLOR's
+  before frame; `_load_project` calls it for the old project and Media Management before a move (then `_repath` or
+  `_rebuild` opens them again). Tests move media folders only while the project is closed (`move_shoot`).
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

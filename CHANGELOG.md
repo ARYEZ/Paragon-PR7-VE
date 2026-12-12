@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.29.0
+
+Resolve's Composite Mode and Cropping in the inspector. This is also the first published version since 0.26.0:
+0.27.0 and 0.28.0 didn't pass Windows CI (fixed below), so their Relink Media, Media Management and Import / Export
+Timeline arrive with this one.
+
+- **COMPOSITE MODE** in the inspector's COMPOSITE section, as in Resolve: Normal, Add, Multiply, Screen, Overlay,
+  Darken, Lighten, Color Dodge, Color Burn, Hardlight, Softlight, Difference, Exclusion, Hue, Saturation, Color and
+  Luminosity. It decides how a clip mixes with the tracks under it; see-through parts (a title's background, a
+  cropped edge) still show what's below. One Undo step per change; Paste Attributes carries it ("Composite mode").
+- **CROPPING**: CROP LEFT / RIGHT / TOP / BOTTOM in pixels of the project; the cut-away part shows the tracks below,
+  and the crop moves, zooms and turns with the clip's transform.
+- The blend is frei0r's `cairoblend` (unmodified, run by MLT), now part of the bundled engine.
+- **Fixed (Windows): Media Management's Move left the originals behind**, and a project closed by opening another kept
+  its files open. Windows won't move or delete a file a program has open, so PR7-VE now lets go of every file before a
+  move and when a project closes.
+
 ## 0.28.0
 
 Resolve's File > Import Timeline and Export Timeline: EDL and FCPXML, to take an edit to or from another editor

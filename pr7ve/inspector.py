@@ -13,12 +13,12 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QInputDialog, QLabel, QPushButton, QScrollArea, QVBoxLayout,
+from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QPushButton, QScrollArea, QVBoxLayout,
                                QWidget)
 
 from . import keys as keyframes
 from . import theme
-from .project import SOUND, TRANSFORM
+from .project import COMPOSITE_MODES, SOUND, TRANSFORM
 from .timeline_view import font
 
 ORANGE = "#FF7A1A"
@@ -35,10 +35,15 @@ VIDEO = [("Transform", [("zoom", "Zoom", 0.1, 4.0, lambda v: f"{v:.3f}"),
                         ("x", "Position X", -1920.0, 1920.0, lambda v: f"{v:.1f}"),
                         ("y", "Position Y", -1080.0, 1080.0, lambda v: f"{v:.1f}"),
                         ("rotation", "Rotation", -180.0, 180.0, lambda v: f"{v:.1f}°")]),
+         ("Cropping", [("crop_l", "Crop Left", 0.0, 1920.0, lambda v: f"{v:.0f}"),
+                       ("crop_r", "Crop Right", 0.0, 1920.0, lambda v: f"{v:.0f}"),
+                       ("crop_t", "Crop Top", 0.0, 1080.0, lambda v: f"{v:.0f}"),
+                       ("crop_b", "Crop Bottom", 0.0, 1080.0, lambda v: f"{v:.0f}")]),
          ("Composite", [("opacity", "Opacity", 0.0, 100.0, lambda v: f"{v:.1f}")])]
 AUDIO = [("Audio", [("volume", "Volume", -40.0, 12.0, lambda v: f"{v:+.1f} dB" if v else "0.0 dB"),
                     ("pan", "Pan", -1.0, 1.0, pan_text)])]
 DEFAULTS = {**TRANSFORM, **SOUND}
+NO_KEYS = {"crop_l", "crop_r", "crop_t", "crop_b"}     # Cropping isn't keyframed here (its build is one drawbox)
 
 
 class Knob(QWidget):
@@ -250,6 +255,7 @@ class Inspector(QWidget):
     key_toggle = Signal(str, str)             # ◆: kind, key
     key_step = Signal(str, str, int)          # ◀ / ▶
     key_menu = Signal(str, str, object)       # right-click on ◆ (a global QPoint)
+    composite = Signal(str)                   # the Composite Mode chosen (COMPOSITE_MODES' key)
 
     def __init__(self):
         super().__init__()
@@ -316,7 +322,7 @@ class Inspector(QWidget):
                 self.tags.append((kind, [r[0] for r in rows], tag))
                 sec.addLayout(h)
                 for key, label, low, high, fmt in rows:
-                    k = Knob(label, low, high, DEFAULTS[key], fmt)
+                    k = Knob(label, low, high, DEFAULTS[key], fmt, keys=key not in NO_KEYS)
                     k.begin.connect(self.begin)
                     k.change.connect(lambda val, kind=kind, key=key: self.change.emit(kind, key, val))
                     k.key.connect(lambda kind=kind, key=key: self.key_toggle.emit(kind, key))
@@ -325,6 +331,19 @@ class Inspector(QWidget):
                     sec.addWidget(k)
                     self.knobs[(kind, key)] = k
                 bl.addLayout(sec)
+                if title == "Composite":            # Resolve's Composite Mode, above Opacity
+                    row = QHBoxLayout()
+                    lab = QLabel("COMPOSITE MODE")
+                    lab.setProperty("role", "field")
+                    row.addWidget(lab)
+                    row.addStretch(1)
+                    self.mode = QComboBox()
+                    for value, name in COMPOSITE_MODES.items():
+                        self.mode.addItem(name.upper(), value)
+                    self.mode.currentIndexChanged.connect(
+                        lambda _i: self.composite.emit(str(self.mode.currentData())))
+                    row.addWidget(self.mode)
+                    sec.insertLayout(1, row)
             v.addWidget(box)
             self.groups[kind] = box
         from .fx_panel import FxPanel
@@ -383,6 +402,10 @@ class Inspector(QWidget):
                         knob.low, knob.high = -float(width), float(width)
                     if key == "y":
                         knob.low, knob.high = -float(height), float(height)
+                    if key in ("crop_l", "crop_r"):
+                        knob.high = float(width)
+                    if key in ("crop_t", "crop_b"):
+                        knob.high = float(height)
         self._clips = (video, audio)
         self.fx.show_clip(video if video is not None and title is None or self.tab == "VIDEO" else None)
         self.update_values(at)
@@ -411,6 +434,11 @@ class Inspector(QWidget):
                 knob.set_value(keyframes.value_at(clip, key, rel))
                 knob.set_keys(keyframes.state(clip, key, rel), keyframes.neighbour(clip, [key], rel, -1) is not None,
                               keyframes.neighbour(clip, [key], rel, 1) is not None)
+            if kind == "video":
+                i = self.mode.findData(str(clip.get("composite") or "normal"))
+                self.mode.blockSignals(True)
+                self.mode.setCurrentIndex(max(0, i))
+                self.mode.blockSignals(False)
             for kd, ks, tag in self.tags:
                 if kd == kind:
                     tag.setVisible(any(keyframes.animated(clip, x) for x in ks))
