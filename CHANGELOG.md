@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.71.0
+
+- Rename Clip (as Resolve's Clip Name): right-click one item in the media pool > RENAME CLIP…. The pool and the
+  timeline show the new name; the file on disk keeps its own. A timeline renamed this way keeps the rule that no two
+  timelines share a name. One Undo step.
+- Relink no longer replaces a name you gave a clip with the new file's name (a clip still called by its file's name
+  follows the new file, as before).
+
 ## 0.70.0
 
 - Edit > Remove Attributes… (as Resolve): pick which settings (zoom, position, cropping, grade, effects, volume, pan

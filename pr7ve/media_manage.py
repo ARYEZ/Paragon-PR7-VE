@@ -78,8 +78,9 @@ def relink(p: Project, found: dict) -> list[str]:
         m = p.media.get(mid)
         if m is None or m.kind != "file":
             continue
+        if m.name == Path(m.path.replace("\\", "/")).name:   # still the file's name: follow it (a name the user
+            m.name = Path(path).name                           # gave the clip in the pool stays)
         m.path = str(path)
-        m.name = Path(path).name
         done.append(m.name)
     return done
 

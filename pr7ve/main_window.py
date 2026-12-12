@@ -2537,6 +2537,16 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         m = self._chosen_timeline()
         self.edit(lambda p: timelines.duplicate(p, m.id), "Duplicate timeline")
 
+    def rename_media(self, media_id: str):
+        """The pool's Rename Clip: the name shown in the pool and on the timeline (the file isn't renamed)."""
+        m = self.project.media[media_id]
+        name = self._ask("clip_name", m.name)
+        if name is None or str(name).strip() == m.name:
+            return
+        self.edit(lambda p: edits.rename_media(p, media_id, str(name)), "Rename clip")
+        self.pool.view.viewport().update()
+        self._sync()
+
     def rename_timeline(self):
         m = self._chosen_timeline()
         name = self._ask("timeline_name", m.name)
@@ -4130,6 +4140,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from PySide6.QtWidgets import QMenu
             menu = QMenu(self)
             acts = {menu.addAction("APPEND TO END OF TIMELINE"): "append"}
+            rn = menu.addAction("RENAME CLIP…")
+            rn.setEnabled(payload.get("rename", False))
+            acts[rn] = "rename"
             mc = menu.addAction("CREATE NEW MULTICAM CLIP USING SELECTED CLIPS…")
             mc.setEnabled(payload.get("multicam", False))
             acts[mc] = "multicam"
@@ -4254,6 +4267,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             menu = QMenu(self)
             acts = {menu.addAction("EDIT SMART BIN…"): "edit", menu.addAction("DELETE SMART BIN"): "delete"}
             return acts.get(menu.exec(payload))
+        if kind == "clip_name":
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getText(self, "Rename clip", "CLIP NAME", text=payload)
+            return value if ok else None
         if kind == "timeline_name":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Timeline", "TIMELINE NAME", text=payload)

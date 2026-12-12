@@ -220,7 +220,7 @@ class ProxyManager(QObject):
                 "linked": any(m.proxy for m in ms), "one": len(ms) == 1 and proxies.usable(ms[0]),
                 "busy": any(proxies.state(m, self.queue) in ("making", "waiting") for m in ms),
                 "power_bins": powerbins.Store().names() if any(m.kind == "file" for m in ms) else [],
-                "multicam": sum(1 for m in ms if m.kind == "file" and m.video) >= 2}
+                "multicam": sum(1 for m in ms if m.kind == "file" and m.video) >= 2, "rename": len(ms) == 1}
         a = self.win._ask("pool_menu", info)
         if a == "generate":
             self.generate(ids)
@@ -237,6 +237,8 @@ class ProxyManager(QObject):
                 self.win.append_media(i)
         elif a == "settings":
             self.settings_dialog()
+        elif a == "rename":
+            self.win.rename_media(ids[0])
         elif a == "multicam":
             self.win.new_multicam(ids)
         elif isinstance(a, tuple) and a[0] == "power":

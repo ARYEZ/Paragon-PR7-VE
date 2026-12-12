@@ -196,6 +196,22 @@ def paste_attributes(p: Project, copied: Copied, clip_ids, groups, stretch: bool
     return changed
 
 
+def rename_media(p: Project, media_id: str, name: str) -> None:
+    """The media pool's Rename (Resolve's Clip Name): the name the pool and timeline show; the file stays as it is.
+    A timeline keeps timelines.rename's rules (no two alike)."""
+    m = p.media.get(media_id)
+    if m is None or m.kind in ("title", "subtitle"):
+        raise EditError("Only media pool clips can be renamed.")
+    name = (name or "").strip()
+    if not name:
+        raise EditError("A clip needs a name.")
+    if m.kind == "timeline":
+        from . import timelines
+        timelines.rename(p, media_id, name)
+    else:
+        m.name = name
+
+
 def remove_attributes(p: Project, clip_ids, groups) -> int:
     """Resolve's Edit > Remove Attributes: the chosen `groups` go back to their standard values (props and their
     keyframes removed) on the clips of the group's kind. Returns how many clips changed."""
