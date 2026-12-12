@@ -497,7 +497,8 @@ class TimelineView(QWidget):
             self.edit(lambda p, i=c.id, linked=self.linked: p.glue(i, linked, alt), "Glue")
             return
         ids = set(self.project.linked([c.id]) if self.linked else [c.id])
-        if e.modifiers() & Qt.KeyboardModifier.ControlModifier:
+        shuffle = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+        if e.modifiers() & Qt.KeyboardModifier.ControlModifier and (e.modifiers() & shuffle) != shuffle:
             self.selected ^= ids
         elif c.id not in self.selected:
             self.selected = ids
@@ -635,7 +636,14 @@ class TimelineView(QWidget):
         if d["kind"] == "move" and (d["delta"] or d["tracks"]):
             ids, delta, tracks = sorted(self.selected), d["delta"], d["tracks"]
             video = [i for i in ids if self.project.find(i)[0].kind == "video"]
-            if e.modifiers() & Qt.KeyboardModifier.AltModifier:     # Resolve's Alt+drag: copies, originals stay
+            shuffle = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+            if (e.modifiers() & shuffle) == shuffle:                 # Resolve's Ctrl+Shift+drag: shuffle insert
+                made = []
+                self.edit(lambda p: made.extend(edits.shuffle_insert(p, ids, delta)), "Shuffle insert")
+                if made:                                             # the clips came back with new ids: keep them chosen
+                    self.selected = set(made)
+                    self.selection_changed.emit()
+            elif e.modifiers() & Qt.KeyboardModifier.AltModifier:   # Resolve's Alt+drag: copies, originals stay
                 self.edit(lambda p: edits.duplicate_move(p, ids, delta, tracks if video else 0), "Duplicate")
             else:
                 self.edit(lambda p: p.move(ids, delta, tracks if video else 0), "Move")

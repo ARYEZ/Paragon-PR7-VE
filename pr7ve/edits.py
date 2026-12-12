@@ -584,6 +584,30 @@ def duplicate_move(p: Project, clip_ids, delta: int, track_delta: int = 0) -> li
     return made
 
 
+def shuffle_insert(p: Project, clip_ids, delta: int) -> list[str]:
+    """Resolve's Ctrl+Shift+drag (shuffle insert): the clips (and their linked clips) come out and the gap closes on
+    every rippling track, then they go back in at the edit on their (picture's) track nearest to `delta` frames from
+    where they started, pushing what's there on, so the timeline's length and every track's sync stay. Returns the clips' new ids (pasted: new ids, as Ctrl+Shift+V)."""
+    found = _clips(p, p.linked([c.id for _t, c in _clips(p, clip_ids)])) if clip_ids else []
+    if not found:
+        raise EditError("Choose the clips to move first.")
+    if not delta:
+        raise EditError("Drag the clips somewhere else to move them.")
+    for t, _c in found:
+        p._writable(t)
+    a = min(c.start for _t, c in found)
+    b = max(c.end for _t, c in found)
+    to = a + delta
+    if to < 0:
+        raise EditError("The clips would start before the timeline.")
+    copied = copy_clips(p, [c.id for _t, c in found])
+    lead = next((t for t, _c in found if t.kind == "video"), found[0][0])
+    p.delete_range(a, b, p.ripple_ids(*{t.id for t, _c in found}))
+    cuts = {0} | {c.start for c in lead.clips} | {c.end for c in lead.clips}
+    to = min(sorted(cuts), key=lambda f: (abs(f - to), f))   # Resolve lands it on the nearest edit, never mid-clip
+    return paste(p, copied, to, insert=True)
+
+
 # ================================================================ Swap Clips (Ctrl+Shift+, / .), Delete Gaps
 def swap_clips(p: Project, clip_id: str, direction: int) -> None:
     """Resolve's Swap Clips: the clip changes places with the next clip on its track to the left (direction -1,

@@ -230,3 +230,26 @@ def test_alt_drag_leaves_the_clip_and_drops_a_copy(qapp, win):
     QTest.mouseMove(tl, QPoint(int(tl.x_of(50)), y))
     QTest.mouseRelease(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(int(tl.x_of(50)), y))
     assert [(c.start, c.end) for c in win.project.video_tracks()[0].clips] == [(40, 70)]
+
+
+def test_ctrl_shift_drag_shuffles_a_clip(qapp, win):
+    """Resolve's shuffle insert: Ctrl+Shift+drag moves a clip (and its sound) to the nearest edit, the others close
+    up and make room; the moved clips stay chosen; one Undo step."""
+    v, a = win.project.video_tracks()[0], win.project.audio_tracks()[0]
+    win.project.place("m2", v.id, a.id, 0, 0, 29)            # red 0-30
+    win.project.place("m1", v.id, a.id, 30, 0, 29)           # bands 30-60
+    win._rebuild()
+    tl = win.tl
+    tl.snapping = False
+    tl.tool = "select"
+    both = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+    y = int(tl.lane_rect(0).center().y())
+    QTest.mousePress(tl, Qt.MouseButton.LeftButton, both, QPoint(int(tl.x_of(10)), y))
+    QTest.mouseMove(tl, QPoint(int(tl.x_of(38)), y))
+    QTest.mouseRelease(tl, Qt.MouseButton.LeftButton, both, QPoint(int(tl.x_of(38)), y))
+    v, a = win.project.video_tracks()[0], win.project.audio_tracks()[0]
+    assert [(c.media, c.start, c.end) for c in v.clips] == [("m1", 0, 30), ("m2", 30, 60)]
+    assert [(c.media, c.start) for c in a.clips] == [("m1", 0), ("m2", 30)]
+    assert tl.selected == {v.clips[1].id, a.clips[1].id}
+    win.acts["undo"].trigger()
+    assert [c.media for c in win.project.video_tracks()[0].clips] == ["m2", "m1"]

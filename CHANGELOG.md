@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.68.0
+
+- Shuffle insert (as Resolve): hold Ctrl+Shift while dragging a clip along its track. It leaves its place (the gap
+  closes) and goes back in at the edit nearest where you let go, pushing the clips there along, so the timeline keeps its
+  length and picture and sound stay in sync. It never cuts a clip in two. One Undo step; the moved clips stay chosen.
+
 ## 0.67.0
 
 - Alt+drag on the timeline (as Resolve): hold Alt when you let go of a dragged clip and it stays where it was; a copy

@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Shuffle insert: `edits.shuffle_insert(p, ids, delta)` = copy_clips, `delete_range` on `ripple_ids` (+ the group's
+  tracks), then the nearest edit on the picture's track (0, starts, ends) and `paste(insert=True)` (new ids). Timeline:
+  a press with Ctrl+Shift doesn't toggle the choice; a move released with both -> shuffle, then `selected` = the new ids.
 - Alt+drag: `edits.duplicate_move(p, ids, delta, track_delta)` (linked copies, new ids / links, appended then
   `Project.move`d; refused on no movement or a start before 0, checked first); `TimelineView.mouseReleaseEvent` uses it
   for a move drag released with Alt. tests/test_duplicate_move.py.
