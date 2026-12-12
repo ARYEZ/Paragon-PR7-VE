@@ -600,6 +600,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Add Video Only Transition", lambda: self.add_transition("video"), "Alt+T", "transition_video")
         self._act(m, "Add Audio Only Transition", lambda: self.add_transition("audio"), "Shift+T", "transition_audio")
         self._act(m, "Change Clip Speed…", self.change_speed, "R", "speed")
+        self._act(m, "Freeze Frame", self.freeze_frame, "Shift+R", "freezeframe")
         self._act(m, "Retime Controls", self.toggle_retime, "Ctrl+R", "retime")
         m.addSeparator()
         # the media pool's chosen clip at the playhead (or the In / Out marks): Resolve's edit keys
@@ -1288,10 +1289,6 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.link_key.setChecked(on)
         self.acts["link"].setChecked(on)
 
-    def _chosen_clips(self) -> list[str]:
-        """The clips chosen on the timeline the user sees (both timelines share one selection)."""
-        return sorted(self.shown_tl().selected)
-
     def toggle_enabled(self):
         """Resolve's D: switch the chosen clips off, or on again when they're all off."""
         ids = self._chosen_clips()
@@ -1461,6 +1458,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
 
     # ================================================================ the clipboard and the edit keys (edits.py)
     def _chosen_clips(self) -> list[str]:
+        """The clips chosen on the timeline the user sees, with their linked ones while linked selection is on."""
         sel = self.shown_tl().selected
         return sorted(self.project.linked(sel) if self.tl.linked else sel)
 
@@ -2611,6 +2609,21 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         freeze = (at if clip.start <= at < clip.end else clip.start) if got["freeze"] else None
         self.edit(lambda p: p.change_speed(clip.id, got["pct"], got["reverse"], freeze, got["ripple"],
                                            got["pitch"]), "Change clip speed")
+
+    def freeze_frame(self):
+        """Shift+R (Resolve's Freeze Frame): the frame under the playhead held for the whole clip's length, in one
+        step without the dialog. The clip is the chosen one under the playhead, else the one Match Frame would use;
+        its linked sound goes silent for the same length (as Change Clip Speed's freeze)."""
+        at = self._tl_frame()
+        chosen = set(self._chosen_clips())
+        clip = edits.clip_under(self.project, at, chosen)
+        if clip is None:
+            self._say("warning", "Put the playhead over a clip to freeze its frame.")
+            return
+        if self.project.media[clip.media].still or self.project.media[clip.media].kind != "file":
+            self._say("warning", "Freeze Frame works on video clips, not stills, titles or compound clips.")
+            return
+        self.edit(lambda p: p.change_speed(clip.id, 0.0, False, at, False), "Freeze frame")
 
     def retime(self, op: str, frame=None, *args):
         """A retime control on the selected clip at `frame` (the playhead by default). The SPEED knob with the

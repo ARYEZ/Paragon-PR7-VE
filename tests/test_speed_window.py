@@ -202,3 +202,25 @@ def test_speed_dialog_fields_follow_each_other(qapp):
     assert d.ok.isEnabled() and not d.fields["speed"].isEnabled()
     assert parse_timecode("1:00", 25) == 25 and parse_timecode("x", 25) is None
     d.close()
+
+
+def test_shift_r_freeze_frame_holds_the_playhead_frame(win, qapp):
+    """Resolve's Freeze Frame (Shift+R): no dialog, the frame under the playhead for the clip's whole length, the
+    clip's length and the clips after it unchanged, the linked sound silent; Undo puts it back."""
+    win.tl.selected = set()
+    win._selection_changed()
+    win.seek(60)
+    want = px(win, 60)[:3]
+    assert win.acts["freezeframe"].shortcut().toString() == "Shift+R"
+    win.acts["freezeframe"].trigger()
+    assert clip(win).frames == 100 and red_start(win) == 100                     # nothing moves
+    assert all(close_to(px(win, n), want, 6) for n in (0, 30, 99))
+    assert speed.clip_segments(clip(win))[0][2] == 0 and speed.clip_segments(sound(win))[0][2] == 0
+    win.undo()
+    assert close_to(px(win, 5), band(5))
+    win.seek(130)                                                                 # red.mp4: the topmost clip there
+    win.acts["freezeframe"].trigger()
+    assert speed.clip_segments(win.project.video_tracks()[0].clips[1])[0][2] == 0
+    win.seek(500)                                                                 # past the end
+    win.acts["freezeframe"].trigger()
+    assert win.said and "playhead over a clip" in win.said[-1][1]

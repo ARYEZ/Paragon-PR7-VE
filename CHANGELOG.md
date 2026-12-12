@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.37.0
+
+Resolve's Freeze Frame key.
+
+- **Clip > Freeze Frame (Shift+R)** holds the frame under the playhead for the clip's whole length in one step, without
+  the Change Clip Speed dialog. It acts on the chosen clip under the playhead, else the topmost visible one (as Match
+  Frame does); the clip keeps its length, nothing after it moves, and its linked sound goes silent. Undo puts it back.
+- Tidied a duplicate inside the window's code (two versions of the "chosen clips" helper; the one in use is kept).
+
 ## 0.36.0
 
 Resolve's flat curves on the COLOR page.

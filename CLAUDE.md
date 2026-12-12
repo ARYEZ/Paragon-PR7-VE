@@ -220,6 +220,8 @@ writes Python; explain the why.
   or unlink when they're one link already), `props["clip_color"]` (`set_clip_color`, `CLIP_COLORS` = markers.COLORS'
   names; video: the name bar, sound: the body). Window: `toggle_enabled` / `link_clips` / `clip_color` on
   `_chosen_clips`; timeline `_clip` dims (0.35) and strikes out the name of a switched-off clip.
+- Shift+R `MainWindow.freeze_frame`: `edits.clip_under` at `_tl_frame`, then `change_speed(id, 0, False, frame,
+  ripple=False)` (no dialog; files only).
 - `edits.swap_clips(p, id, ±1)`: the neighbour on the track (a gap stays put), each side's linked clips move by
   its delta, refused on any landing; `gaps` / `delete_gaps` = stretches empty on every unlocked track (sync-safe),
   closed from the end with `delete_range`. Window `swap_clip` (the picture leads), `delete_gaps`.
