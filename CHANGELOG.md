@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.60.0
+
+- Flip Horizontal / Vertical in the inspector's Transform section (FLIP: HORIZONTAL, VERTICAL), as in Resolve. The
+  picture turns over after the clip's effects and before cropping and the transform, so Crop Left still cuts the left of
+  what you see. Every chosen video clip, one Undo step, saved, and carried by Paste Attributes ("Flip").
+
 ## 0.59.0
 
 - Audio channels per clip, as Resolve's Clip Attributes > Audio: the inspector's AUDIO section has CHANNELS with

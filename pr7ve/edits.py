@@ -32,6 +32,7 @@ GROUPS = {
     "opacity": ("Opacity", "video", ("opacity",), ("opacity",)),
     "composite": ("Composite mode", "video", ("composite",), ()),
     "scaling": ("Scaling", "video", ("scaling",), ()),
+    "flip": ("Flip", "video", ("flip_h", "flip_v"), ()),
     "grade": ("Color grade", "video", (*GRADE, "window", "qualifier", "nodes"), ()),
     "dynzoom": ("Dynamic zoom", "video", ("dynamic_zoom",), ()),
     "fx": ("Effects", "video", ("fx",), ()),

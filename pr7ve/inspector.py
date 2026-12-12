@@ -257,7 +257,8 @@ class Inspector(QWidget):
     key_menu = Signal(str, str, object)       # right-click on ◆ (a global QPoint)
     composite = Signal(str)                   # the Composite Mode chosen (COMPOSITE_MODES' key)
     scaling = Signal(str)                     # Retime and Scaling > Scaling (scaling.MODES' key)
-    channels = Signal(str)                    # Clip Attributes > Audio (project.CHANNELS' key)
+    channels = Signal(str)
+    flip = Signal(str, bool)                  # Transform > Flip: ("flip_h" | "flip_v", on)                    # Clip Attributes > Audio (project.CHANNELS' key)
 
     def __init__(self):
         super().__init__()
@@ -333,6 +334,24 @@ class Inspector(QWidget):
                     sec.addWidget(k)
                     self.knobs[(kind, key)] = k
                 bl.addLayout(sec)
+                if title == "Transform":            # Resolve's Flip keys, under Rotation
+                    row = QHBoxLayout()
+                    lab = QLabel("FLIP")
+                    lab.setProperty("role", "field")
+                    row.addWidget(lab)
+                    row.addStretch(1)
+                    self.flip_keys = {}
+                    for key, name, tip in (("flip_h", "HORIZONTAL", "Mirror the picture left to right"),
+                                           ("flip_v", "VERTICAL", "Turn the picture upside down")):
+                        b = QPushButton(name)
+                        b.setObjectName("bin")
+                        b.setCheckable(True)
+                        b.setToolTip(tip)
+                        b.setCursor(Qt.CursorShape.PointingHandCursor)
+                        b.clicked.connect(lambda on, key=key: self.flip.emit(key, bool(on)))
+                        row.addWidget(b)
+                        self.flip_keys[key] = b
+                    sec.addLayout(row)
                 if title == "Composite":            # Resolve's Composite Mode, above Opacity
                     row = QHBoxLayout()
                     lab = QLabel("COMPOSITE MODE")
@@ -480,6 +499,10 @@ class Inspector(QWidget):
                 self.scale_mode.blockSignals(True)
                 self.scale_mode.setCurrentIndex(max(0, i))
                 self.scale_mode.blockSignals(False)
+                for key, b in self.flip_keys.items():
+                    b.blockSignals(True)
+                    b.setChecked(bool(clip.get(key)))
+                    b.blockSignals(False)
             else:
                 i = self.channel_mode.findData(str(clip.get("channels") or ""))
                 self.channel_mode.blockSignals(True)

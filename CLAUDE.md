@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Flip**: clip props `flip_h` / `flip_v` (in project.COMPOSITE); build.py adds `avfilter.hflip` / `vflip` after the
+  clip's fx and before `crop_filters` and the affine. Inspector `flip_keys` (Transform section) -> `MainWindow.set_flip`;
+  `edits.GROUPS["flip"]`. tests/test_flip.py (a quartered PNG).
 - **Audio channels**: clip prop `channels` (in project.SOUND; `project.CHANNELS`: "" / left / right / swap / mix).
   build.py's audio branch adds MLT's `channelcopy` (from / to, swap 1) or `mono` (channels 2) before the volume;
   FFmpeg's sound filters don't run in MLT 7.22. Inspector `channel_mode` (AUDIO section) -> `MainWindow.set_channels`;

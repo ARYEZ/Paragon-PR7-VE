@@ -31,7 +31,7 @@ SUFFIX = ".pr7ve"
 TRANSFORM = {"zoom": 1.0, "x": 0.0, "y": 0.0, "rotation": 0.0, "crop_l": 0.0, "crop_r": 0.0, "crop_t": 0.0,
              "crop_b": 0.0, "opacity": 100.0}
 # Resolve's Composite Mode (frei0r's cairoblend in build.py): how a clip's picture mixes with what's under it
-COMPOSITE = {"composite": "normal", "scaling": ""}   # scaling: scaling.MODES ("" = Fit)
+COMPOSITE = {"composite": "normal", "scaling": "", "flip_h": False, "flip_v": False}   # scaling: scaling.MODES ("" = Fit)
 COMPOSITE_MODES = {"normal": "Normal", "add": "Add", "multiply": "Multiply", "screen": "Screen", "overlay": "Overlay",
                    "darken": "Darken", "lighten": "Lighten", "colordodge": "Color Dodge", "colorburn": "Color Burn",
                    "hardlight": "Hardlight", "softlight": "Softlight", "difference": "Difference",

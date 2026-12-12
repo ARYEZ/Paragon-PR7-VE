@@ -440,6 +440,12 @@ class Timeline:
             scale = self.engine.width / (self.project.width or self.engine.width)
             for service, props in fx.filters(clip, scale):
                 out.append(eng.filter(service, **props))
+            # Transform's Flip keys: the picture turned over before cropping and the transform, as in Resolve (so
+            # Crop Left still cuts the left of what's shown and Position moves the flipped picture)
+            if clip.get("flip_h"):
+                out.append(eng.filter("avfilter.hflip"))
+            if clip.get("flip_v"):
+                out.append(eng.filter("avfilter.vflip"))
             t = {k: clip.get(k) for k in TRANSFORM}
             if not adjust:
                 out += self.crop_filters(t)

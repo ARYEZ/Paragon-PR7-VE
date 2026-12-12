@@ -410,6 +410,7 @@ class MainWindow(QMainWindow):
         self.inspector.composite.connect(self.set_composite)
         self.inspector.scaling.connect(self.set_scaling)
         self.inspector.channels.connect(self.set_channels)
+        self.inspector.flip.connect(self.set_flip)
         self.inspector.title.begin.connect(self._knob_begin)
         self.inspector.title.change.connect(self._title_change)
         self.inspector.title.pick.connect(self._pick_colour)
@@ -3043,6 +3044,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not ids:
             return
         self.edit(lambda p: p.set_props(ids, scaling=mode), f"Scaling {scaling.MODES.get(mode, mode)}")
+
+    def set_flip(self, key: str, on: bool):
+        """Resolve's Transform > Flip Horizontal / Vertical on every chosen video clip (one Undo step)."""
+        ids = [c.id for t in self.project.video_tracks() for c in t.clips if c.id in self.tl.selected]
+        video, _audio = self._selected_pair()
+        if not ids and video is not None:
+            ids = [video.id]
+        if not ids or key not in ("flip_h", "flip_v"):
+            return
+        name = "Flip Horizontal" if key == "flip_h" else "Flip Vertical"
+        self.edit(lambda p: p.set_props(ids, **{key: bool(on)}), name if on else f"{name} off")
 
     def set_channels(self, mode: str):
         """Resolve's Clip Attributes > Audio: which channels every chosen audio clip plays (one Undo step)."""
