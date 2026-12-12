@@ -587,6 +587,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Relink Media…", self.relink_media, None, "relink")
         self._act(m, "Media Management…", self.media_management, None, "mediamanagement")
         self._act(m, "Export Project Archive…", self.export_archive, None, "exportarchive")
+        self._act(m, "Export Current Frame as Still…", self.export_frame, None, "exportframe")
         self._act(m, "Restore Project Archive…", self.restore_archive, None, "restorearchive")
         self._act(m, "Duplicate Timeline", self.duplicate_timeline, None, "duplicatetimeline")
         self._act(m, "Rename Timeline…", self.rename_timeline, None, "renametimeline")
@@ -1415,6 +1416,46 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         n, k = len(pl.media), len(pl.luts)
         self._say("info", f"Archived the project with {n} file{'s' * (n != 1)}"
                   + (f" and {k} LUT{'s' * (k != 1)}" if k else "") + f" to {pl.folder}.")
+
+    FRAME_FORMATS = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp")
+
+    def export_frame(self, path=None):
+        """Resolve's File > Export > Current Frame as Still: the frame in the viewer (the timeline's, or the source
+        viewer's file) at the project's full size, graded as shown, as PNG / JPEG / TIFF / BMP (by the name's ending;
+        PNG when it has none of them)."""
+        from PySide6.QtGui import QImage
+        p = self.project
+        if self.viewing == "source" and self.source is not None and self.source_tl is not None:
+            producer, at, length, name = self.source_tl.producer, self.source["pos"], self.source["length"], \
+                Path(self.source["name"]).stem
+        else:
+            producer, at, length, name = self.timeline.producer, self._tl_frame(), p.length, \
+                timelines.current(p).name
+        if length <= 0:
+            self._say("info", "There's no picture to export: the timeline is empty.")
+            return None
+        at = max(0, min(at, length - 1))              # the playhead after the last frame shows the last one
+        if path is None:
+            stamp = timecode(at, p.rate).replace(":", "_").replace(";", "_")
+            path = self._ask("frame_path", f"{name or 'Frame'} {stamp}.png")
+            if not path:
+                return None
+        path = Path(path)
+        if path.suffix.lower() not in self.FRAME_FORMATS:
+            path = path.with_name(path.name + ".png")
+        self.player.stop()
+        pic = producer.picture(at, p.width, p.height)
+        img = QImage(pic.rgba, pic.width, pic.height, QImage.Format.Format_RGBA8888)
+        if path.suffix.lower() in (".jpg", ".jpeg", ".bmp"):
+            img = img.convertToFormat(QImage.Format.Format_RGB888)   # no alpha in those
+        part = path.with_name(path.stem + ".part" + path.suffix)    # Qt picks the format by the ending
+        if not img.save(str(part), None, 95):
+            part.unlink(missing_ok=True)
+            self._say("error", f"PR7-VE couldn't write {path.name}.")
+            return None
+        os.replace(part, path)
+        self.player.show_current()
+        return path
 
     def restore_archive(self, folder=None):
         """Resolve's Restore Project Archive: open the project in an archive folder, its media and LUTs read from the
@@ -4417,6 +4458,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if path and not interchange.kind_of(path):
                 path += ".edl" if "edl" in chosen.lower() else ".fcpxml"
             return path
+        if kind == "frame_path":
+            got = QFileDialog.getSaveFileName(self, "Export Current Frame as Still",
+                                              os.path.join(settings.get("frame_folder", folder), payload),
+                                              "PNG (*.png);;JPEG (*.jpg *.jpeg);;TIFF (*.tif *.tiff);;BMP (*.bmp)")[0]
+            if got:
+                settings.set("frame_folder", os.path.dirname(got))
+            return got
         if kind == "archive_folder":
             return QFileDialog.getExistingDirectory(self, "Export the project archive into", folder)
         if kind == "archive_open":

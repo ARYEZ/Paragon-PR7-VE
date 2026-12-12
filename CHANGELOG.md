@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.86.0
+
+- Export Current Frame as Still, as Resolve (File menu): the frame under the playhead at the project's full size
+  (not the viewer's), graded as you see it (Bypass Color Grades leaves the grade out), as PNG, JPEG, TIFF or BMP by
+  the name's ending. The name suggested is the timeline's and the timecode; the source viewer's file is exported when
+  it shows. The folder is remembered.
+
 ## 0.85.0
 
 - Export / Restore Project Archive, as Resolve (File menu): the project, every file it uses (inside compound clips,
