@@ -306,6 +306,13 @@ writes Python; explain the why.
   filter frei0r.select0r; with a window, a second select0r with "9" = 0.5 (min) after the shape. Window: `Viewer.picking`
   / `picked` -> `ColorPage.pick_at` (3 x 3 average of the node's input), `qual_keys` / `qual_scrubs`, `highlighted`
   (Shift+H, matte over grey 128).
+- **Gallery**: `pr7ve/gallery.py` (no Qt, no MLT): `project.stills` = [{id "g…", label ("<timeline>.<n>.1"), grade
+  (`nodes.grade_props`), image (base64 JPEG, <= KEEP_WIDTH), clip, frame, timeline}] (in to_dict, so Undo and the file
+  carry it; `new_id` skips still ids); `grab`, `apply` (video clips), `rename`, `delete`, `move`. Window:
+  `color_page.GalleryStrip` in `strips` (a QStackedWidget with the ClipStrip; `show_strip`), `grab_still` (the frame
+  is `preview` / `last_after`, taken before Highlight), `apply_still` (double / middle click; the timeline's chosen
+  clips when several), `compose`'s reference wipe (`wipe_key`, Ctrl+W; `Viewer.split_label`), `_ask("still_menu")`,
+  `_ask("still_label")`.
 - **Files held open (Windows)**: `MainWindow._release_files` closes the build, sources, source viewer and COLOR's
   before frame; `_load_project` calls it for the old project and Media Management before a move (then `_repath` or
   `_rebuild` opens them again). Tests move media folders only while the project is closed (`move_shoot`).

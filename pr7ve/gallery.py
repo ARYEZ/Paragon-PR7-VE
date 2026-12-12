@@ -1,0 +1,110 @@
+"""Resolve's Gallery (COLOR page): stills, each a frame and the whole grade it was graded with.
+
+A still is a dict in `project.stills`: {"id", "label", "grade" (nodes.grade_props: every node, window and qualifier),
+"image" (the graded frame as base64 JPEG, so the .pr7ve file carries it, as Resolve's project gallery does), "clip"
+(the clip's name), "frame" (timeline frame), "timeline" (its name)}. Labels follow Resolve's "<timeline>.<still>.1"
+numbering ("1.3.1": the third still of the first timeline), renameable. No Qt and no MLT here: the window encodes and
+decodes the picture.
+
+Applying a still's grade is Copy / Paste Grade from the gallery: the clip gets every node, window and qualifier.
+"""
+
+from __future__ import annotations
+
+import base64
+import copy
+
+from . import nodes
+from .project import EditError
+
+KEEP_WIDTH = 960            # the stored picture's width at most (the wipe shows it at the viewer's size)
+
+
+def stills(p) -> list[dict]:
+    return getattr(p, "stills", [])
+
+
+def find(p, still_id: str) -> dict:
+    for s in stills(p):
+        if s["id"] == still_id:
+            return s
+    raise EditError("That still isn't in the gallery any more.")
+
+
+def _timeline_number(p) -> int:
+    """The open timeline's place among the project's timelines (1-based), for Resolve's still labels."""
+    order = [m.id for m in p.media.values() if m.kind == "timeline"]
+    tid = getattr(p, "timeline", None)
+    return order.index(tid) + 1 if tid in order else 1
+
+
+def next_label(p) -> str:
+    n = _timeline_number(p)
+    used = {s["label"] for s in stills(p)}
+    i = 1 + sum(1 for s in stills(p) if s["label"].startswith(f"{n}."))
+    while f"{n}.{i}.1" in used:
+        i += 1
+    return f"{n}.{i}.1"
+
+
+def grab(p, clip, frame: int, jpeg: bytes, timeline_name: str = "") -> dict:
+    """Keeps a still of `clip` (its grade now) with the picture `jpeg`; returns it."""
+    if clip is None:
+        raise EditError("There's no clip under the playhead to grab a still from.")
+    if not jpeg:
+        raise EditError("There's no picture to grab.")
+    if not hasattr(p, "stills"):
+        p.stills = []
+    sid = p.new_id("g")
+    name = p.media[clip.media].name if clip.media in p.media else ""
+    still = {"id": sid, "label": next_label(p), "grade": copy.deepcopy(nodes.grade_props(clip)),
+             "image": base64.b64encode(jpeg).decode("ascii"), "clip": name, "frame": int(frame),
+             "timeline": timeline_name}
+    p.stills.append(still)
+    return still
+
+
+def picture(still: dict) -> bytes:
+    try:
+        return base64.b64decode(still.get("image") or "")
+    except (ValueError, TypeError):
+        return b""
+
+
+def rename(p, still_id: str, label: str) -> None:
+    label = " ".join(str(label).split())
+    if not label:
+        raise EditError("A still needs a label.")
+    find(p, still_id)["label"] = label
+
+
+def delete(p, still_ids) -> None:
+    ids = set(still_ids)
+    if not ids:
+        return
+    p.stills = [s for s in stills(p) if s["id"] not in ids]
+
+
+def move(p, still_id: str, to: int) -> None:
+    s = find(p, still_id)
+    rest = [x for x in stills(p) if x is not s]
+    rest.insert(max(0, min(len(rest), to)), s)
+    p.stills = rest
+
+
+def apply(p, still_id: str, clip_ids) -> int:
+    """Apply Grade: the still's whole grade on each clip (video clips only); returns how many changed."""
+    grade = find(p, still_id)["grade"]
+    done = 0
+    for cid in clip_ids:
+        try:
+            track, clip = p.find(cid)
+        except KeyError:
+            continue
+        if track.kind != "video":                      # (the COLOR page grades titles too)
+            continue
+        clip.props.update(copy.deepcopy(grade))
+        done += 1
+    if not done:
+        raise EditError("Choose a video clip to apply the still's grade to.")
+    return done

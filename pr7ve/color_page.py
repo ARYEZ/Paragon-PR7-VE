@@ -16,11 +16,12 @@ import math
 import os
 
 import numpy as np
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialGradient
-from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout,
+                               QWidget)
 
-from . import build, grade, nodes, settings, theme, widgets
+from . import build, gallery, grade, nodes, settings, theme, widgets
 from .player import to_image
 from .project import GRADE, EditError
 from .timeline_view import ORANGE, PEACH, font, timecode
@@ -638,6 +639,90 @@ class ClipStrip(QWidget):
             x += THUMB_W + 14
 
 
+class GalleryStrip(QWidget):
+    """Resolve's Gallery: the stills as pictures with their labels. Click chooses one (the wipe's reference),
+    double-click applies its grade to the current clip, right-click opens its menu."""
+
+    chosen = Signal(str)
+    applied = Signal(str)
+    menu = Signal(str)
+
+    def __init__(self):
+        super().__init__()
+        self.items: list[tuple] = []        # (still id, label, QImage)
+        self.current: str | None = None
+        self.first = 0
+        self.setFixedHeight(THUMB_H + 46)
+
+    def set_items(self, items, current):
+        self.items, self.current = items, current
+        self.first = max(0, min(self.first, max(0, len(self.items) - 1)))
+        self.update()
+
+    def index_at(self, x: float) -> int | None:
+        i = self.first + int(x // (THUMB_W + 14))
+        return i if 0 <= i < len(self.items) and (x % (THUMB_W + 14)) < THUMB_W + 4 else None
+
+    def wheelEvent(self, e):
+        self.first = max(0, min(len(self.items) - 1, self.first + (1 if e.angleDelta().y() < 0 else -1)))
+        self.update()
+
+    def mousePressEvent(self, e):
+        i = self.index_at(e.position().x())
+        if i is None:
+            return
+        self.chosen.emit(self.items[i][0])
+        if e.button() == Qt.MouseButton.RightButton:
+            self.menu.emit(self.items[i][0])
+        elif e.button() == Qt.MouseButton.MiddleButton:          # Resolve: middle-click applies the grade
+            self.applied.emit(self.items[i][0])
+
+    def mouseDoubleClickEvent(self, e):
+        i = self.index_at(e.position().x())
+        if i is not None and e.button() == Qt.MouseButton.LeftButton:
+            self.applied.emit(self.items[i][0])
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if not self.items:
+            p.setPen(QColor(theme.TEXT_DIM))
+            p.setFont(font(11, True))
+            p.drawText(self.rect().adjusted(4, 0, 0, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                       "NO STILLS YET · GRAB STILL (CTRL+ALT+G) KEEPS THE FRAME AND ITS GRADE")
+            return
+        x = 4.0
+        for sid, label, img in self.items[self.first:]:
+            if x > self.width():
+                break
+            r = QRectF(x, 4, THUMB_W, THUMB_H)
+            if img is not None and not img.isNull():
+                p.drawImage(r, img)
+            else:
+                p.fillRect(r, QColor("#1A171C"))
+            if sid == self.current:
+                p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 3))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(r.adjusted(-1.5, -1.5, 1.5, 1.5), 3, 3)
+            p.setPen(QColor(theme.TEXT))
+            p.setFont(font(11, True))
+            p.drawText(QRectF(x, r.bottom() + 6, THUMB_W, 16), Qt.AlignmentFlag.AlignLeft,
+                       p.fontMetrics().elidedText(label, Qt.TextElideMode.ElideRight, THUMB_W))
+            x += THUMB_W + 14
+
+
+def jpeg_bytes(img: QImage, width: int = gallery.KEEP_WIDTH) -> bytes:
+    """The still's picture as JPEG (quality 92), at most `width` wide."""
+    if img.width() > width:
+        img = img.scaledToWidth(width, Qt.TransformationMode.SmoothTransformation)
+    data = QByteArray()
+    buf = QBuffer(data)
+    buf.open(QIODevice.OpenModeFlag.WriteOnly)
+    img.convertToFormat(QImage.Format.Format_RGB888).save(buf, "JPEG", 92)
+    buf.close()
+    return bytes(data.data())
+
+
 # ------------------------------------------------------------------------------------------------------------ page
 class ColorPage(QWidget):
     def __init__(self, win):
@@ -665,10 +750,45 @@ class ColorPage(QWidget):
         lay.addLayout(top, 10)
         strip = panel("strip")
         sv = QVBoxLayout(strip)
-        sv.setContentsMargins(12, 8, 12, 6)
+        sv.setContentsMargins(12, 6, 12, 6)
+        sv.setSpacing(4)
+        row = QHBoxLayout()
+        self.strip_keys = {}
+        for name in ("clips", "gallery"):
+            b = QPushButton(name.upper())
+            b.setObjectName("tab")
+            b.setCheckable(True)
+            b.setChecked(name == "clips")
+            b.clicked.connect(lambda _c, n=name: self.show_strip(n))
+            self.strip_keys[name] = b
+            row.addWidget(b)
+        row.addStretch(1)
+        self.grab_key = QPushButton("GRAB STILL")
+        self.grab_key.setObjectName("tab")
+        self.grab_key.setToolTip("Keep this frame and its grade in the gallery (Ctrl+Alt+G)")
+        self.grab_key.clicked.connect(self.grab_still)
+        self.wipe_key = QPushButton("WIPE")
+        self.wipe_key.setObjectName("tab")
+        self.wipe_key.setCheckable(True)
+        self.wipe_key.setToolTip("Show the chosen still on the left of the viewer (Ctrl+W)")
+        self.wipe_key.toggled.connect(lambda _on: self.refresh_view())
+        row.addWidget(self.grab_key)
+        row.addWidget(self.wipe_key)
+        sv.addLayout(row)
+        self.strips = QStackedWidget()
         self.strip = ClipStrip()
         self.strip.chosen.connect(self.choose)
-        sv.addWidget(self.strip)
+        self.gallery = GalleryStrip()
+        self.gallery.chosen.connect(self.choose_still)
+        self.gallery.applied.connect(self.apply_still)
+        self.gallery.menu.connect(self.still_menu)
+        self.strips.addWidget(self.strip)
+        self.strips.addWidget(self.gallery)
+        self.strips.setFixedHeight(THUMB_H + 46)
+        sv.addWidget(self.strips)
+        self.still: str | None = None           # the chosen still (the wipe's reference)
+        self._still_images: dict = {}           # still id -> QImage
+        self.last_after: QImage | None = None   # the graded frame last shown (what Grab Still keeps)
         lay.addWidget(strip)
         bottom = QHBoxLayout()
         bottom.setSpacing(8)
@@ -1283,6 +1403,7 @@ class ColorPage(QWidget):
         if before is None or before.isNull():
             return
         self.preview = self.through_nodes(before, clip)
+        self.last_after = self.preview
         self.win.viewer.set_image(self.compose(self.preview, before))
         self.scopes.set_image(self.preview)
 
@@ -1306,6 +1427,12 @@ class ColorPage(QWidget):
 
     def compose(self, after: QImage, before: QImage | None = None) -> QImage:
         after = self.highlighted(after)
+        ref = self.wipe_image(after.size())
+        if ref is not None:                                  # Resolve's reference wipe: the still on the left
+            self.win.viewer.split = 0.5
+            self.win.viewer.split_label = "STILL " + gallery.find(self.win.project, self.still)["label"].upper()
+            return split_image(ref, after, 0.5)
+        self.win.viewer.split_label = ""
         if not self.split_key.isChecked():
             self.win.viewer.split = None
             return after
@@ -1324,6 +1451,7 @@ class ColorPage(QWidget):
         self._thumbs.clear() if len(self._thumbs) > 200 else None
         if self.win.page == "COLOR":
             self.fill()
+            self.fill_gallery()
 
     def shown(self, img: QImage, position: int) -> QImage:
         """The window's frame on its way to the viewer while this page is open: split, scopes, strip."""
@@ -1342,7 +1470,126 @@ class ColorPage(QWidget):
             self.fill()
             self.win._sync()
         self.scopes.set_image(img)
+        self.last_after = img
         return self.compose(img)
+
+    # ------------------------------------------------------------------ gallery
+    def show_strip(self, name: str):
+        """CLIPS or GALLERY under the viewer (Resolve's Clips and Gallery buttons)."""
+        for n, b in self.strip_keys.items():
+            b.setChecked(n == name)
+        self.strips.setCurrentWidget(self.gallery if name == "gallery" else self.strip)
+        if name == "gallery":
+            self.fill_gallery()
+
+    def still_image(self, sid: str) -> QImage | None:
+        if sid not in self._still_images:
+            try:
+                s = gallery.find(self.win.project, sid)
+            except EditError:
+                return None
+            img = QImage.fromData(gallery.picture(s), "JPEG")
+            self._still_images[sid] = None if img.isNull() else img
+        return self._still_images[sid]
+
+    def fill_gallery(self):
+        stills = gallery.stills(self.win.project)
+        ids = {s["id"] for s in stills}
+        if self.still not in ids:
+            self.still = stills[-1]["id"] if stills else None
+        for sid in [k for k in self._still_images if k not in ids]:
+            del self._still_images[sid]
+        self.gallery.set_items([(s["id"], s["label"], self.still_image(s["id"])) for s in stills], self.still)
+        self.wipe_key.setEnabled(self.still is not None)
+        if self.still is None and self.wipe_key.isChecked():
+            self.wipe_key.setChecked(False)
+
+    def choose_still(self, sid: str):
+        self.still = sid
+        self.fill_gallery()
+        self.refresh_view()
+
+    def wipe_image(self, size) -> QImage | None:
+        if not self.wipe_key.isChecked() or self.still is None:
+            return None
+        img = self.still_image(self.still)
+        if img is None:
+            return None
+        return img.scaled(size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+
+    def toggle_wipe(self):
+        if self.still is None:
+            self.fill_gallery()
+        if self.still is None:
+            self.win._say("info", "Grab a still first (Ctrl+Alt+G): the wipe compares the viewer with it.")
+            return
+        self.wipe_key.toggle()
+
+    def grab_still(self):
+        """Resolve's Grab Still: the graded frame under the playhead and the clip's whole grade, into the gallery."""
+        clip = self.current()
+        img = self.preview if self.preview is not None else self.last_after
+        if img is None or img.isNull():
+            img = self.win.viewer.image
+        if clip is None or img is None or img.isNull():
+            self.win._say("warning", "There's no clip under the playhead to grab a still from.")
+            return
+        jpeg = jpeg_bytes(img)                  # (preview / last_after are taken before Highlight's grey)
+        frame = self.win.player.position
+        name = self.win.project.media[self.win.project.timeline].name \
+            if self.win.project.timeline in self.win.project.media else ""
+        made = []
+        cid = clip.id
+        if self.win.edit(lambda p: made.append(gallery.grab(p, p.find(cid)[1], frame, jpeg, name)), "Grab still"):
+            self.still = made[0]["id"] if made else self.still
+            self.show_strip("gallery")
+
+    def apply_still(self, sid: str | None = None):
+        """Apply Grade (double- / middle-click): the still's every node, window and qualifier on the current clip, or
+        on the clips chosen on the timeline when there are several."""
+        sid = sid or self.still
+        clip = self.current()
+        if sid is None:
+            return
+        video = {c.id for c in self.video_clips()}
+        chosen = [cid for cid in self.win._chosen_clips() if cid in video]
+        ids = chosen if len(chosen) > 1 else ([clip.id] if clip else [])
+        if not ids:
+            self.win._say("warning", "Choose a video clip to apply the still's grade to.")
+            return
+        self.node = 0
+        self.win.edit(lambda p: gallery.apply(p, sid, ids), "Apply grade from still")
+
+    def rename_still(self, sid: str | None = None):
+        sid = sid or self.still
+        if sid is None:
+            return
+        label = self.win._ask("still_label", gallery.find(self.win.project, sid)["label"])
+        if label is None:
+            return
+        self.win.edit(lambda p: gallery.rename(p, sid, label), "Rename still")
+        self.fill_gallery()
+
+    def delete_still(self, sid: str | None = None):
+        sid = sid or self.still
+        if sid is None:
+            return
+        self.win.edit(lambda p: gallery.delete(p, [sid]), "Delete still")
+        self.fill_gallery()
+        self.refresh_view()
+
+    def still_menu(self, sid: str):
+        what = self.win._ask("still_menu", sid)
+        if what == "apply":
+            self.apply_still(sid)
+        elif what == "wipe":
+            self.choose_still(sid)
+            if not self.wipe_key.isChecked():
+                self.wipe_key.toggle()
+        elif what == "rename":
+            self.rename_still(sid)
+        elif what == "delete":
+            self.delete_still(sid)
 
     # ------------------------------------------------------------------ copy, paste, reset
     def copy_grade(self):

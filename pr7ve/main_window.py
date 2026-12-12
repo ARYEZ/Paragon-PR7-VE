@@ -702,6 +702,15 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         self._act(m, "Split Before / After", lambda: self.page == "COLOR" and self.color.split_key.toggle(),
                   "Shift+W", "split_view")
+        m.addSeparator()
+        self._act(m, "Grab Still", lambda: self.page == "COLOR" and self.color.grab_still(), "Ctrl+Alt+G",
+                  "grabstill")
+        self._act(m, "Apply Grade from Still", lambda: self.page == "COLOR" and self.color.apply_still(), None,
+                  "applystill")
+        self._act(m, "Show Reference Wipe", lambda: self.page == "COLOR" and self.color.toggle_wipe(), "Ctrl+W",
+                  "wipe")
+        self._act(m, "Gallery", lambda: self.page == "COLOR" and self.color.show_strip(
+            "clips" if self.color.strips.currentWidget() is self.color.gallery else "gallery"), None, "gallery")
         m = mb.addMenu("&Workspace")
         for _icon, name, key, built in PAGES:
             a = self._act(m, f"{name.title()} Page", lambda n=name: self.show_page(n), key, "page_" + name.lower())
@@ -3107,6 +3116,19 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if kind == "media_paths":
             return QFileDialog.getOpenFileNames(self, "Import media", settings.get("media_folder", folder),
                                                 MEDIA_FILTER)[0]
+        if kind == "still_menu":                     # the gallery's right-click (payload: the still's id)
+            from PySide6.QtGui import QCursor
+            from PySide6.QtWidgets import QMenu
+            menu = QMenu(self)
+            acts = {menu.addAction("APPLY GRADE"): "apply", menu.addAction("SHOW REFERENCE WIPE"): "wipe",
+                    menu.addAction("RENAME…"): "rename"}
+            menu.addSeparator()
+            acts[menu.addAction("DELETE STILL")] = "delete"
+            return acts.get(menu.exec(QCursor.pos()))
+        if kind == "still_label":
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getText(self, "Still", "STILL LABEL", text=payload)
+            return value if ok else None
         if kind == "node_menu":                      # the node graph's right-click (payload: the node's index)
             from PySide6.QtGui import QCursor
             from PySide6.QtWidgets import QMenu

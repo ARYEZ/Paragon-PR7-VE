@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.34.0
+
+Resolve's Gallery on the COLOR page.
+
+- **GRAB STILL** (**Ctrl+Alt+G**, or the key above the clip strip) keeps the frame under the playhead as graded, and
+  the clip's whole grade with it: every node, window and qualifier. Stills are labelled as Resolve labels them
+  ("1.1.1", "1.2.1"...: timeline, still) and saved inside the project file, picture included.
+- **GALLERY** / **CLIPS** above the strip switch between the clips and the stills.
+- **Apply a still's grade**: double-click it (or middle-click, or right-click > APPLY GRADE, or Color > Apply Grade
+  from Still). It goes on the current clip, or on every chosen clip when several are chosen on the timeline.
+- **Reference wipe** (**Ctrl+W**, or WIPE): the chosen still on the left of the viewer and the current frame on the
+  right, the left side named after the still, for matching one shot to another.
+- Right-click a still to rename or delete it. Grab, apply, rename and delete are each one Undo step.
+
 ## 0.33.0
 
 Resolve's HSL qualifier on the COLOR page.

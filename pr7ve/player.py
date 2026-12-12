@@ -239,6 +239,7 @@ class Viewer(QWidget):
         self.aspect = aspect
         self.image = QImage()
         self.split: float | None = None      # the COLOR page's before / after: where the line is (0..1), None = off
+        self.split_label = ""                # the left side's name ("" = BEFORE; the gallery's wipe names its still)
         self.box: QRectF | None = None       # the selected title's box in project pixels (dashed, dragged to move)
         self.project_size = (1920, 1080)
         self.path = None                     # the motion path: centre points per frame (project pixels), see set_path
@@ -390,7 +391,8 @@ class Viewer(QWidget):
             f.setPixelSize(13)
             f.setWeight(QFont.Weight.DemiBold)
             p.setFont(f)
-            p.drawText(QRectF(r.left() + 14, r.top() + 10, r.width() / 2, 20), Qt.AlignmentFlag.AlignLeft, "BEFORE")
+            p.drawText(QRectF(r.left() + 14, r.top() + 10, r.width() / 2, 20), Qt.AlignmentFlag.AlignLeft,
+                       self.split_label or "BEFORE")
             p.drawText(QRectF(r.right() - 14 - r.width() / 2, r.top() + 10, r.width() / 2, 20),
                        Qt.AlignmentFlag.AlignRight, "AFTER")
         b = self.box_on_screen()

@@ -174,6 +174,7 @@ class Project:
         self.media: dict[str, Media] = {}
         self.bins = ["MASTER"]
         self.smart_bins: list[dict] = []           # smartbins.py: [{"name", "match", "rules"}]
+        self.stills: list[dict] = []               # gallery.py: the COLOR page's stills
         self.tracks: list[Track] = [Track("v1", "video", "V1"), Track("a1", "audio", "A1")]
         self.markers: dict[int, str] = {}
         self.main: dict = {}                       # the MAIN bus (MAIN's keys; missing = the default)
@@ -197,7 +198,8 @@ class Project:
             # (links too: after Undo or Open the count starts again, and a link name used twice would tie
             # separate pieces together, so a click on one selected, moved or deleted the others)
             if i not in self.media and not any(i in (c.id, c.link) for t in self.tracks for c in t.clips) \
-                    and not any(i == t.id for t in self.tracks) and i not in self._stored_ids():
+                    and not any(i == t.id for t in self.tracks) and i not in self._stored_ids() \
+                    and not any(i == s["id"] for s in self.stills):
                 return i
 
     def _stored_ids(self) -> set:
@@ -798,6 +800,7 @@ class Project:
     def to_dict(self) -> dict:
         return {"pr7ve": VERSION, "name": self.name, "width": self.width, "height": self.height,
                 "fps": list(self.fps), "bins": list(self.bins), "smart_bins": copy.deepcopy(self.smart_bins),
+                "stills": copy.deepcopy(self.stills),
                 "markers": {str(k): v for k, v in self.markers.items()},
                 "main": dict(self.main),
                 "media": [asdict(m) for m in self.media.values()],
@@ -812,6 +815,7 @@ class Project:
         p = cls(d["width"], d["height"], tuple(d["fps"]), d.get("name", "Untitled"))
         p.bins = list(d.get("bins", ["MASTER"]))
         p.smart_bins = copy.deepcopy(d.get("smart_bins", []))
+        p.stills = copy.deepcopy(d.get("stills", []))
         p.markers = {int(k): v for k, v in d.get("markers", {}).items()}
         p.media = {m["id"]: Media(**m) for m in d["media"]}
         p.tracks = [track_from(t) for t in d["tracks"]]

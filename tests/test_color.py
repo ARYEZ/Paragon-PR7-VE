@@ -99,7 +99,7 @@ def test_gain_wheel_drag_previews_then_renders(win):
     drag(w, d.center(), target)                            # towards cyan: red down, green and blue up
     clip = win.project.track("v1").clips[1]
     r, g, b = clip.get("gain")
-    assert r < 0.9 and g > 1.05 and abs(g - b) < 1e-3
+    assert r < 0.9 and g > 1.05 and abs(g - b) < 3e-3         # (the drag ends on a whole pixel of the disc)
     assert win._grade_timer.isActive() and win.color.preview is not None
     shown = centre(win.viewer.image)
     assert shown[0] < base[0] - 20, (shown, base)          # the preview, before any rebuild
