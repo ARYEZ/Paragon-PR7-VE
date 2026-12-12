@@ -315,6 +315,11 @@ writes Python; explain the why.
   keyframed; the affine is added whenever it's on. `edits.GROUPS["dynzoom"]`. Window: `dynzoom_panel.DynZoomPanel`
   in the inspector's video section, `_dynzoom_edit` (ON / ease / SWAP), `_dynzoom_change` (a slider drag after
   `_knob_begin`).
+- **Edit Index**: `pr7ve/edit_index.py` (no Qt, no MLT): `rows(project, "edits" | "markers", timecode, search)` ->
+  `Row` (cells in EDIT_COLUMNS / MARKER_COLUMNS, frame, clip, track, off, color); edits sorted by start then track
+  (subtitle, video top-down, audio), `clip_name` (file, title kind, caption words). `index_panel.IndexPanel`
+  (`IndexModel`, a plain list model) is the left panel's third page ("INDEX", `show_left`); `_rebuild` refreshes it
+  while shown; `MainWindow.index_chosen` = `_timeline_seek` + choose the clip (linked too).
 - **Log wheels**: grade keys `log_shadow` / `log_midtone` / `log_highlight` (RGB offsets, in `grade.WHEELS`;
   `LOG_WHEELS` / `PRIMARY_WHEELS`) and `log_low` / `log_high`; `log_wheels` runs in `run` after saturation:
   `log_weights` (shadow below LOW, highlight above HIGH, each smoothstepped over LOG_SOFT, midtone the rest; they add

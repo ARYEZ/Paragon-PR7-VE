@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.41.0
+
+Resolve's Edit Index on the EDIT page.
+
+- **INDEX** beside MEDIA POOL and EFFECTS (also Workspace > Edit Index) lists every edit of the open timeline in record
+  order: number, name, track, record in / out, source in / out and length. Titles show their kind, captions their
+  words; switched-off clips are dimmed and a clip's colour shows on its number.
+- **MARKERS** lists the markers instead: name, colour, start, duration and notes.
+- **Search the index** keeps the rows where every word you type appears.
+- **Click a row** and the playhead goes there; for an edit its clip (and its linked sound) is chosen too. The list
+  follows every edit, Undo and timeline switch while it's open.
+
 ## 0.40.0
 
 Resolve's Log wheels on the COLOR page.

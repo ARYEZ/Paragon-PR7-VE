@@ -27,6 +27,7 @@ from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
 from .deliver_page import DeliverPage, folder_dialog
 from .effects import EffectsLibrary
+from .index_panel import IndexPanel
 from .inspector import Inspector
 from .player import DragKey, Player, Scrubber, Viewer, to_image
 from .pool import Analyser, MediaPool
@@ -214,7 +215,7 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout()
         row.setSpacing(14)
         self.left_tabs = {}
-        for name in ("MEDIA POOL", "EFFECTS"):       # Resolve's Media Pool / Effects library, one panel
+        for name in ("MEDIA POOL", "EFFECTS", "INDEX"):   # Resolve's Media Pool / Effects library / Edit Index
             k = QPushButton(name)
             k.setObjectName("paneltab")
             k.setCheckable(True)
@@ -250,6 +251,9 @@ class MainWindow(QMainWindow):
         self.clipboard = edits.Copied()           # copied clips (Ctrl+C / Ctrl+X): edits.py
         self.tr_clipboard = None                 # a copied transition: (track kind, tr_* props, frames)
         self.left.addWidget(self.effects)
+        self.index = IndexPanel()
+        self.index.chosen.connect(self.index_chosen)
+        self.left.addWidget(self.index)
         v.addWidget(self.left, 1)
         self.show_left("MEDIA POOL")
         return f
@@ -257,7 +261,9 @@ class MainWindow(QMainWindow):
     def show_left(self, name: str):
         for n, k in self.left_tabs.items():
             k.setChecked(n == name)
-        self.left.setCurrentWidget(self.pool if name == "MEDIA POOL" else self.effects)
+        self.left.setCurrentWidget({"MEDIA POOL": self.pool, "EFFECTS": self.effects, "INDEX": self.index}[name])
+        if name == "INDEX":
+            self.index.set_project(self.project)
         self.import_key.setVisible(name == "MEDIA POOL")
 
     def _viewer_panel(self):
@@ -727,6 +733,7 @@ class MainWindow(QMainWindow):
             a.setEnabled(built)
         vm = m.addMenu("Viewer Mode")                 # Resolve's Workspace > Viewer Mode
         self._act(vm, "Cinema Viewer", self.toggle_cinema, ["P", "Ctrl+F"], "cinema")
+        self._act(m, "Edit Index", lambda: self.show_left("INDEX"), None, "editindex")
         m = mb.addMenu("&View")
         fm = m.addMenu("Finish")
         group = QActionGroup(self)
@@ -878,6 +885,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.change_count = getattr(self, "change_count", 0) + 1     # Live Save / backups look at this
         timelines.sync(self.project)                  # the open timeline's length, for the pool
         self.pool.follow(self.project)                # compound clips and timelines come and go with edits, Undo
+        if self.left.currentWidget() is self.index:
+            self.index.set_project(self.project)
         if hasattr(self, "audio"):
             self.audio.rebuilt()
         if playing:
@@ -1354,6 +1363,19 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         tl.selected = set(edits.clips_from(self.project, self._tl_frame(), forward, track))
         tl.update()
         self._sync()
+
+    def index_chosen(self, row):
+        """A row of the Edit Index: the playhead to its frame, and an edit's clip (with its linked ones) chosen."""
+        if self.page != "EDIT":
+            self.show_page("EDIT")
+        self._timeline_seek(row.frame)
+        if row.clip is not None and any(c.id == row.clip for t in self.project.tracks for c in t.clips):
+            ids = [row.clip]
+            if self.tl.linked:
+                ids = self.project.linked(ids)
+            self.tl.selected = set(ids)
+            self.tl.update()
+            self._selection_changed()
 
     def select_at_playhead(self):
         """Shift+V: choose the clips under the playhead (with their linked ones while linked selection is on)."""
