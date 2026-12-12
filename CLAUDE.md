@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Range playback**: `Player.play(speed, until, back_to)` (`until` = the last frame; Loop restarts at
+  `loop_from`), `play_range(first, last, back_to)`; a `back_to` play never loops and returns the playhead when it ends
+  (`_show_played`). Window `play_in_to_out` (Alt+/, `_side_marks`), `play_around` (/, PRE_ROLL / POST_ROLL seconds).
 - **Tracks**: `edits.delete_tracks` (one video + one audio stay; links left with one clip cleared; `_renumber` V1 /
   A1 / ST1 for names still in that form), `empty_tracks`, `selection_marks` (Shift+A). Window: `tl.track_menu` (right
   click on a head) -> `MainWindow.track_menu` (`_ask("track_menu")` -> "delete" / "delete_empty"), `delete_empty_tracks`,

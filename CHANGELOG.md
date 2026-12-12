@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.54.0
+
+- **Play In to Out** (Alt+/, Playback menu, as in Resolve): plays from the In to the Out of whichever side the viewer
+  shows (timeline or source) and stops on the Out; with Loop on (Ctrl+/) it plays that stretch round and round.
+- **Play Around Current Frame** (/): plays from two seconds before the playhead to two seconds after it, then puts the
+  playhead back where it was, for checking an edit.
+
 ## 0.53.0
 
 - **Delete Track** and **Delete Empty Tracks**, as in Resolve: right-click a track's name area for both, or use

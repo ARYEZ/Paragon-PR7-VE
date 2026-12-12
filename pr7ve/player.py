@@ -47,6 +47,9 @@ class Player(QObject):
         self.speed = 0.0
         self.size = (640, 360)
         self.loop = False
+        self.until = None                    # play only to this frame (Play In to Out / Around), else the end
+        self.loop_from = 0                   # where a loop starts again (the In while playing In to Out)
+        self.back_to = None                  # Play Around: the playhead goes back here when it ends
         self.probe = None                    # probe(producer) -> meters, run in the player's thread
         self._calls: list = []
         self._calls_lock = threading.Lock()
@@ -105,10 +108,16 @@ class Player(QObject):
     def playing(self) -> bool:
         return self._thread is not None
 
-    def play(self, speed: float = 1.0):
+    def play(self, speed: float = 1.0, until: int | None = None, back_to: int | None = None):
+        """Play at `speed`; `until` stops (or loops back to `loop_from`) after that frame; `back_to` puts the playhead
+        there when it stops by itself (Resolve's Play Around Current Frame)."""
         if self.producer is None or self.length <= 0:
             return
         self.stop()
+        self.until = None if until is None else max(0, min(int(until), self.length - 1))
+        self.back_to = back_to
+        if self.until is None:
+            self.loop_from = 0
         if speed > 0 and self.position >= self.length - 1:
             self.position = 0
         self.speed = speed
@@ -134,6 +143,13 @@ class Player(QObject):
             self.state.emit(0.0)
             self.metered.emit(None)              # meters fall back to silence
 
+    def play_range(self, first: int, last: int, back_to: int | None = None):
+        """Play first..last (Resolve's Play In to Out; with Loop on it plays round)."""
+        self.stop()
+        self.position = max(0, min(int(first), self.length - 1))
+        self.loop_from = self.position
+        self.play(1.0, last, back_to)
+
     def toggle(self):
         self.stop() if self.playing else self.play(1.0)
 
@@ -148,13 +164,14 @@ class Player(QObject):
     def _run(self, gen: int):
         start, first = time.monotonic(), self.position
         sound = self.speed == 1
+        limit = self.length if self.until is None else self.until + 1
         while not self._halt.is_set():
             due = first + int((time.monotonic() - start) * self.fps * self.speed)
-            if self.speed > 0 and due >= self.length:
-                if not self.loop:
-                    self.position = self.length - 1
+            if self.speed > 0 and due >= limit:
+                if not self.loop or self.back_to is not None:
+                    self.position = limit - 1
                     break
-                start, first, due = time.monotonic(), 0, 0
+                start, first, due = time.monotonic(), self.loop_from, self.loop_from
             if self.speed < 0 and due < 0:
                 self.position = 0
                 break
@@ -174,7 +191,10 @@ class Player(QObject):
         if gen != self._gen or self._thread is None:
             return                                            # from a play that was stopped since
         if position < 0:
+            back, self.back_to = self.back_to, None
             self.stop()
+            if back is not None:
+                self.position = max(0, min(back, self.length))
             self.show_current()
             return
         if pcm and self.out is not None:

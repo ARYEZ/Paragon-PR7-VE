@@ -708,6 +708,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Clear In", lambda: self.clear_mark(0), "Alt+I", "clearin")
         self._act(m, "Clear Out", lambda: self.clear_mark(1), "Alt+O", "clearout")
         self._act(m, "Clear In and Out", self.clear_marks, "Alt+X", "clearmarks")
+        self._act(m, "Play In to Out", self.play_in_to_out, "Alt+/", "playinout")
+        self._act(m, "Play Around Current Frame", self.play_around, "/", "playaround")
         self._act(m, "Loop", self.toggle_loop, "Ctrl+/", "loop", True)
         m.addSeparator()
         pm = m.addMenu("Proxy Handling")              # Resolve's Playback > Proxy Handling
@@ -3552,6 +3554,26 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._tl_pos = frame
             self.show_viewer("timeline")
         self.seek(frame)
+
+    PRE_ROLL = POST_ROLL = 2.0          # seconds: Resolve's default pre- and post-roll for Play Around
+
+    def play_in_to_out(self):
+        """Alt+/ (Resolve's Play In to Out): from the In to the Out of the side the viewer shows; Loop plays it round."""
+        a, b = self._side_marks()
+        if a is None or b is None:
+            return self._say("info", "Mark an In and an Out first (I and O).")
+        self.player.play_range(a, b)
+
+    def play_around(self):
+        """/ (Resolve's Play Around Current Frame): from PRE_ROLL seconds before the playhead to POST_ROLL after it,
+        then back to where it was."""
+        here = self.player.position
+        rate = self.project.rate
+        last = self._side_length() - 1
+        if last < 0:
+            return
+        self.player.play_range(max(0, here - round(self.PRE_ROLL * rate)), min(last, here + round(self.POST_ROLL * rate)),
+                               back_to=here)
 
     def toggle_loop(self):
         self.player.loop = not self.player.loop
