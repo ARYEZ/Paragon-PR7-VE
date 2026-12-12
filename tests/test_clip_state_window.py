@@ -173,3 +173,36 @@ def test_select_clips_with_clip_color(qapp, win):
     v2.locked = True
     win.acts["selectcolor_orange"].trigger()                 # a locked track's clip can't be chosen
     assert "No clip" in win.said[-1][1]
+
+
+def test_flags_in_the_window(qapp, win):
+    """G flags the chosen clips (picture and sound) in the last flag colour, again takes it off; the Mark menu picks a
+    colour, selects flagged clips and clears them; each is one Undo step."""
+    from pr7ve import flags, settings
+    v2 = blue_over_bands(win)
+    blue = v2.clips[0]
+    bands_v = win.project.video_tracks()[0].clips[0]
+    win.tl.selected = {bands_v.id}
+    win.acts["flag_orange"].trigger()                        # picks orange and remembers it
+    assert settings.get("flag_color") == "orange"
+    group = [c for t in win.project.tracks for c in t.clips if c.link == bands_v.link]
+    assert len(group) == 2 and all(flags.of(c) == ["orange"] for c in group)
+    win.tl.selected = {blue.id}
+    key(win, "G")                                            # G: the remembered colour
+    assert flags.of(win.project.find(blue.id)[1]) == ["orange"]
+    win.tl.selected = set()
+    win.acts["selectflag_orange"].trigger()
+    assert win.tl.selected == {c.id for c in group} | {blue.id}
+    win.acts["clearflags"].trigger()
+    assert flags.flagged(win.project) == []
+    win.acts["undo"].trigger()                               # one Undo step brings them back
+    assert len(flags.flagged(win.project)) == 3
+    win.tl.selected = {blue.id}
+    key(win, "G")                                            # all had it: off again
+    assert flags.of(win.project.find(blue.id)[1]) == []
+    win.tl.selected = set()
+    win.seek(5)
+    key(win, "G")                                            # nothing chosen: the clip under the playhead
+    assert flags.of(win.project.find(blue.id)[1]) == ["orange"]
+    win.tl.repaint()                                         # painting the flags doesn't fail
+

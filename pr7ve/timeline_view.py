@@ -1176,6 +1176,22 @@ class TimelineView(QWidget):
             p.setBrush(colour)
             p.drawPath(flag)
 
+    def _flags(self, p, c, r):
+        """Resolve's clip flags: small squares in their colours at the right end of the name bar."""
+        from . import flags
+        shown = flags.of(c)
+        if not shown or r.width() < 30:
+            return
+        size = NAME_H - 8
+        x = r.right() - 4 - size
+        p.setPen(QPen(QColor(0, 0, 0, 140), 1))            # a dark edge: pearl and onyx flags still show
+        for name in reversed(shown):
+            if x < r.left() + 4:
+                break
+            p.setBrush(QColor(markers.COLORS[name]))
+            p.drawRect(QRectF(x, r.top() + 4, size, size))
+            x -= size + 3
+
     def _clip(self, p, t, c, r, ghost=False, lifted=False):
         m = self.project.media[c.media]
         p.save()
@@ -1258,6 +1274,7 @@ class TimelineView(QWidget):
             name += "  ·  " + (speed.label(segs[0][2]) if len(segs) == 1 else "RETIMED")
         p.drawText(QRectF(r.left() + 6, r.top(), r.width() - 8, NAME_H), Qt.AlignmentFlag.AlignVCenter, name)
         self._clip_markers(p, c, r)
+        self._flags(p, c, r)
         if c.id in self.retime_ids:
             self._speed_bar(p, t, c, r)
         p.restore()

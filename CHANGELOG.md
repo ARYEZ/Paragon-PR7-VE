@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.66.0
+
+- Clip flags (as Resolve): Mark > Add Flag (G) puts a flag on the chosen clips (else the clip under the playhead) in
+  the colour picked last in Mark > Flag Color; G again on clips that all carry it takes it off. A clip can carry
+  several flags, shown as small squares at the right of its name bar; picture and sound are flagged together.
+  Mark > Select Clips with Flag and Clear Flags (one colour or all). Flags travel with every edit and the project
+  file, and each change is one Undo step.
+
 ## 0.65.0
 
 - Timeline > Select Clips with Clip Color (as Resolve): chooses every clip of the timeline wearing one of the

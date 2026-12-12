@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Clip flags**: `pr7ve/flags.py` (no Qt): `props["flags"]` = colour names in `COLORS` order (edits.CLIP_COLORS), on
+  the whole linked group; `toggle` (on unless all have it), `clear(color | None)`, `flagged(p, color | None)` (locked
+  tracks skipped). Window: Mark > Add Flag (G, setting `flag_color`; no choice = `edits.clip_under`), Flag Color /
+  Clear Flags / Select Clips with Flag submenus -> `flag_clips` / `clear_flags` / `select_flagged`; timeline `_flags`
+  (squares at the name bar's right end). tests/test_flags.py, tests/test_clip_state_window.py.
 - `edits.clips_with_color(p, color)` (None = no colour; locked tracks skipped): Timeline > Select Clips with Clip
   Color (`selectcolor_<name>` / `selectcolor_none` -> `MainWindow.select_color`).
 - **Clip markers**: `pr7ve/clipmarkers.py` (no Qt): `props["markers"]` = [{frame (the clip's SOURCE frame), name,

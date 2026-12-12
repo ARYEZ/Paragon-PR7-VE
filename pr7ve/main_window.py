@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, Q
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import clipmarkers, multicam, render_place, scenecuts, subclips, tcentry
+from . import clipmarkers, flags, multicam, render_place, scenecuts, subclips, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -719,6 +719,20 @@ class MainWindow(QMainWindow):
         self._act(m, "Next Marker", lambda: self.jump_marker(1), "Shift+Down", "nextmarker")
         self._act(m, "Delete Marker", self.delete_marker, None, "deletemarker")
         self._act(m, "Delete All Markers", self.delete_all_markers, None, "deleteallmarkers")
+        self._act(m, "Add Flag", lambda: self.flag_clips(), "G", "flag")
+        fm = m.addMenu("Flag Color")
+        for name in flags.COLORS:
+            self._act(fm, name.capitalize(), lambda _=False, n=name: self.flag_clips(n), None, "flag_" + name)
+        cm = m.addMenu("Clear Flags")
+        for name in flags.COLORS:
+            self._act(cm, name.capitalize(), lambda _=False, n=name: self.clear_flags(n), None, "clearflag_" + name)
+        cm.addSeparator()
+        self._act(cm, "All", lambda: self.clear_flags(None), None, "clearflags")
+        sm = m.addMenu("Select Clips with Flag")
+        for name in flags.COLORS:
+            self._act(sm, name.capitalize(), lambda _=False, n=name: self.select_flagged(n), None, "selectflag_" + name)
+        sm.addSeparator()
+        self._act(sm, "Any Flag", lambda: self.select_flagged(None), None, "selectflag_any")
         self._act(m, "Solo Track", lambda: self.page == "AUDIO" and self.audio_key("solo"), "S", "solo")
         m.addSeparator()
         self._act(m, "Zoom In", lambda: self.tl.zoom(1.5), ["Ctrl+=", "Ctrl++"], "zoomin")
@@ -1839,6 +1853,39 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.tl.selected = set(ids)
             self.tl.update()
             self._selection_changed()
+
+    def flag_clips(self, color=None):
+        """G / Mark > Flag Color: put a flag on the chosen clips (else the clip under the playhead), or take it off
+        when they all carry it. G uses the colour picked last (the `flag_color` setting), as Resolve's Add Flag."""
+        if color is None:
+            color = settings.get("flag_color", flags.DEFAULT)
+            if color not in flags.COLORS:
+                color = flags.DEFAULT
+        else:
+            settings.set("flag_color", color)
+        ids = self._chosen_clips()
+        if not ids:
+            c = edits.clip_under(self.project, self._tl_frame(), self.shown_tl().selected)
+            ids = [c.id] if c else []
+        if not ids:
+            return self._say("info", "Choose the clips to flag first.")
+        self.edit(lambda p: flags.toggle(p, ids, color), "Flag")
+
+    def clear_flags(self, color):
+        ids = self._chosen_clips()
+        if not ids:
+            return self._say("info", "Choose the clips whose flags to clear first.")
+        self.edit(lambda p: flags.clear(p, ids, color), "Clear flags")
+
+    def select_flagged(self, color):
+        """Mark > Select Clips with Flag: choose every clip carrying that flag (None = any)."""
+        ids = flags.flagged(self.project, color)
+        if not ids:
+            return self._say("info", f"No clip on this timeline has a {color + ' ' if color else ''}flag.")
+        tl = self.shown_tl()
+        tl.selected = set(ids)
+        tl.update()
+        self._selection_changed()
 
     def select_color(self, color):
         """Timeline > Select Clips with Clip Color: choose every clip with that colour (the earlier choice goes)."""

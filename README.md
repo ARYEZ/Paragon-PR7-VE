@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **CLIP FLAGS**: G flags the chosen clips; several colours per clip; select or clear them from the Mark menu.
 - **SELECT CLIPS WITH CLIP COLOR**: Timeline menu; chooses every clip of one colour (or with none).
 - **CLIP MARKERS**: M on chosen clips marks the clips; the markers travel with them.
 - **POSITION LOCK**: clips on the timeline can't be moved or trimmed by accident.
