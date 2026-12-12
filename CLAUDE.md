@@ -271,7 +271,8 @@ writes Python; explain the why.
   affine; `composite(tractor, track, index)`: a track with no blended clip keeps one always-active affine, else
   affine transitions with in / out over the normal stretches and `frei0r.cairoblend` ("1" = mode) per blended clip
   (alpha-aware). frei0r: Linux apt `frei0r-plugins`; Windows MSYS2 `frei0r-plugins`, only cairoblend staged into
-  engine/lib/frei0r-1 (`mlt.py` sets FREI0R_PATH there). Inspector: Cropping section, `mode` combo -> `composite`
+  engine/lib/frei0r-1. **Windows' MLT ignores FREI0R_PATH** (only MLT_APPDIR\lib\frei0r-1, MLT_APPDIR = the running
+  program's folder): `mlt._frei0r_windows` sets MLT_APPDIR to the engine and calls the frei0r module's mlt_register again. Inspector: Cropping section, `mode` combo -> `composite`
   signal -> `MainWindow.set_composite`; `edits.GROUPS["composite"]`.
 - **Adjustment clips**: a title clip of kind "adjustment" (`TITLE_KINDS`, `project.is_adjustment`; GENERATORS tile,
   no TITLE tab: `selected_title` skips it, double-click does nothing). build.py: `_track` leaves it out (a gap);
@@ -279,6 +280,15 @@ writes Python; explain the why.
   with a black background, grade; no crop / opacity) with `Producer.plant_filter` on track 0 and **sets in / out after
   planting** (MLT's plant resets them to 0 = every frame); the field runs services in planting order, so they see the
   tracks below composited and the tracks above go over them.
+- **Multicam**: `pr7ve/multicam.py` (no Qt, no MLT): media kind "multicam" in `compound.NESTED`, its inside in
+  `project.compounds[mid]` with "angles" (names): angle n = inner video track n + audio track n (`angle_project`).
+  `make(p, media_ids, sync "in" | "sound", name, envelopes)` (`offsets_by_sound` = np.correlate of per-frame peak rises;
+  envelopes from the analyser's peaks or `build.envelope`), `switch(p, clip_id, angle, frame, which)` blades and sets
+  `props["angle"]` (linked clips too for "both"), `clip_under`, `flatten` (plain clips of the angle's files). build.py:
+  `compound_source(mid, angle)` (cache per angle), nested `Timeline(length=)` = the media's frames. Window: MULTICAM key
+  -> `show_multicam` (`multicam_view.AngleGrid` beside the viewer; its own small Engine `_mc_engine`, refreshed by
+  `_shown`, throttled while playing; `_mc_drop` before files are let go), `new_multicam` (`_ask("multicam")`), `cut_angle`
+  (Ctrl+1..9 both, Alt+1..9 picture), `flatten_multicam`; pool menu "multicam".
 - **Files held open (Windows)**: `MainWindow._release_files` closes the build, sources, source viewer and COLOR's
   before frame; `_load_project` calls it for the old project and Media Management before a move (then `_repath` or
   `_rebuild` opens them again). Tests move media folders only while the project is closed (`move_shoot`).

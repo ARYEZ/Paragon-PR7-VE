@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.31.0
+
+Resolve's multicam editing.
+
+- **Right-click two or more video files in the media pool > CREATE NEW MULTICAM CLIP USING SELECTED CLIPS…**: name it
+  and choose how the cameras line up: **In point** (each from its In, or its start) or **Sound** (PR7-VE compares the
+  cameras' sound and slides each one to match the first, as Resolve's Sound sync does). Each camera is an angle; the
+  multicam clip shows up in the pool with a MULTICAM badge and goes onto the timeline like any clip.
+- **MULTICAM** above the viewer opens the angle viewer beside it: every camera playing at the playhead, the angle you
+  see outlined, the angle you hear underlined. Click an angle to cut to it at the playhead (picture and sound),
+  **Alt+click** for the picture only, **Shift+click** for the sound only; or **Ctrl+1 … 9** / **Alt+1 … 9**
+  (Timeline > Switch Multicam Clip Angle). Each cut is one Undo step and an ordinary cut you can trim or roll after.
+- Double-click a multicam clip to open its cameras as tracks and adjust them; **Timeline > Flatten Multicam Clip**
+  turns the chosen parts into plain clips of the camera files they show.
+- Speed changes are refused on a multicam clip (as on a compound clip).
+
 ## 0.30.0
 
 Resolve's Adjustment Clip.

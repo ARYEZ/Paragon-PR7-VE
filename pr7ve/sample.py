@@ -11,8 +11,9 @@ def band(n: int) -> tuple[int, int, int]:
     return (40 + 20 * i) % 256, 200 - 15 * i, 60
 
 
-def write(path, segments, freq=None, size=(320, 180), fps=(25, 1)):
-    """segments: [(colour "#rrggbb", frames)]; freq: a tone's Hz, or None for a file without sound."""
+def write(path, segments, freq=None, size=(320, 180), fps=(25, 1), beeps=None):
+    """segments: [(colour "#rrggbb", frames)]; freq: a tone's Hz, or None for a file without sound. `beeps`: [(first
+    frame, frames)] where the tone sounds, silence elsewhere (a clap to sync cameras by); None = the tone throughout."""
     eng = mlt.Engine(*size, fps)
     try:
         pl = eng.playlist()
@@ -21,7 +22,18 @@ def write(path, segments, freq=None, size=(320, 180), fps=(25, 1)):
             pl.append(eng.colour(colour, frames))
             total += frames
         tracks = [pl]
-        if freq:
+        if freq and beeps:
+            snd = eng.playlist()
+            at = 0
+            for first, n in sorted(beeps):
+                if first > at:
+                    snd.gap(first - at)
+                snd.append(eng.tone(freq, n))
+                at = first + n
+            if at < total:
+                snd.gap(total - at)
+            tracks.append(snd)
+        elif freq:
             tracks.append(eng.tone(freq, total))
         tl = eng.tractor(tracks)
         if freq:

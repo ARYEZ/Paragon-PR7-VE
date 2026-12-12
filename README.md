@@ -19,6 +19,8 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
 - **MEDIA MANAGEMENT**: missing files marked MEDIA OFFLINE, Relink Media (search a folder by name), and copy or move
   the used media (or all of it) to one folder, as in Resolve.
 - **ADJUSTMENT CLIPS**: GENERATORS > Adjustment clip; its effects, grade and transform change every track below it
+- **MULTICAM**: pool right-click > Create New Multicam Clip (synced by In point or by sound); the MULTICAM angle
+  viewer cuts live (click = both, Alt = picture, Shift = sound; Ctrl+1..9 / Alt+1..9); Flatten Multicam Clip
   for its frames, as in Resolve.
 - **COMPOSITE MODES AND CROPPING**: the inspector's COMPOSITE MODE (Normal, Add, Multiply, Screen, Overlay, Darken,
   Lighten, Color Dodge / Burn, Hard / Soft light, Difference, Exclusion, Hue, Saturation, Color, Luminosity) and

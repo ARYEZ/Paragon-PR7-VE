@@ -61,6 +61,22 @@ def still(engine: mlt.Engine, path: str) -> mlt.Producer:
     return pl
 
 
+def envelope(engine: mlt.Engine, path: str) -> list[float]:
+    """A file's loudness, one peak (0..1) per frame at the engine's rate (multicam's Sync by Sound; the pool's
+    waveforms read the same)."""
+    import array
+    a = engine.media(path)
+    try:
+        a["video_index"] = -1
+        out = []
+        for f in range(a.length):
+            data = array.array("h", a.sound(f, frequency=8000, channels=1).s16)
+            out.append(max((abs(x) for x in data), default=0) / 32768)
+        return out
+    finally:
+        a.close()
+
+
 def prune(sources: dict, timeline: "Timeline") -> None:
     """Close the title pictures `timeline` doesn't use (each edit of a title's text or look makes a new one) and the
     proxies it doesn't play from (a proxy unlinked, deleted or handling switched: Windows won't delete an open file).
@@ -76,8 +92,10 @@ class Timeline:
     read twice, the media producers are kept in `sources` between builds)."""
 
     def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None, ungraded=(),
-                 meter=False, proxies: dict | None = None, subtitles: bool = True, nested: tuple = ()):
+                 meter=False, proxies: dict | None = None, subtitles: bool = True, nested: tuple = (),
+                 length: int = 0):
         self.engine, self.project = engine, project
+        self.min_length = length          # at least this long (a multicam angle that ends before the others)
         self.nested = tuple(nested)       # the compound clips this build plays the inside of (outermost first)
         self.compound_sources: dict[str, mlt.Producer] = {}    # compound media id -> its inside, built for this build
         self.children: list["Timeline"] = []
@@ -132,26 +150,30 @@ class Timeline:
             self.sources[key] = p
         return self.sources[key]
 
-    def compound_source(self, media_id: str) -> mlt.Producer:
+    def compound_source(self, media_id: str, angle: int | None = None) -> mlt.Producer:
         """A compound clip's inside as a nested timeline (one per build: its inside changes with edits). Its picture
-        clip and its sound clip share it: the outer video track hides its sound, the audio track its picture."""
-        if media_id not in self.compound_sources:
-            from . import compound
+        clip and its sound clip share it: the outer video track hides its sound, the audio track its picture. A
+        multicam clip: only `angle`'s tracks (one nested timeline per angle shown)."""
+        key = media_id if angle is None else (media_id, angle)
+        if key not in self.compound_sources:
+            from . import compound, multicam
             m = self.project.media[media_id]
             if media_id in self.nested or media_id not in self.project.compounds:
                 self.problems.append(f"{m.name} holds itself: it plays as black")
                 src = self.engine.colour("#000000", max(1, m.frames))
                 self.made.append(src)
             else:
-                child = Timeline(self.engine, compound.inside(self.project, media_id), self.sources, self.ungraded,
+                inner = (compound.inside(self.project, media_id) if angle is None
+                         else multicam.angle_project(self.project, media_id, angle))
+                child = Timeline(self.engine, inner, self.sources, self.ungraded, length=m.frames,
                                  proxies=self.proxies, subtitles=False, nested=self.nested + (media_id,))
                 self.children.append(child)
                 self.problems += child.problems
                 self.title_keys |= child.title_keys
                 self.proxy_keys |= child.proxy_keys
                 src = child.producer
-            self.compound_sources[media_id] = src
-        return self.compound_sources[media_id]
+            self.compound_sources[key] = src
+        return self.compound_sources[key]
 
     def title_source(self, clip) -> tuple[mlt.Producer, dict]:
         """A title's picture (titles.py draws it at this engine's size), read by FFmpeg as on Windows (whose engine has
@@ -186,7 +208,11 @@ class Timeline:
                 wrap.attach(f)
                 self.made.append(f)
             return wrap
-        src = self.source(clip.media, track.kind)
+        if m.kind == "multicam":                     # the angle this clip shows (multicam.py)
+            from . import multicam
+            src = self.compound_source(clip.media, multicam.angle_of(clip))
+        else:
+            src = self.source(clip.media, track.kind)
         if m.still:
             first, last = 0, clip.frames + head + tail - 1
         else:
@@ -622,7 +648,8 @@ class Timeline:
 
     def _build(self) -> mlt.Producer:
         eng, p = self.engine, self.project
-        black = eng.colour("#000000", max(1, p.length))
+        n = max(p.length, self.min_length)
+        black = eng.colour("#000000", max(1, n))
         self.made.append(black)
         tracks = [black]
         videos, audios = p.video_tracks(), p.audio_tracks()
@@ -640,7 +667,7 @@ class Timeline:
             tr = eng.transition("mix", always_active=1, sum=1)
             tractor.plant(tr, 0, i)
             self.made.append(tr)
-        tractor["out"] = max(0, p.length - 1)
+        tractor["out"] = max(0, n - 1)
         if not self.nested:                          # the MAIN bus is the outermost timeline's only
             self.main(tractor)
         return tractor

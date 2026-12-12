@@ -106,7 +106,7 @@ class Media:
     still: bool = False            # a picture: any length
     bin: str = "MASTER"
     kind: str = "file"             # "title" / "subtitle": built-in (no file; not in the pool); "compound":
-    #                                compound.py; "timeline": timelines.py
+    #                                compound.py; "timeline": timelines.py; "multicam": multicam.py
     proxy: str = ""                # its proxy file (proxies.py), "" = none linked
 
 
@@ -328,7 +328,7 @@ class Project:
 
     def pool_items(self) -> list[Media]:
         """What the media pool shows: the files, the compound clips and the timelines."""
-        clips = [m for m in self.media.values() if m.kind in ("file", "compound")]
+        clips = [m for m in self.media.values() if m.kind in ("file", "compound", "multicam")]
         return clips + [m for m in self.media.values() if m.kind == "timeline"]
 
     # ------------------------------------------------------------------ a clip's sound after an edit
@@ -381,7 +381,7 @@ class Project:
               src_in: int = 0, src_out: int | None = None) -> list[Clip]:
         """Put a media clip on the timeline (overwrite edit); its picture and sound are linked."""
         m = self.media[media_id]
-        if m.kind in ("compound", "timeline"):
+        if m.kind in ("compound", "timeline", "multicam"):
             from . import compound
             compound.check_placeable(self, media_id)
         if src_out is None:
@@ -709,7 +709,7 @@ class Project:
             self._writable(t)
             if self.media[c.media].still:
                 raise EditError("a picture or a title has no speed to change")
-            if self.media[c.media].kind in ("compound", "timeline"):
+            if self.media[c.media].kind in ("compound", "timeline", "multicam"):
                 raise EditError("a compound clip's speed can't change: change its clips' speed inside it")
         fn = self.RETIME_OPS[op]
         before = {c.id: (copy.deepcopy(c.props), c.src_in, c.src_out) for _t, c in group}
@@ -734,7 +734,7 @@ class Project:
             self._writable(t)
             if self.media[c.media].still:
                 raise EditError("a picture or a title has no speed to change")
-            if self.media[c.media].kind in ("compound", "timeline"):
+            if self.media[c.media].kind in ("compound", "timeline", "multicam"):
                 raise EditError("a compound clip's speed can't change: change its clips' speed inside it")
         before = {c.id: (copy.deepcopy(c.props), c.src_in, c.src_out) for _t, c in group}
         grew = 0

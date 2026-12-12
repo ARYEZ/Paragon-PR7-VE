@@ -26,7 +26,7 @@ from dataclasses import replace
 from .project import Clip, EditError, Media, Project, Track, track_dict, track_from
 
 KIND = "compound"
-NESTED = ("compound", "timeline")          # media whose inside is a timeline (timelines.py: a timeline in another)
+NESTED = ("compound", "timeline", "multicam")   # media whose inside is a timeline (timelines.py; multicam.py: angles)
 
 
 # ---------------------------------------------------------------------- reading
@@ -212,7 +212,8 @@ def close(p: Project) -> int | None:
         return None
     top = p.stack.pop()
     mid = top["media"]
-    p.compounds[mid] = {"tracks": [track_dict(t) for t in p.tracks if t.clips or t.kind != "subtitle"],
+    p.compounds[mid] = {**p.compounds.get(mid, {}),       # a multicam clip's angle names stay
+                        "tracks": [track_dict(t) for t in p.tracks if t.clips or t.kind != "subtitle"],
                         "markers": {str(k): v for k, v in p.markers.items()}}
     m = p.media[mid]
     m.frames = max(1, p.length)

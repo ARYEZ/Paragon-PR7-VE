@@ -90,7 +90,7 @@ def items_of(p: Project) -> tuple[list[Item], list[str]]:
 
 
 def _what(m: Media) -> str:
-    return {"title": "a title", "subtitle": "a caption", "compound": "a compound clip",
+    return {"title": "a title", "subtitle": "a caption", "compound": "a compound clip", "multicam": "a multicam clip",
             "timeline": "a nested timeline"}.get(m.kind, m.kind)
 
 

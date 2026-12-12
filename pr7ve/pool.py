@@ -159,7 +159,7 @@ class ThumbDelegate(QStyledItemDelegate):
             p.fillRect(badge, QColor("#B8122E"))
             p.setPen(QColor(255, 255, 255))
             p.drawText(badge, Qt.AlignmentFlag.AlignCenter, word)
-        if m.kind in ("compound", "timeline"):    # no file to show: the family's gradient and what it is
+        if m.kind in ("compound", "timeline", "multicam"):    # no file to show: the family's gradient and what it is
             p.setFont(font(9, True))
             word = m.kind.upper()
             if m.kind == "timeline" and self.pool.project is not None and m.id == self.pool.project.timeline:

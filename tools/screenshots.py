@@ -485,6 +485,30 @@ theme.set_finish("obsidian")
 w.restyle()
 w.show_viewer("timeline")
 
+# MULTICAM: the two moving shots as angles, the angle viewer beside the viewer, one cut made from it
+_steps = len(w.history.undo_stack)
+_cams = [m.id for m in w.project.files() if m.video and not m.still]
+w.answers["multicam"] = {"name": "Ceremony", "sync": "in"}
+w.new_multicam(_cams[:2])
+_mc = next(m for m in w.project.media.values() if m.kind == "multicam")
+w.append_media(_mc.id)
+_at = w.project.length - _mc.frames
+w.seek(_at + 20)
+w.cut_angle(1, "both")
+w.seek(_at + 28)
+w.show_multicam(True)
+app.processEvents()
+w.grab().save(str(out / "19_multicam.png"))
+theme.set_finish("aurora")
+w.restyle()
+app.processEvents()
+w.grab().save(str(out / "19_multicam_aurora.png"))
+theme.set_finish("obsidian")
+w.restyle()
+w.show_multicam(False)
+while len(w.history.undo_stack) > _steps:
+    w.undo()
+
 # DELIVER: one render done (real, small and quick), one waiting
 renders = Path(tempfile.mkdtemp(prefix="pr7ve-renders-"))
 d = w.deliver

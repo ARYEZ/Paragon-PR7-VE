@@ -14,19 +14,21 @@ from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import (__version__, audio, build, backups, compound, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
+from . import multicam
+from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
 from .deliver_page import DeliverPage, folder_dialog
 from .effects import EffectsLibrary
 from .inspector import Inspector
-from .player import DragKey, Player, Scrubber, Viewer
+from .player import DragKey, Player, Scrubber, Viewer, to_image
 from .pool import Analyser, MediaPool
 from .proxy_ui import ProxyManager
 from .project import COMPOSITE_MODES, SUFFIX, TITLE_NAMES, EditError, History, Project
@@ -274,6 +276,14 @@ class MainWindow(QMainWindow):
             k.clicked.connect(lambda _=False, s=side: self.show_viewer(s))
             row.addWidget(k)
             self.side_keys[side] = k
+        self.mc_key = QPushButton("MULTICAM")           # Resolve's viewer mode: every angle beside the viewer
+        self.mc_key.setObjectName("bin")
+        self.mc_key.setCheckable(True)
+        self.mc_key.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.mc_key.setToolTip("Show the angles of the multicam clip under the playhead: click one to cut to it")
+        self.mc_key.clicked.connect(lambda on: self.show_multicam(on))
+        row.addSpacing(6)
+        row.addWidget(self.mc_key)
         self.part_keys = {}
         row.addSpacing(14)
         for part in ("video", "audio"):                    # Resolve's video-only / audio-only drag handles
@@ -292,7 +302,14 @@ class MainWindow(QMainWindow):
         self.viewer.resized.connect(self._viewer_resized)
         self.viewer.box_begin.connect(self._box_begin)
         self.viewer.box_moved.connect(self._box_moved)
-        v.addWidget(self.viewer, 1)
+        pair = QHBoxLayout()
+        pair.setSpacing(8)
+        self.angle_grid = AngleGrid()
+        self.angle_grid.chosen.connect(self.cut_angle)
+        self.angle_grid.hide()
+        pair.addWidget(self.angle_grid, 1)
+        pair.addWidget(self.viewer, 1)
+        v.addLayout(pair, 1)
         self.scrubber = Scrubber()
         self.scrubber.moved.connect(self.seek)
         v.addWidget(self.scrubber)
@@ -609,6 +626,14 @@ class MainWindow(QMainWindow):
         self._act(m, "Open in Timeline", self.open_compound, None, "opencompound")
         self._act(m, "Decompose in Place", self.decompose_compound, None, "decompose")
         self._act(m, "Back to Parent Timeline", lambda: self.close_compound(1), None, "closecompound")
+        self._act(m, "Flatten Multicam Clip", self.flatten_multicam, None, "flattenmulticam")
+        sw = m.addMenu("Switch Multicam Clip Angle")
+        for n in range(1, 10):                            # cut at the playhead: picture and sound / picture only
+            self._act(sw, f"Angle {n}", lambda _=False, a=n - 1: self.cut_angle(a, "both"), f"Ctrl+{n}", f"angle{n}")
+        sw.addSeparator()
+        for n in range(1, 10):
+            self._act(sw, f"Angle {n} · Video Only", lambda _=False, a=n - 1: self.cut_angle(a, "video"), f"Alt+{n}",
+                      f"angle{n}v")
         self._act(m, "Add Marker", lambda: self.audio_key("mute") if self.page == "AUDIO" else self.add_marker(), "M",
                   "marker")
         self._act(m, "Previous Marker", lambda: self.jump_marker(-1), "Shift+Up", "prevmarker")
@@ -739,6 +764,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     def _release_files(self):
         """Close every producer reading the project's files (the build, the source viewer, COLOR's before frame).
         Windows won't move, rename or delete a file a program has open: the next `_rebuild` opens them again."""
+        self._mc_drop()
         self.player.stop()
         self.player.set_producer(None, 0)
         if hasattr(self, "color"):
@@ -757,6 +783,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.source_sources = {}
 
     def _load_project(self, p: Project, path: Path | None = None):
+        self._mc_drop()                               # the multicam grid's builds belong to the old project
         if getattr(self, "timeline", None) is not None:
             self._drop_source()
             self._release_files()                     # the old project's files are free once it's closed
@@ -1992,6 +2019,128 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._selection_changed()
             self.tl.update()
 
+    # ================================================================ multicam clips (multicam.py)
+    def new_multicam(self, ids=None):
+        """Resolve's Create New Multicam Clip Using Selected Clips: one angle per chosen file, synced by In point or
+        by sound; the new clip goes to the media pool."""
+        p = self.project
+        ids = [i for i in (ids if ids is not None else [m.id for m in self.pool.selected()]) if i in p.media]
+        names = [p.media[i].name for i in ids]
+        a = self._ask("multicam", names)
+        if not a:
+            return
+        envs = None
+        if a.get("sync") == "sound":
+            self.player.stop()
+            try:
+                envs = [self.analyser.peaks.get(i) or build.envelope(self.engine, p.media[i].path) for i in ids]
+            except OSError as e:
+                self._say("warning", f"PR7-VE couldn't read the sound to sync by: {e}")
+                return
+        made = []
+        if self.edit(lambda q: made.append(multicam.make(q, ids, a.get("sync", "in"), a.get("name") or None, envs)),
+                     "New multicam clip"):
+            self._say("info", f"{made[0].name} is in the media pool: {len(ids)} angles, synced by "
+                              f"{multicam.SYNCS[a.get('sync', 'in')].lower()}.")
+
+    def show_multicam(self, on: bool):
+        self.mc_key.setChecked(on)
+        self.angle_grid.setVisible(on)
+        if on:
+            self._mc_stamp = None
+            self._multicam_refresh(self._tl_frame(), force=True)
+
+    def _mc_timeline(self, mid: str, angle: int):
+        """One small build per angle shown in the grid, on its own engine (the player owns the window's)."""
+        stamp = getattr(self, "change_count", 0)
+        if getattr(self, "_mc_stamp", None) != stamp:
+            self._mc_close()
+            self._mc_stamp = stamp
+        key = (mid, angle)
+        if key not in self._mc_cache:
+            p = self.project
+            if getattr(self, "_mc_engine", None) is None:
+                w = 320
+                h = max(16, int(round(w * p.height / p.width / 2)) * 2)
+                self._mc_engine = mlt.Engine(w, h, p.fps)
+            q = multicam.angle_project(p, mid, angle)
+            self._mc_cache[key] = build.Timeline(self._mc_engine, q, self._mc_sources, length=p.media[mid].frames,
+                                                 proxies=self.proxy.in_use())
+        return self._mc_cache[key]
+
+    def _mc_close(self):
+        for tl in getattr(self, "_mc_cache", {}).values():
+            tl.close()
+        self._mc_cache = {}
+        if not hasattr(self, "_mc_sources"):
+            self._mc_sources = {}
+
+    def _mc_drop(self):
+        """Let go of the grid's builds, producers and engine (a new project, a move of files)."""
+        self._mc_close()
+        for prod in getattr(self, "_mc_sources", {}).values():
+            prod.close()
+        self._mc_sources = {}
+        if getattr(self, "_mc_engine", None) is not None:
+            self._mc_engine.close()
+            self._mc_engine = None
+        self._mc_stamp = None
+
+    def _multicam_refresh(self, position: int, force: bool = False):
+        if not self.angle_grid.isVisible():
+            return
+        import time
+        now = time.monotonic()
+        if self.player.playing and not force and now - getattr(self, "_mc_last", 0.0) < 0.2:
+            return                                    # while playing: the grid follows five times a second
+        self._mc_last = now
+        p = self.project
+        c = multicam.clip_under(p, position, "video") or multicam.clip_under(p, position, "audio")
+        if c is None:
+            self.angle_grid.clear()
+            return
+        names = multicam.angles(p, c.media)
+        inner = c.src_in + position - c.start
+        images = []
+        for n in range(len(names)):
+            try:
+                images.append(to_image(self._mc_timeline(c.media, n).producer.picture(inner)))
+            except OSError:
+                images.append(QImage())
+        group = [p.find(i) for i in p.linked([c.id])]
+        video = next((multicam.angle_of(x) for t, x in group if t.kind == "video" and x.media == c.media), -1)
+        audio = next((multicam.angle_of(x) for t, x in group if t.kind == "audio" and x.media == c.media), -1)
+        self.angle_grid.aspect = p.width / p.height
+        self.angle_grid.show_angles(names, images, video, audio)
+
+    def cut_angle(self, angle: int, which: str = "both"):
+        """Cut the multicam clip under the playhead to `angle` there (Resolve's multicam viewer click / Ctrl+number):
+        picture and sound, or only the picture ("video") or the sound ("audio")."""
+        at = self._tl_frame()
+        p = self.project
+        c = multicam.clip_under(p, at, "audio" if which == "audio" else "video") or \
+            multicam.clip_under(p, at, "video" if which == "audio" else "audio")
+        if c is None:
+            self._say("info", "Put the playhead over a multicam clip first.")
+            return
+        names = multicam.angles(p, c.media)
+        if angle >= len(names):
+            self._say("info", f"{p.media[c.media].name} has {len(names)} angles.")
+            return
+        self.edit(lambda q: multicam.switch(q, c.id, angle, at, which), f"Switch to {names[angle]}")
+        self._multicam_refresh(at, force=True)
+
+    def flatten_multicam(self):
+        """Resolve's Flatten Multicam Clip: the chosen multicam clips become the clips of the angles they show."""
+        ids = [i for i in self._chosen_clips() if multicam.is_multicam(self.project, self.project.find(i)[1].media)]
+        if not ids:
+            self._say("info", "Choose a multicam clip on the timeline first.")
+            return
+        out = []
+        if self.edit(lambda p: out.extend(multicam.flatten(p, ids)), "Flatten multicam clip"):
+            self.tl.selected = set(out)
+            self._selection_changed()
+
     def decompose_compound(self):
         c = self._chosen_compound()
         if c is None:
@@ -2564,6 +2713,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         else:
             self.tl.playhead = position
             self.tl.update()
+        self._multicam_refresh(position)
 
     def _probe(self, producer):
         """The player's thread, after each frame played with sound: the meters (the timeline is the player's then)."""
@@ -3004,10 +3154,36 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             menu.addSeparator()
             acts[menu.addAction("DELETE")] = "delete"
             return acts.get(menu.exec(payload["where"]))
+        if kind == "multicam":                       # Resolve's New Multicam Clip: name and angle sync
+            from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QLineEdit, QVBoxLayout
+            d = QDialog(self)
+            d.setWindowTitle("New multicam clip")
+            lay = QVBoxLayout(d)
+            name = QLineEdit()
+            name.setPlaceholderText("Multicam Clip")
+            sync = QComboBox()
+            for key, label in multicam.SYNCS.items():
+                sync.addItem(label.upper(), key)
+            for label, w in (("MULTICAM CLIP NAME", name), ("ANGLE SYNC", sync)):
+                lab = QLabel(label)
+                lab.setProperty("role", "field")
+                lay.addWidget(lab)
+                lay.addWidget(w)
+            lay.addWidget(dim(f"{len(payload)} angles: " + ", ".join(payload[:6]) + ("…" if len(payload) > 6 else "")))
+            keys = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            keys.accepted.connect(d.accept)
+            keys.rejected.connect(d.reject)
+            lay.addWidget(keys)
+            if d.exec() != QDialog.DialogCode.Accepted:
+                return None
+            return {"name": name.text().strip(), "sync": sync.currentData()}
         if kind == "pool_menu":                      # the media pool's right-click menu (Resolve's)
             from PySide6.QtWidgets import QMenu
             menu = QMenu(self)
             acts = {menu.addAction("APPEND TO END OF TIMELINE"): "append"}
+            mc = menu.addAction("CREATE NEW MULTICAM CLIP USING SELECTED CLIPS…")
+            mc.setEnabled(payload.get("multicam", False))
+            acts[mc] = "multicam"
             menu.addSeparator()
             for key, label, on in (("generate", "GENERATE PROXY MEDIA", payload["usable"]),
                                    ("link", "LINK PROXY MEDIA…", payload["one"]),
