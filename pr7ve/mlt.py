@@ -89,6 +89,7 @@ def _load():
     _sig("mlt_producer_get_length", I, _P)
     _sig("mlt_producer_get_playtime", I, _P)
     _sig("mlt_producer_seek", I, _P, I)
+    _sig("mlt_producer_position", I, _P)
     _sig("mlt_producer_set_in_and_out", I, _P, I, I)
     _sig("mlt_producer_attach", I, _P, _P)
     _sig("mlt_producer_close", None, _P)
@@ -384,7 +385,9 @@ class Producer(Service):
                 if stop is not None and stop.is_set():
                     return False
                 if progress:
-                    progress(min(total, int(self["_position"] or 0)), total)
+                    # the position as a number: reading the "_position" property as text raced with the render
+                    # thread, which frees that text whenever it moves on (garbage now and then, a crash at worst)
+                    progress(max(0, min(total, _lib.mlt_producer_position(self.producer_handle))), total)
                 time.sleep(0.05)
             return True
         finally:

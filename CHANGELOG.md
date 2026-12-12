@@ -8,6 +8,8 @@
   Backward (Y / Ctrl+Y) include it. Off (a dim empty box) it stays exactly where it is, so a music bed or a
   voice-over isn't cut or pushed while you rearrange the picture. The track you're editing into always makes room,
   whatever its box says, so nothing ever overlaps. A click switches it (one Undo step); it's saved with the project.
+- Fixed: a render's progress was read from MLT as text while MLT's render thread rewrote it, which now and then gave
+  garbage and could end a render with an error (or worse). It's read as a number now.
 
 ## 0.56.0
 

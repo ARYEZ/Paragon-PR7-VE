@@ -95,3 +95,5 @@ def test_render_and_read_back(eng, tmp_path):
     assert close_to(back.picture(10).pixel(160, 90), (255, 0, 0), 30)
     assert close_to(back.picture(80).pixel(160, 90), (0, 0, 255), 30)
     assert max(abs(s) for s in array.array("h", back.sound(30).s16)) > 1000
+    # progress is the render's position as a number (0.57.0: reading it as text raced with the render thread)
+    assert seen and all(isinstance(s, int) and 0 <= s <= 90 for s in seen) and seen == sorted(seen)
