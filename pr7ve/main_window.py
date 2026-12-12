@@ -3765,6 +3765,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             name = self._ask("track_name", t.name)
             if name is not None and name != t.name:
                 self.edit(lambda p: edits.rename_track(p, track_id, name), "Rename Track")
+        elif what == "caption_style":
+            values = self._ask("caption_style", (t.name, subtitles.style(t)))
+            if values and values != subtitles.style(t):
+                self.edit(lambda p: subtitles.set_style(p, track_id, **values), "Caption Style")
         elif what.startswith("color_"):
             color = what[len("color_"):]
             color = None if color == "none" else color
@@ -4405,6 +4409,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             choices[menu.addAction("Move Track Down")] = "down"
             menu.addSeparator()
             choices[menu.addAction("Change Track Name…")] = "rename"
+            if t.kind == "subtitle":
+                choices[menu.addAction("Caption Style…")] = "caption_style"
             colors = menu.addMenu("Change Track Color")
             now = t.get("track_color")
             for name in (None,) + edits.CLIP_COLORS:
@@ -4418,6 +4424,44 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             choices[gone] = "delete"
             choices[menu.addAction("Delete Empty Tracks")] = "delete_empty"
             return choices.get(menu.exec(at))
+        if kind == "caption_style":                 # a subtitle track's caption style (Resolve's Track tab)
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
+            name, s = payload
+            d = QDialog(self)
+            d.setWindowTitle(f"Caption Style · {name}")
+            form = QFormLayout(d)
+            spins = {}
+            for key, label, scale, suffix in (("size", "SIZE", 1, " pt"), ("position", "POSITION", 100, " %"),
+                                              ("bg", "BACKGROUND", 1, " %"), ("line_spacing", "LINE SPACING", 1, "")):
+                lo, hi = subtitles.STYLE_RANGES[key]
+                sp = QDoubleSpinBox()
+                sp.setRange(lo * scale, hi * scale)
+                sp.setDecimals(2 if key == "line_spacing" else 0)
+                sp.setSingleStep(0.05 if key == "line_spacing" else 1)
+                sp.setSuffix(suffix)
+                sp.setValue(float(s[key]) * scale)
+                spins[key] = (sp, scale)
+                form.addRow(label, sp)
+            picked = {"color": s["color"], "bg_color": s["bg_color"]}
+            for key, label in (("color", "TEXT COLOUR"), ("bg_color", "BACKGROUND COLOUR")):
+                b = QPushButton(picked[key].upper())
+
+                def pick(_=False, k=key, btn=b):
+                    c = QColorDialog.getColor(QColor(picked[k]), d, "Caption colour")
+                    if c.isValid():
+                        picked[k] = c.name().upper()
+                        btn.setText(picked[k])
+                b.clicked.connect(pick)
+                form.addRow(label, b)
+            box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            box.accepted.connect(d.accept)
+            box.rejected.connect(d.reject)
+            form.addRow(box)
+            if d.exec() != QDialog.DialogCode.Accepted:
+                return None
+            out = dict(s)
+            out.update({k: round(sp.value() / scale, 3) for k, (sp, scale) in spins.items()}, **picked)
+            return out
         if kind == "track_name":                    # Change Track Name
             from PySide6.QtWidgets import QInputDialog
             text, ok = QInputDialog.getText(self, "Change Track Name", "NAME", text=payload)

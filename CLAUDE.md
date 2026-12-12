@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Caption style: `subtitles.set_style(p, track_id, **values)` (STYLE_RANGES clamped, hex colours, a default value
+  is popped); window `track_action(id, "caption_style")` -> `_ask("caption_style", (name, style))` -> the full style
+  dict. tests/test_caption_style.py (burned-in frames).
 - Track menu: `edits.screen_order` (= TimelineView.lanes), `move_track_order` (swap with the same-kind neighbour in
   `p.tracks`, then `_renumber`), `rename_track`, `set_track_color` (`Track.props["track_color"]`, CLIP_COLORS; the
   timeline paints clips with `clip_color or track_color`, a strip on the head), `add_track_next_to`. Window

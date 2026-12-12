@@ -103,6 +103,34 @@ def style(t: Track) -> dict:
     return {k: t.props.get(k, v) for k, v in STYLE.items()}
 
 
+STYLE_RANGES = {"size": (12.0, 160.0), "bg": (0.0, 100.0), "position": (0.0, 0.45), "line_spacing": (0.8, 2.5)}
+_HEX = re.compile(r"#[0-9A-Fa-f]{6}")
+
+
+def set_style(p, track_id: str, **values) -> None:
+    """Resolve's subtitle track style (the inspector's Track tab): size (points at 1080 lines), colour, background
+    opacity (%) and colour, position (the bottom line's height above the foot, a fraction of the frame) and line
+    spacing; numbers are clamped, a value equal to the default is dropped (the track follows STYLE)."""
+    t = p.track(track_id)
+    if t.kind != "subtitle":
+        raise EditError("Caption styles belong to subtitle tracks.")
+    p._writable(t)
+    for k, v in values.items():
+        if k not in STYLE:
+            raise EditError(f"There's no caption style called {k}.")
+        if k in STYLE_RANGES:
+            lo, hi = STYLE_RANGES[k]
+            v = round(max(lo, min(hi, float(v))), 3)
+        elif k in ("color", "bg_color"):
+            if not _HEX.fullmatch(str(v)):
+                raise EditError(f"{v} isn't a colour.")
+            v = str(v).upper()
+        if v == STYLE[k]:
+            t.props.pop(k, None)
+        else:
+            t.props[k] = v
+
+
 def add(p, track_id: str, start: int, frames: int | None = None, text: str = "Subtitle") -> Clip:
     """A caption on a subtitle track (an overwrite edit, as titles), DEFAULT_SECONDS unless told."""
     t = p.track(track_id)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.81.0
+
+- Caption style for each subtitle track, as Resolve's subtitle Track settings: right-click a subtitle track's name
+  and choose Caption Style… to set the text size, text colour, background (how solid, and its colour), the position
+  (how high the bottom line sits above the foot of the picture) and the line spacing. The viewer and DELIVER's
+  "Burn into video" both use it. One Undo step.
+
 ## 0.80.0
 
 - More of Resolve's track menu (right-click a track's name on the EDIT timeline):
