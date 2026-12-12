@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.55.0
+
+- **Typing a timecode**, as in Resolve: press a digit, + or - on the number pad (or click the viewer's timecode, or
+  Playback > Go to Timecode…) and type; Enter goes there, Esc gives up.
+  - "1000" or "00:00:10:00" goes to ten seconds; a short entry keeps the playhead's hours and minutes ("1500" from
+    00:02:40:03 goes to 00:02:15:00); "." stands for "00".
+  - "+15" / "-1." move the playhead 15 frames forward / one second back. With clips chosen on the timeline they move
+    the clips instead (one Undo step).
+  The number keys above the letters keep their tool keys; only the number pad starts a timecode.
+
 ## 0.54.0
 
 - **Play In to Out** (Alt+/, Playback menu, as in Resolve): plays from the In to the Out of whichever side the viewer

@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **TYPE A TIMECODE** on the number pad to jump, or +/- to move the playhead or the chosen clips.
 - **PLAY IN TO OUT** (Alt+/) and **PLAY AROUND CURRENT FRAME** (/).
 - **DELETE TRACK / DELETE EMPTY TRACKS / MARK SELECTION** (Shift+A).
 - **SUBCLIPS** (Alt+B): keep a marked part of a file in the media pool and edit it in like any clip.

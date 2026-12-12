@@ -17,13 +17,13 @@ import threading
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtGui import QColor, QImage
-from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
+from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import multicam, render_place, scenecuts, subclips
+from . import multicam, render_place, scenecuts, subclips, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -105,6 +105,24 @@ class PageKey(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(theme.family_gradient(bar.left(), 0, bar.right(), 0))
             p.drawRoundedRect(bar, 1.5, 1.5)
+
+
+class _TcEntry(QLineEdit):
+    """The viewer's timecode field while a timecode is typed: Esc gives up."""
+    cancelled = Signal()
+
+    def event(self, e):
+        from PySide6.QtCore import QEvent
+        if e.type() == QEvent.Type.ShortcutOverride and e.key() == Qt.Key.Key_Escape:
+            e.accept()                          # Esc is ours here, not the window's Clear Range
+            return True
+        return super().event(e)
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key.Key_Escape:
+            self.cancelled.emit()
+            return
+        super().keyPressEvent(e)
 
 
 class _SceneBridge(QObject):
@@ -355,6 +373,17 @@ class MainWindow(QMainWindow):
         self.tc.setMinimumWidth(170)
         self.tc.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         row.addWidget(self.tc)
+        self.tc_entry = _TcEntry()                      # typing a timecode (tcentry.py): shown over the timecode
+        self.tc_entry.setObjectName("tcentry")
+        self.tc_entry.setMinimumWidth(170)
+        self.tc_entry.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.tc_entry.setStyleSheet(f"QLineEdit#tcentry {{ color: {ORANGE}; font-size: 17px; font-weight: 600; }}")
+        self.tc_entry.hide()
+        self.tc_entry.returnPressed.connect(lambda: self.goto_timecode(self.tc_entry.text()))
+        self.tc_entry.editingFinished.connect(self._end_tc_entry)
+        self.tc_entry.cancelled.connect(self._end_tc_entry)
+        row.addWidget(self.tc_entry)
+        self.tc.mousePressEvent = lambda _e: self.start_tc_entry("")
         v.addLayout(row)
         self.player.shown.connect(self._shown)
         self.player.state.connect(self._play_state)
@@ -709,6 +738,14 @@ class MainWindow(QMainWindow):
         self._act(m, "Clear Out", lambda: self.clear_mark(1), "Alt+O", "clearout")
         self._act(m, "Clear In and Out", self.clear_marks, "Alt+X", "clearmarks")
         self._act(m, "Play In to Out", self.play_in_to_out, "Alt+/", "playinout")
+        self._act(m, "Go to Timecode…", lambda: self.start_tc_entry(""), None, "gototimecode")
+        for ch, name in [(str(d), str(d)) for d in range(10)] + [("+", "+"), ("-", "-"), (".", ".")]:
+            a = QAction(self)                          # the number pad starts a timecode (not in a menu: no text)
+            a.setShortcut(QKeySequence(f"Num+{name}"))
+            a.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
+            a.triggered.connect(lambda _=False, c=ch: self.start_tc_entry(c))
+            self.addAction(a)
+            self.acts["tcnum" + name] = a
         self._act(m, "Play Around Current Frame", self.play_around, "/", "playaround")
         self._act(m, "Loop", self.toggle_loop, "Ctrl+/", "loop", True)
         m.addSeparator()
@@ -3556,6 +3593,39 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.seek(frame)
 
     PRE_ROLL = POST_ROLL = 2.0          # seconds: Resolve's default pre- and post-roll for Play Around
+
+    def start_tc_entry(self, first: str = ""):
+        """The number pad's digits, + / - (or a click on the timecode): type a timecode, Enter goes there."""
+        if self.page not in ("EDIT", "COLOR", "AUDIO"):
+            return
+        self.tc.hide()
+        self.tc_entry.setText(first)
+        self.tc_entry.show()
+        self.tc_entry.setFocus()
+        self.tc_entry.end(False)
+
+    def _end_tc_entry(self):
+        if self.tc_entry.isVisible():
+            self.tc_entry.hide()
+            self.tc.show()
+            self.tl.setFocus()
+
+    def goto_timecode(self, text: str):
+        """Absolute: seek there; relative (+ / -): with clips chosen on the timeline, move them (Resolve's), else move
+        the playhead that far."""
+        self._end_tc_entry()
+        got = tcentry.parse(text, self.project.rate, self.player.position)
+        if got is None:
+            return self._say("info", "Type a timecode such as 01:00:10:00 or 1000, or +15 / -1. to move by.")
+        what, n = got
+        if what == "move" and self.viewing == "timeline" and self.tl.selected and self.page == "EDIT":
+            ids = sorted(self.tl.selected)
+            n = max(n, -min(self.project.find(i)[1].start for i in ids))
+            if n:
+                self.edit(lambda p: p.move(ids, n, 0), "Move clips")
+            return
+        to = self.player.position + n if what == "move" else n
+        self.seek(max(0, min(to, self._side_length())))
 
     def play_in_to_out(self):
         """Alt+/ (Resolve's Play In to Out): from the In to the Out of the side the viewer shows; Loop plays it round."""

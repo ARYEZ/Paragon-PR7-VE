@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Timecode entry**: `pr7ve/tcentry.py` (no Qt) `parse(text, rate, current)` -> ("seek", frame) / ("move", n)
+  (pairs from the right, "." = "00", untyped fields from the current timecode). Window: `_TcEntry` (a QLineEdit over
+  `tc`; takes Esc via ShortcutOverride), actions `tcnum0`..`tcnum9`, `tcnum+`, `tcnum-`, `tcnum.` on "Num+…" keys
+  (the top-row digits stay the tool keys), `start_tc_entry`, `goto_timecode` (move = the chosen clips on EDIT).
 - **Range playback**: `Player.play(speed, until, back_to)` (`until` = the last frame; Loop restarts at
   `loop_from`), `play_range(first, last, back_to)`; a `back_to` play never loops and returns the playhead when it ends
   (`_show_played`). Window `play_in_to_out` (Alt+/, `_side_marks`), `play_around` (/, PRE_ROLL / POST_ROLL seconds).
