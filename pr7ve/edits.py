@@ -36,6 +36,7 @@ GROUPS = {
     "grade": ("Color grade", "video", (*GRADE, "window", "qualifier", "nodes"), ()),
     "dynzoom": ("Dynamic zoom", "video", ("dynamic_zoom",), ()),
     "fx": ("Effects", "video", ("fx",), ()),
+    "video_fades": ("Fades", "video", ("fade_in", "fade_out"), ()),
     "volume": ("Volume", "audio", ("volume", "points"), ()),
     "pan": ("Pan", "audio", ("pan",), ("pan",)),
     "fades": ("Fades", "audio", ("fade_in", "fade_out"), ()),

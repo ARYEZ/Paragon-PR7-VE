@@ -352,19 +352,23 @@ class Timeline:
 
     def title_filters(self, clip, v: dict, head: int, tail: int) -> list:
         """The title's fades (its opacity, keyframed: MLT draws straight lines between keys)."""
-        eng, out = self.engine, []
-        fi, fo = int(v["title_in"]), int(v["title_out"])
-        if fi or fo:
-            keys = {}
-            if fi:
-                keys[head] = 0.0
-                keys[head + min(fi, clip.frames)] = 1.0
-            if fo:
-                keys[head + clip.frames - 1 - min(fo, clip.frames - 1)] = 1.0
-                keys[head + clip.frames - 1] = 0.0
-            alpha = ";".join(f"{k}={keys[k]:g}" for k in sorted(keys))
-            out.append(eng.filter("brightness", level=1, alpha=alpha))
-        return out
+        f = self.fade_filter(clip.frames, head, int(v["title_in"]), int(v["title_out"]))
+        return [f] if f is not None else []
+
+    def fade_filter(self, frames: int, head: int, fi: int, fo: int):
+        """A fade in over `fi` frames and out over `fo` (opacity keys on `brightness`'s alpha, which multiplies the
+        clip's own: MLT draws straight lines between keys), or None. Titles' fades and a video clip's fade handles."""
+        if not (fi or fo):
+            return None
+        keys = {}
+        if fi:
+            keys[head] = 0.0
+            keys[head + min(fi, frames)] = 1.0
+        if fo:
+            keys[head + frames - 1 - min(fo, frames - 1)] = 1.0
+            keys[head + frames - 1] = 0.0
+        alpha = ";".join(f"{k}={keys[k]:g}" for k in sorted(keys))
+        return self.engine.filter("brightness", level=1, alpha=alpha)
 
     def crop_filters(self, t: dict) -> list:
         """Resolve's Cropping: the cropped edges made see-through before the transform, so what's under the clip shows
@@ -474,6 +478,11 @@ class Timeline:
                 # the affine filter's own opacity doesn't reach the track's composite; brightness's alpha does
                 # (Shotcut's Opacity filter is the same thing)
                 out.append(eng.filter("brightness", level=1, alpha=f"{t['opacity'] / 100:g}"))
+            if not adjust:
+                # the fade handles (Resolve's on every clip): the picture fades from / to what's under it
+                fade = self.fade_filter(clip.frames, head, int(clip.get("fade_in")), int(clip.get("fade_out")))
+                if fade is not None:
+                    out.append(fade)
             if clip.id not in self.ungraded:
                 out += self.grade_filters(clip)
         else:

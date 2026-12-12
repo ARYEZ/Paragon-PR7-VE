@@ -52,6 +52,8 @@ ROLL_PX = 3                                     # Trim Edit mode: this close to 
 LANE_MIN = 34
 KEY_ROW, KEY_PAD, KEY_TOP = 26, 6, 18          # the KEYFRAMES lane: its heading, a row per animated value
 NAME_H, SPEED_H = 16, 18                       # a clip's name bar, the retime controls' speed bar under it
+FADE_HANDLE = 8                                # a fade handle's square (Resolve's, under the clip's top corners)
+FADE_INSET = EDGE + 5                          # at no fade the handle sits this far in, clear of the trim edge
 KEY_ROWS = {"video": [("ZOOM", ("zoom",)), ("POSITION", ("x", "y")), ("ROTATION", ("rotation",)),
                       ("OPACITY", ("opacity",))],
             "audio": [("VOLUME", ("volume",)), ("PAN", ("pan",))], "subtitle": []}
@@ -109,6 +111,7 @@ class TimelineView(QWidget):
         self.thumbs = lambda media_id: None             # media id -> QImage, or None (not yet)
         self.video_view = "filmstrip"            # Timeline View Options: "filmstrip" / "thumbnail" / "none" (names only)
         self.show_waves = True                   # Timeline View Options: audio waveforms
+        self._hover = None                       # the clip under the pointer (its fade handles show)
         self.project: Project | None = None
         self.offline: set = set()                # media whose file is missing: "MEDIA OFFLINE" on their clips
         self.selected: set[str] = set()
@@ -298,6 +301,32 @@ class TimelineView(QWidget):
             return t, None, None
         return None, None, None
 
+    def fade_handle(self, i: int, c: Clip, side: str, frames: int | None = None) -> QRectF | None:
+        """Where the clip's fade-in ("in") or fade-out ("out") handle is drawn, or None when the clip is too small;
+        `frames` = a fade being dragged."""
+        r = self.clip_rect(i, c)
+        if r.width() < 4 * FADE_INSET or r.height() < NAME_H + FADE_HANDLE + 6:
+            return None
+        n = int(c.get("fade_" + side)) if frames is None else frames
+        x = r.left() + FADE_INSET + n * self.ppf if side == "in" else r.right() - FADE_INSET - n * self.ppf
+        x = min(max(x, r.left() + FADE_INSET), r.right() - FADE_INSET)
+        return QRectF(x - FADE_HANDLE / 2, r.top() + NAME_H + 2, FADE_HANDLE, FADE_HANDLE)
+
+    def fade_hit(self, pos: QPointF):
+        """(clip, side) when the pointer is on a fade handle (video and audio clips; not captions or adjustment
+        clips), else None."""
+        for i, t in enumerate(self.lanes()):
+            if t.kind == "subtitle" or not self.lane_rect(i).contains(pos):
+                continue
+            for c in t.clips:
+                if self.project.is_title(c) and self.project.is_adjustment(c):
+                    continue
+                for side in ("in", "out"):
+                    h = self.fade_handle(i, c, side)
+                    if h is not None and h.adjusted(-3, -3, 3, 3).contains(pos):
+                        return c, side
+        return None
+
     def trim_hit(self, pos: QPointF) -> dict | None:
         """What Trim Edit mode would do from here (Resolve's): on a cut, ROLL_PX either side of it, both clips roll;
         a little further in, that clip's edge ripples; inside a clip, the name bar slides it and below slips it."""
@@ -481,6 +510,13 @@ class TimelineView(QWidget):
             self.trim_changed.emit()
             self.update()
             return
+        fh = self.fade_hit(pos) if self.tool == "select" and e.button() == Qt.MouseButton.LeftButton else None
+        if fh is not None:                               # a fade handle: drag it in to fade that end
+            fc, side = fh
+            n = int(fc.get("fade_" + side))
+            self._drag = {"kind": "fade", "clip": fc.id, "side": side, "x": pos.x(), "frames": n, "to": n,
+                          "moved": False}
+            return
         t, c, part = self.hit(pos)
         if c is None:
             if not e.modifiers() & Qt.KeyboardModifier.ControlModifier:
@@ -514,6 +550,13 @@ class TimelineView(QWidget):
         d = self._drag
         if d is None:
             t, c, part = self.hit(pos) if self.project else (None, None, None)
+            hover = c.id if c is not None else None
+            if hover != self._hover:
+                self._hover = hover
+                self.update()
+            if self.tool == "select" and self.project and self.fade_hit(pos) is not None:
+                self.setCursor(Qt.CursorShape.SizeHorCursor)
+                return
             if self.tool == "trim" and c is not None:
                 mode = (self.trim_hit(pos) or {}).get("mode")
                 self.setCursor({"roll": Qt.CursorShape.SplitHCursor, "ripple": Qt.CursorShape.SizeHorCursor,
@@ -553,6 +596,16 @@ class TimelineView(QWidget):
             return
         if d["kind"] == "trim":
             self._trim_drag(d, pos)
+            return
+        if d["kind"] == "fade":                          # a fade handle: the fade's new length (the other kept)
+            c = self.project.find(d["clip"])[1]
+            other = int(c.get("fade_out" if d["side"] == "in" else "fade_in"))
+            dx = (pos.x() - d["x"]) / self.ppf
+            n = d["frames"] + (dx if d["side"] == "in" else -dx)
+            to = max(0, min(c.frames - other, int(round(n))))
+            if to != d["to"]:
+                d["to"], d["moved"] = to, True
+            self.update()
             return
         if d["kind"] == "trend":                         # a transition's end: its new length
             c = self.project.find(d["clip"])[1]
@@ -615,6 +668,12 @@ class TimelineView(QWidget):
                             p.move_key(clip, x, a, b)
                 self.key_sel = (clip, d["label"], b)
                 self.edit(move, "Move keyframe")
+            self.update()
+            return
+        if d["kind"] == "fade":
+            if d["to"] != d["frames"]:
+                clip, key, to = d["clip"], "fade_" + d["side"], d["to"]
+                self.edit(lambda p: p.set_props([clip], **{key: to}), "Fade in" if key == "fade_in" else "Fade out")
             self.update()
             return
         if d["kind"] == "trend":
@@ -1189,6 +1248,37 @@ class TimelineView(QWidget):
             p.setBrush(colour)
             p.drawPath(flag)
 
+    def _fades(self, p, t, c, r):
+        """A clip's fades as dark wedges from its ends (the picture or sound faded), and Resolve's fade handles under
+        the top corners while the pointer is on the clip or it's chosen; a dragged fade shows its new length."""
+        if self.project.is_title(c) and self.project.is_adjustment(c):
+            return
+        d = self._drag if self._drag and self._drag.get("kind") == "fade" and self._drag["clip"] == c.id else None
+        top = r.top() + NAME_H
+        for side in ("in", "out"):
+            n = d["to"] if d and d["side"] == side else int(c.get("fade_" + side))
+            if n:
+                w = min(n * self.ppf, r.width())
+                x0, x1 = (r.left(), r.left() + w) if side == "in" else (r.right(), r.right() - w)
+                wedge = QPainterPath()
+                wedge.moveTo(x0, top)
+                wedge.lineTo(x1, top)
+                wedge.lineTo(x0, r.bottom())
+                wedge.closeSubpath()
+                p.fillPath(wedge, QColor(0, 0, 0, 120))
+                p.setPen(QPen(QColor(theme.ON_DARK), 1))
+                p.drawLine(QPointF(x0, r.bottom()), QPointF(x1, top))
+        if c.id == self._hover or c.id in self.selected or d:
+            i = self.lanes().index(t) if t in self.lanes() else None
+            if i is None:
+                return
+            for side in ("in", "out"):
+                h = self.fade_handle(i, c, side, d["to"] if d and d["side"] == side else None)
+                if h is not None:
+                    p.setPen(QPen(QColor(0, 0, 0, 160), 1))
+                    p.setBrush(QColor(theme.ON_DARK))
+                    p.drawRect(h)
+
     def _flags(self, p, c, r):
         """Resolve's clip flags: small squares in their colours at the right end of the name bar."""
         from . import flags
@@ -1293,6 +1383,8 @@ class TimelineView(QWidget):
         p.drawText(QRectF(r.left() + 6, r.top(), r.width() - 8, NAME_H), Qt.AlignmentFlag.AlignVCenter, name)
         self._clip_markers(p, c, r)
         self._flags(p, c, r)
+        if not ghost:
+            self._fades(p, t, c, r)
         if c.id in self.retime_ids:
             self._speed_bar(p, t, c, r)
         p.restore()

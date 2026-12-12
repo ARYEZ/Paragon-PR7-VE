@@ -324,3 +324,36 @@ def test_alt_up_and_down_move_the_chosen_clip_a_track(qapp, win):
     key(win, "Alt+Up")                                        # no V3: said, nothing changes
     assert win.project.find(blue.id)[0].id == v2.id
     assert any("above" in text for _k, text in win.said)
+
+
+def test_dragging_a_fade_handle_fades_the_clip(qapp, win):
+    """Resolve's fade handles: drag the one under a clip's top-left corner in and the clip fades in over that many
+    frames (one Undo step); the top-right one fades it out; a plain body drag still moves the clip."""
+    v = win.project.video_tracks()[0]
+    win.project.place("m2", v.id, None, 0, 0, 59)
+    win._rebuild()
+    tl = win.tl
+    tl.snapping = False
+    tl.tool = "select"
+    i = tl.lanes().index(v)
+    c = v.clips[0]
+    h = tl.fade_handle(i, c, "in")
+    assert h is not None and tl.fade_hit(h.center()) == (c, "in")
+    start = h.center().toPoint()
+    to = QPoint(start.x() + int(round(12 * tl.ppf)), start.y())
+    QTest.mousePress(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, start)
+    QTest.mouseMove(tl, to)
+    QTest.mouseRelease(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, to)
+    c = win.project.video_tracks()[0].clips[0]
+    assert abs(int(c.get("fade_in")) - 12) <= 1 and c.start == 0          # faded, not moved
+    h = tl.fade_handle(i, c, "out")
+    start = h.center().toPoint()
+    to = QPoint(start.x() - int(round(20 * tl.ppf)), start.y())
+    QTest.mousePress(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, start)
+    QTest.mouseMove(tl, to)
+    QTest.mouseRelease(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, to)
+    assert abs(int(win.project.video_tracks()[0].clips[0].get("fade_out")) - 20) <= 1
+    win.acts["undo"].trigger()
+    c = win.project.video_tracks()[0].clips[0]
+    assert not c.get("fade_out") and int(c.get("fade_in")) > 0
+    tl.grab()                                                              # paints with fades and handles

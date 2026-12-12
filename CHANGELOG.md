@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.76.0
+
+- Fade handles on the EDIT timeline, as in Resolve: point at a clip (or choose it) and a small handle shows under
+  each top corner; drag it in to fade that end. Video clips fade from / to what's under them (black on the lowest
+  track), sound clips fade their volume (the same fades as the AUDIO page). The faded part shows as a dark wedge.
+  Blade, trims, glue, Undo and Paste Attributes (a new video FADES box) all keep them.
+
 ## 0.75.0
 
 - Add and Modify Marker (Ctrl+M, Mark menu), as in Resolve: adds a marker at the playhead (on the chosen clips when

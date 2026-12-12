@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Video fades: a video clip's `fade_in` / `fade_out` (the sound's props, so `fit_sound` / glue / Undo keep them) ->
+  `Timeline.fade_filter` (brightness alpha keys, shared with titles), not on adjustment clips; `edits.GROUPS
+  ["video_fades"]`. Timeline: `fade_handle` / `fade_hit` (FADE_HANDLE under the name bar, FADE_INSET clear of the trim
+  edge), drag kind "fade" -> `set_props` on release, `_fades` paints wedges + handles (`_hover` or chosen).
 - Ctrl+M `add_marker(modify=True)` -> `edit_marker` / `edit_clip_marker(..., fresh=True)`: Cancel or Delete undoes the add.
 - `edits.move_track(p, ids, up)` (Alt+Up / Alt+Down, `MainWindow.move_track`): only the chosen clips, up the screen =
   V index + 1 / A index - 1, landing cleared like a drag, dissolve dropped; captions refused. tests/test_move_track.py.
