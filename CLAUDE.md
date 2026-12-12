@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Find in Media Pool**: `MediaPool.reveal(media_ids)` (the media's own bin when they share one, else MASTER unless
+  the bin on show holds them; chooses and scrolls); `MainWindow.find_in_pool` (Alt+F, Timeline menu): `_chosen_clips`
+  else `edits.clip_under`, then `show_left("MEDIA POOL")`. tests/test_find_in_pool.py.
 - **Flip**: clip props `flip_h` / `flip_v` (in project.COMPOSITE); build.py adds `avfilter.hflip` / `vflip` after the
   clip's fx and before `crop_filters` and the affine. Inspector `flip_keys` (Transform section) -> `MainWindow.set_flip`;
   `edits.GROUPS["flip"]`. tests/test_flip.py (a quartered PNG).

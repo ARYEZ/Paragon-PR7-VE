@@ -380,5 +380,28 @@ class MediaPool(QWidget):
         if self.selected():
             self.menu.emit(self.view.viewport().mapToGlobal(pos))
 
+    def reveal(self, media_ids) -> bool:
+        """Resolve's Find in Media Pool: show the bin holding these media (MASTER when they're in different bins and
+        the one on show doesn't hold them all), choose them and scroll to the first. False when none is in the pool."""
+        items = {m.id: m for m in self.project.pool_items()}
+        want = [i for i in dict.fromkeys(media_ids) if i in items]
+        if not want:
+            return False
+        bins = {items[i].bin for i in want}
+        own = bins.pop() if len(bins) == 1 else None
+        if own in self.project.bins:                # Resolve opens the bin the media lives in
+            self.show_bin(own)
+        elif self.power is not None or not set(want) <= {m.id for m in self._shown()}:
+            self.show_bin("MASTER")
+        rows = [r for r, m in enumerate(self.model.items) if m.id in want]
+        sel = self.view.selectionModel()
+        sel.clearSelection()
+        for r in rows:
+            sel.select(self.model.index(r), sel.SelectionFlag.Select)
+        if rows:
+            self.view.setCurrentIndex(self.model.index(rows[0]))
+            self.view.scrollTo(self.model.index(rows[0]))
+        return bool(rows)
+
     def selected(self) -> list:
         return [i.data(Qt.ItemDataRole.UserRole) for i in self.view.selectedIndexes()]

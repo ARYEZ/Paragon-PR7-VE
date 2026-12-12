@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.61.0
+
+- Find in Media Pool (Timeline menu, Alt+F), as in Resolve: the chosen clips' media (or the clip under the playhead's)
+  are chosen in the media pool, which opens the bin they live in and scrolls to them. Titles, captions and generators
+  say they have no pool item.
+
 ## 0.60.0
 
 - Flip Horizontal / Vertical in the inspector's Transform section (FLIP: HORIZONTAL, VERTICAL), as in Resolve. The

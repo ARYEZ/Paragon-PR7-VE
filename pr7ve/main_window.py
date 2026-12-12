@@ -673,6 +673,7 @@ class MainWindow(QMainWindow):
                   "link", True)
         self._act(m, "Link Clips", self.link_clips, "Ctrl+Alt+L", "linkclips")
         self._act(m, "Auto Align Clips (Based on Waveform)", self.auto_align, None, "autoalign")
+        self._act(m, "Find in Media Pool", self.find_in_pool, "Alt+F", "findinpool")
         self._act(m, "Normalize Audio Levels…", self.normalize_audio, None, "normalizeaudio")
         self._act(m, "Enable / Disable Clip", self.toggle_enabled, "D", "enableclip")
         colors = m.addMenu("Clip Color")
@@ -1970,6 +1971,22 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.edit(lambda p: p.delete(ids, ripple), "Ripple delete" if ripple else "Delete")
 
     # ================================================================ the clipboard and the edit keys (edits.py)
+    def find_in_pool(self):
+        """Resolve's Find in Media Pool (Alt+F): the chosen clips' media (else the clip under the playhead's) chosen
+        in the media pool, in their bin. Titles, captions and generators have no pool item."""
+        from . import edits
+        clips = [self.project.find(i)[1] for i in self._chosen_clips()]
+        if not clips:
+            c = edits.clip_under(self.project, self._tl_frame(), self.shown_tl().selected)
+            clips = [c] if c is not None else []
+        if not clips:
+            self._say("info", "Choose a clip on the timeline, or move the playhead onto one.")
+            return
+        if not self.pool.reveal([c.media for c in clips]):
+            self._say("info", "That clip has no item in the media pool (titles, captions and generators don't).")
+            return
+        self.show_left("MEDIA POOL")
+
     def _chosen_clips(self) -> list[str]:
         """The clips chosen on the timeline the user sees, with their linked ones while linked selection is on."""
         sel = self.shown_tl().selected
