@@ -69,6 +69,31 @@ def to_srt(cues: list[tuple[float, float, str]]) -> str:
     return "".join(f"{n}\n{srt_time(a)} --> {srt_time(b)}\n{t}\n\n" for n, (a, b, t) in enumerate(cues, 1))
 
 
+# ---------------------------------------------------------------------- WebVTT (Resolve imports and exports it too)
+_VTT_SHORT = re.compile(r"(?<![\d:])(\d{1,2}:\d{2}\.\d{1,3})")    # mm:ss.ttt (VTT may leave the hours out)
+
+
+def is_vtt(text: str, path=None) -> bool:
+    return (path is not None and str(path).lower().endswith(".vtt")) or text.lstrip("\ufeff").startswith("WEBVTT")
+
+
+def parse_vtt(text: str) -> list[tuple[float, float, str]]:
+    """(start, end, text) per cue: the WEBVTT header, NOTE / STYLE / REGION blocks, cue ids and cue settings
+    ("align:start" after the times) are skipped, short times get their hours, voice / class tags are dropped."""
+    text = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    blocks = [b for b in re.split(r"\n\s*\n", text)
+              if b.strip() and not re.match(r"(WEBVTT|NOTE|STYLE|REGION)\b", b.strip())]
+    return parse_srt("\n\n".join(_VTT_SHORT.sub(r"00:\1", b) for b in blocks))
+
+
+def vtt_time(seconds: float) -> str:
+    return srt_time(seconds).replace(",", ".")
+
+
+def to_vtt(cues: list[tuple[float, float, str]]) -> str:
+    return "WEBVTT\n\n" + "".join(f"{vtt_time(a)} --> {vtt_time(b)}\n{t}\n\n" for a, b, t in cues)
+
+
 def read_srt(path) -> str:
     data = open(path, "rb").read()
     try:
@@ -194,6 +219,20 @@ def cues(p, track_id: str, first: int = 0, end: int | None = None) -> list[tuple
 
 def export_srt(p, track_id: str, first: int = 0, end: int | None = None) -> str:
     return to_srt(cues(p, track_id, first, end))
+
+
+def export_vtt(p, track_id: str, first: int = 0, end: int | None = None) -> str:
+    return to_vtt(cues(p, track_id, first, end))
+
+
+def write_file(p, track_id: str, path, first: int = 0, end: int | None = None) -> None:
+    """One track's captions to `path`: WebVTT for .vtt (LF, as the format's own examples), else SubRip (CRLF)."""
+    from pathlib import Path
+    path = Path(path)
+    if path.suffix.lower() == ".vtt":
+        path.write_text(export_vtt(p, track_id, first, end), encoding="utf-8", newline="\n")
+    else:
+        path.write_text(export_srt(p, track_id, first, end), encoding="utf-8", newline="\r\n")
 
 
 def problems(p, track_id: str) -> list[str]:

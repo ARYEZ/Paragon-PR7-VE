@@ -3034,7 +3034,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.undo()
 
     def import_subtitle(self, path=None):
-        """File > Import Subtitle: an .srt's captions on a new subtitle track, from the timeline's start."""
+        """File > Import Subtitle: an .srt's or .vtt's captions on a new subtitle track, from the timeline's start."""
         path = path or self._ask("subtitle_open_path")
         if not path:
             return None
@@ -3043,6 +3043,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         except OSError as e:
             self._say("error", f"PR7-VE couldn't read {Path(path).name}: {e}")
             return None
+        if subtitles.is_vtt(text, path):                 # WebVTT: its cues, as SubRip for the importer
+            text = subtitles.to_srt(subtitles.parse_vtt(text))
         got = []
         if not self.edit(lambda p: got.append(subtitles.import_srt(p, text)), "Import subtitle"):
             return None
@@ -3054,7 +3056,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         return track.id
 
     def export_subtitle(self):
-        """File > Export Subtitle: one subtitle track (the chosen caption's, else the first with captions) as SubRip."""
+        """File > Export Subtitle: one subtitle track (the chosen caption's, else the first with captions) as SubRip
+        or WebVTT (by the file name's ending)."""
         tracks = [t for t in subtitles.tracks(self.project) if t.clips]
         if not tracks:
             self._say("info", "There are no subtitles on the timeline (Timeline > Add Subtitle adds one).")
@@ -3066,7 +3069,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return
         path = Path(path)
         try:
-            path.write_text(subtitles.export_srt(self.project, t.id), encoding="utf-8", newline="\r\n")
+            subtitles.write_file(self.project, t.id, path)
         except OSError as e:
             self._say("error", f"PR7-VE couldn't write {path.name}: {e}")
 
@@ -4332,11 +4335,15 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                                         f"Delete all {payload} markers on the timeline?") == \
                 QMessageBox.StandardButton.Yes
         if kind == "subtitle_open_path":
-            return QFileDialog.getOpenFileName(self, "Import subtitle", folder, "SubRip subtitles (*.srt)")[0]
+            return QFileDialog.getOpenFileName(self, "Import subtitle", folder,
+                                               "Subtitles (*.srt *.vtt);;SubRip (*.srt);;WebVTT (*.vtt)")[0]
         if kind == "subtitle_save_path":
             name = self.project.name + (".srt" if payload == "ST1" else f" - {payload}.srt")
-            return QFileDialog.getSaveFileName(self, "Export subtitle", os.path.join(folder, name),
-                                               "SubRip subtitles (*.srt)")[0]
+            path, kind_chosen = QFileDialog.getSaveFileName(self, "Export subtitle", os.path.join(folder, name),
+                                                            "SubRip (*.srt);;WebVTT (*.vtt)")
+            if path and kind_chosen.startswith("WebVTT") and not path.lower().endswith(".vtt"):
+                path = os.path.splitext(path)[0] + ".vtt"
+            return path
         if kind == "smart_bin":                      # payload: (the smart bin or None for a new one)
             from .smartbin_dialog import SmartBinDialog
             d = SmartBinDialog(self, self.project, payload)

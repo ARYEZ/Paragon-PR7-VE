@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- WebVTT: `subtitles.is_vtt`, `parse_vtt` (blocks WEBVTT / NOTE / STYLE / REGION skipped, short times given hours,
+  then `parse_srt`), `to_vtt` / `export_vtt`, `write_file(p, tid, path)` (by suffix: .vtt LF, else SubRip CRLF);
+  window import converts VTT to SRT text for `import_srt`; DELIVER `Settings.subtitles` "vtt" ->
+  `subtitle_files(..., ext)`. tests/test_webvtt.py.
 - Caption style: `subtitles.set_style(p, track_id, **values)` (STYLE_RANGES clamped, hex colours, a default value
   is popped); window `track_action(id, "caption_style")` -> `_ask("caption_style", (name, style))` -> the full style
   dict. tests/test_caption_style.py (burned-in frames).

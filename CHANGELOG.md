@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.82.0
+
+- WebVTT captions, as Resolve: File > Import Subtitle now reads .vtt files as well as .srt (headers, notes, cue
+  settings and short mm:ss.ttt times are understood), File > Export Subtitle writes .vtt when you pick WebVTT or name
+  the file .vtt, and DELIVER's Subtitles has "Export as a separate file (.vtt)" for web players that only take VTT.
+
 ## 0.81.0
 
 - Caption style for each subtitle track, as Resolve's subtitle Track settings: right-click a subtitle track's name

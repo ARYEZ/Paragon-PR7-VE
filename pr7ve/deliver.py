@@ -290,17 +290,18 @@ def make_job(project: Project, s: Settings, marks=(None, None)) -> Job:
     return Job(replace(s), project.to_dict(), first, last, s.path.name, describe(s, project))
 
 
-SUBTITLE_MODES = {"off": "Off", "file": "Export as a separate file (.srt)", "burn": "Burn into video"}
+SUBTITLE_MODES = {"off": "Off", "file": "Export as a separate file (.srt)", "vtt": "Export as a separate file (.vtt)",
+                  "burn": "Burn into video"}
 
 
-def subtitle_files(project, final: Path) -> list[tuple[str, Path]]:
+def subtitle_files(project, final: Path, ext: str = ".srt") -> list[tuple[str, Path]]:
     """(track id, file) per subtitle track with captions: "<name>.srt" for the first, "<name> - ST2.srt" ... after
-    (players and YouTube pick up an .srt named like the video)."""
+    (players and YouTube pick up an .srt / .vtt named like the video)."""
     from . import subtitles
     out = []
     for t in subtitles.tracks(project):
         if t.clips:
-            name = final.stem + ".srt" if not out else f"{final.stem} - {t.name}.srt"
+            name = final.stem + ext if not out else f"{final.stem} - {t.name}{ext}"
             out.append((t.id, final.with_name(name)))
     return out
 
@@ -358,11 +359,10 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
             problems = markers.chapter_problems(project, job.first, job.last + 1)
             if problems:
                 job.note = (job.note + " " if job.note else "") + " ".join(problems)
-        if s.subtitles == "file":
+        if s.subtitles in ("file", "vtt"):
             from . import subtitles
-            for tid, path in subtitle_files(project, final):
-                path.write_text(subtitles.export_srt(project, tid, job.first, job.last + 1), encoding="utf-8",
-                                newline="\r\n")
+            for tid, path in subtitle_files(project, final, ".vtt" if s.subtitles == "vtt" else ".srt"):
+                subtitles.write_file(project, tid, path, job.first, job.last + 1)
         job.done, job.state = job.frames, "done"
     except (OSError, mlt.EngineMissing) as e:
         job.state, job.note = "failed", str(e)
