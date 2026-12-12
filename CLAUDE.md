@@ -247,6 +247,12 @@ writes Python; explain the why.
   `prune(keep)`, `due`. Window: `change_count` (+1 per `_rebuild`), `_backup_count` / `_saved_count`, `autosave_tick
   (now)` on a 5 s QTimer (`_autosave`; tests stop it and pass `now`), settings `live_save` / `backups` /
   `backup_minutes` / `backup_keep` (`save_options`), `project_backups` (`_ask("backup", listing)`).
+- **Media management**: `pr7ve/media_manage.py` (no Qt, no MLT): `offline`, `find_in` (by name; the candidate sharing
+  the most trailing path parts wins), `relink`, `used_ids` (tracks, compounds, stack), `plan` (EditError on offline
+  files; " (2)" names), `run` (copy through `.part` + os.replace, a move = os.rename else copy + unlink; `stop`).
+  Window: `_repath` (also rewrites the paths in Undo / Redo snapshots, closes the old producers), `relink_media`
+  (`_ask("relink_folder")`), `media_management` (`_ask("media_management")` = `media_dialog.MediaDialog`); pool and
+  timeline keep `offline` sets for the MEDIA OFFLINE marks.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

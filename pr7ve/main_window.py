@@ -18,7 +18,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import (__version__, audio, build, backups, compound, edits, finish, fx, project_settings, markers, mlt, powerbins, proxies, settings,
+from . import (__version__, audio, build, backups, compound, edits, finish, fx, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from .audio_page import AudioPage
@@ -483,6 +483,8 @@ class MainWindow(QMainWindow):
         self._act(m, "New Timeline…", self.new_timeline, "Ctrl+N", "newtimeline")
         self._act(m, "Project Settings…", self.project_settings, "Shift+9", "projectsettings")
         self._act(m, "Project Backups…", self.project_backups, None, "projectbackups")
+        self._act(m, "Relink Media…", self.relink_media, None, "relink")
+        self._act(m, "Media Management…", self.media_management, None, "mediamanagement")
         self._act(m, "Duplicate Timeline", self.duplicate_timeline, None, "duplicatetimeline")
         self._act(m, "Rename Timeline…", self.rename_timeline, None, "renametimeline")
         self._act(m, "Delete Timeline", self.delete_timeline, None, "deletetimeline")
@@ -947,6 +949,84 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.saved_at = -1
         self._saved_count = -1
         self._say("info", f"Opened the backup from {b.label}. Save to keep it.")
+
+    # ================================================================ relink, media management
+    def _repath(self, found: dict):
+        """Media now read from new files (relinked, copied or moved). As in Resolve this isn't an Undo step: the new
+        paths go into every Undo / Redo snapshot too, so an Undo never points back at a file that moved."""
+        if not found:
+            return
+        self.player.stop()
+        media_manage.relink(self.project, found)
+        for stack in (self.history.undo_stack, self.history.redo_stack):
+            for d in stack:
+                for m in d["media"]:
+                    if m["id"] in found:
+                        m["path"], m["name"] = str(found[m["id"]]), Path(found[m["id"]]).name
+        old = [self.sources.pop(k) for k in list(self.sources) if k[0] in found]   # producers of the old files
+        self.links_changed = True                     # the project changed: Save
+        self._rebuild()
+        for s in old:
+            s.close()
+        for mid in found:
+            self.analyser.add(self.project.media[mid])  # thumbnails and peaks from the found file
+
+    def relink_media(self):
+        """Resolve's Relink Media: search a folder (and every folder in it) for the offline files by name."""
+        gone = media_manage.offline(self.project)
+        if not gone:
+            self._say("info", "Every file in the media pool is where the project expects it.")
+            return
+        folder = self._ask("relink_folder", [m.name for m in gone])
+        if not folder:
+            return
+        found = media_manage.find_in(folder, gone)
+        self._repath(found)
+        missing = [m.name for m in gone if m.id not in found]
+        text = f"Relinked {len(found)} of {len(gone)} offline files."
+        if missing:
+            text += " Still offline:\n" + "\n".join(missing)
+        self._say("info" if not missing else "warning", text)
+
+    def media_management(self):
+        """Resolve's Media Management: copy or move the used (or all) files into one folder, then use the new files."""
+        p = self.project
+        counts = {}
+        for key, ids in (("used", media_manage.used_ids(p)), ("all", {m.id for m in p.files()})):
+            files = [m for m in p.files() if m.id in ids]
+            counts[key] = (len(files), sum(os.path.getsize(m.path) for m in files if os.path.exists(m.path)))
+        a = self._ask("media_management", counts)
+        if not a:
+            return
+        try:
+            steps = media_manage.plan(p, a["dest"], a["used_only"])
+        except (EditError, OSError) as e:
+            self._say("warning", str(e))
+            return
+        if not steps:
+            self._say("info", "Those files are in that folder already.")
+            return
+        stop = [False]
+        progress = None
+        if not self.sync:                             # Resolve shows a progress box; Cancel stops between pieces
+            from PySide6.QtWidgets import QApplication, QProgressDialog
+            box = QProgressDialog("Moving files…" if a["move"] else "Copying files…", "CANCEL", 0, 1000, self)
+            box.setWindowTitle("Media Management")
+            box.setMinimumDuration(300)
+
+            def progress(done, total):
+                box.setValue(int(1000 * done / max(1, total)))
+                QApplication.processEvents()
+                stop[0] = box.wasCanceled()
+        try:
+            done = media_manage.run(steps, a["move"], progress, lambda: stop[0])
+        except OSError as e:
+            self._say("error", f"Media Management stopped: {e}")
+            return
+        self._repath(done)
+        verb = "Moved" if a["move"] else "Copied"
+        left = len(steps) - len(done)
+        self._say("info", f"{verb} {len(done)} files to {a['dest']}." + (f" {left} weren't (stopped)." if left else ""))
 
     def _may_leave(self) -> bool:
         if not self.modified or (len(self.history.undo_stack) == 0 and self.path is None):
@@ -2840,6 +2920,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if kind == "proxy_settings":
             from .proxy_ui import ProxySettingsDialog
             d = ProxySettingsDialog(self, payload)
+            return d.values() if d.exec() else None
+        if kind == "relink_folder":
+            return QFileDialog.getExistingDirectory(self, "Find the offline files in", folder)
+        if kind == "media_management":
+            from .media_dialog import MediaDialog
+            d = MediaDialog(self, payload, folder)
             return d.values() if d.exec() else None
         if kind == "project_settings":
             from .settings_dialog import ProjectSettingsDialog

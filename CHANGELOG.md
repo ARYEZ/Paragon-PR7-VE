@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.27.0
+
+Resolve's Relink Media and Media Management.
+
+- **Missing files are marked**: a file that was moved, renamed or deleted shows a red MEDIA OFFLINE badge in the media
+  pool, and its clips say MEDIA OFFLINE on the timeline.
+- **File > Relink Media…** asks for a folder and searches it (and its subfolders) for the missing files by name. When
+  a name is found in several places, the one whose folders look most like the old path wins. Every timeline, compound
+  clip and Undo step uses the found file, and it says how many were found and which are still missing.
+- **File > Media Management…** copies or moves the project's media to one folder (for example to take a project to
+  another computer or a backup drive): only the files the timelines use, or everything in the pool. It shows the total
+  size first, never overwrites (a name already there gets " (2)"), copies through a temporary file, and the project then
+  points at the new copies. Moving on the same drive is instant.
+- The media pool's MEDIA OFFLINE badge sits at the top of the thumbnail so the length stays readable.
+
 ## 0.26.0
 
 Resolve's Project Settings and its Live Save / Project Backups.

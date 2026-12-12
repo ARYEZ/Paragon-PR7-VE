@@ -28,6 +28,8 @@ rebuilds the timeline. The view itself never changes the project.
 """
 from __future__ import annotations
 
+import os
+
 import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
@@ -104,6 +106,7 @@ class TimelineView(QWidget):
         self.peaks = peaks or (lambda media_id: None)   # media id -> list of 0..1 per frame, or None (not yet)
         self.thumbs = lambda media_id: None             # media id -> QImage, or None (not yet)
         self.project: Project | None = None
+        self.offline: set = set()                # media whose file is missing: "MEDIA OFFLINE" on their clips
         self.selected: set[str] = set()
         self.playhead = 0
         self.tool = "select"                 # select | range | blade | glue (keys 1 to 4, as PR7-S; A and B) | trim (T)
@@ -129,6 +132,7 @@ class TimelineView(QWidget):
     # ------------------------------------------------------------------ geometry
     def set_project(self, project: Project):
         self.project = project
+        self.offline = {m.id for m in project.files() if not os.path.exists(m.path)}
         ids = {c.id for t in project.tracks for c in t.clips}
         self.selected &= ids
         self.update()
@@ -1189,6 +1193,8 @@ class TimelineView(QWidget):
         if not c.props.get("disabled"):
             p.setFont(font(10, True))
         name = m.name
+        if c.media in self.offline:                          # Resolve's "Media Offline"
+            name += "  ·  MEDIA OFFLINE"
         if speed.retimed(c):
             segs = speed.clip_segments(c)
             name += "  ·  " + (speed.label(segs[0][2]) if len(segs) == 1 else "RETIMED")

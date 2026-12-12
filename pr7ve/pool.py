@@ -3,6 +3,8 @@ double-clicked to open in the source viewer (compound clips and timelines: in th
 worker thread with an engine of their own (MLT producers aren't shared between threads)."""
 from __future__ import annotations
 
+import os
+
 import array
 import threading
 
@@ -150,6 +152,13 @@ class ThumbDelegate(QStyledItemDelegate):
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(r, 5, 5)
         self._proxy_badge(p, m, r)
+        if m.kind == "file" and m.id in self.pool.offline:   # Resolve's red "Media Offline"
+            p.setFont(font(9, True))
+            word = "MEDIA OFFLINE"
+            badge = QRectF(r.left() + 4, r.top() + 4, p.fontMetrics().horizontalAdvance(word) + 10, 15)
+            p.fillRect(badge, QColor("#B8122E"))
+            p.setPen(QColor(255, 255, 255))
+            p.drawText(badge, Qt.AlignmentFlag.AlignCenter, word)
         if m.kind in ("compound", "timeline"):    # no file to show: the family's gradient and what it is
             p.setFont(font(9, True))
             word = m.kind.upper()
@@ -210,6 +219,7 @@ class MediaPool(QWidget):
         super().__init__()
         self.fps = fps
         self.project = None
+        self.offline: set = set()                # media whose file is missing (MEDIA OFFLINE badge)
         self.analyser: Analyser | None = None
         self.proxy_state = None       # media -> (state, fraction): the window's ProxyManager.pool_state
         self.bin = "MASTER"
@@ -240,6 +250,7 @@ class MediaPool(QWidget):
 
     def set_project(self, project):
         self.project = project
+        self.offline = {m.id for m in project.files() if not os.path.exists(m.path)}
         self.fps = project.rate
         if self.bin not in self._bin_names():
             self.bin = "MASTER"
@@ -338,6 +349,7 @@ class MediaPool(QWidget):
         """After an edit or Undo: the project's media again, refilled only when what's shown changed (a refill loses
         the pool's selection, which F9 ... F12 use)."""
         self.project = project
+        self.offline = {m.id for m in project.files() if not os.path.exists(m.path)}
         if self.bin not in self._bin_names():
             self.bin = "MASTER"
         if self.power is not None and self.power not in self._power_names():
