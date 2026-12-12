@@ -470,6 +470,18 @@ class Scopes(QWidget):
             level = np.clip(np.log1p(c) / math.log1p(max(1.0, c.max())), 0, 1)
             out[..., :3] = tint
             out[..., 3] = (level * 255).astype(np.uint8)
+        elif self.mode == "parade":
+            counts = grade.parade(self.rgb, h)[:, ::-1]                       # white at the top
+            fill = [np.array(QColor(c).getRgb()[:3], np.float32) for c in (theme.ACCENT, PEACH, ORANGE)]
+            third = w // 3
+            for ch in range(3):
+                x0, x1 = ch * third + (2 if ch else 0), (ch + 1) * third - 2
+                n = max(1, x1 - x0)
+                cols = np.minimum((np.arange(n) * counts.shape[2] / n).astype(int), counts.shape[2] - 1)
+                c = counts[ch][:, cols].astype(np.float32)
+                level = np.clip(np.log1p(c) / math.log1p(max(1.0, c.max())), 0, 1)
+                out[:, x0:x0 + n, :3] = fill[ch]
+                out[:, x0:x0 + n, 3] = (level * 255).astype(np.uint8)
         elif self.mode == "histogram":
             h3 = h // 3
             hist = grade.histogram(self.rgb, w).astype(np.float32)
@@ -500,13 +512,18 @@ class Scopes(QWidget):
         p.fillRect(self.rect(), QColor("#0B090D"))
         r = self.plot()
         p.setFont(font(9))
-        if self.mode == "waveform":
+        if self.mode in ("waveform", "parade"):
             for v in (0, 256, 512, 768, 1023):
                 y = r.bottom() - r.height() * v / 1023
                 p.setPen(QPen(QColor(255, 255, 255, 34), 1))
                 p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
                 p.setPen(QColor("#8A8A92"))
                 p.drawText(QRectF(0, y - 8, 30, 16), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, str(v))
+            if self.mode == "parade":                                           # the three panes' borders
+                p.setPen(QPen(QColor(255, 255, 255, 60), 1))
+                for k in (1, 2):
+                    x = r.left() + int(r.width()) // 3 * k
+                    p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
         elif self.mode == "histogram":
             p.setPen(QColor("#8A8A92"))
             for i, c in enumerate("RGB"):
@@ -852,7 +869,8 @@ class ColorPage(QWidget):
         row.addWidget(heading("Scopes"))
         row.addStretch(1)
         self.scope_keys = {}
-        for mode, text in (("waveform", "WAVEFORM"), ("histogram", "HISTOGRAM"), ("vector", "VECTOR")):
+        for mode, text in (("waveform", "WAVEFORM"), ("parade", "PARADE"), ("histogram", "HISTOGRAM"),
+                           ("vector", "VECTOR")):
             b = QPushButton(text)
             b.setObjectName("tab")
             b.setCheckable(True)

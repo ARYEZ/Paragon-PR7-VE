@@ -231,7 +231,7 @@ def test_scopes_follow_the_viewer(win):
     win.seek(130)
     win.acts["page_color"].trigger()
     sc = win.color.scopes
-    for mode in ("waveform", "histogram", "vector"):
+    for mode in ("waveform", "parade", "histogram", "vector"):
         win.color.scope_keys[mode].click()
         assert sc.mode == mode and sc.rgb is not None
         img = sc.grab().toImage()
@@ -242,3 +242,33 @@ def test_scopes_follow_the_viewer(win):
     win.color.set_value("saturation", 0.0)
     settle(win)
     assert np.abs(grade.vector_xy(sc.rgb)).max() < 0.08    # no saturation: the trace collapses to the centre
+
+
+def test_parade_counts_each_channel_by_column():
+    rgb = np.zeros((4, 3, 3), np.float32)
+    rgb[:, 0] = (1.0, 0.0, 0.5)                            # column 0: R full, G black, B half
+    rgb[:, 2] = (0.25, 0.25, 0.25)
+    c = grade.parade(rgb, 5)
+    assert c.shape == (3, 5, 3) and c.sum() == 3 * 4 * 3
+    assert c[0, 4, 0] == 4 and c[1, 0, 0] == 4 and c[2, 2, 0] == 4
+    assert all(c[ch, 1, 2] == 4 for ch in range(3))        # a grey stands at one height in all three panes
+
+
+def test_parade_scope_on_a_red_clip(win):
+    win.seek(130)                                          # red.mp4
+    win.acts["page_color"].trigger()
+    sc = win.color.scopes
+    win.color.scope_keys["parade"].click()
+    assert sc.mode == "parade" and grade_setting() == "parade"
+    img = sc._image(300, 120)
+    def lit(x0, x1, y0, y1):
+        a = np.array([[img.pixelColor(x, y).alpha() for x in range(x0, x1, 5)] for y in range(y0, y1)])
+        return a.max()
+    assert lit(10, 90, 0, 12) > 150 and lit(10, 90, 60, 120) < 40          # R: the trace at the top
+    assert lit(110, 190, 108, 120) > 150 and lit(110, 190, 0, 60) < 40     # G and B: at black
+    assert lit(210, 290, 108, 120) > 150 and lit(210, 290, 0, 60) < 40
+
+
+def grade_setting():
+    from pr7ve import settings
+    return settings.get("scope", "")

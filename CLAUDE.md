@@ -315,6 +315,8 @@ writes Python; explain the why.
   keyframed; the affine is added whenever it's on. `edits.GROUPS["dynzoom"]`. Window: `dynzoom_panel.DynZoomPanel`
   in the inspector's video section, `_dynzoom_edit` (ON / ease / SWAP), `_dynzoom_change` (a slider drag after
   `_knob_begin`).
+- **Parade**: `grade.parade` = counts [channel, level, column]; `Scopes` mode "parade" draws three panes (theme.ACCENT,
+  PEACH, ORANGE: the family's stand-ins for R / G / B) with the waveform's 0-1023 lines.
 - **Flat curves**: grade keys `curve_hue_hue` / `_hue_sat` / `_hue_lum` / `_lum_sat` / `_sat_sat` (`grade.FLAT`; y 0.5 =
   no change, `is_flat`; `PERIODIC` hue curves wrap, `flat_table`). `flat_curves` runs after the R / G / B curves in
   `run` (so in the LUT): HSV hue / saturation (`hsv_parts`), Hue vs Hue = `rotate_hue` (HSV turn, then scaled back to

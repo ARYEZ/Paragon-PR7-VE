@@ -431,6 +431,19 @@ def waveform(rgb: np.ndarray, levels: int = 256) -> np.ndarray:
     return out
 
 
+def parade(rgb: np.ndarray, levels: int = 256) -> np.ndarray:
+    """Resolve's RGB Parade: counts [channel, level, column], each of R, G and B spread over `levels` per column
+    (row 0 = black), drawn side by side."""
+    v = np.clip(rgb, 0, 1)
+    h, w = v.shape[:2]
+    cols = np.broadcast_to(np.arange(w), (h, w)).ravel()
+    out = np.zeros((3, levels, w), np.int64)
+    for c in range(3):
+        rows = np.minimum((v[..., c] * (levels - 1) + 0.5).astype(np.int64), levels - 1).ravel()
+        np.add.at(out[c], (rows, cols), 1)
+    return out
+
+
 def histogram(rgb: np.ndarray, bins: int = 256) -> np.ndarray:
     """Counts [channel, bin] for R, G, B."""
     idx = np.minimum((np.clip(rgb, 0, 1) * (bins - 1) + 0.5).astype(np.int64), bins - 1)

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.38.0
+
+Resolve's RGB Parade scope.
+
+- **SCOPES > PARADE** (COLOR page): red, green and blue each drawn as its own waveform, side by side, on Resolve's
+  0-1023 scale, so you can see which channel is clipping or crushed and balance them by eye (a neutral grey stands at
+  the same height in all three). The panes are drawn in the family's red, peach and orange, as the R / G / B curves
+  are. The scope you pick is remembered.
+
 ## 0.37.0
 
 Resolve's Freeze Frame key.
