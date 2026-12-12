@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.70.0
+
+- Edit > Remove Attributes… (as Resolve): pick which settings (zoom, position, cropping, grade, effects, volume, pan
+  ...) go back to their standard values on the chosen clips; their keyframes go too, everything else stays. One Undo
+  step. It uses the Paste Attributes groups, so the two lists always match.
+
 ## 0.69.0
 
 - Timeline > Selection Follows Playhead (as Resolve): while it's on, the clip under the playhead is chosen as you

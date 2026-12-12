@@ -196,6 +196,34 @@ def paste_attributes(p: Project, copied: Copied, clip_ids, groups, stretch: bool
     return changed
 
 
+def remove_attributes(p: Project, clip_ids, groups) -> int:
+    """Resolve's Edit > Remove Attributes: the chosen `groups` go back to their standard values (props and their
+    keyframes removed) on the clips of the group's kind. Returns how many clips changed."""
+    unknown = [g for g in groups if g not in GROUPS]
+    if unknown:
+        raise EditError(f"unknown attributes: {', '.join(unknown)}")
+    changed = 0
+    for t, c in _clips(p, clip_ids):
+        wanted = [g for g in groups if GROUPS[g][1] == t.kind]
+        if not wanted:
+            continue
+        p._writable(t)
+        keys = dict(c.props.get("keys", {}))
+        before = repr(c.props)
+        for g in wanted:
+            _name, _kind, props, params = GROUPS[g]
+            for k in props:
+                c.props.pop(k, None)
+            for param in params:
+                keys.pop(param, None)
+        if keys:
+            c.props["keys"] = keys
+        else:
+            c.props.pop("keys", None)
+        changed += repr(c.props) != before
+    return changed
+
+
 # ---------------------------------------------------------------------- the edit keys (F9 .. F12)
 def source_range(p: Project, media_id: str, playhead: int, marks=(None, None),
                  source=(None, None)) -> tuple[int, int, int]:

@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Remove Attributes: `edits.remove_attributes(p, ids, groups)` (GROUPS' props popped, their `keys` params dropped;
+  returns clips changed); `MainWindow.remove_attributes` -> `_ask("remove_attributes")` = `PasteAttributesDialog(...,
+  remove=True)` (nothing ticked, no keyframe radios). tests/test_remove_attributes.py.
 - Selection Follows Playhead: `MainWindow.follow_playhead` (class default False; setting `follow_playhead`, restored
   after `_load_project`), `set_follow_playhead`, `_shown` -> `_follow_selection` (`edits.clip_under` without a choice;
   acts only when the clip under the playhead changes: `_followed`, so a hand-made choice on that clip stays).

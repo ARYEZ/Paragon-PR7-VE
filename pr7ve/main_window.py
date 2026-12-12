@@ -606,6 +606,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Paste", self.paste, "Ctrl+V", "paste")
         self._act(m, "Paste Insert", lambda: self.paste(insert=True), "Ctrl+Shift+V", "pasteinsert")
         self._act(m, "Paste Attributes…", self.paste_attributes, "Alt+V", "pasteattributes")
+        self._act(m, "Remove Attributes…", self.remove_attributes, None, "removeattributes")
         m.addSeparator()
         self._act(m, "Delete", lambda: self.delete(ripple=False), "Backspace", "delete")
         self._act(m, "Ripple Delete", lambda: self.delete(ripple=True), ["Delete", "Shift+Backspace"], "ripple")
@@ -2152,6 +2153,20 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return
         groups, stretch = answer
         self.edit(lambda p: edits.paste_attributes(p, self.clipboard, ids, groups, stretch), "Paste attributes")
+
+    def remove_attributes(self):
+        """Edit > Remove Attributes: chosen settings of the chosen clips back to their standard values."""
+        ids = self._chosen_clips()
+        if not ids:
+            return self._say("info", "Choose the clips whose attributes to remove first.")
+        kinds = {self.project.find(i)[0].kind for i in ids}
+        n = len(ids)
+        info = {"name": f"{n} clip{'s' if n != 1 else ''} chosen", "video": "video" in kinds, "audio": "audio" in kinds,
+                "remove": True}
+        answer = self._ask("remove_attributes", info)
+        if not answer or not answer[0]:
+            return
+        self.edit(lambda p: edits.remove_attributes(p, ids, answer[0]), "Remove attributes")
 
     EDIT_KEYS = {"insert": (edits.insert, "Insert"), "overwrite": (edits.overwrite, "Overwrite"),
                  "replace": (edits.replace, "Replace"), "top": (edits.place_on_top, "Place on top"),
@@ -4257,9 +4272,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             name = self.project.name + (" - chapters.txt" if youtube else " - markers.csv")
             return QFileDialog.getSaveFileName(self, "Export markers", os.path.join(folder, name),
                                                "Text (*.txt)" if youtube else "CSV (*.csv)")[0]
-        if kind == "paste_attributes":
+        if kind in ("paste_attributes", "remove_attributes"):
             from .paste_dialog import PasteAttributesDialog
-            d = PasteAttributesDialog(self, payload["name"], payload["video"], payload["audio"])
+            d = PasteAttributesDialog(self, payload["name"], payload["video"], payload["audio"],
+                                      remove=payload.get("remove", False))
             return d.values() if d.exec() else None
         if kind == "track_menu":                    # a track head's right-click menu
             from PySide6.QtWidgets import QMenu
