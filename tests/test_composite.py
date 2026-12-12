@@ -101,9 +101,13 @@ def test_crop_scales_with_the_render_size(pics):
     small = mlt.Engine(W // 2, H // 2, (25, 1))
     try:
         p2, c = stack(small, pics, "normal")
+        whole = build.Timeline(small, p2).producer.picture(35).pixel(90, 45)[:3]
         c.props.update(crop_l=160)                          # half the project's width
         pic = build.Timeline(small, p2).producer.picture(35)
-        assert near(pic.pixel(70, 45)[:3], (128, 128, 128)) and near(pic.pixel(90, 45)[:3], (255, 128, 64))
+        # Windows' MLT 7.42 scales the orange to (242, 119, 68) at this size: compare with the uncropped render, so
+        # the test checks where the crop's edge lands, not the engine's colour conversion
+        assert near(pic.pixel(70, 45)[:3], (128, 128, 128)) and near(pic.pixel(90, 45)[:3], whole)
+        assert not near(whole, (128, 128, 128), 40)
     finally:
         small.close()
 
