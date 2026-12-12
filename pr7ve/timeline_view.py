@@ -741,6 +741,8 @@ class TimelineView(QWidget):
         eye = QRectF(head.right() - 48, head.center().y() - 9, 18, 18)
         if self.patch_rect(head).adjusted(-3, -3, 3, 3).contains(pos) and t.kind in ("video", "audio"):
             self.edit(lambda p, tid=t.id: edits.set_patch(p, tid), "Destination track")
+        elif self.auto_rect(head).adjusted(-2, -3, 1, 3).contains(pos) and t.kind in ("video", "audio"):
+            self.edit(lambda p, tid=t.id: edits.set_auto(p, tid), "Auto Track Selector")
         elif lock.adjusted(-3, -3, 3, 3).contains(pos):
             self.edit(lambda p, tid=t.id: setattr(p.track(tid), "locked", not p.track(tid).locked), "Lock track")
         elif eye.adjusted(-3, -3, 3, 3).contains(pos):
@@ -1070,6 +1072,8 @@ class TimelineView(QWidget):
         p.setBrush(QColor(theme.WIDGET))
         p.drawRoundedRect(head, 5, 5)
         self._patch(p, t, self.patch_rect(head))
+        if t.kind in ("video", "audio"):
+            self._auto(p, t, self.auto_rect(head))
         lock = QRectF(head.right() - 24, head.center().y() - 9, 18, 18)
         eye = QRectF(head.right() - 48, head.center().y() - 9, 18, 18)
         on, off = QColor(ORANGE), QColor(theme.TEXT_DIM)
@@ -1092,6 +1096,23 @@ class TimelineView(QWidget):
             if t.hidden:
                 p.setPen(QPen(on, 1.4))
                 p.drawLine(eye.topLeft() + QPointF(2, 2), eye.bottomRight() - QPointF(2, 2))
+
+    @staticmethod
+    def auto_rect(head: QRectF) -> QRectF:
+        """Resolve's Auto Track Selector box, between the track's name and the eye."""
+        return QRectF(head.left() + 43, head.center().y() - 8, 16, 16)
+
+    def _auto(self, p, t, r):
+        """On: an orange box with a filled square in it; off: a dim empty box (this track stays put on ripples)."""
+        on = t.props.get("auto") != "off"
+        colour = QColor(ORANGE) if on else QColor(theme.TEXT_DIM)
+        p.setPen(QPen(colour, 1.3))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r.adjusted(2, 2, -2, -2), 2, 2)
+        if on:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(colour)
+            p.drawRect(r.adjusted(5.5, 5.5, -5.5, -5.5))
 
     @staticmethod
     def patch_rect(head: QRectF) -> QRectF:

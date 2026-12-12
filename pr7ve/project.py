@@ -476,6 +476,16 @@ class Project:
                             x.start += limit
         return limit
 
+    def ripples(self, t: Track) -> bool:
+        """Resolve's Auto Track Selector: an unlocked track with it on (the default) moves with ripple edits, inserts
+        and Delete Gaps, and Select Clips Forward / Backward looks at it; switched off it stays where it is."""
+        return not t.locked and t.props.get("auto") != "off"
+
+    def ripple_ids(self, *extra) -> list[str]:
+        """The tracks that ripple, plus `extra` track ids (the ones being edited: they must make room or close up)."""
+        keep = {x for x in extra if x}
+        return [t.id for t in self.tracks if self.ripples(t) or t.id in keep]
+
     def blade(self, frame: int, track_ids=None) -> list[str]:
         """Split every clip under `frame` (on the given tracks, else all unlocked ones); linked pieces stay linked
         pairwise. Returns the new right-hand clips."""

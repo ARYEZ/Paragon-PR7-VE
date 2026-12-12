@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.57.0
+
+- **Auto Track Selector**, as in Resolve: the small box in each video and audio track head, between the track's name
+  and the eye. On (orange, the default) the track moves with ripple trims, inserts (F9, Ctrl+Shift+V), Replace,
+  Ripple Overwrite and Delete Gaps, Trim Start / End without chosen clips act on it, and Select Clips Forward /
+  Backward (Y / Ctrl+Y) include it. Off (a dim empty box) it stays exactly where it is, so a music bed or a
+  voice-over isn't cut or pushed while you rearrange the picture. The track you're editing into always makes room,
+  whatever its box says, so nothing ever overlaps. A click switches it (one Undo step); it's saved with the project.
+
 ## 0.56.0
 
 - **Noise Reduction, Lens Distortion and Deband** join the EFFECTS library (Resolve's ResolveFX Revival / Warp

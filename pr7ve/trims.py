@@ -60,8 +60,9 @@ def ripple_trim(p, clip_id: str, edge: str, delta: int) -> int:
         limit = _clamp(limit, lo, hi)
     shift = -limit if edge == "in" else limit        # how far everything after moves
     if shift < 0:                                    # moving earlier: nothing may run into what stays
+        own = {t.id for t, _c in group}
         for t in p.tracks:
-            if t.locked:
+            if not (p.ripples(t) or t.id in own):
                 continue
             moving = [c for c in t.clips if c.id not in ids and c.start >= point]
             if not moving or any(c.id in ids for c in t.clips):
@@ -80,8 +81,9 @@ def ripple_trim(p, clip_id: str, edge: str, delta: int) -> int:
             c.src_out += limit
             p.fit_sound(c)
         c.dissolve = min(c.dissolve, c.frames)
+    own = {t.id for t, _c in group}
     for t in p.tracks:
-        if t.locked:
+        if not (p.ripples(t) or t.id in own):
             continue
         for c in t.clips:
             if c.id not in ids and c.start >= point:

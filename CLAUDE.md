@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Auto Track Selector**: `Track.props["auto"] = "off"` (absent = on); `Project.ripples(t)` (unlocked and on) and
+  `ripple_ids(*extra)` (+ the tracks being edited) decide what moves in `trims.ripple_trim` (the group's own tracks
+  always), `edits.make_room(also=)` (insert / paste insert: destinations / targets), replace / ripple overwrite,
+  `gaps` / `delete_gaps`, `trim_to_playhead` without chosen clips and `clips_from` across all tracks. `edits.set_auto`
+  (subtitles refused); timeline `auto_rect` / `_auto` in the head (between name and eye), `_head_click`.
+  Any new ripple-like edit must use `ripple_ids`, not "every unlocked track".
 - **Clean-up effects** (fx.py): "denoise" = `avfilter.bilateral` (spatial; hqdn3d's spatial part hardly changes one
   frame) + `avfilter.hqdn3d` with spatial 0 (temporal), "lens" = `avfilter.lenscorrection` k1 = amount / 100 * 0.3
   (larger pushes the picture out of frame), "deband" = `avfilter.deband`. tests/test_fx_cleanup.py.

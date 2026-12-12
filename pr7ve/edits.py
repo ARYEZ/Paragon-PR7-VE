@@ -81,11 +81,13 @@ def _target(p: Project, kind: str, index: int) -> Track:
     return same[index]
 
 
-def make_room(p: Project, at: int, length: int) -> None:
-    """Insert's first half: cut every unlocked track at `at` and move what starts there or later `length` frames on."""
+def make_room(p: Project, at: int, length: int, also=()) -> None:
+    """Insert's first half: cut every track that ripples (unlocked, Auto Track Selector on) and `also` (the tracks
+    being edited into) at `at` and move what starts there or later `length` frames on."""
     if length <= 0:
         return
-    tracks = [t for t in p.tracks if not t.locked]
+    keep = set(p.ripple_ids(*also))
+    tracks = [t for t in p.tracks if t.id in keep]
     p.blade(at, {t.id for t in tracks})
     for t in tracks:
         for c in t.clips:
@@ -108,7 +110,7 @@ def paste(p: Project, copied: Copied, at: int, insert: bool = False) -> list[str
     for t in targets:
         p._writable(t)
     if insert:
-        make_room(p, at, copied.length)
+        make_room(p, at, copied.length, [t.id for t in targets])
     links: dict[str, str] = {}
     made: list[tuple[Track, Clip]] = []
     for (k, i, off, src), t in zip(copied.items, targets):
@@ -299,7 +301,7 @@ def insert(p: Project, media_id: str, playhead: int, marks=(None, None), source=
     """F9: everything from there on (on every unlocked track) moves later to make room."""
     start, s_in, s_out = source_range(p, media_id, playhead, marks, source)
     v, a = _destinations(p, media_id)
-    make_room(p, start, s_out - s_in + 1)
+    make_room(p, start, s_out - s_in + 1, (v, a))
     return [c.id for c in p.place(media_id, v, a, start, s_in, s_out)]
 
 
@@ -403,7 +405,8 @@ def ripple_overwrite(p: Project, media_id: str, playhead: int, marks=(None, None
         if old is None:
             raise EditError(f"there's no clip on {t.name} at the playhead (or In / Out on the timeline) to replace")
         a, b = old.start, old.end
-    p.delete_range(a, b, [t.id for t in p.tracks if not t.locked])
+    v, au = _destinations(p, media_id)
+    p.delete_range(a, b, p.ripple_ids(v, au))
     return insert(p, media_id, a, (None, None), source)
 
 
@@ -591,8 +594,9 @@ def swap_clips(p: Project, clip_id: str, direction: int) -> None:
 
 
 def gaps(p: Project) -> list[tuple[int, int]]:
-    """The stretches [a, b) before the timeline's last clip where no unlocked track has anything (Delete Gaps)."""
-    tracks = [t for t in p.tracks if not t.locked]
+    """The stretches [a, b) before the timeline's last clip where no rippling track (unlocked, Auto Track Selector
+    on) has anything (Delete Gaps)."""
+    tracks = [t for t in p.tracks if p.ripples(t)]
     spans = sorted((c.start, c.end) for t in tracks for c in t.clips)
     out, at = [], 0
     for a, b in spans:
@@ -608,7 +612,7 @@ def delete_gaps(p: Project) -> int:
     found = gaps(p)
     if not found:
         raise EditError("There are no gaps to delete.")
-    ids = [t.id for t in p.tracks if not t.locked]
+    ids = p.ripple_ids()
     for a, b in reversed(found):                                    # from the end: earlier frames don't move first
         p.delete_range(a, b, ids)
     return sum(b - a for a, b in found)
@@ -625,7 +629,7 @@ def trim_to_playhead(p: Project, frame: int, side: str, ripple: bool, clip_ids=N
     done: set[str] = set()
     count = 0
     while True:
-        todo = [(t, c) for t in p.tracks if not t.locked for c in t.clips
+        todo = [(t, c) for t in p.tracks if not t.locked and (chosen is not None or p.ripples(t)) for c in t.clips
                 if c.start < frame < c.end and c.id not in done and (chosen is None or c.id in chosen)]
         if not todo:
             break
@@ -651,6 +655,8 @@ def clips_from(p: Project, frame: int, forward: bool, track_id: str | None = Non
     out = []
     for t in p.tracks:
         if track_id is not None and t.id != track_id:
+            continue
+        if track_id is None and t.props.get("auto") == "off":       # Auto Track Selector off: left out
             continue
         for c in t.clips:
             if (c.end > frame) if forward else (c.start <= frame):
@@ -783,3 +789,18 @@ def selection_marks(p, ids) -> tuple[int, int]:
     if not clips:
         raise EditError("Choose the clips to mark first.")
     return min(c.start for c in clips), max(c.end for c in clips) - 1
+
+
+# ================================================================ Auto Track Selector
+def set_auto(p: Project, track_id: str, on: bool | None = None) -> bool:
+    """Resolve's Auto Track Selector (the box in the track head): switch it on / off (None = toggle). Returns the new
+    state."""
+    t = p.track(track_id)
+    if t.kind == "subtitle":
+        raise EditError("Subtitle tracks have no Auto Track Selector.")
+    on = (t.props.get("auto") == "off") if on is None else on
+    if on:
+        t.props.pop("auto", None)
+    else:
+        t.props["auto"] = "off"
+    return on
