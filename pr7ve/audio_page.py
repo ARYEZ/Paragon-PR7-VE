@@ -662,6 +662,7 @@ class AudioTimeline(TimelineView):
     edge for a fade. The heads have M / S and meters. Selection, tool, snapping and linking are the EDIT timeline's."""
 
     HEAD = 176
+    VOLUME_LINE = False                      # draws its own line (points, fades) and takes its own drags
 
     def __init__(self, page: "AudioPage", edit, peaks):
         self.page = page

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.78.0
+
+- The volume overlay on sound clips in the EDIT timeline, as in Resolve: a thin line runs through each sound clip at
+  its level (+12 dB at the top of the clip, -48 dB at the foot). Point at it and drag it up or down to change the
+  clip's level without going to the AUDIO page; the new level shows in dB beside it while you drag, and hold Shift
+  for finer steps. A clip with volume points (made on the AUDIO page) shows their line, and a drag moves them all
+  by the same amount. One Undo step per drag. A press anywhere else on the clip still chooses and moves it.
+
 ## 0.77.0
 
 - Audio Scrubbing (Shift+S, Timeline menu), as in Resolve: with it on, every move of the playhead (a click or drag on

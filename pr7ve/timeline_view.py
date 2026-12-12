@@ -37,7 +37,7 @@ from PySide6.QtGui import QFontMetricsF, QColor, QFont, QPainter, QPainterPath, 
 from PySide6.QtWidgets import QWidget
 
 from . import keys as keyframes
-from . import edits, markers, speed, theme, transitions, trims, widgets
+from . import audio, edits, markers, speed, theme, transitions, trims, widgets
 from .project import Clip, EditError, Project, Track
 
 MEDIA_MIME = "application/x-pr7ve-media"
@@ -54,6 +54,8 @@ KEY_ROW, KEY_PAD, KEY_TOP = 26, 6, 18          # the KEYFRAMES lane: its heading
 NAME_H, SPEED_H = 16, 18                       # a clip's name bar, the retime controls' speed bar under it
 FADE_HANDLE = 8                                # a fade handle's square (Resolve's, under the clip's top corners)
 FADE_INSET = EDGE + 5                          # at no fade the handle sits this far in, clear of the trim edge
+VOL_TOP, VOL_BOTTOM = 12.0, -48.0              # a sound clip's volume overlay: +12 dB at the body's top, -48 at its foot
+VOL_GRAB = 4                                   # how near the line (px) a press takes it
 KEY_ROWS = {"video": [("ZOOM", ("zoom",)), ("POSITION", ("x", "y")), ("ROTATION", ("rotation",)),
                       ("OPACITY", ("opacity",))],
             "audio": [("VOLUME", ("volume",)), ("PAN", ("pan",))], "subtitle": []}
@@ -327,6 +329,40 @@ class TimelineView(QWidget):
                         return c, side
         return None
 
+    # ------------------------------------------------------------------ the volume overlay (Resolve's, on sound clips)
+    VOLUME_LINE = True                         # the AUDIO page's timeline draws its own (points, fades)
+
+    def volume_body(self, r: QRectF) -> QRectF | None:
+        """The part of a sound clip the volume line moves in (under the name bar), or None when the lane is too low."""
+        if not self.VOLUME_LINE or r.height() < NAME_H + 14 or r.width() < 3 * EDGE:
+            return None
+        return QRectF(r.left(), r.top() + NAME_H + 3, r.width(), r.height() - NAME_H - 6)
+
+    def volume_y(self, body: QRectF, db: float) -> float:
+        t = (max(VOL_BOTTOM, min(VOL_TOP, db)) - VOL_BOTTOM) / (VOL_TOP - VOL_BOTTOM)
+        return body.top() + body.height() * (1 - t)
+
+    def volume_hit(self, pos: QPointF):
+        """The sound clip whose volume line is under the pointer (clear of its trim edges), else None."""
+        if not self.VOLUME_LINE or self.project is None:
+            return None
+        t, c, part = self.hit(pos)
+        if c is None or part != "body" or t.kind != "audio":
+            return None
+        body = self.volume_body(self.clip_rect(self.lanes().index(t), c))
+        if body is None:
+            return None
+        f = (pos.x() - body.left()) / self.ppf
+        return c if abs(pos.y() - self.volume_y(body, audio.base_db(c, f))) <= VOL_GRAB else None
+
+    def volume_moved(self, d: dict, c: Clip) -> dict:
+        """The clip's volume props after the drag `d` (dB up the line; all the points move together, as on the
+        AUDIO page), clamped to the inspector's -60..+12."""
+        delta = d["delta"]
+        if d["points"]:
+            return {"points": tuple((f, round(max(-60.0, min(12.0, v + delta)), 1)) for f, v in d["points"])}
+        return {"volume": round(max(-60.0, min(12.0, d["volume"] + delta)), 1)}
+
     def trim_hit(self, pos: QPointF) -> dict | None:
         """What Trim Edit mode would do from here (Resolve's): on a cut, ROLL_PX either side of it, both clips roll;
         a little further in, that clip's edge ripples; inside a clip, the name bar slides it and below slips it."""
@@ -517,6 +553,11 @@ class TimelineView(QWidget):
             self._drag = {"kind": "fade", "clip": fc.id, "side": side, "x": pos.x(), "frames": n, "to": n,
                           "moved": False}
             return
+        vc = self.volume_hit(pos) if self.tool == "select" and e.button() == Qt.MouseButton.LeftButton else None
+        if vc is not None:                               # the volume line: drag it up / down for the clip's level
+            self._drag = {"kind": "volume", "clip": vc.id, "y": pos.y(), "delta": 0.0, "moved": False,
+                          "volume": float(vc.get("volume")), "points": tuple(vc.get("points") or ())}
+            return
         t, c, part = self.hit(pos)
         if c is None:
             if not e.modifiers() & Qt.KeyboardModifier.ControlModifier:
@@ -557,6 +598,9 @@ class TimelineView(QWidget):
             if self.tool == "select" and self.project and self.fade_hit(pos) is not None:
                 self.setCursor(Qt.CursorShape.SizeHorCursor)
                 return
+            if self.tool == "select" and self.volume_hit(pos) is not None:
+                self.setCursor(Qt.CursorShape.SizeVerCursor)
+                return
             if self.tool == "trim" and c is not None:
                 mode = (self.trim_hit(pos) or {}).get("mode")
                 self.setCursor({"roll": Qt.CursorShape.SplitHCursor, "ripple": Qt.CursorShape.SizeHorCursor,
@@ -596,6 +640,17 @@ class TimelineView(QWidget):
             return
         if d["kind"] == "trim":
             self._trim_drag(d, pos)
+            return
+        if d["kind"] == "volume":                        # the volume line: dB by how far it's dragged (Shift: finer)
+            t, c = self.project.find(d["clip"])
+            body = self.volume_body(self.clip_rect(self.lanes().index(t), c))
+            per_px = (VOL_TOP - VOL_BOTTOM) / max(1.0, body.height() if body is not None else 40.0)
+            if e.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                per_px /= 10
+            delta = round(-(pos.y() - d["y"]) * per_px, 1)
+            if delta != d["delta"]:
+                d["delta"], d["moved"] = delta, True
+            self.update()
             return
         if d["kind"] == "fade":                          # a fade handle: the fade's new length (the other kept)
             c = self.project.find(d["clip"])[1]
@@ -668,6 +723,14 @@ class TimelineView(QWidget):
                             p.move_key(clip, x, a, b)
                 self.key_sel = (clip, d["label"], b)
                 self.edit(move, "Move keyframe")
+            self.update()
+            return
+        if d["kind"] == "volume":
+            c = self.project.find(d["clip"])[1]
+            props = self.volume_moved(d, c)
+            if d["moved"] and props != {k: c.props.get(k) for k in props}:
+                clip = d["clip"]
+                self.edit(lambda p: p.set_props([clip], **props), "Clip volume")
             self.update()
             return
         if d["kind"] == "fade":
@@ -1279,6 +1342,34 @@ class TimelineView(QWidget):
                     p.setBrush(QColor(theme.ON_DARK))
                     p.drawRect(h)
 
+    def _volume(self, p, t, c, r):
+        """Resolve's volume overlay: a thin line through the sound clip at its level (the points' envelope when it has
+        them); a drag shows the new level in dB beside the pointer."""
+        body = self.volume_body(r)
+        if body is None:
+            return
+        d = self._drag if self._drag and self._drag.get("kind") == "volume" and self._drag["clip"] == c.id else None
+        shown = c
+        if d is not None:
+            shown = Clip(c.id, c.media, c.start, c.src_in, c.src_out, props={**c.props, **self.volume_moved(d, c)})
+        n = max(2, int(r.width() / 3))
+        line = QPainterPath()
+        for k in range(n + 1):
+            f = c.frames * k / n
+            pt = QPointF(r.left() + r.width() * k / n, self.volume_y(body, audio.base_db(shown, f)))
+            line.moveTo(pt) if k == 0 else line.lineTo(pt)
+        hot = d is not None or c.id == self._hover or c.id in self.selected
+        p.setPen(QPen(QColor(theme.ON_DARK if hot else theme.TEXT_DIM), 1.5 if hot else 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(line)
+        if d is not None:
+            db = audio.base_db(shown, 0)
+            p.setFont(font(9, True))
+            p.setPen(QColor(theme.ON_DARK))
+            y = self.volume_y(body, db)
+            p.drawText(QRectF(r.left() + 6, y - 16 if y - 16 > body.top() else y + 2, 90, 14),
+                       Qt.AlignmentFlag.AlignLeft, f"{db:+.1f} dB")
+
     def _flags(self, p, c, r):
         """Resolve's clip flags: small squares in their colours at the right end of the name bar."""
         from . import flags
@@ -1385,6 +1476,8 @@ class TimelineView(QWidget):
         self._flags(p, c, r)
         if not ghost:
             self._fades(p, t, c, r)
+            if t.kind == "audio":
+                self._volume(p, t, c, r)
         if c.id in self.retime_ids:
             self._speed_bar(p, t, c, r)
         p.restore()
