@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, Q
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import clipmarkers, flags, multicam, render_place, scenecuts, subclips, tcentry
+from . import archive, clipmarkers, flags, multicam, render_place, scenecuts, subclips, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -586,6 +586,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Export Timeline…", self.export_timeline, "Ctrl+Shift+O", "exporttimeline")
         self._act(m, "Relink Media…", self.relink_media, None, "relink")
         self._act(m, "Media Management…", self.media_management, None, "mediamanagement")
+        self._act(m, "Export Project Archive…", self.export_archive, None, "exportarchive")
+        self._act(m, "Restore Project Archive…", self.restore_archive, None, "restorearchive")
         self._act(m, "Duplicate Timeline", self.duplicate_timeline, None, "duplicatetimeline")
         self._act(m, "Rename Timeline…", self.rename_timeline, None, "renametimeline")
         self._act(m, "Delete Timeline", self.delete_timeline, None, "deletetimeline")
@@ -1099,8 +1101,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         except (OSError, ValueError, KeyError, TypeError) as e:
             self._say("error", f"PR7-VE can't open {Path(path).name}: {e}")
             return
+        found, luts = archive.relink_beside(p, path)  # a moved project archive: its Media / LUTs folders
+        if found:
+            media_manage.relink(p, found)
+            for m in p.media.values():
+                if subclips.is_subclip(m) and m.parent in found:
+                    m.path = str(found[m.parent])
         missing = [m.name for m in p.files() if not Path(m.path).exists()]
         self._load_project(p, Path(path))
+        if found or luts:
+            self.links_changed = True                 # the new paths are worth a Save
+            self._sync()
         if missing:
             self._say("warning", "These files aren't where the project expects them:\n" + "\n".join(missing))
 
@@ -1368,6 +1379,54 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         verb = "Moved" if a["move"] else "Copied"
         left = len(steps) - len(done)
         self._say("info", f"{verb} {len(done)} files to {a['dest']}." + (f" {left} weren't (stopped)." if left else ""))
+
+    def export_archive(self):
+        """Resolve's Export Project Archive: the project, every file it uses and its LUTs copied into one folder
+        ("<name> Archive") that can go to another drive or PC. The open project stays as it is."""
+        parent = self._ask("archive_folder")
+        if not parent:
+            return
+        name = self.path.stem if self.path else (self.project.name or "Untitled")
+        try:
+            pl = archive.plan(self.project, parent, name)
+        except (EditError, OSError) as e:
+            self._say("warning", str(e))
+            return
+        stop = [False]
+        progress = None
+        if not self.sync:
+            from PySide6.QtWidgets import QApplication, QProgressDialog
+            box = QProgressDialog("Archiving the project…", "CANCEL", 0, 1000, self)
+            box.setWindowTitle("Export Project Archive")
+            box.setMinimumDuration(300)
+
+            def progress(done, total):
+                box.setValue(int(1000 * done / max(1, total)))
+                QApplication.processEvents()
+                stop[0] = box.wasCanceled()
+        try:
+            out = archive.run(self.project, pl, progress, lambda: stop[0])
+        except OSError as e:
+            self._say("error", f"The archive couldn't be written: {e}")
+            return
+        if out is None:
+            self._say("info", "Export Project Archive stopped; nothing was kept.")
+            return
+        n, k = len(pl.media), len(pl.luts)
+        self._say("info", f"Archived the project with {n} file{'s' * (n != 1)}"
+                  + (f" and {k} LUT{'s' * (k != 1)}" if k else "") + f" to {pl.folder}.")
+
+    def restore_archive(self, folder=None):
+        """Resolve's Restore Project Archive: open the project in an archive folder, its media and LUTs read from the
+        folder wherever it is now."""
+        folder = folder or self._ask("archive_open")
+        if not folder:
+            return
+        found = sorted(Path(folder).glob("*" + SUFFIX))
+        if len(found) != 1:
+            self._say("warning", "That folder isn't a PR7-VE project archive (it should hold one .pr7ve project).")
+            return
+        self.open_project(str(found[0]))
 
     def _may_leave(self) -> bool:
         if not self.modified or (len(self.history.undo_stack) == 0 and self.path is None):
@@ -4358,6 +4417,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if path and not interchange.kind_of(path):
                 path += ".edl" if "edl" in chosen.lower() else ".fcpxml"
             return path
+        if kind == "archive_folder":
+            return QFileDialog.getExistingDirectory(self, "Export the project archive into", folder)
+        if kind == "archive_open":
+            return QFileDialog.getExistingDirectory(self, "Choose a project archive folder", folder)
         if kind == "relink_folder":
             return QFileDialog.getExistingDirectory(self, "Find the offline files in", folder)
         if kind == "media_management":

@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Project archive**: `pr7ve/archive.py` (no Qt, no MLT): `plan(p, parent, name)` -> `Plan` (folder "<name>
+  Archive", project file, media Steps into Media/ (used ids + used subclips' files), LUT Steps into LUTs/ (`luts_used`
+  walks clip props, compounds, stack, stills for "lut")); `run` copies with `media_manage.run`, saves a relinked copy,
+  removes the folder when stopped or failing; `relink_beside(p, project_path)` (Media / LUTs next to the project, any
+  path style). Window `export_archive` (`_ask("archive_folder")`), `restore_archive` (`_ask("archive_open")`, one .pr7ve
+  in the folder), `open_project` relinks beside every time. tests/test_archive.py, tests/test_archive_window.py.
 - Stacked timelines: `timeline_tabs.TimelineTabs` (tabs + ✕ `close_keys` + `plus`; `show_tabs` rebuilds only when
   the list changed) above the timeline bar; `MainWindow.open_tabs` (window only, reset in `_load_project`),
   `_sync_tabs` (from `_sync`: deleted timelines dropped, the open one added, names refreshed), `set_stacked` (setting

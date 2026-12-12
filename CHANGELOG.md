@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.85.0
+
+- Export / Restore Project Archive, as Resolve (File menu): the project, every file it uses (inside compound clips,
+  stored timelines and subclips too) and every LUT its grades use are copied into one folder, "<name> Archive"
+  (Media and LUTs folders beside the project). The folder can go to another drive or PC: Restore Project Archive
+  opens it there with everything online. Clashing file names are kept apart, nothing is written over an archive
+  that's already there, files that are offline are listed first, and Cancel keeps nothing. The open project isn't
+  changed.
+- Any project opened next to a Media / LUTs folder finds its missing files there by itself.
+
 ## 0.84.0
 
 - Stacked Timelines, as Resolve (Timeline > Timeline View Options > Stacked Timelines, remembered): a row of tabs over
