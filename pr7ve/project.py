@@ -94,6 +94,7 @@ GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1
          "curve_hue_hue": (), "curve_hue_sat": (), "curve_hue_lum": (), "curve_lum_sat": (), "curve_sat_sat": (),
          "log_shadow": (0.0, 0.0, 0.0), "log_midtone": (0.0, 0.0, 0.0), "log_highlight": (0.0, 0.0, 0.0),
          "log_low": 0.333, "log_high": 0.55,
+         "cst_in": "", "cst_tone": "simple",
          "lut": ""}
 
 

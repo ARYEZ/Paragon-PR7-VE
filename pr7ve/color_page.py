@@ -1097,7 +1097,35 @@ class ColorPage(QWidget):
         self.lut_combo.activated.connect(self._lut_chosen)
         row.addWidget(self.lut_combo, 1)
         v.addLayout(row)
+        row = QHBoxLayout()                              # Resolve's Color Space Transform, on the node
+        lab = QLabel("INPUT")
+        lab.setProperty("role", "dim")
+        lab.setToolTip("Color Space Transform: the camera's log and gamut, turned into Rec.709 / Gamma 2.4")
+        row.addWidget(lab)
+        self.cst_combo = QComboBox()
+        self.cst_combo.addItem("No transform", "")
+        for key, name in grade.CST_INPUTS.items():
+            self.cst_combo.addItem(name, key)
+        self.cst_combo.activated.connect(lambda i: self.set_cst("cst_in", self.cst_combo.itemData(i)))
+        row.addWidget(self.cst_combo, 1)
+        lab = QLabel("TONE")
+        lab.setProperty("role", "dim")
+        row.addWidget(lab)
+        self.tone_combo = QComboBox()
+        for key, name in grade.CST_TONES.items():
+            self.tone_combo.addItem(name.upper(), key)
+        self.tone_combo.activated.connect(lambda i: self.set_cst("cst_tone", self.tone_combo.itemData(i)))
+        row.addWidget(self.tone_combo)
+        v.addLayout(row)
         return f
+
+    def set_cst(self, key: str, value: str):
+        """The node's Color Space Transform input ("" = none) or tone mapping, as one Undo step."""
+        clip = self.current()
+        if clip is None:
+            return
+        index = self.node
+        self._clip_edit(lambda c: nodes.node_props(c, index, **{key: value}), "Color space transform")
 
     def set_scope(self, mode: str):
         for m, b in self.scope_keys.items():
@@ -1167,7 +1195,8 @@ class ColorPage(QWidget):
         self.fill()
 
     def controls_enabled(self, on: bool):
-        for w in (*self.wheels.values(), *self.scrubs.values(), self.curves, self.curve_mode, self.lut_combo, self.reset_key,
+        for w in (*self.wheels.values(), *self.scrubs.values(), self.curves, self.curve_mode, self.lut_combo,
+                  self.cst_combo, self.tone_combo, self.reset_key,
                   self.add_node_key, self.node_strip, self.invert_key, *self.shape_keys.values(),
                   *self.window_scrubs.values(), *self.qual_keys.values(), *self.qual_scrubs.values()):
             w.setEnabled(on)
@@ -1196,6 +1225,9 @@ class ColorPage(QWidget):
             s.set_value(g[k])
         self.curves.set_points(g)
         self._fill_luts(g["lut"])
+        self.cst_combo.setCurrentIndex(max(0, self.cst_combo.findData(g.get("cst_in") or "")))
+        self.tone_combo.setCurrentIndex(max(0, self.tone_combo.findData(g.get("cst_tone") or "simple")))
+        self.tone_combo.setEnabled(self.cst_combo.isEnabled() and bool(g.get("cst_in")))
 
     def _thumb(self, clip):
         base = self.win.analyser.thumbs.get(clip.media)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.45.0
+
+- Color Space Transform, as Resolve's: the COLOR page has an INPUT menu under LUT that turns log footage into Rec.709
+  (Gamma 2.4): Sony S-Log3 / S-Gamut3.Cine, Panasonic V-Log / V-Gamut and ARRI LogC3 / Wide Gamut 3. TONE SIMPLE eases
+  the highlights back into range (mid grey stays put); NONE clips them. It's per node, comes first in the node's
+  grade (so the wheels work on the converted picture), and copies, pastes, saves and undoes with the rest of the grade.
+
 ## 0.44.0
 
 Resolve's Dynamic Trim mode.

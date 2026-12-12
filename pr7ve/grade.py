@@ -339,9 +339,73 @@ def log_wheels(g: dict, v: np.ndarray) -> np.ndarray:
     return v
 
 
+# ----------------------------------------------------------------------------------------- Color Space Transform
+# Resolve's Color Space Transform with a camera's log as the input and Rec.709 / Gamma 2.4 as the output: the log curve
+# decoded to scene light (the makers' published formulas), the camera's gamut turned into Rec.709's (matrices worked
+# out from the published primaries, D65 white), tone mapped, then encoded for a Gamma 2.4 display.
+CST_INPUTS = {          # key: (name, decode, gamut matrix to Rec.709)
+    "slog3": "Sony S-Log3 / S-Gamut3.Cine",
+    "vlog": "Panasonic V-Log / V-Gamut",
+    "logc3": "ARRI LogC3 / Wide Gamut 3",
+}
+CST_TONES = {"simple": "Simple", "none": "None"}
+_GAMUT = {
+    "slog3": np.array([[1.6269, -0.5401, -0.0868], [-0.1785, 1.4179, -0.2394], [-0.0444, -0.1959, 1.2404]]),
+    "vlog": np.array([[1.8066, -0.6957, -0.1109], [-0.1701, 1.3060, -0.1359], [-0.0252, -0.1545, 1.1797]]),
+    "logc3": np.array([[1.6175, -0.5373, -0.0802], [-0.0706, 1.3346, -0.2640], [-0.0211, -0.2270, 1.2481]]),
+}
+TONE_WHITE = 4.0         # scene light that "simple" tone mapping brings to display white (mid grey stays put)
+
+
+def log_to_linear(kind: str, x: np.ndarray) -> np.ndarray:
+    """A log signal (0..1) as scene light, 0.18 = mid grey."""
+    x = np.asarray(x, np.float64)
+    if kind == "slog3":
+        cut = 171.2102946929 / 1023
+        return np.where(x >= cut, 10 ** ((x * 1023 - 420) / 261.5) * 0.19 - 0.01,
+                        (x * 1023 - 95) * 0.01125 / (171.2102946929 - 95))
+    if kind == "vlog":
+        return np.where(x < 0.181, (x - 0.125) / 5.6, 10 ** ((x - 0.598206) / 0.241514) - 0.00873)
+    if kind == "logc3":                       # EI 800
+        a, b, c, d, e, f, cut = 5.555556, 0.052272, 0.247190, 0.385537, 5.367655, 0.092809, 0.010591
+        return np.where(x > e * cut + f, (10 ** ((x - d) / c) - b) / a, (x - f) / e)
+    raise KeyError(kind)
+
+
+def tone_map(lin: np.ndarray, kind: str) -> np.ndarray:
+    """Scene light -> display light 0..1. "simple": an extended Reinhard curve that keeps 0.18 at 0.18 and brings
+    TONE_WHITE to 1, so highlights roll off instead of clipping; "none": clipped."""
+    lin = np.maximum(lin, 0.0)
+    if kind == "none":
+        return np.clip(lin, 0, 1)
+    w2 = TONE_WHITE * TONE_WHITE
+
+    def curve(v):
+        return v * (1 + v / w2) / (1 + v)
+    k = 0.18 / curve(0.18)                     # mid grey kept
+    top = k * curve(TONE_WHITE)
+    s = np.clip(lin, 0, TONE_WHITE)
+    lifted = k * curve(s)
+    # above mid grey the curve is eased so TONE_WHITE lands exactly on 1
+    t = np.clip((s - 0.18) / (TONE_WHITE - 0.18), 0, 1)
+    return np.clip(np.where(s <= 0.18, lifted, lifted + (1 - top) * t * t), 0, 1)
+
+
+def color_space(g: dict, v: np.ndarray) -> np.ndarray:
+    """The node's Color Space Transform (first in `run`): the log input decoded, its gamut turned into Rec.709, tone
+    mapped and encoded for Gamma 2.4. No input chosen: unchanged."""
+    kind = g.get("cst_in") or ""
+    if kind not in _GAMUT:
+        return v
+    lin = log_to_linear(kind, v)
+    lin = lin @ _GAMUT[kind].T
+    disp = tone_map(lin, g.get("cst_tone") or "simple")
+    return (disp ** (1 / 2.4)).astype(np.float32)
+
+
 def before_wheels(g: dict, rgb: np.ndarray) -> np.ndarray:
     """The steps of `run` before lift / gain: offset, temperature / tint, contrast about the pivot."""
-    v = rgb.astype(np.float32) + np.array(g["offset"], np.float32)
+    v = color_space(g, rgb.astype(np.float32)) + np.array(g["offset"], np.float32)
     t = g["temperature"] / TEMP_RANGE * TEMP_STRENGTH
     k = g["tint"] / 100.0 * TINT_STRENGTH
     v = v * np.array([1 + t, 1 - k, 1 - t], np.float32)

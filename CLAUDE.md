@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Color Space Transform**: grade keys `cst_in` ("" = off, `grade.CST_INPUTS`) and `cst_tone` (`CST_TONES` simple /
+  none); `grade.color_space` runs first in `before_wheels`: `log_to_linear` (each maker's published curve), `_GAMUT`
+  (camera gamut -> Rec.709, from the primaries with D65), `tone_map` (extended Reinhard, 0.18 kept, TONE_WHITE -> 1),
+  then ^(1 / 2.4). Window: `ColorPage.cst_combo` / `tone_combo` under LUT -> `set_cst` (`_clip_edit`).
 - **Dynamic Trim**: `MainWindow.dynamic_trim` (W, `toggle_dynamic_trim`); J / K / L go through `jkl(direction)`: with
   the mode on and `trim_sel()` set, the first J / L seeks to `trims.edit_frame` (the playhead for slip / slide) and
   keeps it in `_dyn_from`, K stops and `trim_by(sel, position - _dyn_from)` (one Undo step), then seeks to the new
