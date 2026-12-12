@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.40.0
+
+Resolve's Log wheels on the COLOR page.
+
+- **PRIMARIES / LOG** keys above the wheels. LOG shows three wheels, **SHADOW**, **MIDTONE** and **HIGHLIGHT**, each
+  with its master slider: each one shifts the colour (or, with the slider, the level) of only its own tones, so you can
+  warm the shadows without touching the highlights.
+- **LOW RANGE** and **HIGH RANGE** (33.3 and 55.0 at first, as in Resolve) set where the shadows end and the highlights
+  start; the tones blend softly across each edge, so there's no band where they meet.
+- They're part of the clip's grade like the other wheels: per node, copied and pasted, in stills, in Undo, in the
+  saved project, and in what DELIVER renders.
+
 ## 0.39.0
 
 Resolve's Cinema Viewer and Select Clips at Playhead.

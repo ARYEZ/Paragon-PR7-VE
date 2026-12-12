@@ -173,7 +173,8 @@ class Wheel(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(QColor(theme.TEXT))
         p.setFont(font(12, True))
-        p.drawText(QRectF(0, 0, self.width(), 20), Qt.AlignmentFlag.AlignCenter, self.key.upper())
+        p.drawText(QRectF(0, 0, self.width(), 20), Qt.AlignmentFlag.AlignCenter,
+                   self.key.removeprefix("log_").upper())
         d = self.disc()
         c = d.center()
         rad = d.width() / 2
@@ -996,7 +997,17 @@ class ColorPage(QWidget):
         v = QVBoxLayout(f)
         v.setContentsMargins(14, 10, 14, 10)
         row = QHBoxLayout()
-        row.addWidget(heading("Primaries · wheels"))
+        self.wheel_heading = heading("Primaries · wheels")
+        row.addWidget(self.wheel_heading)
+        self.wheel_tabs = {}
+        for name in ("primaries", "log"):           # Resolve's Primaries Wheels / Log Wheels
+            b = QPushButton(name.upper())
+            b.setObjectName("tab")
+            b.setCheckable(True)
+            b.setChecked(name == "primaries")
+            b.clicked.connect(lambda _c, n=name: self.show_wheels(n))
+            self.wheel_tabs[name] = b
+            row.addWidget(b)
         row.addStretch(1)
         self.scrubs = {
             "temperature": Scrub("temperature", "TEMP", -4000, 4000, 10, lambda x: f"{x:+.0f}"),
@@ -1015,16 +1026,42 @@ class ColorPage(QWidget):
         self.reset_key.clicked.connect(self.reset)
         row.addWidget(self.reset_key)
         v.addLayout(row)
-        wheels = QHBoxLayout()
+        self.wheel_pages = QStackedWidget()
         self.wheels = {}
-        for key in grade.WHEELS:
-            w = Wheel(key)
-            w.begin.connect(self.win._knob_begin)
-            w.change.connect(self.set_value)
-            self.wheels[key] = w
-            wheels.addWidget(w, 1)
-        v.addLayout(wheels, 1)
+        for keys in (grade.PRIMARY_WHEELS, grade.LOG_WHEELS):
+            page = QWidget()
+            box = QVBoxLayout(page)
+            box.setContentsMargins(0, 0, 0, 0)
+            wheels = QHBoxLayout()
+            for key in keys:
+                w = Wheel(key)
+                w.begin.connect(self.win._knob_begin)
+                w.change.connect(self.set_value)
+                self.wheels[key] = w
+                wheels.addWidget(w, 1)
+            box.addLayout(wheels, 1)
+            if keys == grade.LOG_WHEELS:
+                ranges = QHBoxLayout()
+                ranges.addStretch(1)
+                for key, label in (("log_low", "LOW RANGE"), ("log_high", "HIGH RANGE")):
+                    s = Scrub(key, label, 0, 1, 0.001, lambda x: f"{x * 100:.1f}")   # Resolve shows 33.3 / 55.0
+                    s.begin.connect(self.win._knob_begin)
+                    s.change.connect(self.set_value)
+                    self.scrubs[key] = s
+                    ranges.addWidget(s)
+                    ranges.addSpacing(10)
+                ranges.addStretch(1)
+                box.addLayout(ranges)
+            self.wheel_pages.addWidget(page)
+        v.addWidget(self.wheel_pages, 1)
         return f
+
+    def show_wheels(self, name: str):
+        """PRIMARIES (lift / gamma / gain / offset) or LOG (shadow / midtone / highlight with their ranges)."""
+        for n, b in self.wheel_tabs.items():
+            b.setChecked(n == name)
+        self.wheel_pages.setCurrentIndex(0 if name == "primaries" else 1)
+        self.wheel_heading.setText(("Primaries · wheels" if name == "primaries" else "Log · wheels").upper())
 
     def _curves_panel(self):
         f = panel("curves")

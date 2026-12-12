@@ -305,6 +305,7 @@ def run(g: dict, rgb: np.ndarray) -> np.ndarray:
     v = np.maximum(v, 0) ** (1 / np.maximum(np.array(g["gamma"], np.float32), 0.05))
     y = (v * LUMA).sum(axis=-1, keepdims=True)
     v = y + (v - y) * g["saturation"]
+    v = log_wheels(g, v)
     if not is_straight(g["curve_y"]):
         v = _lookup(curve_table(g["curve_y"]), v)
     for c, key in enumerate(("curve_r", "curve_g", "curve_b")):
@@ -314,6 +315,32 @@ def run(g: dict, rgb: np.ndarray) -> np.ndarray:
     if g["lut"]:
         v = np.clip(_user_lut(g["lut"])(v), 0, 1)
     return v.astype(np.float32)
+
+
+def _smooth(edge0: float, edge1: float, x: np.ndarray) -> np.ndarray:
+    t = np.clip((x - edge0) / max(edge1 - edge0, 1e-6), 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def log_weights(y: np.ndarray, low: float, high: float):
+    """(shadow, midtone, highlight) weights of a luma: shadows below LOW RANGE, highlights above HIGH RANGE, each
+    blended over LOG_SOFT either side; the midtones are the rest, so the three always add up to 1."""
+    high = max(high, low)
+    shadow = 1.0 - _smooth(low - LOG_SOFT, low + LOG_SOFT, y)
+    highlight = _smooth(high - LOG_SOFT, high + LOG_SOFT, y) * (1.0 - shadow)
+    return shadow, 1.0 - shadow - highlight, highlight
+
+
+def log_wheels(g: dict, v: np.ndarray) -> np.ndarray:
+    """Resolve's Log wheels: each wheel's RGB offset added only where its tonal range is, by the luma there."""
+    offs = [np.array(g[k], np.float32) for k in LOG_WHEELS]
+    if not any(o.any() for o in offs):
+        return v
+    y = (np.clip(v, 0, 1) * LUMA).sum(axis=-1, keepdims=True)
+    ws = log_weights(y, g["log_low"], g["log_high"])
+    for w, o in zip(ws, offs):
+        v = v + w * o
+    return v
 
 
 def table(g: dict, size: int = SIZE) -> np.ndarray:
@@ -379,7 +406,14 @@ WHEELS = {   # key: (neutral, chroma at the rim, master range low..high)
     "gamma": (1.0, 0.25, (0.5, 1.5)),
     "gain": (1.0, 0.25, (0.0, 2.0)),
     "offset": (0.0, 0.25, (-0.5, 0.5)),
+    # the Log wheels: offsets limited to a tonal range (Resolve's Shadow / Midtone / Highlight)
+    "log_shadow": (0.0, 0.25, (-0.5, 0.5)),
+    "log_midtone": (0.0, 0.25, (-0.5, 0.5)),
+    "log_highlight": (0.0, 0.25, (-0.5, 0.5)),
 }
+PRIMARY_WHEELS = ("lift", "gamma", "gain", "offset")
+LOG_WHEELS = ("log_shadow", "log_midtone", "log_highlight")
+LOG_SOFT = 0.1          # how far either side of LOW / HIGH RANGE the tonal ranges blend
 _E_R = np.array([2.0, -1.0, -1.0]) / np.sqrt(6.0)
 _E_MG = np.array([1.0, -2.0, 1.0]) / np.sqrt(6.0)
 _E_PERP = (_E_MG - 0.5 * _E_R) / (np.sqrt(3.0) / 2)

@@ -92,6 +92,8 @@ GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1
          "contrast": 1.0, "pivot": 0.435, "saturation": 1.0, "temperature": 0.0, "tint": 0.0,
          "curve_y": (), "curve_r": (), "curve_g": (), "curve_b": (),
          "curve_hue_hue": (), "curve_hue_sat": (), "curve_hue_lum": (), "curve_lum_sat": (), "curve_sat_sat": (),
+         "log_shadow": (0.0, 0.0, 0.0), "log_midtone": (0.0, 0.0, 0.0), "log_highlight": (0.0, 0.0, 0.0),
+         "log_low": 0.333, "log_high": 0.55,
          "lut": ""}
 
 
@@ -852,7 +854,7 @@ def track_from(t: dict) -> Track:
     for c in t["clips"]:
         c = copy.deepcopy(c)
         props = c.pop("props", {})
-        for k in ("lift", "gamma", "gain", "offset"):
+        for k in ("lift", "gamma", "gain", "offset", "log_shadow", "log_midtone", "log_highlight"):
             if k in props:
                 props[k] = tuple(props[k])
         for k in ("points", "curve_y", "curve_r", "curve_g", "curve_b", "curve_hue_hue", "curve_hue_sat",

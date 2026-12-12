@@ -315,6 +315,11 @@ writes Python; explain the why.
   keyframed; the affine is added whenever it's on. `edits.GROUPS["dynzoom"]`. Window: `dynzoom_panel.DynZoomPanel`
   in the inspector's video section, `_dynzoom_edit` (ON / ease / SWAP), `_dynzoom_change` (a slider drag after
   `_knob_begin`).
+- **Log wheels**: grade keys `log_shadow` / `log_midtone` / `log_highlight` (RGB offsets, in `grade.WHEELS`;
+  `LOG_WHEELS` / `PRIMARY_WHEELS`) and `log_low` / `log_high`; `log_wheels` runs in `run` after saturation:
+  `log_weights` (shadow below LOW, highlight above HIGH, each smoothstepped over LOG_SOFT, midtone the rest; they add
+  up to 1). Window: `ColorPage.wheel_tabs` / `wheel_pages` / `show_wheels("primaries" | "log")`; the range scrubs sit
+  in `scrubs` (so `fill` and `controls_enabled` know them).
 - **Cinema Viewer**: `pr7ve/cinema.py` `CinemaViewer` (frameless full screen, its own `Viewer` with `safe` off) holds
   the window's actions (WindowShortcut fires in any window holding them; Esc actions left out, its own Esc closes).
   `MainWindow.cinema` (None when shut), `toggle_cinema` (P / Ctrl+F), `_shown` feeds it, `_cinema_resized` sets the
