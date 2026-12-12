@@ -266,9 +266,9 @@ writes Python; explain the why.
   `_ask("timeline_import" / "timeline_export")`. build.py: a missing file = a black `colour` stand-in (key "offline",
   a problem), so a project with offline media always builds.
 - **Composite modes / Cropping**: `project.COMPOSITE` ({"composite": "normal"}), `COMPOSITE_MODES` (cairoblend's
-  names -> Resolve's); crop_l / r / t / b in TRANSFORM (project pixels). build.py `crop_filters`: avfilter.drawbox
-  strips sized as **fractions of iw / ih** (MLT hands filters the clip at its own size, not the project's), before the
-  affine; `composite(tractor, track, index)`: a track with no blended clip keeps one always-active affine, else
+  names -> Resolve's); crop_l / r / t / b in TRANSFORM (project pixels). build.py `crop_filters`: MLT's `shape`
+  filter with `nodes.crop_window` drawn at the project's size (`map_file(long=0)`), stretched over the clip at whatever
+  size MLT hands it, before the affine (FFmpeg 9.1's drawbox painted video crops black on Windows); `composite(tractor, track, index)`: a track with no blended clip keeps one always-active affine, else
   affine transitions with in / out over the normal stretches and `frei0r.cairoblend` ("1" = mode) per blended clip
   (alpha-aware). frei0r: Linux apt `frei0r-plugins`; Windows MSYS2 `frei0r-plugins`, only cairoblend staged into
   engine/lib/frei0r-1. **Windows' MLT ignores FREI0R_PATH** (only MLT_APPDIR\lib\frei0r-1, MLT_APPDIR = the running

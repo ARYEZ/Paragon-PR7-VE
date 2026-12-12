@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from . import audio, fx, grade, keys, mlt, speed, transitions
+from . import audio, fx, grade, keys, mlt, nodes, speed, transitions
 from .project import COMPOSITE_MODES, MAIN, MIX, SOUND, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
@@ -338,20 +338,19 @@ class Timeline:
         return out
 
     def crop_filters(self, t: dict) -> list:
-        """Resolve's Cropping: each edge's strip made see-through with FFmpeg's drawbox, before the transform, so
-        what's under the clip shows there and the crop moves and scales with the picture. The strips are fractions of
-        the frame the filter gets (`iw` / `ih`): MLT hands it the clip at its own size, not the project's."""
+        """Resolve's Cropping: the cropped edges made see-through before the transform, so what's under the clip shows
+        there and the crop moves and scales with the picture. MLT's `shape` filter multiplies the clip's alpha by a
+        rectangle map (nodes.crop_window, drawn at the project's size: edges on whole pixels) stretched over the clip
+        at whatever size MLT hands it. FFmpeg's drawbox did this before 0.30.0, but on Windows' engine (FFmpeg 9.1) it
+        runs a video in a format with no alpha and painted the strips black."""
         pw, ph = float(self.project.width or 1), float(self.project.height or 1)
         fl, fr = min(1.0, t["crop_l"] / pw), min(1.0, t["crop_r"] / pw)
         ft, fb = min(1.0, t["crop_t"] / ph), min(1.0, t["crop_b"] / ph)
-        out = []
-        for x, y, w, h, on in (("0", "0", f"iw*{fl:.6f}", "ih", fl), (f"iw*{1 - fr:.6f}", "0", f"iw*{fr:.6f}", "ih", fr),
-                               ("0", "0", "iw", f"ih*{ft:.6f}", ft), ("0", f"ih*{1 - fb:.6f}", "iw", f"ih*{fb:.6f}", fb)):
-            if on > 0:
-                out.append(self.engine.filter("avfilter.drawbox", **{
-                    "av.x": x, "av.y": y, "av.w": w, "av.h": h, "av.color": "black@0", "av.t": "fill",
-                    "av.replace": "1"}))
-        return out
+        if fl <= 0 and fr <= 0 and ft <= 0 and fb <= 0:
+            return []
+        path = nodes.map_file(nodes.crop_window(fl, fr, ft, fb), int(pw), int(ph), long=0)
+        return [self.engine.filter("shape", **{k.split(".", 1)[1]: v for k, v in nodes.SHAPE.items()},
+                                   resource=path)]
 
     def composite(self, tractor, track, index: int) -> None:
         """Track `index` composited onto the result below: the affine transition (a clip's own alpha honoured), and
@@ -436,13 +435,7 @@ class Timeline:
                 # (Shotcut's Opacity filter is the same thing)
                 out.append(eng.filter("brightness", level=1, alpha=f"{t['opacity'] / 100:g}"))
             if clip.id not in self.ungraded:
-                try:
-                    lut = grade.lut_file(grade.of(clip))      # the whole grade as one 3D LUT (grade.py)
-                except grade.CubeError as e:
-                    self.problems.append(str(e))              # a LUT file gone or unreadable: the clip plays ungraded
-                    lut = None
-                if lut:
-                    out.append(eng.filter("avfilter.lut3d", **{"av.file": lut, "av.interp": "tetrahedral"}))
+                out += self.grade_filters(clip)
         else:
             level = audio.clip_level(clip, head)          # volume, fades, points
             if level is not None:
@@ -454,6 +447,29 @@ class Timeline:
                 out += self.pan_filters(clip, head)
             elif pan != SOUND["pan"]:
                 out.append(eng.filter("panner", channel=-1, start=f"{(pan + 1) / 2:g}"))
+        return out
+
+    def grade_filters(self, clip) -> list:
+        """The clip's COLOR nodes (nodes.py): each node's grade as one 3D LUT (grade.py), and a node with a power window
+        limited to it: mask_start runs `shape` with the window's map (its luma becomes the alpha), the LUT changes the
+        picture, and mask_apply lays the changed picture over the snapshot through that alpha (`affine`)."""
+        eng = self.engine
+        out = []
+        for n in (nodes.active(clip) if not nodes.simple(clip) else [{"grade": grade.of(clip), "window": None}]):
+            try:
+                lut = grade.lut_file(n["grade"])
+            except grade.CubeError as e:
+                self.problems.append(str(e))              # a LUT file gone or unreadable: that node plays ungraded
+                continue
+            if not lut:
+                continue
+            if n["window"] is None:
+                out.append(eng.filter("avfilter.lut3d", **{"av.file": lut, "av.interp": "tetrahedral"}))
+                continue
+            path = nodes.map_file(n["window"], eng.width, eng.height)
+            out.append(eng.filter("mask_start", filter="shape", **{"filter.resource": path, **nodes.SHAPE}))
+            out.append(eng.filter("avfilter.lut3d", **{"av.file": lut, "av.interp": "tetrahedral"}))
+            out.append(eng.filter("mask_apply", transition="affine"))
         return out
 
     def pan_filters(self, clip, head: int = 0) -> list:

@@ -15,6 +15,10 @@ Resolve's multicam editing.
 - Double-click a multicam clip to open its cameras as tracks and adjust them; **Timeline > Flatten Multicam Clip**
   turns the chosen parts into plain clips of the camera files they show.
 - Speed changes are refused on a multicam clip (as on a compound clip).
+- 0.30.0 (adjustment clips) didn't publish: on Windows, cropping a video clip turned the cropped edges black instead
+  of showing the track below. FFmpeg 9.1's drawbox (Windows' engine) handles a video in a format with no see-through
+  part. Cropping now uses MLT's own `shape` filter with a rectangle drawn at the project's size, the same on every
+  engine. So this release also brings 0.30.0's adjustment clips and its Windows fixes.
 
 ## 0.30.0
 
