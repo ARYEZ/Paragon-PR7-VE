@@ -656,3 +656,51 @@ def clips_from(p: Project, frame: int, forward: bool, track_id: str | None = Non
             if (c.end > frame) if forward else (c.start <= frame):
                 out.append(c.id)
     return sorted(out)
+
+
+# ================================================================ Auto Align Clips (based on waveform)
+def align_groups(p: Project, ids) -> list[list[str]]:
+    """The chosen clips as groups that move together: each clip with what's linked to it. The first group is the one
+    that stays put (Resolve's reference): the one with a picture, else the earliest."""
+    groups, seen = [], set()
+    for i in sorted(ids, key=lambda i: (p.find(i)[1].start, i)):
+        if i in seen:
+            continue
+        g = p.linked([i])
+        seen.update(g)
+        groups.append(g)
+    groups.sort(key=lambda g: (not any(p.find(i)[0].kind == "video" for i in g), min(p.find(i)[1].start for i in g)))
+    return groups
+
+
+def sound_clip(p: Project, group) -> Clip:
+    """The clip whose sound a group is aligned by: its audio clip, else its first clip."""
+    found = [p.find(i) for i in group]
+    return next((c for t, c in found if t.kind == "audio"), found[0][1])
+
+
+def auto_align(p: Project, ids, envelopes: dict, most: int | None = None) -> dict[str, int]:
+    """Resolve's Clip > Auto Align Clips > Based on Waveform: slide every chosen group (a clip and what's linked to
+    it) so its sound lines up with the reference group's. `envelopes` = {media id: loudness per media frame}.
+    Returns {group's sound clip id: frames moved}. Where a group lands is overwritten, as a drag would."""
+    from .multicam import offsets_by_sound
+    groups = align_groups(p, ids)
+    if len(groups) < 2:
+        raise EditError("choose at least two clips that aren't linked to each other")
+    clips = [sound_clip(p, g) for g in groups]
+    for c in clips:
+        m = p.media[c.media]
+        if m.kind != "file" or not m.audio or not envelopes.get(c.media):
+            raise EditError(f"{p.media[c.media].name} has no sound to align by")
+        if c.props.get("retime"):
+            raise EditError(f"{p.media[c.media].name} has a speed change: align it before retiming")
+    ref = clips[0]
+    moved = {}
+    for g, c in zip(groups[1:], clips[1:]):
+        lag = offsets_by_sound([envelopes[ref.media], envelopes[c.media]], most)[1]
+        # the moving media's frame b sounds like the reference media's frame b + lag
+        delta = (ref.start - ref.src_in + lag + c.src_in) - c.start
+        if delta:
+            p.move(g, delta)
+        moved[c.id] = delta
+    return moved

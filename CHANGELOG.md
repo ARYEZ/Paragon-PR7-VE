@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.46.0
+
+- Auto Align Clips (Based on Waveform), as Resolve's, in the Timeline menu: choose a camera clip and the sound recorded
+  separately with it (or several), and the sound slides until its waveform lines up with the camera's (a clap, a word).
+  The clip with a picture stays put; whatever is linked to a moving clip moves with it. One Undo step. Refused, with
+  the reason, for clips without sound, a speed change, or fewer than two separate clips.
+
 ## 0.45.0
 
 - Color Space Transform, as Resolve's: the COLOR page has an INPUT menu under LUT that turns log footage into Rec.709

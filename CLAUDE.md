@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **Auto Align Clips**: `edits.auto_align(p, ids, envelopes)` (envelopes = {media id: peak per media frame}, the
+  pool's `analyser.peaks` or `build.envelope`): `align_groups` (each chosen clip + its linked ones; the reference first =
+  a group with a picture, else the earliest), `sound_clip` (the group's audio clip), lag from `multicam.offsets_by_sound`,
+  new start = ref.start - ref.src_in + lag + src_in, `Project.move` (overwrites). Refuses retimed clips. Window
+  `auto_align` (Timeline menu, no key, as Resolve).
 - **Color Space Transform**: grade keys `cst_in` ("" = off, `grade.CST_INPUTS`) and `cst_tone` (`CST_TONES` simple /
   none); `grade.color_space` runs first in `before_wheels`: `log_to_linear` (each maker's published curve), `_GAMUT`
   (camera gamut -> Rec.709, from the primaries with D65), `tone_map` (extended Reinhard, 0.18 kept, TONE_WHITE -> 1),

@@ -627,6 +627,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Linked Selection", lambda: self.set_linked(self.acts["link"].isChecked()), "Ctrl+Shift+L",
                   "link", True)
         self._act(m, "Link Clips", self.link_clips, "Ctrl+Alt+L", "linkclips")
+        self._act(m, "Auto Align Clips (Based on Waveform)", self.auto_align, None, "autoalign")
         self._act(m, "Enable / Disable Clip", self.toggle_enabled, "D", "enableclip")
         colors = m.addMenu("Clip Color")
         for name in edits.CLIP_COLORS:
@@ -1320,6 +1321,29 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not ids:
             return self._say("info", "Choose the clips to link or unlink first.")
         self.edit(lambda p: edits.link_clips(p, ids), "Link clips")
+
+    def auto_align(self):
+        """Resolve's Clip > Auto Align Clips > Based on Waveform: the chosen clips (each with what's linked to it)
+        slide until their sound matches the reference's (the one with a picture, else the earliest)."""
+        ids = self._chosen_clips()
+        if len(ids) < 2:
+            return self._say("info", "Choose the clips to align first: a camera clip and the sound recorded with it.")
+        p = self.project
+        wanted = {p.find(i)[1].media for i in ids}
+        self.player.stop()
+        envs = {}
+        try:
+            for mid in wanted:
+                m = p.media[mid]
+                if m.kind == "file" and m.audio:
+                    envs[mid] = self.analyser.peaks.get(mid) or build.envelope(self.engine, m.path)
+        except OSError as e:
+            return self._say("warning", f"PR7-VE couldn't read the sound to align by: {e}")
+        moved = {}
+        if self.edit(lambda q: moved.update(edits.auto_align(q, ids, envs)), "Auto align clips"):
+            n = sum(1 for d in moved.values() if d)
+            self._say("info", "The clips already line up." if not n else
+                      f"Aligned {n} clip{'s' if n > 1 else ''} to the reference's sound.")
 
     def clip_color(self, color):
         ids = self._chosen_clips()

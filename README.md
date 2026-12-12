@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **AUTO ALIGN CLIPS**: line a separately recorded sound up with the camera by its waveform.
 - **COLOR SPACE TRANSFORM**: the COLOR page's INPUT menu turns S-Log3, V-Log or LogC3 footage into Rec.709, with simple tone mapping.
 - **DYNAMIC TRIM** (W): with an edit point chosen, J / L play from it and K trims by what was played.
 - **SHOT MATCH** (COLOR page, Color menu): the chosen clips' black and white points matched to the clip under the playhead.
