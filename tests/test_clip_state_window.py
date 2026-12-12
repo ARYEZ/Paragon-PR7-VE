@@ -129,3 +129,28 @@ def test_swap_keys_and_delete_gaps(win):
     assert [c.start for c in win.project.track("v1").clips] == [0, 100]
     win.acts["undo"].trigger()
     assert [c.start for c in win.project.track("v1").clips] == [0, 120]
+
+
+def test_trim_to_playhead_and_select_forward_keys(qapp, win):
+    win.append_media("m1")                                    # bands 0..99
+    win.append_media("m2")                                    # red 100..159
+    win.tl.selected = set()
+    win.seek(20)
+    key(win, "Ctrl+Shift+[")                                  # ripple trim start
+    assert [(c.media, c.start, c.src_in) for c in win.project.track("v1").clips] == [("m1", 0, 20), ("m2", 80, 0)]
+    win.seek(90)
+    key(win, "Shift+]")                                       # trim red's end, a gap after
+    assert [(c.start, c.end) for c in win.project.track("v1").clips] == [(0, 80), (80, 90)]
+    win.seek(85)
+    key(win, "Y")                                             # forward from the playhead: red and its sound
+    red = win.project.track("v1").clips[1]
+    assert win.tl.selected == set(win.project.linked([red.id]))
+    key(win, "Ctrl+Y")                                        # backward: everything (red is under the playhead)
+    assert len(win.tl.selected) == 4
+    win.tl.selected = {red.id}
+    key(win, "Alt+Y")                                         # forward on red's track only
+    assert win.tl.selected == {red.id}
+    win.acts["undo"].trigger()
+    win.acts["undo"].trigger()
+    assert [(c.start, c.end) for c in win.project.track("v1").clips] == [(0, 100), (100, 160)]
+    assert win.acts["redo"].shortcut().toString() == "Ctrl+Shift+Z"

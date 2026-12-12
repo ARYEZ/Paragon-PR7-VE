@@ -377,3 +377,32 @@ def test_delete_gaps_closes_what_no_track_uses(proj):
     assert layout(proj, "audio") == [[("m1", 0, 0, 20), ("m2", 25, 0, 10)]]   # the sound moved alike
     with pytest.raises(EditError, match="no gaps"):
         edits.delete_gaps(proj)
+
+
+def test_trim_start_and_end_to_the_playhead(eng, proj):
+    proj.place("m1", "v1", "a1", 0, 0, 49)                    # bands 0..49
+    proj.place("m2", "v1", "a1", 50, 0, 29)                   # red 50..79
+    lift = Project.from_dict(proj.to_dict())
+    edits.trim_to_playhead(lift, 20, "start", ripple=False)   # Shift+[: a gap before, the rest stays put
+    assert layout(lift) == [[("m1", 20, 20, 30), ("m2", 50, 0, 30)]]
+    assert layout(lift, "audio") == [[("m1", 20, 20, 30), ("m2", 50, 0, 30)]]
+    edits.trim_to_playhead(proj, 20, "start", ripple=True)    # Ctrl+Shift+[: the clip keeps its start, all moves up
+    assert layout(proj) == [[("m1", 0, 20, 30), ("m2", 30, 0, 30)]]
+    assert layout(proj, "audio") == [[("m1", 0, 20, 30), ("m2", 30, 0, 30)]]
+    assert close_to(frame(eng, proj, 0), band(20)) and close_to(frame(eng, proj, 30), RED)
+    edits.trim_to_playhead(proj, 40, "end", ripple=True)      # Ctrl+Shift+]: red's tail after 40 goes
+    assert layout(proj) == [[("m1", 0, 20, 30), ("m2", 30, 0, 10)]]
+    edits.trim_to_playhead(proj, 10, "end", ripple=False)     # Shift+]: a gap after
+    assert layout(proj) == [[("m1", 0, 20, 10), ("m2", 30, 0, 10)]]
+    with pytest.raises(EditError, match="no clip under the playhead"):
+        edits.trim_to_playhead(proj, 30, "start", ripple=False)          # on a clip's first frame
+
+
+def test_select_clips_forward_and_backward(proj):
+    a = proj.place("m1", "v1", "a1", 0, 0, 29)
+    b = proj.place("m2", "v1", "a1", 30, 0, 29)
+    c = proj.place("m3", "v1", None, 60, 0, 9)
+    assert edits.clips_from(proj, 40, True) == sorted([b[0].id, b[1].id, c[0].id])
+    assert edits.clips_from(proj, 40, False) == sorted([a[0].id, a[1].id, b[0].id, b[1].id])
+    assert edits.clips_from(proj, 40, True, "a1") == [b[1].id]
+    assert edits.clips_from(proj, 29, False, "v1") == [a[0].id]

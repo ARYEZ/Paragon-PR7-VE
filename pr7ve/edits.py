@@ -598,3 +598,47 @@ def delete_gaps(p: Project) -> int:
     for a, b in reversed(found):                                    # from the end: earlier frames don't move first
         p.delete_range(a, b, ids)
     return sum(b - a for a, b in found)
+
+
+# ================================================================ Trim Start / End to the playhead, Select Clips Forward
+def trim_to_playhead(p: Project, frame: int, side: str, ripple: bool, clip_ids=None) -> int:
+    """Resolve's Trim Start (Shift+[) / Trim End (Shift+]) and their ripple forms (Ctrl+Shift+[ / ]): the clips under
+    the playhead (the chosen ones, else those on every unlocked track) lose the part before ("start") or after
+    ("end") the playhead. Ripple keeps the clip's start and moves everything after it on every unlocked track, so
+    nothing goes out of sync; otherwise a gap is left. Linked clips trim alike. Returns how many were trimmed."""
+    from . import trims
+    chosen = set(clip_ids) if clip_ids else None
+    done: set[str] = set()
+    count = 0
+    while True:
+        todo = [(t, c) for t in p.tracks if not t.locked for c in t.clips
+                if c.start < frame < c.end and c.id not in done and (chosen is None or c.id in chosen)]
+        if not todo:
+            break
+        t, c = todo[0]
+        group = p.linked([c.id])
+        done.update(group)
+        if side == "start":
+            delta = frame - c.start
+            moved = trims.ripple_trim(p, c.id, "in", delta) if ripple else p.trim(c.id, "in", delta)
+        else:
+            delta = frame - c.end
+            moved = trims.ripple_trim(p, c.id, "out", delta) if ripple else p.trim(c.id, "out", delta)
+        count += bool(moved)
+    if not count:
+        raise EditError("There's no clip under the playhead to trim (the playhead must be inside a clip, not on "
+                        "its first frame).")
+    return count
+
+
+def clips_from(p: Project, frame: int, forward: bool, track_id: str | None = None) -> list[str]:
+    """Resolve's Select Clips Forward (Y) / Backward (Ctrl+Y), on every track or one (Alt+Y / Ctrl+Alt+Y): the clips
+    from the playhead on (a clip under it included), or up to it."""
+    out = []
+    for t in p.tracks:
+        if track_id is not None and t.id != track_id:
+            continue
+        for c in t.clips:
+            if (c.end > frame) if forward else (c.start <= frame):
+                out.append(c.id)
+    return sorted(out)

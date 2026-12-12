@@ -223,6 +223,10 @@ writes Python; explain the why.
 - `edits.swap_clips(p, id, ±1)`: the neighbour on the track (a gap stays put), each side's linked clips move by
   its delta, refused on any landing; `gaps` / `delete_gaps` = stretches empty on every unlocked track (sync-safe),
   closed from the end with `delete_range`. Window `swap_clip` (the picture leads), `delete_gaps`.
+- `edits.trim_to_playhead(p, frame, side, ripple, ids)`: clips strictly under the playhead, one linked group at a
+  time, `trims.ripple_trim` (every unlocked track moves) or `Project.trim` (a gap); `clips_from` (Y / Ctrl+Y / Alt+Y /
+  Ctrl+Alt+Y). Redo is Ctrl+Shift+Z only (Ctrl+Y = Select Clips Backward). Window `_tl_frame` = the timeline's
+  playhead even while the source shows.
 - `pr7ve/main_window.py`: Resolve's page keys (Shift+4 EDIT, Shift+6 COLOR, Shift+7 AUDIO, Shift+8 DELIVER) over a QStackedWidget; the one viewer panel
   moves between pages. Every question through `_ask(kind)` (tests: `answers`; `_say` / `said`); `sync` inline in tests.
 - `pr7ve/app.py`: one window per user (QLocalSocket hand-off, PR7-R's Windows fix); command-line modes never let an

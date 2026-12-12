@@ -494,7 +494,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Exit", self.close, "Alt+F4")
         m = mb.addMenu("&Edit")
         self._act(m, "Undo", self.undo, "Ctrl+Z", "undo")
-        self._act(m, "Redo", self.redo, ["Ctrl+Shift+Z", "Ctrl+Y"], "redo")
+        self._act(m, "Redo", self.redo, "Ctrl+Shift+Z", "redo")       # Ctrl+Y is Select Clips Backward (Resolve)
         m.addSeparator()
         # one set of keys: on the COLOR page Ctrl+C / Ctrl+V copy and paste the grade (Resolve's)
         self._act(m, "Cut", lambda: self.cut(ripple=False), "Ctrl+X", "cut")
@@ -507,6 +507,21 @@ class MainWindow(QMainWindow):
         self._act(m, "Delete", lambda: self.delete(ripple=False), "Backspace", "delete")
         self._act(m, "Ripple Delete", lambda: self.delete(ripple=True), ["Delete", "Shift+Backspace"], "ripple")
         self._act(m, "Delete Gaps", self.delete_gaps, None, "deletegaps")
+        m.addSeparator()
+        # Resolve's Trim Start / End to the playhead (Qt may report Shift+[ as {), and their ripple forms
+        self._act(m, "Trim Start", lambda: self.trim_to_playhead("start", False), ["Shift+[", "{"], "trimstart")
+        self._act(m, "Trim End", lambda: self.trim_to_playhead("end", False), ["Shift+]", "}"], "trimend")
+        self._act(m, "Ripple Trim Start", lambda: self.trim_to_playhead("start", True), ["Ctrl+Shift+[", "Ctrl+{"],
+                  "rippletrimstart")
+        self._act(m, "Ripple Trim End", lambda: self.trim_to_playhead("end", True), ["Ctrl+Shift+]", "Ctrl+}"],
+                  "rippletrimend")
+        m.addSeparator()
+        self._act(m, "Select Clips Forward", lambda: self.select_from(True, False), "Y", "selectforward")
+        self._act(m, "Select Clips Backward", lambda: self.select_from(False, False), "Ctrl+Y", "selectbackward")
+        self._act(m, "Select Clips Forward on This Track", lambda: self.select_from(True, True), "Alt+Y",
+                  "selectforwardtrack")
+        self._act(m, "Select Clips Backward on This Track", lambda: self.select_from(False, True), "Ctrl+Alt+Y",
+                  "selectbackwardtrack")
         m.addSeparator()
         self._act(m, "Select All", self.select_all, "Ctrl+A", "selectall")
         self._act(m, "Deselect All", self.deselect, "Ctrl+Shift+A", "deselect")
@@ -969,6 +984,33 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     def delete_gaps(self):
         if self.edit(lambda p: edits.delete_gaps(p), "Delete gaps"):
             self.shown_tl().update()
+
+    def _tl_frame(self) -> int:
+        """The timeline's playhead, also while the source viewer shows."""
+        return self._tl_pos if self.viewing == "source" else self.player.position
+
+    def trim_to_playhead(self, side: str, ripple: bool):
+        at, ids = self._tl_frame(), self._chosen_clips() or None
+        self.edit(lambda p: edits.trim_to_playhead(p, at, side, ripple, ids),
+                  ("Ripple trim " if ripple else "Trim ") + side)
+
+    def select_from(self, forward: bool, this_track: bool):
+        """Y / Ctrl+Y / Alt+Y / Ctrl+Alt+Y: choose the clips from the playhead on, or up to it. "This track" is the
+        chosen clip's track, else the video destination."""
+        track = None
+        if this_track:
+            chosen = self._chosen_clips()
+            if chosen:
+                track = self.project.find(chosen[0])[0].id
+            else:
+                dest = edits.destination(self.project, "video")
+                if dest is None:
+                    return self._say("info", "Choose a clip on the track first.")
+                track = dest.id
+        tl = self.shown_tl()
+        tl.selected = set(edits.clips_from(self.project, self._tl_frame(), forward, track))
+        tl.update()
+        self._sync()
 
     def shown_tl(self):
         """The timeline the user sees (the AUDIO page has its own view of the same tracks)."""

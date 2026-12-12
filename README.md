@@ -57,6 +57,8 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   F9 / F10 / F12 / Shift+F12 edit it in at the timeline's playhead. Q switches between the source and the timeline;
   F (Match Frame) opens a timeline clip's file at the frame shown; X marks a whole clip. Drag the picture onto the
   timeline, or the VIDEO / AUDIO keys for only the picture or only the sound.
+- **TRIM TO PLAYHEAD / SELECT FORWARD**: Shift+[ / Shift+] trim a clip's start / end to the playhead (Ctrl+Shift+
+  ripples); Y / Ctrl+Y choose every clip after / before the playhead (Alt+ for one track).
 - **SWAP / DELETE GAPS**: Ctrl+Shift+, and Ctrl+Shift+. swap a clip with its neighbour; Edit > Delete Gaps closes
   empty stretches on every track at once.
 - **CLIP STATES**: D switches clips off (what's under shows), Ctrl+Alt+L links or unlinks clips, Timeline > Clip

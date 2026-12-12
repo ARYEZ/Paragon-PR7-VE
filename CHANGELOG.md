@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.24.0
+
+Resolve's trims to the playhead and its forward / backward selection.
+
+- **Trim Start (Shift+[) / Trim End (Shift+])** cut the chosen clips (else every clip under the playhead on the
+  unlocked tracks) at the playhead and drop the part before / after it, leaving a gap. **Ripple Trim Start / End
+  (Ctrl+Shift+[ / ])** close the gap instead: the clip keeps its place and everything after it moves on every
+  unlocked track, so picture and sound stay in sync. Linked sound is trimmed with its picture.
+- **Select Clips Forward (Y) / Backward (Ctrl+Y)** choose every clip from the playhead on, or up to it; **Alt+Y /
+  Ctrl+Alt+Y** do it on one track (the chosen clip's, else the video destination).
+- **Redo is Ctrl+Shift+Z only**, as in Resolve, because Ctrl+Y now selects clips backward.
+
 ## 0.23.0
 
 Two more of Resolve's timeline commands.
