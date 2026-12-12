@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Individual clips: `Settings.individual` / `handles`; `deliver.clip_jobs(project, s, marks)` -> a Job per linked
+  group (video tracks first, then audio when audio only; captions / adjustment / disabled / outside the range left
+  out) on a project copy holding only that group, everything moved `handles` later then `Project.trim` in / out
+  (source permitting; none when retimed), named by `_unique`; chapters off, subtitle files off. DeliverPage `single` /
+  `individual` radios, `handles` spin; `add_job` queues them all. tests/test_individual_clips.py.
 - Export frame: `MainWindow.export_frame(path=None)` (FRAME_FORMATS; `_ask("frame_path", suggested name)`, setting
   `frame_folder`): the shown producer's `picture(at, project w, h)` (the source viewer's when it shows; `at` clamped
   to length - 1) -> QImage, `.part<ext>` then os.replace. tests/test_export_frame.py.

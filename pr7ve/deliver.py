@@ -56,6 +56,8 @@ class Settings:
                                       # for originals that are offline, and the job says so)
     chapters: bool = False            # YouTube chapters from the markers: "<name> - chapters.txt" beside the file
     subtitles: str = "off"            # Resolve's Subtitle Settings: "off" | "file" (an .srt beside it) | "burn" (in the picture)
+    individual: bool = False          # Resolve's "Individual clips": a file per clip (`clip_jobs`), else a single clip
+    handles: int = 0                  # frames of source added before and after each individual clip
 
     @property
     def ext(self) -> str:
@@ -288,6 +290,63 @@ def make_job(project: Project, s: Settings, marks=(None, None)) -> Job:
         project = compound.outermost(project)
     first, last = frame_range(s, project, marks)
     return Job(replace(s), project.to_dict(), first, last, s.path.name, describe(s, project))
+
+
+def _unique(folder: Path, name: str, ext: str, taken: set) -> str:
+    stem, n = name, 2
+    while stem.casefold() in taken or (folder / (stem + ext)).exists():
+        stem, n = f"{name}_{n}", n + 1
+    taken.add(stem.casefold())
+    return stem
+
+
+def clip_jobs(project: Project, s: Settings, marks=(None, None)) -> list[Job]:
+    """Resolve's Individual clips: one job per clip of the timeline (picture clips with their linked sound, then sound
+    clips with no picture; captions, adjustment clips and switched-off clips left out; with an In / out range only the
+    clips inside it), each rendered on its own (`render_place.isolated` keeping its linked clips) and whole, with
+    `handles` more frames of its source at each end where the source has them. Named "<name>_<clip name>"."""
+    from . import render_place, speed, subtitles
+    if project.stack:
+        from . import compound
+        project = compound.outermost(project)
+    first, last = frame_range(s, project, marks)
+    folder, taken, jobs, done = Path(s.folder), set(), [], set()
+    order = [t for t in project.tracks if t.kind == "video"] + [t for t in project.tracks if t.kind == "audio"]
+    for t in order:
+        for c in sorted(t.clips, key=lambda c: c.start):
+            if c.id in done or c.media == subtitles.SUBTITLE_MEDIA or project.is_adjustment(c) \
+                    or c.props.get("disabled") or c.end <= first or c.start > last:
+                continue
+            group = project.linked([c.id])
+            done.update(group)
+            if s.video is not None and t.kind == "audio":
+                continue                              # sound with no picture: nothing to see in a video file
+            q = Project.from_dict(project.to_dict())
+            for qt in q.tracks:
+                qt.clips = [x for x in qt.clips if x.id in group]
+                if qt.clips:
+                    qt.hidden = False
+            q.stack, q.markers = [], {}
+            lead = q.find(c.id)[1]
+            lead.dissolve = 0
+            for gid in group:
+                q.find(gid)[1].props.pop("disabled", None)
+                q.find(gid)[1].dissolve = 0
+            if s.handles > 0 and not speed.retimed(lead):
+                for qt in q.tracks:                   # room before it on the timeline for the head handle
+                    for x in qt.clips:
+                        x.start += s.handles
+                q.trim(c.id, "in", -s.handles)
+                q.trim(c.id, "out", s.handles)
+            kept = [x for qt in q.tracks for x in qt.clips]
+            a, b = min(x.start for x in kept), max(x.end for x in kept) - 1
+            m = project.media.get(c.media)
+            label = Path(m.name).stem if m is not None else c.media
+            label = "".join("_" if ch in '<>:"/\\|?*' else ch for ch in label)
+            one = replace(s, name=_unique(folder, f"{s.name}_{label}", s.ext, taken), individual=False,
+                          chapters=False, subtitles="burn" if s.subtitles == "burn" else "off")
+            jobs.append(Job(one, q.to_dict(), a, b, one.path.name, describe(one, project)))
+    return jobs
 
 
 SUBTITLE_MODES = {"off": "Off", "file": "Export as a separate file (.srt)", "vtt": "Export as a separate file (.vtt)",

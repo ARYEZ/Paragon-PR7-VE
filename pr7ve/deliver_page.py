@@ -16,7 +16,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QRectF, QStandardPaths, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QPainter
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QMenu, QPushButton, QRadioButton, QScrollArea, QVBoxLayout,
+                               QLabel, QLineEdit, QMenu, QPushButton, QRadioButton, QScrollArea, QSpinBox, QVBoxLayout,
                                QWidget)
 
 from . import deliver, family, settings, theme, widgets
@@ -232,6 +232,27 @@ class DeliverPage(QWidget):
         self.range_all.toggled.connect(lambda on: self._set(range="all" if on else "inout"))
         rr.addStretch(1)
         v.addLayout(rr)
+        ir = QHBoxLayout()
+        ir.addWidget(_field("Render"))
+        self.single = QRadioButton("Single clip")
+        self.individual = QRadioButton("Individual clips")       # Resolve's: a file per timeline clip
+        ig = QButtonGroup(self)
+        for b in (self.single, self.individual):
+            ig.addButton(b)
+            ir.addWidget(b)
+        self.individual.toggled.connect(lambda on: self._set(individual=on))
+        ir.addStretch(1)
+        v.addLayout(ir)
+        hr = QHBoxLayout()
+        hr.addWidget(_field("Handles"))
+        self.handles = QSpinBox()
+        self.handles.setRange(0, 999)
+        self.handles.setSuffix(" frames")
+        self.handles.setToolTip("Extra source frames before and after each clip (Individual clips)")
+        self.handles.valueChanged.connect(lambda n: self._set(handles=n))
+        hr.addWidget(self.handles)
+        hr.addStretch(1)
+        v.addLayout(hr)
         self.open_after = QCheckBox("Open in PR7-M when done")
         self.open_after.toggled.connect(lambda on: self._set(open_after=on))
         v.addWidget(self.open_after)
@@ -309,6 +330,10 @@ class DeliverPage(QWidget):
         self.quality.setEnabled(not audio_only and s.video != "prores")
         self.quality.set_value(51 - s.quality)
         (self.range_inout if s.range == "inout" else self.range_all).setChecked(True)
+        (self.individual if s.individual else self.single).setChecked(True)
+        self.handles.setValue(s.handles)
+        self.handles.setEnabled(s.individual)
+        self.chapters.setEnabled(not s.individual)
         self.open_after.setChecked(s.open_after)
         self.use_proxies.setChecked(s.use_proxies)
         self.chapters.setChecked(s.chapters)
@@ -369,6 +394,15 @@ class DeliverPage(QWidget):
         if any(j.settings.path == s.path and j.state in ("waiting", "rendering") for j in self.queue.jobs):
             self.win._say("warning", f"{s.path.name} is already in the queue.")
             return False
+        if s.individual:
+            jobs = deliver.clip_jobs(p, s, tuple(self.win.marks))
+            if not jobs:
+                self.win._say("warning", "There are no clips to render in that range.")
+                return False
+            for j in jobs:
+                self.queue.add(j)
+            self.refresh()
+            return True
         if s.path.exists() and self.win._ask("replace_render", str(s.path)) != "replace":
             return False
         self.queue.add(deliver.make_job(p, s, tuple(self.win.marks)))

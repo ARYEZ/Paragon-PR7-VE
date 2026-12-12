@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.87.0
+
+- DELIVER renders Individual clips, as Resolve (Render: Single clip / Individual clips): a file per clip of the
+  timeline, each on its own (a clip over it on another track isn't in it), whole, with its linked sound, named
+  "<name>_<clip name>" (never over a file that's there). HANDLES add that many frames of the source before and after
+  each clip where the source has them. With an In / out range only the clips inside it are rendered; captions,
+  adjustment clips and switched-off clips are left out, and sound clips with no picture too (unless the render is
+  audio only).
+
 ## 0.86.0
 
 - Export Current Frame as Still, as Resolve (File menu): the frame under the playhead at the project's full size
