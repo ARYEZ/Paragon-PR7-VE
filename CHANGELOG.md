@@ -8,6 +8,9 @@
   wide lens' barrel out (straightens it), plus adds it. Deband smooths the steps in skies and gradients. Drag one onto
   a clip, or double-click it for the chosen clips; every setting is in the inspector and can be pasted with Paste
   Attributes.
+- Fixed: on a busy computer, Play In to Out and Play Around (and any play to the end) could stop a frame or two before
+  the Out, because the player drops frames to keep time and the clock passed the Out between two of them. The last
+  frame is now always shown before it stops or loops.
 
 ## 0.55.0
 

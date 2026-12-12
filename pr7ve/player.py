@@ -167,9 +167,12 @@ class Player(QObject):
         limit = self.length if self.until is None else self.until + 1
         while not self._halt.is_set():
             due = first + int((time.monotonic() - start) * self.fps * self.speed)
-            if self.speed > 0 and due >= limit:
+            if self.speed > 0 and due >= limit and self.position != limit - 1:
+                # the clock ran past the end between two frames (a slow machine drops frames): the last one is still
+                # shown before stopping or looping, so a range always reaches its Out, as in Resolve
+                due = limit - 1
+            elif self.speed > 0 and due >= limit:
                 if not self.loop or self.back_to is not None:
-                    self.position = limit - 1
                     break
                 start, first, due = time.monotonic(), self.loop_from, self.loop_from
             if self.speed < 0 and due < 0:

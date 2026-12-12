@@ -69,3 +69,22 @@ def test_play_around_goes_back(qapp, win):
     win.player.play(1.0)                                     # a plain play afterwards runs past the old range
     wait(lambda: win.player.position > 70, 10)
     win.player.stop()
+
+
+def test_a_slow_machine_still_ends_on_the_out(qapp, win):
+    """Frames slower than their time (a busy machine: the player drops frames, never slows) still end a range on its
+    Out frame, not on whatever frame came last before the clock passed it."""
+    import time
+    real = win.player.producer.frame
+
+    def slow(*a, **k):
+        time.sleep(0.1)                                      # 2.5 frames' time at 25 fps
+        return real(*a, **k)
+    win.player.producer.frame = slow
+    win.player.loop = False
+    win.marks[:] = [10, 19]
+    seen = shown(win)
+    win.acts["playinout"].trigger()
+    wait(lambda: not win.player.playing, 10)
+    assert seen and max(seen) == 19 and len(seen) < 10       # frames were dropped, the Out was shown
+    assert win.player.position == 19
