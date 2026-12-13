@@ -53,7 +53,10 @@ MIX = {"fader": 0.0, "pan": 0.0, "solo": False,
        "eq3_freq": 2500.0, "eq3_gain": 0.0, "eq3_q": 1.0,
        "eq4_freq": 8000.0, "eq4_gain": 0.0, "eq4_q": 0.7,
        "comp_on": False, "comp_threshold": -20.0, "comp_ratio": 4.0, "comp_attack": 20.0, "comp_release": 250.0,
-       "comp_makeup": 0.0}
+       "comp_makeup": 0.0,
+       # ducking.py (Resolve's Ducker): the track listened to ("" = off), threshold dBFS, depth dB, times in ms
+       "duck_source": "", "duck_threshold": -30.0, "duck_depth": 12.0, "duck_attack": 50.0, "duck_hold": 200.0,
+       "duck_release": 500.0}
 # the MAIN bus: fader dB, the limiter (its ceiling in dBFS) and the loudness target (LUFS) NORMALIZE aims for
 MAIN = {"fader": 0.0, "limiter": False, "ceiling": -1.0, "target": -14.0}
 # the COLOR page's grade (grade.py explains each value; grade.DEFAULT is this table)

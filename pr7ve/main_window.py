@@ -1180,7 +1180,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.loudness_meter is None:
             self.loudness_meter = self.engine.filter("loudness_meter", calc_range=1, calc_true_peak=1)
         self.timeline = build.Timeline(self.engine, self.project, self.sources, self.timeline_ungraded(),
-                                       meter=self.loudness_meter, proxies=self.proxy.in_use(), burnin=True)
+                                       meter=self.loudness_meter, proxies=self.proxy.in_use(), burnin=True,
+                                       peaks=self.analyser.peaks.get)
         if self.viewing == "timeline":
             self.player.set_producer(self.timeline.producer, self.project.length)
         else:
@@ -4263,6 +4264,19 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             values = self._ask("caption_style", (t.name, subtitles.style(t)))
             if values and values != subtitles.style(t):
                 self.edit(lambda p: subtitles.set_style(p, track_id, **values), "Caption Style")
+        elif what == "ducking":
+            from . import ducking
+            others = [(x.id, x.name) for x in self.project.audio_tracks() if x.id != track_id]
+            values = self._ask("ducking", (t.name, others, ducking.settings(t)))
+            if values is None:
+                return
+            try:
+                values = ducking.check(self.project, track_id, values)
+            except ValueError as e:
+                self._say("info", str(e))
+                return
+            if values != ducking.settings(t):
+                self.edit(lambda p: p.track(track_id).props.update(values), "Ducking")
         elif what.startswith("color_"):
             color = what[len("color_"):]
             color = None if color == "none" else color
@@ -5012,6 +5026,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             choices[menu.addAction("Change Track Name…")] = "rename"
             if t.kind == "subtitle":
                 choices[menu.addAction("Caption Style…")] = "caption_style"
+            if t.kind == "audio":
+                duck = menu.addAction("Ducking…")             # Resolve's Ducker (Fairlight Dynamics)
+                duck.setCheckable(True)
+                duck.setChecked(bool(t.get("duck_source")))
+                choices[duck] = "ducking"
             colors = menu.addMenu("Change Track Color")
             now = t.get("track_color")
             for name in (None,) + edits.CLIP_COLORS:
@@ -5067,6 +5086,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from PySide6.QtWidgets import QInputDialog
             text, ok = QInputDialog.getText(self, "Change Track Name", "NAME", text=payload)
             return text if ok else None
+        if kind == "ducking":                       # a track's Ducker
+            from .ducking_dialog import DuckingDialog
+            d = DuckingDialog(self, *payload)
+            return d.value() if d.exec() else None
         if kind == "data_burnin":                   # Resolve's Data Burn-In panel
             from .burnin_dialog import BurninDialog
             d = BurninDialog(self, payload)

@@ -89,6 +89,16 @@ def envelope(engine: mlt.Engine, path: str) -> list[float]:
         a.close()
 
 
+ENVELOPES: dict = {}          # (path, frames per second) -> `envelope`: measured once per file for ducking
+
+
+def cached_envelope(engine: mlt.Engine, path: str) -> list[float]:
+    key = (str(path), round(engine.fps, 6))
+    if key not in ENVELOPES:
+        ENVELOPES[key] = envelope(engine, path)
+    return ENVELOPES[key]
+
+
 def prune(sources: dict, timeline: "Timeline") -> None:
     """Close the title pictures `timeline` doesn't use (each edit of a title's text or look makes a new one) and the
     proxies it doesn't play from (a proxy unlinked, deleted or handling switched: Windows won't delete an open file).
@@ -105,8 +115,9 @@ class Timeline:
 
     def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None, ungraded=(),
                  meter=False, proxies: dict | None = None, subtitles: bool = True, nested: tuple = (),
-                 length: int = 0, burnin: bool = False):
+                 length: int = 0, burnin: bool = False, peaks=None):
         self.engine, self.project = engine, project
+        self.peaks = peaks                # media id -> peaks per frame (the pool's analyser) or None: ducking's key
         self.burnin = burnin              # Data Burn-In (burnin.py): the viewer's and DELIVER's builds only
         self.min_length = length          # at least this long (a multicam angle that ends before the others)
         self.nested = tuple(nested)       # the compound clips this build plays the inside of (outermost first)
@@ -784,12 +795,36 @@ class Timeline:
         comp = audio.compressor(track)
         if comp:
             out.append(eng.filter("avfilter.acompressor", **comp))
+        duck = self.duck_level(track)
+        if duck:
+            out.append(eng.filter("volume", level=duck))
         if track.get("fader") != MIX["fader"]:
             out.append(eng.filter("volume", level=f"{track.get('fader'):g}"))
         if track.get("pan") != MIX["pan"]:
             out.append(eng.filter("panner", channel=-1, start=f"{(track.get('pan') + 1) / 2:g}"))
         out.append(eng.filter("audiolevel", dbpeak=1, iec_scale=0))
         return out
+
+    def duck_level(self, track) -> str | None:
+        """Resolve's Ducker on this track (ducking.py): its gain while the listened-to track has sound, as volume
+        keys. The key track's files are read from the analyser's peaks, else measured once (`cached_envelope`)."""
+        from . import ducking
+        p = self.project
+        src = track.get("duck_source") or ""
+        if not src or not any(t.id == src for t in p.tracks):
+            return None
+        env = {}
+        for c in p.track(src).clips:
+            if c.media in env or p.media[c.media].kind != "file" or not p.media[c.media].audio:
+                continue
+            got = self.peaks(c.media) if self.peaks else None
+            if not got:
+                try:
+                    got = cached_envelope(self.engine, self.path(c.media, "audio"))
+                except OSError:
+                    got = None
+            env[c.media] = got
+        return ducking.curve(p, track, env, max(p.length, self.min_length))
 
     def main(self, tractor: mlt.Producer):
         """The MAIN bus on the tractor's mixed sound."""

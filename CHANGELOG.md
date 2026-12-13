@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.111.0
+
+- Ducking, Resolve's Ducker: right-click an audio track's head > Ducking… and choose the track it listens to (the
+  dialogue, say). While that track is louder than the THRESHOLD, this one turns down by DEPTH, taking ATTACK to go
+  down, staying down HOLD after the sound stops and taking RELEASE to come back. It follows every edit (move the
+  dialogue and the dip moves with it), respects the dialogue clips' own levels, and is heard in the viewer, on the
+  meters and in renders. One Undo step; saved with the project.
+
 ## 0.110.0
 
 - Data Burn-In (Workspace > Data Burn-In…), as in Resolve: record timecode, record frame number, source timecode,

@@ -320,6 +320,15 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Ducking (0.111.0): `ducking.py` (no Qt, no MLT): track props duck_source ("" = off) / duck_threshold / duck_depth /
+  duck_attack / duck_hold / duck_release (in project.MIX; `check` clamps, refuses itself / non-audio); `key_signal`
+  (the source track's clips: file peak at the source frame x `audio.level_at`, loudest wins; hidden / disabled = none),
+  `gains` (dB per frame: down over attack, held, back over release), `level` (volume keys where the slope changes),
+  `curve`. build.py `duck_level` in `mixer` (before the fader; so the track's meter shows it); key files from
+  `Timeline(peaks=)` (the window passes `analyser.peaks.get`) else `cached_envelope` (`ENVELOPES` by path + fps).
+  Window track menu "Ducking…" (audio) -> `track_action(id, "ducking")` -> `_ask("ducking", (name, others, settings))`
+  = `ducking_dialog.DuckingDialog`. tests/test_ducking.py reads the track's meter (stereo test files: MLT plays mono
+  3 dB lower per channel).
 - Data Burn-In (0.110.0): `burnin.py` (no Qt, no MLT): `project.burnin` = {on, items {item: position}, custom, size %,
   opacity} (`normal`, `active`, ITEMS / POSITIONS / DEFAULTS), `specs(p)` -> (drawtext props, (first, last) | None);
   build.py `Timeline(burnin=)` (False by default: only the viewer's build and DELIVER's (`Settings.burnin`, "same as
