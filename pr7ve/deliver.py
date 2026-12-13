@@ -86,13 +86,53 @@ PRESETS = {
 }
 
 
-def apply_preset(s: Settings, name: str) -> Settings:
-    return replace(s, **PRESETS[name]) if name in PRESETS else s
+# Resolve's own render presets ("Save As New Preset"): what a preset holds (never the file name or folder)
+PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "quality", "use_proxies", "chapters",
+                 "subtitles", "individual", "handles")
 
 
-def preset_of(s: Settings) -> str:
-    """The preset these settings are, else CUSTOM."""
-    for name, values in PRESETS.items():
+def preset_values(s: Settings) -> dict:
+    return {k: getattr(s, k) for k in PRESET_FIELDS}
+
+
+def user_presets(raw) -> dict:
+    """The saved presets ({name: values}) from the setting's JSON text (anything unreadable left out)."""
+    import json
+    try:
+        d = json.loads(raw or "{}")
+    except ValueError:
+        return {}
+    out = {}
+    for name, values in (d.items() if isinstance(d, dict) else ()):
+        if isinstance(name, str) and isinstance(values, dict):
+            known = {k: v for k, v in values.items() if k in PRESET_FIELDS}
+            if known.get("format") in FORMATS:
+                out[name] = known
+    return out
+
+
+def preset_name_problem(name: str, user: dict, replacing: str | None = None) -> str | None:
+    name = name.strip()
+    if not name:
+        return "Give the preset a name."
+    if name.upper() in {*PRESETS, "CUSTOM"}:
+        return f"{name.upper()} is one of PR7-VE's own presets: choose another name."
+    if name.upper() in {n.upper() for n in user if n != replacing}:
+        return f"There's a preset called {name.upper()} already."
+    return None
+
+
+def apply_preset(s: Settings, name: str, user: dict | None = None) -> Settings:
+    if name in PRESETS:
+        return replace(s, **PRESETS[name])
+    if user and name in user:
+        return replace(s, **user[name])
+    return s
+
+
+def preset_of(s: Settings, user: dict | None = None) -> str:
+    """The preset these settings are, else CUSTOM (a saved preset matches only on every field it holds)."""
+    for name, values in list((user or {}).items()) + list(PRESETS.items()):
         if all(getattr(s, k) == v for k, v in values.items()):
             return name
     return "CUSTOM"

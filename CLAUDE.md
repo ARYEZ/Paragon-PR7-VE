@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Render presets (0.90.0): `deliver.PRESET_FIELDS` / `preset_values` / `user_presets(json text)` (unknown fields and
+  formats dropped) / `preset_name_problem` / `apply_preset(s, name, user)` / `preset_of(s, user)`; the user's in the
+  `render_presets` setting (JSON). DeliverPage `_fill_presets` (keys objectName "userpreset", rebuilt hidden first),
+  `save_preset` (`_ask("render_preset_name")`), `preset_menu` (`_ask("render_preset_menu")` -> update / rename /
+  delete). tests/test_render_presets.py.
 - More audio FX (0.89.0): "filter" (SoX highpass / lowpass, left out at 20 Hz / 20 kHz), "compressor"
   (`avfilter.acompressor`), "chorus" / "flanger" / "phaser" (SoX), "distortion" (SoX overdrive + gain). FFmpeg's
   afftdn / anlmdn fail in MLT 7.22 ("Unexpected return format"), deesser does nothing: don't offer them.

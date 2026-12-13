@@ -925,6 +925,9 @@ QPushButton#paneltab:checked {{ color: {theme.TEXT}; border-bottom: 2px solid {t
 QPushButton#preset {{ background: {theme.BUTTON}; color: {theme.ON_DARK}; border: none; border-radius: 6px;
     font-size: 10.5px; font-weight: 600; }}
 QPushButton#preset:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }}
+QPushButton#userpreset {{ background: {theme.BUTTON}; color: {theme.ON_DARK}; border: 1px dashed {theme.ACCENT};
+    border-radius: 6px; font-size: 10.5px; font-weight: 600; }}
+QPushButton#userpreset:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }}
 QPushButton#primary {{ background: {theme.qss_gradient()}; color: #FFFFFF; border: none; border-radius: 6px;
     font-weight: 600; }}
 QPushButton#tab, QPushButton#split {{ background: transparent; color: {theme.TEXT_DIM}; border: none;
@@ -4568,6 +4571,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Rename clip", "CLIP NAME", text=payload)
             return value if ok else None
+        if kind == "render_preset_name":
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getText(self, "Render preset", "PRESET NAME", text=payload)
+            return value if ok else None
+        if kind == "render_preset_menu":            # right-click on one of the user's preset keys
+            from PySide6.QtGui import QCursor
+            from PySide6.QtWidgets import QMenu
+            menu = QMenu(self)
+            picks = {menu.addAction("Update with Current Settings"): "update",
+                     menu.addAction("Rename…"): "rename", menu.addAction("Delete"): "delete"}
+            return picks.get(menu.exec(QCursor.pos()))
         if kind == "timeline_name":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Timeline", "TIMELINE NAME", text=payload)

@@ -166,19 +166,20 @@ class DeliverPage(QWidget):
         v.addWidget(_heading("Render settings"))
         grid = QGridLayout()
         grid.setSpacing(6)
+        self.preset_grid = grid
         self.preset_keys = {}
-        group = QButtonGroup(self)
-        for i, name in enumerate(list(PRESETS) + ["CUSTOM"]):
-            k = QPushButton(name)
-            k.setObjectName("preset")
-            k.setCheckable(True)
-            k.setFixedHeight(34)
-            k.setCursor(Qt.CursorShape.PointingHandCursor)
-            k.clicked.connect(lambda _=False, n=name: self.use_preset(n))
-            group.addButton(k)
-            grid.addWidget(k, i // 3, i % 3)
-            self.preset_keys[name] = k
+        self._fill_presets()
         v.addLayout(grid)
+        pr = QHBoxLayout()
+        pr.addStretch(1)
+        self.save_preset_key = QPushButton("SAVE AS NEW PRESET…")     # Resolve's render settings menu
+        self.save_preset_key.setObjectName("bin")
+        self.save_preset_key.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.save_preset_key.setToolTip("Keep these render settings as a preset of your own (right-click one to "
+                                        "update, rename or delete it)")
+        self.save_preset_key.clicked.connect(self.save_preset)
+        pr.addWidget(self.save_preset_key)
+        v.addLayout(pr)
         g = QGridLayout()
         g.setHorizontalSpacing(12)
         g.setVerticalSpacing(8)
@@ -337,7 +338,7 @@ class DeliverPage(QWidget):
         self.open_after.setChecked(s.open_after)
         self.use_proxies.setChecked(s.use_proxies)
         self.chapters.setChecked(s.chapters)
-        name = deliver.preset_of(s)
+        name = deliver.preset_of(s, self.user_presets())
         for n, k in self.preset_keys.items():
             k.setChecked(n == name)
         self._filling = False
@@ -368,11 +369,76 @@ class DeliverPage(QWidget):
         self._save_settings()
         self.fill()
 
+    # ------------------------------------------------------------------ presets (PR7-VE's and the user's own)
+    def user_presets(self) -> dict:
+        return deliver.user_presets(settings.get("render_presets", "{}"))
+
+    def _store_presets(self, user: dict):
+        settings.set("render_presets", json.dumps(user))
+        self._fill_presets()
+        self.fill()
+
+    def _fill_presets(self):
+        """The preset keys: PR7-VE's, the user's (dashed edge), CUSTOM; rebuilt when the user's change."""
+        for k in self.preset_keys.values():
+            k.hide()                                  # deleteLater waits for the event loop: hidden at once
+            k.setParent(None)
+            k.deleteLater()
+        self.preset_keys = {}
+        group = QButtonGroup(self)
+        user = list(self.user_presets())
+        for i, name in enumerate(list(PRESETS) + user + ["CUSTOM"]):
+            k = QPushButton(name.upper())
+            k.setObjectName("userpreset" if name in user else "preset")
+            k.setCheckable(True)
+            k.setFixedHeight(34)
+            k.setCursor(Qt.CursorShape.PointingHandCursor)
+            k.clicked.connect(lambda _=False, n=name: self.use_preset(n))
+            if name in user:
+                k.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+                k.customContextMenuRequested.connect(lambda _pos, n=name: self.preset_menu(n))
+            group.addButton(k)
+            self.preset_grid.addWidget(k, i // 3, i % 3)
+            self.preset_keys[name] = k
+        self._preset_group = group
+
     def use_preset(self, name: str):
         if name != "CUSTOM":
-            self.settings = deliver.apply_preset(self.settings, name)
+            self.settings = deliver.apply_preset(self.settings, name, self.user_presets())
             self._save_settings()
         self.fill()
+
+    def save_preset(self):
+        user = self.user_presets()
+        name = self.win._ask("render_preset_name", "")
+        if not name:
+            return
+        why = deliver.preset_name_problem(name, user)
+        if why:
+            self.win._say("warning", why)
+            return
+        user[name.strip()] = deliver.preset_values(self.settings)
+        self._store_presets(user)
+
+    def preset_menu(self, name: str):
+        user = self.user_presets()
+        what = self.win._ask("render_preset_menu", name)
+        if name not in user or not what:
+            return
+        if what == "update":                          # the preset takes the settings shown now
+            user[name] = deliver.preset_values(self.settings)
+        elif what == "rename":
+            new = self.win._ask("render_preset_name", name)
+            if not new or new.strip() == name:
+                return
+            why = deliver.preset_name_problem(new, user, replacing=name)
+            if why:
+                self.win._say("warning", why)
+                return
+            user = {(new.strip() if n == name else n): v for n, v in user.items()}
+        elif what == "delete":
+            del user[name]
+        self._store_presets(user)
 
     def choose_folder(self):
         d = self.win._ask("render_folder", self.settings.folder)

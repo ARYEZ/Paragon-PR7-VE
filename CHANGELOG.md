@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.90.0
+
+- DELIVER: render presets of your own, as in Resolve. SAVE AS NEW PRESET… keeps the render settings shown (format,
+  codec, size, quality, audio, proxies, chapters, subtitles, single / individual clips and handles) under a name; the
+  preset's key sits after PR7-VE's own, with a dashed edge, in every project. Right-click it to update it with the
+  current settings, rename or delete it. A name already used, or one of PR7-VE's presets, is refused. The file name
+  and the folder stay yours when a preset is chosen.
+
 ## 0.89.0
 
 - Six more audio effects in the Effects library's AUDIO FX tab, as Resolve's Fairlight FX: Filter (low cut and high
