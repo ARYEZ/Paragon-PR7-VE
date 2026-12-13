@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.151.0
+
+- **View > Safe Area**, as in Resolve: Action Safe (93 %) and Title Safe (90 %) boxes, a Center cross and a Grid
+  (Thirds) drawn over the viewer and the Cinema Viewer. Each is switched on and off on its own and remembered; they are
+  only drawn on screen, never into a render. While any is on, the viewer's corner marks step aside.
+
 ## 0.150.0
 
 - Inspector: **Pitch and Yaw** in Transform, as Resolve's: they turn the picture in 3D about its middle. Yaw takes

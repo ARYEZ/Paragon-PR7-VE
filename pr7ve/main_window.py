@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, blanking, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry
+from . import archive, blanking, guides, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import RECENT_LUTS, REBUILD_MS, ColorPage
@@ -186,6 +186,7 @@ class MainWindow(QMainWindow):
         if settings.get_bool("stacked_timelines", False):  # Stacked Timelines was left on
             self.set_stacked(True)
         self.acts["livepreview"].setChecked(self.pool.hover_scrub)     # Live Media Preview as it was left
+        self.set_guides(guides.normal(settings.get("viewer_guides", "")), save=False)
         if settings.get_bool("follow_playhead", False):    # Selection Follows Playhead was left on
             self.set_follow_playhead(True)
         if settings.get("render_cache", "none") == "user":    # Render Cache as it was left
@@ -1082,6 +1083,9 @@ class MainWindow(QMainWindow):
             a = self._act(fm, name.upper(), lambda n=name: self.set_finish(n), checkable=True)
             group.addAction(a)
             self.finish_acts[name] = a
+        sm = m.addMenu("Safe Area")                  # Resolve's View > Safe Area / Grid: guides over the viewer
+        for kind, title in guides.KINDS.items():
+            self._act(sm, title, lambda k=kind: self.toggle_guide(k), None, "guide_" + kind, True)
         m = mb.addMenu("&Help")
         self._act(m, "Check for Updates…", self.check_updates)
         self._act(m, "About PR7-VE", self.about)
@@ -2051,6 +2055,23 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.player.scrub = bool(on)
         self.acts["scrub"].setChecked(self.player.scrub)
         settings.set("audio_scrub", "1" if on else "0")
+
+    def set_guides(self, shown, save: bool = True):
+        """View > Safe Area (Resolve's): action / title safe boxes, a centre cross and a thirds grid over the viewer
+        (and the Cinema Viewer); only drawn on screen, never rendered. Remembered as the `viewer_guides` setting."""
+        shown = guides.normal(shown)
+        self.viewer.guides = set(shown)
+        self.viewer.update()
+        if self.cinema is not None:
+            self.cinema.viewer.guides = set(shown)
+            self.cinema.viewer.update()
+        for kind in guides.KINDS:
+            self.acts["guide_" + kind].setChecked(kind in shown)
+        if save:
+            settings.set("viewer_guides", guides.text(shown))
+
+    def toggle_guide(self, kind: str):
+        self.set_guides(guides.toggle(self.viewer.guides, kind))
 
     def set_follow_playhead(self, on: bool):
         """Resolve's Selection Follows Playhead: the clip under the playhead is chosen as it moves (remembered)."""
@@ -4392,6 +4413,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.cinema.resized.connect(self._cinema_resized)
         self.cinema.closed.connect(self._cinema_closed)
         self.cinema.set_image(self.viewer.image)
+        self.cinema.viewer.guides = set(self.viewer.guides)
         self.cinema.open()
 
     def set_play_res(self, key: str):
