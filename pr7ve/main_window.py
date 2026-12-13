@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, clipmarkers, deliver, flags, groups, metadata, shortcuts, multicam, render_place, scenecuts, storage, subclips, tcentry
+from . import archive, blanking, clipmarkers, deliver, flags, groups, metadata, shortcuts, multicam, render_place, scenecuts, storage, subclips, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -820,6 +820,11 @@ class MainWindow(QMainWindow):
             for size in TRACK_SIZES:
                 self._act(sizes, size.capitalize(), lambda _=False, k=kind, s=size: self.set_timeline_view(**{k: s}),
                           None, f"tlheight_{kind}_{size}", True)
+        blank = m.addMenu("Output Blanking")
+        self._act(blank, "Off", lambda _=False: self.set_blanking(None), None, "blanking_off", True)
+        for r in blanking.RATIOS:
+            self._act(blank, blanking.name(r), lambda _=False, r=r: self.set_blanking(r), None,
+                      "blanking_" + blanking.name(r), True)
         self._act(m, "Normalize Audio Levels…", self.normalize_audio, None, "normalizeaudio")
         self._act(m, "Enable / Disable Clip", self.toggle_enabled, "D", "enableclip")
         colors = m.addMenu("Clip Color")
@@ -1574,6 +1579,15 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                   + (f" and {k} LUT{'s' * (k != 1)}" if k else "") + f" to {pl.folder}.")
 
     FRAME_FORMATS = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp")
+
+    def set_blanking(self, ratio):
+        """Resolve's Timeline > Output Blanking: black bars outside a picture shape (2.35 : 1 ...) over the whole open
+        timeline, in the viewer and in renders; one Undo step."""
+        def fn(p):
+            p.blanking = ratio
+        if self.project.blanking == ratio:
+            return self._sync()
+        self.edit(fn, "Output Blanking")
 
     def quick_export(self):
         """Resolve's File > Quick Export…: a recipe (H.264, H.265, ProRes, YouTube) and a file name, then the open
@@ -4501,6 +4515,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.tl_info.setText(f"  {p.width} × {p.height} · {p.rate:g} FPS · {timecode(p.length, p.rate)}")
         self.tl_name.setText(self.breadcrumb())
         self._sync_tabs()
+        for key in ["blanking_off"] + ["blanking_" + blanking.name(r) for r in blanking.RATIOS]:
+            self.acts[key].setChecked(key == "blanking_" + (blanking.name(p.blanking) if p.blanking else "off"))
         a, b = self._side_marks()
         self.marks_label.setText(("IN " + timecode(a, p.rate) if a is not None else "") +
                                  ("   OUT " + timecode(b, p.rate) if b is not None else ""))

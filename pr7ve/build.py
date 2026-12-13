@@ -574,6 +574,21 @@ class Timeline:
             tractor.attach(f)
             self.made.append(f)
 
+    def blanking(self, tractor) -> None:
+        """Resolve's Output Blanking: black outside the timeline's picture shape, over everything (after the timeline
+        grade). The windowed-grade mask: `shape` with the bars' map, `brightness` 0 inside it, laid back by `affine`."""
+        from . import blanking
+        eng = self.engine
+        w = blanking.window(self.project.blanking, eng.width, eng.height)
+        if w is None:
+            return
+        path = nodes.map_file(w, eng.width, eng.height, long=0)
+        for f in (eng.filter("mask_start", filter="shape", **{"filter.resource": path, **nodes.SHAPE}),
+                  eng.filter("brightness", level=0),
+                  eng.filter("mask_apply", transition="affine")):
+            tractor.attach(f)
+            self.made.append(f)
+
     def pan_filters(self, clip, head: int = 0) -> list:
         """Pan keys. MLT 7.22's panner reads `start` as one number (not keyframes), but it moves from `start` to `end`
         across its own in..out: so one panner per stretch between keys, an eased stretch in 4-frame straight pieces."""
@@ -808,6 +823,7 @@ class Timeline:
         tractor["out"] = max(0, n - 1)
         if not self.nested:                          # the MAIN bus and the timeline grade are the outermost's only
             self.timeline_grade(tractor)
+            self.blanking(tractor)
             self.main(tractor)
         return tractor
 

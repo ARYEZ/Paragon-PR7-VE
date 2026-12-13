@@ -201,6 +201,7 @@ class Project:
         # "window", "nodes" ...), laid over the whole picture after every clip's grade; other timelines keep theirs
         # in compounds[mid]["grade"] (timelines.py)
         self.timeline_grade: dict = {}
+        self.blanking: float | None = None         # blanking.py: the open timeline's Output Blanking (None = off)
         # Resolve's colour groups (groups.py): id -> {"name", "pre": props, "post": props}; a clip's props["group"]
         # names its group. Pre-Clip runs before the clip's own grade, Post-Clip after it.
         self.groups: dict[str, dict] = {}
@@ -857,7 +858,7 @@ class Project:
         return {"pr7ve": VERSION, "name": self.name, "width": self.width, "height": self.height,
                 "fps": list(self.fps), "bins": list(self.bins), "smart_bins": copy.deepcopy(self.smart_bins),
                 "stills": copy.deepcopy(self.stills),
-                "timeline_grade": copy.deepcopy(self.timeline_grade),
+                "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking,
                 "groups": copy.deepcopy(self.groups),
                 "markers": {str(k): v for k, v in self.markers.items()},
                 "main": dict(self.main),
@@ -875,6 +876,8 @@ class Project:
         p.smart_bins = copy.deepcopy(d.get("smart_bins", []))
         p.stills = copy.deepcopy(d.get("stills", []))
         p.timeline_grade = copy.deepcopy(d.get("timeline_grade", {}))
+        from . import blanking
+        p.blanking = blanking.normal(d.get("blanking"))
         p.groups = copy.deepcopy(d.get("groups", {}))
         p.markers = {int(k): v for k, v in d.get("markers", {}).items()}
         p.media = {m["id"]: Media(**m) for m in d["media"]}

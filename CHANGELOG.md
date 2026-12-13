@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.107.0
+
+- Output Blanking (Resolve's Timeline > Output Blanking): black bars outside a picture shape (1.33, 1.66, 1.77, 1.85,
+  2.00, 2.35, 2.39 or 2.40 : 1) over the whole timeline, after every grade and caption: letterbox bars for a wider
+  shape, pillar bars for a narrower one, in whole pixels. The viewer and every render show them. Each timeline keeps
+  its own (a duplicated timeline keeps it too); it is saved in the project and is one Undo step.
+
 ## 0.106.0
 
 - Quick Export (Resolve's File > Quick Export…): choose H.264, H.265, ProRes or YouTube (1080p H.264) and a file

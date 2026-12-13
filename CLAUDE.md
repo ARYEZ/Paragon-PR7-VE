@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Output Blanking (0.107.0): `blanking.py` (no Qt: RATIOS, `bars` (whole pixels; within 0.01 of the frame's shape =
+  none, so "1.77" is 16 : 9), `window` = `nodes.crop_window` inverted, `normal`). `project.blanking` (in to_dict; per
+  timeline: `timelines._leave` / `_enter` / `duplicate` keep compounds[mid]["blanking"]). build.py `blanking(tractor)`
+  after `timeline_grade` (outermost only): mask_start(shape, map long=0) + `brightness` level 0 + mask_apply(affine).
+  Window Timeline > Output Blanking (`blanking_off`, `blanking_<ratio>` checkable, set in `_sync`), `set_blanking`.
+  tests/test_blanking.py.
 - Quick Export (0.106.0): `deliver.QUICK` (recipes) / `quick_settings(preset, path, marks)` (a known render suffix is
   dropped from the name; In / Out only when both are set); `Job.quick`; `Queue.start(retry=False)` starts only waiting
   jobs; `DeliverPage.render_now(job)`, `_news` says "Quick Export finished". Window `quick_export` (File menu,
