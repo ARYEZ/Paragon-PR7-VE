@@ -83,6 +83,8 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **LIGHTBOX**: every clip's graded picture in one grid on the COLOR page, to compare a whole scene's grades; click a
+  clip to grade it.
 - **LOCAL GRADE VERSIONS**: several grades per clip on the COLOR page, switched in one click.
 - **MEDIA POOL LIST VIEW**: sortable columns and a search over names and clip metadata.
 - **KEYBOARD CUSTOMIZATION**: put any command on the key you like; Resolve's keys stay the defaults.

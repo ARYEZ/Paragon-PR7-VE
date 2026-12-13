@@ -587,6 +587,14 @@ class MainWindow(QMainWindow):
             self.acts[key] = a
         return a
 
+    def toggle_lightbox(self):
+        """Color > Lightbox: open on the COLOR page (from another page it goes there first), else close."""
+        if self.page != "COLOR":
+            self.show_page("COLOR")
+            self.color.toggle_lightbox(True)
+        else:
+            self.color.toggle_lightbox()
+
     def _menus(self):
         self.acts: dict[str, QAction] = {}
         mb = self.menuBar()
@@ -875,6 +883,8 @@ class MainWindow(QMainWindow):
                   "applystill")
         self._act(m, "Show Reference Wipe", lambda: self.page == "COLOR" and self.color.toggle_wipe(), "Ctrl+W",
                   "wipe")
+        self._act(m, "Lightbox", self.toggle_lightbox, None, "lightbox",
+                  checkable=True)
         lv = m.addMenu("Local Versions")
         self._act(lv, "Create New Version", lambda: self.page == "COLOR" and self.color.new_version(), None,
                   "newversion")

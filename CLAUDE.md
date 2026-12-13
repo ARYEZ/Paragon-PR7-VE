@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Lightbox (0.96.0): `lightbox.py` (`layout` / `content_height` plain arithmetic, `Grid` painted tiles: wheel scroll,
+  `at`, `chosen` / `opened`; `Lightbox` = header (count, SIZES keys, setting `lightbox_size`, CLOSE) + grid, painted in
+  `theme.PANEL`). ColorPage `box` (made on first open, `setGeometry(self.rect())` in `resizeEvent`), `toggle_lightbox`,
+  `lightbox_open`, `_lightbox_items` (the strip's items + version name), `fill` refreshes it while open, `lightbox_key`;
+  window `toggle_lightbox` (Color > Lightbox, "lightbox", checkable; from another page opens COLOR). tests/test_lightbox.py.
 - Local grade versions (0.95.0): `versions.py` (no Qt): `props["versions"]` = [{name, grade}] + `props["version"]`;
   the shown one's grade is the clip's live grade (`nodes.grade_props`), stored when switching away (`listing`);
   `create(copy_grade)`, `switch`, `step`, `rename`, `delete` return props. ColorPage `version_key` (text "NAME ·

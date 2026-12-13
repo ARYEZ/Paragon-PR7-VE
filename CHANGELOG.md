@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.96.0
+
+- **Lightbox** (Resolve's COLOR page View > Lightbox): Color > Lightbox, or the LIGHTBOX key beside GRAB STILL, lays
+  every video clip of the timeline over the COLOR page as a graded picture in a grid, numbered, with its start, name,
+  version (when it has more than one) and GRADED. The header counts the clips and the graded ones; SMALL / MEDIUM /
+  LARGE size the tiles (remembered). A click makes that clip the current one (the grade controls follow) and the grid
+  stays; a double click, Esc or CLOSE goes back to the viewer. From another page it opens the COLOR page first.
+
 ## 0.95.0
 
 - COLOR page: local grade versions, as in Resolve. A clip can keep several grades and show one: the VERSION key

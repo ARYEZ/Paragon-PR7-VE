@@ -21,7 +21,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialG
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from . import build, gallery, grade, nodes, settings, theme, versions, widgets
+from . import build, gallery, grade, lightbox, nodes, settings, theme, versions, widgets
 from .player import to_image
 from .project import GRADE, EditError
 from .timeline_view import ORANGE, PEACH, font, timecode
@@ -796,6 +796,7 @@ class ColorPage(QWidget):
         self._before_for = None
         self._thumbs: dict = {}
         self._frames = 0
+        self.box: lightbox.Lightbox | None = None   # the Lightbox, made the first time it's opened
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
@@ -830,8 +831,13 @@ class ColorPage(QWidget):
         self.wipe_key.setCheckable(True)
         self.wipe_key.setToolTip("Show the chosen still on the left of the viewer (Ctrl+W)")
         self.wipe_key.toggled.connect(lambda _on: self.refresh_view())
+        self.lightbox_key = QPushButton("LIGHTBOX")
+        self.lightbox_key.setObjectName("tab")
+        self.lightbox_key.setToolTip("Every clip's graded picture in one grid (Color > Lightbox)")
+        self.lightbox_key.clicked.connect(lambda: self.toggle_lightbox(True))
         row.addWidget(self.grab_key)
         row.addWidget(self.wipe_key)
+        row.addWidget(self.lightbox_key)
         sv.addLayout(row)
         self.strips = QStackedWidget()
         self.strip = ClipStrip()
@@ -1214,6 +1220,8 @@ class ColorPage(QWidget):
             items.append((c, timecode(c.start, self.win.project.rate), self.win.project.media[c.media].name,
                           not nodes.neutral(c), self._thumb(c)))
         self.strip.set_items(items, clip.id if clip else None)
+        if self.lightbox_open():
+            self.box.set_items(self._lightbox_items(), clip.id if clip else None)
         self.controls_enabled(clip is not None)
         chain = nodes.chain(clip) if clip else [{"grade": grade.normal({}), "window": None, "on": True}]
         if (clip.id if clip else None) != getattr(self, "_node_for", None):
@@ -1679,6 +1687,45 @@ class ColorPage(QWidget):
         return self.compose(img)
 
     # ------------------------------------------------------------------ gallery
+    # ---------------------------------------------------------------- Lightbox (Resolve: View > Lightbox)
+    def _lightbox_items(self):
+        p = self.win.project
+        return [(c, timecode(c.start, p.rate), p.media[c.media].name, not nodes.neutral(c), self._thumb(c),
+                 versions.names(c)[versions.current(c)] if len(versions.names(c)) > 1 else "")
+                for c in self.video_clips()]
+
+    def lightbox_open(self) -> bool:
+        return self.box is not None and self.box.isVisible()
+
+    def toggle_lightbox(self, on: bool | None = None):
+        """Every clip's graded picture over the whole page; a click picks the clip, Esc / CLOSE goes back."""
+        on = not self.lightbox_open() if on is None else on
+        if on and self.box is None:
+            self.box = lightbox.Lightbox(self)
+            self.box.chosen.connect(self._lightbox_chosen)
+            self.box.closed.connect(lambda: self.toggle_lightbox(False))
+        if self.box is None:
+            return
+        if on:
+            self.box.setGeometry(self.rect())
+            clip = self.current()
+            self.box.set_items(self._lightbox_items(), clip.id if clip else None)
+            self.box.show()
+            self.box.raise_()
+            self.box.grid.setFocus()
+        else:
+            self.box.hide()
+        if "lightbox" in self.win.acts:
+            self.win.acts["lightbox"].setChecked(on)
+
+    def _lightbox_chosen(self, clip_id: str):
+        self.choose(clip_id)
+
+    def resizeEvent(self, e):
+        if self.box is not None:
+            self.box.setGeometry(self.rect())
+        super().resizeEvent(e)
+
     def show_strip(self, name: str):
         """CLIPS or GALLERY under the viewer (Resolve's Clips and Gallery buttons)."""
         for n, b in self.strip_keys.items():
