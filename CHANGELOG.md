@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.95.0
+
+- COLOR page: local grade versions, as in Resolve. A clip can keep several grades and show one: the VERSION key
+  beside NODES lists them (click one to show it), and Color > Local Versions has Create New Version (a copy of the
+  grade shown), Create New Clean Version (starts ungraded), Previous / Next Version, Rename… and Delete (one stays).
+  Each version keeps its whole grade (wheels, curves, LUT, nodes, windows, qualifiers); switching is one Undo step,
+  and the versions are saved with the project.
+
 ## 0.94.0
 
 - Media pool: Resolve's list view and search. The ▦ / ☰ keys switch between thumbnails and a list with columns

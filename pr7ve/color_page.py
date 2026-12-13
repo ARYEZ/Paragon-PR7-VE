@@ -21,7 +21,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialG
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from . import build, gallery, grade, nodes, settings, theme, widgets
+from . import build, gallery, grade, nodes, settings, theme, versions, widgets
 from .player import to_image
 from .project import GRADE, EditError
 from .timeline_view import ORANGE, PEACH, font, timecode
@@ -895,6 +895,11 @@ class ColorPage(QWidget):
         row = QHBoxLayout()
         row.addWidget(heading("Nodes"))
         row.addStretch(1)
+        self.version_key = QPushButton("VERSION 1")      # Resolve's Local Versions: click for the list
+        self.version_key.setObjectName("tab")
+        self.version_key.setToolTip("Local grade versions of this clip")
+        self.version_key.clicked.connect(self.version_menu)
+        row.addWidget(self.version_key)
         self.add_node_key = QPushButton("+ SERIAL")
         self.add_node_key.setObjectName("tab")
         self.add_node_key.setToolTip("Add a serial node after the current one (Alt+S)")
@@ -1214,6 +1219,11 @@ class ColorPage(QWidget):
         if (clip.id if clip else None) != getattr(self, "_node_for", None):
             self.node, self._node_for = 0, clip.id if clip else None
         self.node = max(0, min(self.node, len(chain) - 1))
+        if clip is not None:
+            vs = versions.names(clip)
+            self.version_key.setText(f"{vs[versions.current(clip)].upper()} · {versions.current(clip) + 1}/{len(vs)}")
+        else:
+            self.version_key.setText("VERSION 1")
         self.node_strip.set_items([(n["on"], not grade.neutral(n["grade"]), n["window"] is not None) for n in chain],
                                   self.node)
         g = chain[self.node]["grade"]
@@ -1269,6 +1279,53 @@ class ColorPage(QWidget):
             return False
         self.win.edit(lambda p: p.set_props([clip.id], **props), label)
         return True
+
+    # ------------------------------------------------------------------ Local versions
+    def new_version(self, copy_grade: bool = True):
+        self.node = 0
+        return self._clip_edit(lambda c: versions.create(c, copy_grade), "New version")
+
+    def show_version(self, index: int):
+        self.node = 0
+        return self._clip_edit(lambda c: versions.switch(c, index), "Load version")
+
+    def step_version(self, by: int):
+        self.node = 0
+        return self._clip_edit(lambda c: versions.step(c, by), "Load version")
+
+    def rename_version(self):
+        clip = self.current()
+        if clip is None:
+            return False
+        i = versions.current(clip)
+        name = self.win._ask("version_name", versions.names(clip)[i])
+        if not name:
+            return False
+        return self._clip_edit(lambda c: versions.rename(c, i, name), "Rename version")
+
+    def delete_version(self):
+        clip = self.current()
+        if clip is None:
+            return False
+        i = versions.current(clip)
+        self.node = 0
+        return self._clip_edit(lambda c: versions.delete(c, i), "Delete version")
+
+    def version_menu(self):
+        clip = self.current()
+        if clip is None:
+            return
+        what = self.win._ask("version_menu", (versions.names(clip), versions.current(clip)))
+        if isinstance(what, int):
+            self.show_version(what)
+        elif what == "new":
+            self.new_version(True)
+        elif what == "clean":
+            self.new_version(False)
+        elif what == "rename":
+            self.rename_version()
+        elif what == "delete":
+            self.delete_version()
 
     def add_node(self):
         """Alt+S: a serial node after the current one, which becomes current."""

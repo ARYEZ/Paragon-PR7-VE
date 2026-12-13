@@ -875,6 +875,19 @@ class MainWindow(QMainWindow):
                   "applystill")
         self._act(m, "Show Reference Wipe", lambda: self.page == "COLOR" and self.color.toggle_wipe(), "Ctrl+W",
                   "wipe")
+        lv = m.addMenu("Local Versions")
+        self._act(lv, "Create New Version", lambda: self.page == "COLOR" and self.color.new_version(), None,
+                  "newversion")
+        self._act(lv, "Create New Clean Version", lambda: self.page == "COLOR" and self.color.new_version(False), None,
+                  "cleanversion")
+        self._act(lv, "Previous Version", lambda: self.page == "COLOR" and self.color.step_version(-1), None,
+                  "prevversion")
+        self._act(lv, "Next Version", lambda: self.page == "COLOR" and self.color.step_version(1), None,
+                  "nextversion")
+        self._act(lv, "Rename Version…", lambda: self.page == "COLOR" and self.color.rename_version(), None,
+                  "renameversion")
+        self._act(lv, "Delete Version", lambda: self.page == "COLOR" and self.color.delete_version(), None,
+                  "deleteversion")
         self._act(m, "Gallery", lambda: self.page == "COLOR" and self.color.show_strip(
             "clips" if self.color.strips.currentWidget() is self.color.gallery else "gallery"), None, "gallery")
         m = mb.addMenu("&Workspace")
@@ -4669,6 +4682,29 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             menu = QMenu(self)
             picks = {menu.addAction("Update with Current Settings"): "update",
                      menu.addAction("Rename…"): "rename", menu.addAction("Delete"): "delete"}
+            return picks.get(menu.exec(QCursor.pos()))
+        if kind == "version_name":
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getText(self, "Version", "VERSION NAME", text=payload)
+            return value if ok else None
+        if kind == "version_menu":                   # the COLOR page's VERSION key: Resolve's Local Versions list
+            from PySide6.QtGui import QCursor
+            from PySide6.QtWidgets import QMenu
+            names, shown = payload
+            menu = QMenu(self)
+            picks = {}
+            for i, name in enumerate(names):
+                a = menu.addAction(name)
+                a.setCheckable(True)
+                a.setChecked(i == shown)
+                picks[a] = i
+            menu.addSeparator()
+            picks[menu.addAction("Create New Version")] = "new"
+            picks[menu.addAction("Create New Clean Version")] = "clean"
+            picks[menu.addAction("Rename…")] = "rename"
+            d = menu.addAction("Delete")
+            d.setEnabled(len(names) > 1)
+            picks[d] = "delete"
             return picks.get(menu.exec(QCursor.pos()))
         if kind == "keyboard":
             from .keyboard_dialog import KeyboardDialog

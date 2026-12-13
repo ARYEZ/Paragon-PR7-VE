@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Local grade versions (0.95.0): `versions.py` (no Qt): `props["versions"]` = [{name, grade}] + `props["version"]`;
+  the shown one's grade is the clip's live grade (`nodes.grade_props`), stored when switching away (`listing`);
+  `create(copy_grade)`, `switch`, `step`, `rename`, `delete` return props. ColorPage `version_key` (text "NAME ·
+  n/N", `_ask("version_menu", (names, shown))` -> index / new / clean / rename / delete), `new_version`,
+  `show_version`, `step_version`, `rename_version` (`_ask("version_name")`), `delete_version`; Color > Local Versions
+  actions newversion ... deleteversion. tests/test_versions.py.
 - Pool list view (0.94.0): pool.py `COLUMNS`, `column_text`, `sort_value` (natural names), `search_matches` (every
   word in name / file name / meta); `MediaPool.mode` ("thumbs" | "list", setting `pool_view`; `set_mode` swaps the
   delegate: `ThumbDelegate` / `ListDelegate`), `ListHeader` (click -> `click_column`: asc, desc, off), `sort_by`,
