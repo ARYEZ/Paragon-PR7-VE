@@ -43,6 +43,11 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                "speed": ("Speed", 1.0, 100.0, 40.0, 1.0),
                                "rotation": ("Rotation", 0.0, 100.0, 20.0, 1.0)},
               "A hand-held wobble: the picture drifts and turns a little, zoomed in so no edge shows"),
+    "flicker": ("Flicker Addition", {"amount": ("Amount", 0.0, 100.0, 30.0, 1.0),
+                                     "speed": ("Speed", 1.0, 100.0, 60.0, 1.0)},
+                "Brightness that wavers like old film or a failing lamp"),
+    "emboss": ("Emboss", {"strength": ("Strength", 0.0, 100.0, 50.0, 1.0)},
+               "Grey relief: edges raised and lit from the top left"),
 }
 ORDER = list(EFFECTS)
 
@@ -336,10 +341,50 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
         elif k == "shake":
             if e["amount"] > 0 or e["rotation"] > 0:
                 out.append((SHAKE, dict(e)))            # build.py turns it into keyed affine filter (it knows the size)
+        elif k == "flicker":
+            if e["amount"] > 0:
+                out.append((FLICKER, dict(e)))          # build.py keys brightness on every frame (it knows the rate)
+        elif k == "emboss":
+            if e["strength"] > 0:
+                # grey first (Rec. 709 luma in every channel), then one sum-zero kernel on every plane: MLT may hand
+                # FFmpeg planar G / B / R or Y / U / V, and grey planes give the same relief either way (flat areas
+                # -> the 128 bias = mid grey, no colour, as Resolve's Emboss); rdiv scales it with Strength
+                grey = {f"av.{o}{i}": c for o in "rgb" for i, c in zip("rgb", ("0.2126", "0.7152", "0.0722"))}
+                out.append(("avfilter.colorchannelmixer", grey))
+                conv = {}
+                for plane in "012":
+                    conv.update({f"av.{plane}m": EMBOSS, f"av.{plane}rdiv": f"{e['strength'] / 100:.4f}",
+                                 f"av.{plane}bias": 128})
+                out.append(("avfilter.convolution", conv))
         elif k == "chroma_key":
             out.append(("avfilter.chromakey", {"av.color": _rgb(str(e["color"])),
                                                "av.similarity": f"{e['similarity'] / 100:.3f}",
                                                "av.blend": f"{e['blend'] / 100:.3f}"}))
+    return out
+
+
+EMBOSS = "-2 -1 0 -1 0 1 0 1 2"   # light from the top left: right / lower edges of a bright shape come out light
+FLICKER = "pr7ve.flicker"
+FLICKER_DEPTH = 0.45       # Amount 100: brightness wanders between 55 % and 145 %
+FLICKER_HZ = (0.5, 12.0)   # Speed 1 .. 100: new brightness targets a second
+
+
+def flicker_levels(e: dict, seed: int, seconds) -> list[float]:
+    """Brightness (1 = unchanged) at each time: random targets FLICKER_HZ apart, joined by a cosine so it wavers
+    rather than jumps, seeded by the clip (playback, renders and Undo agree)."""
+    lo, hi = FLICKER_HZ
+    hz = lo + (hi - lo) * ((float(e["speed"]) - 1) / 99) ** 1.5
+    depth = float(e["amount"]) / 100 * FLICKER_DEPTH
+    rnd = random.Random(seed)
+    targets: list[float] = []
+    out = []
+    for t in seconds:
+        x = max(0.0, t) * hz
+        i = int(x)
+        while len(targets) < i + 2:
+            targets.append(rnd.uniform(-1, 1))
+        f = (1 - math.cos(math.pi * (x - i))) / 2
+        out.append(1 + depth * (targets[i] * (1 - f) + targets[i + 1] * f))
     return out
 
 

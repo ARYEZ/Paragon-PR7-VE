@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.134.0
+
+- Two more video effects from Resolve's ResolveFX, in the Effects library's EFFECTS tab:
+  - **Flicker Addition**: the picture's brightness wavers like old film or a failing lamp. AMOUNT sets how far
+    (up to 45 % either way), SPEED how fast. It eases between random levels rather than jumping, and the same clip
+    always flickers the same way, so playback and renders agree.
+  - **Emboss**: the picture becomes grey relief, flat areas mid grey and edges raised, lit from the top left.
+    STRENGTH sets how deep the relief is.
+
 ## 0.133.0
 
 - **Nine more transitions** from Resolve's Wipe, Iris and Shape groups: Center Wipe, Venetian Blind, Band Wipe,

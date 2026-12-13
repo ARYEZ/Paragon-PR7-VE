@@ -237,6 +237,19 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             q.restore()
         q.end()
         img = out
+    elif kind == "emboss":
+        # grey relief: the shot's shapes as light and dark edges on mid grey
+        img.fill(QColor(128, 128, 128))
+        q = QPainter(img)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        q.setBrush(Qt.BrushStyle.NoBrush)
+        for dx, colour in ((1.5, QColor(220, 220, 220)), (-1.5, QColor(40, 40, 40))):
+            q.setPen(QPen(colour, 2))
+            q.drawEllipse(QPointF(w * 0.32 + dx, h * 0.32 + dx), h * 0.13, h * 0.13)
+            path = QPainterPath(QPointF(0, h * 0.75 + dx))
+            path.quadTo(QPointF(w / 2, h * 0.45 + dx), QPointF(w, h * 0.7 + dx))
+            q.drawPath(path)
+        q.end()
     elif kind == "invert":
         # a true negative of the family's red is cyan, which the family forbids: dark and light swap instead (an
         # onyx sky, a pearl hill, the sun gone dark) in the family's own colours
@@ -256,6 +269,10 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         g.setColorAt(0.45, QColor(0, 0, 0, 0))
         g.setColorAt(1.0, QColor(0, 0, 0, 235))
         p.fillRect(r, g)
+    elif kind == "flicker":                           # bands of the picture brighter and darker, like flicker frames
+        for i, a in enumerate((70, 0, 150, 30, 110)):
+            band = QRectF(r.left() + r.width() * i / 5, r.top(), r.width() / 5 + 1, r.height())
+            p.fillRect(band, QColor(0, 0, 0, a) if i % 2 == 0 else QColor(255, 255, 255, 40 + a))
     elif kind == "grain":
         import random
         rnd = random.Random(7)

@@ -491,6 +491,9 @@ class Timeline:
                 if service == fx.SHAKE:
                     out.append(self.shake_filter(clip, props, head))
                     continue
+                if service == fx.FLICKER:
+                    out.append(self.flicker_filter(clip, props, head))
+                    continue
                 out.append(eng.filter(service, **props))
             # Transform's Flip keys: the picture turned over before cropping and the transform, as in Resolve (so
             # Crop Left still cuts the left of what's shown and Position moves the flipped picture)
@@ -697,6 +700,16 @@ class Timeline:
         f["transition.fill"] = 1
         f["transition.repeat_off"] = 1
         return f
+
+    def flicker_filter(self, clip, e: dict, head: int = 0):
+        """Flicker Addition (fx.py): `brightness` with its level keyed on every frame along fx.flicker_levels (frames
+        from the playlist's start, `head` = a dissolve's handle, a few seconds past the end for a transition)."""
+        eng = self.engine
+        num, den = self.project.fps if isinstance(self.project.fps, (tuple, list)) else (self.project.fps, 1)
+        rate = num / den
+        n = head + clip.frames + int(4 * rate)
+        levels = fx.flicker_levels(e, fx.shake_seed(clip), [(g - head) / rate for g in range(n)])
+        return eng.filter("brightness", level=";".join(f"{g}={v:.4f}" for g, v in enumerate(levels)))
 
     def rect(self, clip, head: int = 0) -> str:
         """The affine filter's rect for a clip's zoom and position, keyframed when they're animated. One rect holds

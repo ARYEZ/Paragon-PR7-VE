@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Flicker / Emboss (0.134.0): fx kind "flicker" (amount / speed) -> (`fx.FLICKER`, params), build.py `flicker_filter` =
+  `brightness` level keyed per frame from `fx.flicker_levels` (cosine-joined random targets FLICKER_HZ apart, depth
+  FLICKER_DEPTH, seeded by `shake_seed`); "emboss" (strength) = `avfilter.colorchannelmixer` to luma, then
+  `avfilter.convolution` with `EMBOSS` on all three planes, rdiv = strength / 100, bias 128. **MLT hands FFmpeg's
+  convolution planar G / B / R (from a picture) or Y / U / V**: grey first so every plane gives the same result.
+  tests/test_fx_flicker_emboss.py.
 - More wipes (0.133.0): transitions.KINDS / WIPES add center, venetian, band (BLINDS slats / bands), spiral, x,
   diamond, box, star, heart; `_shape` gives each its luma ramp (star / heart: `_grow` halves for the scale at which
   `_inside` reaches a pixel), `NO_ANGLE` hides the angle in the panel. effects.transition_picture draws the new tiles
