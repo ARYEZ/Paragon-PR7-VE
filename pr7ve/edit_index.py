@@ -57,10 +57,10 @@ def edits(project, timecode) -> list[Row]:
         for c in t.clips:
             found.append((c.start, rank[t.id], t, c))
     found.sort(key=lambda x: (x[0], x[1]))
-    rate = project.rate
+    rate, st = project.rate, project.start_tc
     rows = []
     for n, (_s, _r, t, c) in enumerate(found, 1):
-        rows.append(Row((n, clip_name(project, c), t.name, timecode(c.start, rate), timecode(c.end, rate),
+        rows.append(Row((n, clip_name(project, c), t.name, timecode(c.start + st, rate), timecode(c.end + st, rate),
                          timecode(c.src_in, rate), timecode(c.src_out + 1, rate), timecode(c.end - c.start, rate),
                          str(c.get("clip_color") or "").upper(), " ".join(flags.of(c)).upper()),
                         c.start, c.id, t.id, bool(c.get("disabled")), str(c.get("clip_color") or "")))
@@ -87,7 +87,8 @@ def marker_rows(project, timecode) -> list[Row]:
     rows = []
     for n, (f, _kind, m, c, tid) in enumerate(found, 1):
         name = m["name"] if c is None else f"{m['name'] or 'Clip marker'} · {clip_name(project, c)}"
-        rows.append(Row((n, name, m["color"].upper(), timecode(f, rate), timecode(m["frames"], rate), m["note"]),
+        rows.append(Row((n, name, m["color"].upper(), timecode(f + project.start_tc, rate), timecode(m["frames"], rate),
+                         m["note"]),
                         f, clip=None if c is None else c.id, track=tid, color=m["color"]))
     return rows
 

@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, storage, subclips, tcentry
+from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, storage, subclips, starttc, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -846,6 +846,7 @@ class MainWindow(QMainWindow):
         for r in blanking.RATIOS:
             self._act(blank, blanking.name(r), lambda _=False, r=r: self.set_blanking(r), None,
                       "blanking_" + blanking.name(r), True)
+        self._act(m, "Starting Timecode…", self.starting_timecode, None, "starttimecode")
         self._act(m, "Normalize Audio Levels…", self.normalize_audio, None, "normalizeaudio")
         self._act(m, "Enable / Disable Clip", self.toggle_enabled, "D", "enableclip")
         colors = m.addMenu("Clip Color")
@@ -1616,6 +1617,25 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.project.blanking == ratio:
             return self._sync()
         self.edit(fn, "Output Blanking")
+
+    def starting_timecode(self, value: str | None = None):
+        """Resolve's timeline Starting Timecode (Timeline Settings): the timecode the open timeline's first frame shows;
+        the viewer, ruler, marks, Edit Index, markers and data burn-in count from it. One Undo step."""
+        p = self.project
+        if value is None:
+            value = self._ask("start_timecode", starttc.text(p.start_tc, p.rate))
+            if value is None:
+                return
+        try:
+            frames = starttc.frames_of(value, p.rate)
+        except EditError as e:
+            return self._say("warning", str(e))
+        if frames == p.start_tc:
+            return
+
+        def fn(q):
+            q.start_tc = frames
+        self.edit(fn, "Starting Timecode")
 
     def data_burnin(self):
         """Resolve's Workspace > Data Burn-In: timecodes, frame numbers and names over the picture, in the viewer and
@@ -2844,7 +2864,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if m is None:
             return
         self.seek(frame)
-        answer = self._ask("marker", {"marker": m, "where": timecode(frame, self.project.rate),
+        answer = self._ask("marker", {"marker": m, "where": starttc.at(self.project, frame),
                                       "rate": self.project.rate})
         if fresh and (not answer or answer == "delete"):
             self.undo()
@@ -2861,7 +2881,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if m is None:
             return
         self.seek(frame)
-        answer = self._ask("marker", {"marker": m, "where": timecode(frame, self.project.rate),
+        answer = self._ask("marker", {"marker": m, "where": starttc.at(self.project, frame),
                                       "rate": self.project.rate, "clip": True})
         if fresh and (not answer or answer == "delete"):
             self.undo()
@@ -3545,7 +3565,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             _t, c = self.project.find(clip_id)
         except KeyError:
             return
-        words = self._ask("caption", {"text": subtitles.text(c), "where": timecode(c.start, self.project.rate)})
+        words = self._ask("caption", {"text": subtitles.text(c), "where": starttc.at(self.project, c.start)})
         if words is None:
             if new:                                       # cancelled straight after adding: no empty caption left
                 self.undo()
@@ -4168,7 +4188,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.viewer.set_image(img)
         if self.cinema is not None:
             self.cinema.set_image(img)
-        self.tc.setText(timecode(position, self.project.rate))
+        self.tc.setText(starttc.at(self.project, position))
         self.audio.shown(position)
         self.scrubber.set(position, self.project.length, tuple(self.marks))
         under = markers.at_or_over(self.project, position)
@@ -4521,7 +4541,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         """Absolute: seek there; relative (+ / -): with clips chosen on the timeline, move them (Resolve's), else move
         the playhead that far."""
         self._end_tc_entry()
-        got = tcentry.parse(text, self.project.rate, self.player.position)
+        st = self.project.start_tc if self.viewing == "timeline" else 0     # typed in the timeline's own timecode
+        got = tcentry.parse(text, self.project.rate, self.player.position + st)
         if got is None:
             return self._say("info", "Type a timecode such as 01:00:10:00 or 1000, or +15 / -1. to move by.")
         what, n = got
@@ -4531,7 +4552,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if n:
                 self.edit(lambda p: p.move(ids, n, 0), "Move clips")
             return
-        to = self.player.position + n if what == "move" else n
+        to = self.player.position + n if what == "move" else n - st
         self.seek(max(0, min(to, self._side_length())))
 
     def play_in_to_out(self):
@@ -4627,8 +4648,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         for key in ["blanking_off"] + ["blanking_" + blanking.name(r) for r in blanking.RATIOS]:
             self.acts[key].setChecked(key == "blanking_" + (blanking.name(p.blanking) if p.blanking else "off"))
         a, b = self._side_marks()
-        self.marks_label.setText(("IN " + timecode(a, p.rate) if a is not None else "") +
-                                 ("   OUT " + timecode(b, p.rate) if b is not None else ""))
+        st = p.start_tc if self.viewing == "timeline" else 0
+        self.marks_label.setText(("IN " + timecode(a + st, p.rate) if a is not None else "") +
+                                 ("   OUT " + timecode(b + st, p.rate) if b is not None else ""))
         clips = sum(1 for t in p.tracks for c in t.clips if not p.is_title(c))
         n_titles = sum(1 for t in p.tracks for c in t.clips if p.is_title(c))
         rendering = self.deliver.status() or self.proxy.status()
@@ -4692,7 +4714,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             notes = [self.proxy.viewer_note(self.player.position)]   # what plays from a proxy, whatever else is said
             mk = markers.at_or_over(p, self.player.position)
             if mk is not None:
-                notes.insert(0, "MARKER · " + (markers.of(p, mk)["name"].upper() or timecode(mk, p.rate)))
+                notes.insert(0, "MARKER · " + (markers.of(p, mk)["name"].upper() or starttc.at(p, mk)))
             for note in filter(None, notes):
                 said = self.viewer_info.text()
                 self.viewer_info.setText(f"{said} · {note}" if said else note)
@@ -5001,6 +5023,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             menu = QMenu(self)
             acts = {menu.addAction("EDIT SMART BIN…"): "edit", menu.addAction("DELETE SMART BIN"): "delete"}
             return acts.get(menu.exec(payload))
+        if kind == "start_timecode":
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getText(self, "Starting Timecode", "TIMELINE STARTS AT", text=payload)
+            return value if ok else None
         if kind == "clip_name":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Rename clip", "CLIP NAME", text=payload)

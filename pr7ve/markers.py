@@ -135,6 +135,6 @@ def index_csv(project, timecode) -> str:
     w.writerow(["#", "Name", "Color", "Start", "Duration", "Notes"])
     for n, f in enumerate(sorted(project.markers), 1):
         m = normal(project.markers[f])
-        w.writerow([n, m["name"], m["color"].title(), timecode(f, project.rate), timecode(m["frames"], project.rate),
+        w.writerow([n, m["name"], m["color"].title(), timecode(f + project.start_tc, project.rate), timecode(m["frames"], project.rate),
                     m["note"]])
     return buf.getvalue()

@@ -89,6 +89,13 @@ def _scale_clip(c: dict, sx: float, sy: float) -> None:
             props["keys"][key] = [[k[0], round(k[1] * s, 6), *k[2:]] for k in ks]
 
 
+def _same_tc(frames: int, old_fps, new_fps) -> int:
+    """A starting timecode's frames at another rate: the same HH:MM:SS, frames clamped to the new rate."""
+    a, b = max(1, round(old_fps[0] / old_fps[1])), max(1, round(new_fps[0] / new_fps[1]))
+    secs, f = divmod(frames, a)
+    return secs * b + min(f, b - 1)
+
+
 def _scale_frames(n: int, r: float) -> int:
     return max(1, int(round(n * r)))
 
@@ -128,5 +135,8 @@ def changed(p: Project, width: int, height: int, fps) -> Project:
                 c["markers"] = markers(c["markers"])
             if "at" in c:
                 c["at"] = int(round(int(c["at"]) * r))
+            if c.get("start_tc"):                           # the same Starting Timecode at the new rate
+                c["start_tc"] = _same_tc(int(c["start_tc"]), p.fps, fps)
+        d["start_tc"] = _same_tc(int(d.get("start_tc", 0)), p.fps, fps)
     d["width"], d["height"], d["fps"] = width, height, list(fps)
     return Project.from_dict(d)

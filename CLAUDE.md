@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Starting Timecode (0.121.0): `starttc.py` (no Qt: `frames_of` (EditError), `text`, `at(p, frame)`, `set_start`);
+  `project.start_tc` (frames; to_dict; per timeline in timelines `_leave` / `_enter` / `duplicate`;
+  project_settings `_same_tc` on a rate change). Shown positions add it (viewer tc, ruler, marks label, Edit Index
+  record columns, marker CSV / dialogs, COLOR strip, burn-in `record_tc`); `goto_timecode` parses with it. Durations
+  and source timecodes never. Window Timeline > "starttimecode" -> `starting_timecode(value=None)`
+  (`_ask("start_timecode", text)`). EDL / FCPXML / OTIO export still record from 01:00:00:00. tests/test_start_timecode.py.
 - Image sequences (0.120.0): FORMATS tiff / png / dpx ("image2"), `SEQUENCES` (format -> encoder), `DIGITS`;
   `Settings.sequence`, `ext` "" so `path` = the folder, `frame_name`; `consumer_props` (start_number 0, an, DPX
   pix_fmt rgb24: left to MLT it writes grey). `render` writes into "<name>.part/" then `_settle_sequence` (count =

@@ -215,6 +215,7 @@ class Project:
         # in compounds[mid]["grade"] (timelines.py)
         self.timeline_grade: dict = {}
         self.burnin: dict = {}                     # burnin.py: Data Burn-In (project-wide)
+        self.start_tc: int = 0                      # the open timeline's Starting Timecode, in frames (Resolve's)
         self.blanking: float | None = None         # blanking.py: the open timeline's Output Blanking (None = off)
         # Resolve's colour groups (groups.py): id -> {"name", "pre": props, "post": props}; a clip's props["group"]
         # names its group. Pre-Clip runs before the clip's own grade, Post-Clip after it.
@@ -872,7 +873,7 @@ class Project:
         return {"pr7ve": VERSION, "name": self.name, "width": self.width, "height": self.height,
                 "fps": list(self.fps), "bins": list(self.bins), "smart_bins": copy.deepcopy(self.smart_bins),
                 "stills": copy.deepcopy(self.stills),
-                "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "burnin": copy.deepcopy(self.burnin),
+                "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "start_tc": self.start_tc, "burnin": copy.deepcopy(self.burnin),
                 "groups": copy.deepcopy(self.groups),
                 "markers": {str(k): v for k, v in self.markers.items()},
                 "main": dict(self.main),
@@ -892,6 +893,7 @@ class Project:
         p.timeline_grade = copy.deepcopy(d.get("timeline_grade", {}))
         from . import blanking
         p.blanking = blanking.normal(d.get("blanking"))
+        p.start_tc = max(0, int(d.get("start_tc", 0) or 0))
         p.burnin = dict(d.get("burnin") or {})
         p.groups = copy.deepcopy(d.get("groups", {}))
         p.markers = {int(k): v for k, v in d.get("markers", {}).items()}

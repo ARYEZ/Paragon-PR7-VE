@@ -1408,7 +1408,7 @@ class ColorPage(QWidget):
         for c in self.video_clips():
             gid = groups.of(p, c)
             name = p.media[c.media].name + (f" · {p.groups[gid]['name'].upper()}" if gid else "")
-            items.append((c, timecode(c.start, p.rate), name, not nodes.neutral(c), self._thumb(c)))
+            items.append((c, timecode(c.start + p.start_tc, p.rate), name, not nodes.neutral(c), self._thumb(c)))
         self.strip.set_items(items, here.id if here else None)
         if self.lightbox_open():
             self.box.set_items(self._lightbox_items(), here.id if here else None)
@@ -1962,7 +1962,7 @@ class ColorPage(QWidget):
     # ---------------------------------------------------------------- Lightbox (Resolve: View > Lightbox)
     def _lightbox_items(self):
         p = self.win.project
-        return [(c, timecode(c.start, p.rate), p.media[c.media].name, not nodes.neutral(c), self._thumb(c),
+        return [(c, timecode(c.start + p.start_tc, p.rate), p.media[c.media].name, not nodes.neutral(c), self._thumb(c),
                  versions.names(c)[versions.current(c)] if len(versions.names(c)) > 1 else "")
                 for c in self.video_clips()]
 

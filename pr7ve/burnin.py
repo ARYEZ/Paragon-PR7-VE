@@ -126,7 +126,7 @@ def specs(p) -> list[tuple[dict, tuple[int, int] | None]]:
                     if text is not None:
                         out.append((dict(props, **{"av.text": text}), (a, z)))
                 continue
-            text = {"record_tc": tc_text(fps), "record_frame": frame_text(fps),
+            text = {"record_tc": tc_text(fps, p.start_tc), "record_frame": frame_text(fps),
                     "timeline_name": escape(_timeline_name(p)), "project_name": escape(p.name),
                     "custom": escape(b["custom"])}[item]
             out.append((dict(props, **{"av.text": text}), None))

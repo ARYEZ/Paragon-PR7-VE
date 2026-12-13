@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.121.0
+
+- **Starting Timecode** for each timeline (Timeline > Starting Timecode…), as in Resolve's Timeline Settings: type
+  01:00:00:00 and the timeline's first frame shows that. The viewer, the ruler, In / Out, Go to Timecode, the Edit
+  Index, markers and their export, the COLOR clip strip and the burned-in record timecode all count from it. Lengths
+  and source timecodes don't change, and nothing on the timeline moves. Each timeline keeps its own, it's one Undo
+  step, and a frame-rate change keeps the same hours, minutes and seconds. New timelines start at 00:00:00:00, as
+  before, so your existing projects look the same.
+
 ## 0.120.0
 
 - **Image sequences on DELIVER** (Resolve's TIFF, PNG and DPX formats): every frame of the range becomes one numbered

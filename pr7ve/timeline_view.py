@@ -1236,9 +1236,10 @@ class TimelineView(QWidget):
             if x >= self.HEAD:
                 p.setPen(QPen(QColor(theme.TEXT_DIM), 1))
                 p.drawLine(QPointF(x, RULER - (10 if big else 4)), QPointF(x, RULER))
-                label = QRectF(x + 3, 2, p.fontMetrics().horizontalAdvance(timecode(frame, fps)), 14)
+                shown = timecode(frame + self.project.start_tc, fps)         # the timeline's Starting Timecode
+                label = QRectF(x + 3, 2, p.fontMetrics().horizontalAdvance(shown), 14)
                 if big and x + 80 < self.width() and not any(label.intersects(r) for r in names):
-                    p.drawText(label, Qt.AlignmentFlag.AlignLeft, timecode(frame, fps))   # a marker's name wins
+                    p.drawText(label, Qt.AlignmentFlag.AlignLeft, shown)   # a marker's name wins
             k += 1
 
     def _head(self, p, t, lane):
