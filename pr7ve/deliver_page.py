@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QRectF, QStandardPaths, Qt, QTimer, QUrl, Signal
@@ -270,6 +271,10 @@ class DeliverPage(QWidget):
         self.add_key.setCursor(Qt.CursorShape.PointingHandCursor)
         self.add_key.clicked.connect(self.add_job)
         v.addWidget(self.add_key)
+        self.timelines_key = QPushButton("ADD TIMELINES…")        # Resolve: several timelines into the queue at once
+        self.timelines_key.setToolTip("One render per chosen timeline, each whole, named after it")
+        self.timelines_key.clicked.connect(self.add_timelines)
+        v.addWidget(self.timelines_key)
         return f
 
     def _queue_panel(self):
@@ -474,6 +479,32 @@ class DeliverPage(QWidget):
         self.queue.add(deliver.make_job(p, s, tuple(self.win.marks)))
         self.refresh()
         return True
+
+    def add_timelines(self) -> int:
+        """ADD TIMELINES…: the project's timelines to choose from (all ticked); a job per chosen one, each whole
+        and named "<name>_<timeline>" with these settings. Returns how many were queued."""
+        from . import timelines
+        p, s = self.win.project, self.settings
+        why = deliver.problem(replace(s, range="all"), p)
+        if why and why != "The timeline is empty.":
+            self.win._say("warning", why)
+            return 0
+        open_id = timelines.current(p).id
+        listing = []
+        for m in timelines.all_of(p):
+            frames = max(0, p.length) if m.id == open_id else m.frames
+            listing.append((m.id, m.name, frames, m.id == open_id))
+        chosen = self.win._ask("render_timelines", listing)
+        if not chosen:
+            return 0
+        jobs, empty = deliver.timeline_jobs(p, s, chosen)     # each on its own copy: compound clips open here close there
+        for j in jobs:
+            self.queue.add(j)
+        if empty:
+            self.win._say("warning", f"Left out (nothing on {'it' if len(empty) == 1 else 'them'}): "
+                                     + ", ".join(empty))
+        self.refresh()
+        return len(jobs)
 
     def render_or_stop(self):
         if self.queue.running:

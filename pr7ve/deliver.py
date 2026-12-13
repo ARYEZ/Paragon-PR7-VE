@@ -389,6 +389,28 @@ def clip_jobs(project: Project, s: Settings, marks=(None, None)) -> list[Job]:
     return jobs
 
 
+def timeline_jobs(project: Project, s: Settings, timeline_ids) -> tuple[list[Job], list[str]]:
+    """Resolve's render queue with several timelines: one job per chosen timeline, each rendered whole from its own
+    copy of the project switched to it (so the open one isn't touched), named "<name>_<timeline name>" (unique in the
+    folder). Returns (jobs, names of empty timelines left out)."""
+    from . import timelines
+    folder, taken, jobs, empty = Path(s.folder), set(), [], []
+    base = project.to_dict()
+    for mid in timeline_ids:
+        q = Project.from_dict(base)
+        m = q.media.get(mid)
+        if m is None or m.kind != timelines.KIND:
+            continue
+        timelines.switch(q, mid)
+        if q.length <= 0:
+            empty.append(m.name)
+            continue
+        label = "".join("_" if ch in '<>:"/\\|?*' else ch for ch in m.name)
+        one = replace(s, name=_unique(folder, f"{s.name}_{label}", s.ext, taken), individual=False, range="all")
+        jobs.append(Job(one, q.to_dict(), 0, q.length - 1, one.path.name, describe(one, q)))
+    return jobs, empty
+
+
 SUBTITLE_MODES = {"off": "Off", "file": "Export as a separate file (.srt)", "vtt": "Export as a separate file (.vtt)",
                   "burn": "Burn into video"}
 

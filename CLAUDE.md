@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Several timelines (0.100.0): `deliver.timeline_jobs(project, s, ids)` -> (jobs, empty names): each from its own
+  `from_dict` copy `timelines.switch`ed to the timeline (closes compound clips there), range "all", `_unique`
+  "<name>_<timeline>". DeliverPage `timelines_key` -> `add_timelines` (`_ask("render_timelines", [(id, name, frames,
+  open)])` -> ids; the window's dialog ticks every non-empty one). tests/test_render_timelines.py.
 - Speed ramps (0.99.0): `speed.ramp(clip, rel, "in" | "out")` = the segment's footage in RAMP_STEPS pieces, each
   aimed at a smoothstepped speed between the neighbour's and its own, then given the speed that shows exactly its
   share in whole frames (so steps join and the last never runs past the source's end); s0 per step explicit.

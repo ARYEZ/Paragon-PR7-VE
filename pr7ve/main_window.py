@@ -4979,6 +4979,34 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                                                "LUTs (*.cube);;All files (*)")[0]
         if kind == "render_folder":
             return folder_dialog(self, payload)
+        if kind == "render_timelines":               # DELIVER's ADD TIMELINES…: [(id, name, frames, open)] -> ids
+            from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QLabel, QVBoxLayout
+            dlg = QDialog(self)
+            dlg.setWindowTitle("Add Timelines")
+            v = QVBoxLayout(dlg)
+            v.setContentsMargins(20, 16, 20, 16)
+            head = QLabel("ADD TIMELINES TO THE RENDER QUEUE")
+            head.setProperty("role", "heading")
+            v.addWidget(head)
+            note = QLabel("Each one renders whole with the current settings, named after it.")
+            note.setProperty("role", "dim")
+            v.addWidget(note)
+            boxes = []
+            for mid, name, frames, is_open in payload:
+                b = QCheckBox(f"{name}  ·  {timecode(frames, self.project.rate)}" + ("  ·  OPEN" if is_open else ""))
+                b.setChecked(frames > 0)
+                b.setEnabled(frames > 0)
+                boxes.append((mid, b))
+                v.addWidget(b)
+            keys = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            keys.button(QDialogButtonBox.StandardButton.Ok).setText("ADD")
+            keys.button(QDialogButtonBox.StandardButton.Cancel).setText("CANCEL")
+            keys.accepted.connect(dlg.accept)
+            keys.rejected.connect(dlg.reject)
+            v.addWidget(keys)
+            if dlg.exec() != QDialog.DialogCode.Accepted:
+                return []
+            return [mid for mid, b in boxes if b.isChecked()]
         if kind == "replace_render":
             box = QMessageBox(QMessageBox.Icon.Question, "PR7-VE", f"{payload} exists. Replace it with this render?",
                               parent=self)

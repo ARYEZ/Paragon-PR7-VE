@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **RENDER SEVERAL TIMELINES**: DELIVER's ADD TIMELINES… queues a render per chosen timeline.
 - **SPEED RAMPS**: ease a speed segment in from the speed before it or out to the speed after it.
 - **UNDO HISTORY**: every step by name; click one to go back (or forward) to it.
 - **TIMELINE GRADE**: one grade over the whole timeline, after every clip's own (COLOR page, CLIP / TIMELINE).

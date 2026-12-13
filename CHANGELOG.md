@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.100.0
+
+- Render several timelines at once (Resolve's render queue with more than one timeline): DELIVER's ADD TIMELINES…
+  lists every timeline with its length (empty ones can't be ticked) and queues one render per ticked timeline, each
+  whole with the current settings, named "<name>_<timeline>" (the next free name when that file exists). The open
+  timeline, and compound clips open in it, are left as they are.
+
 ## 0.99.0
 
 - Speed ramps: a speed segment's menu (the ▾ in the retime controls, Ctrl+R) has SPEED RAMP > EASE IN FROM THE SPEED
