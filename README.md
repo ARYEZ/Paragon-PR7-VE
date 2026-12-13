@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **RGB MIXER**: the COLOR page's channel mixer with Monochrome and Preserve Luminance.
 - **COLOUR GROUPS**: a shared PRE-CLIP and POST-CLIP grade around each grouped clip's own grade.
 - **RENDER SEVERAL TIMELINES**: DELIVER's ADD TIMELINES… queues a render per chosen timeline.
 - **SPEED RAMPS**: ease a speed segment in from the speed before it or out to the speed after it.

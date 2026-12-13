@@ -292,10 +292,40 @@ def _user_lut(path):
 
 
 # --------------------------------------------------------------------------------------------------------- the grade
+MIX_KEYS = (("mix_rr", "mix_rg", "mix_rb"), ("mix_gr", "mix_gg", "mix_gb"), ("mix_br", "mix_bg", "mix_bb"))
+
+
+def mix_matrix(g: dict) -> np.ndarray:
+    """The RGB Mixer's 3 x 3 matrix (rows = output R, G, B; columns = input R, G, B). Monochrome uses the red output
+    row for every channel, as Resolve's Monochrome does (its red sliders are then the black and white mix)."""
+    m = np.array([[float(g[k]) for k in row] for row in MIX_KEYS], np.float32)
+    if g["mix_mono"]:
+        m = np.repeat(m[:1], 3, axis=0)
+    return m
+
+
+def rgb_mixer(g: dict, v: np.ndarray) -> np.ndarray:
+    """Resolve's RGB Mixer: each output channel a weighted sum of the input channels. Preserve Luminance scales the
+    result back to the input's Rec. 709 luma (so moving colour between channels doesn't brighten or darken)."""
+    m = mix_matrix(g)
+    if np.allclose(m, np.eye(3)) and not g["mix_mono"]:
+        return v
+    out = v @ m.T
+    if g["mix_preserve"]:
+        y_in = (v * LUMA).sum(axis=-1, keepdims=True)
+        y_out = (out * LUMA).sum(axis=-1, keepdims=True)
+        # a scale keeps the new colour's hue and saturation and can't push a channel below black; where the
+        # mix left no light at all, an offset brings the input's back
+        safe = np.abs(y_out) > 1e-4
+        out = np.where(safe, out * (y_in / np.where(safe, y_out, 1.0)), out + (y_in - y_out))
+    return out
+
+
 def run(g: dict, rgb: np.ndarray) -> np.ndarray:
     """The grade on float RGB values (..., 3) in 0..1."""
     g = normal(g)
     v = before_wheels(g, rgb)
+    v = rgb_mixer(g, v)
     lift, gain = np.array(g["lift"], np.float32), np.array(g["gain"], np.float32)
     v = v * gain + lift * (1 - v)
     v = np.maximum(v, 0) ** (1 / np.maximum(np.array(g["gamma"], np.float32), 0.05))

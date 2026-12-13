@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- RGB Mixer (0.102.0): grade keys `mix_rr` ... `mix_bb` (`grade.MIX_KEYS`, rows = output), `mix_mono`, `mix_preserve`
+  (floats 0 / 1); `grade.rgb_mixer` runs right after `before_wheels` in `run` (mono = the red row for every channel;
+  preserve = scaled back to the input's Rec. 709 luma, an offset only where the mix left no light). ColorPage
+  `wheel_tabs["mixer"]` / `_mixer_page` (Scrubs in `scrubs`, `mix_keys` -> `set_mix_option`, one Undo step).
+  tests/test_rgb_mixer.py.
 - Colour groups (0.101.0): `groups.py` (no Qt): `project.groups` = {gid: {name, pre, post}} (in to_dict), a clip's
   `props["group"]`; `create` / `assign` / `remove` / `rename` / `delete` (clears props["group"] in compounds and stack
   too) / `members` / `of`. `Project.group_clip(gid, "pre" | "post")` = a stand-in whose props ARE the part's dict (ids

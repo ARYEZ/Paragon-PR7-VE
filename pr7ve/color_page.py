@@ -1025,8 +1025,8 @@ class ColorPage(QWidget):
         self.wheel_heading = heading("Primaries · wheels")
         row.addWidget(self.wheel_heading)
         self.wheel_tabs = {}
-        for name in ("primaries", "log"):           # Resolve's Primaries Wheels / Log Wheels
-            b = QPushButton(name.upper())
+        for name in ("primaries", "log", "mixer"):  # Resolve's Primaries Wheels / Log Wheels / RGB Mixer
+            b = QPushButton("RGB MIXER" if name == "mixer" else name.upper())
             b.setObjectName("tab")
             b.setCheckable(True)
             b.setChecked(name == "primaries")
@@ -1078,15 +1078,61 @@ class ColorPage(QWidget):
                 ranges.addStretch(1)
                 box.addLayout(ranges)
             self.wheel_pages.addWidget(page)
+        self.wheel_pages.addWidget(self._mixer_page())
         v.addWidget(self.wheel_pages, 1)
         return f
+
+    def _mixer_page(self):
+        """Resolve's RGB Mixer: RED / GREEN / BLUE OUTPUT, each with R / G / B gains (-2..2), MONOCHROME and
+        PRESERVE LUMINANCE."""
+        page = QWidget()
+        box = QVBoxLayout(page)
+        box.setContentsMargins(0, 6, 0, 0)
+        cols = QHBoxLayout()
+        for out, row in zip(("RED", "GREEN", "BLUE"), grade.MIX_KEYS):
+            col = QVBoxLayout()
+            col.addWidget(heading(f"{out} output"))
+            for key, src in zip(row, "RGB"):
+                s = Scrub(key, src, -2, 2, 0.002, lambda x: f"{x:.2f}")
+                s.begin.connect(self.win._knob_begin)
+                s.change.connect(self.set_value)
+                self.scrubs[key] = s
+                col.addWidget(s)
+            col.addStretch(1)
+            cols.addLayout(col, 1)
+            cols.addSpacing(18)
+        box.addLayout(cols, 1)
+        keys = QHBoxLayout()
+        self.mix_keys = {}
+        for key, label, tip in (("mix_mono", "MONOCHROME", "Every channel takes the red output's mix (black and white)"),
+                                ("mix_preserve", "PRESERVE LUMINANCE",
+                                 "Keep each pixel's brightness while colour moves between channels")):
+            b = QPushButton(label)
+            b.setObjectName("tab")
+            b.setCheckable(True)
+            b.setToolTip(tip)
+            b.clicked.connect(lambda on, k=key: self.set_mix_option(k, on))
+            self.mix_keys[key] = b
+            keys.addWidget(b)
+        keys.addStretch(1)
+        box.addLayout(keys)
+        return page
+
+    def set_mix_option(self, key: str, on: bool):
+        """MONOCHROME / PRESERVE LUMINANCE: one Undo step on the current node."""
+        if self.current() is None:
+            return
+        index = self.node
+        label = "Monochrome" if key == "mix_mono" else "Preserve luminance"
+        self._clip_edit(lambda c: nodes.node_props(c, index, **{key: 1.0 if on else 0.0}), label)
 
     def show_wheels(self, name: str):
         """PRIMARIES (lift / gamma / gain / offset) or LOG (shadow / midtone / highlight with their ranges)."""
         for n, b in self.wheel_tabs.items():
             b.setChecked(n == name)
-        self.wheel_pages.setCurrentIndex(0 if name == "primaries" else 1)
-        self.wheel_heading.setText(("Primaries · wheels" if name == "primaries" else "Log · wheels").upper())
+        self.wheel_pages.setCurrentIndex({"primaries": 0, "log": 1, "mixer": 2}[name])
+        self.wheel_heading.setText({"primaries": "PRIMARIES · WHEELS", "log": "LOG · WHEELS",
+                                    "mixer": "RGB MIXER"}[name])
 
     def _curves_panel(self):
         f = panel("curves")
@@ -1250,7 +1296,7 @@ class ColorPage(QWidget):
 
     def controls_enabled(self, on: bool):
         for w in (*self.wheels.values(), *self.scrubs.values(), self.curves, self.curve_mode, self.lut_combo,
-                  self.cst_combo, self.tone_combo, self.reset_key,
+                  self.cst_combo, self.tone_combo, self.reset_key, *self.mix_keys.values(),
                   self.add_node_key, self.node_strip, self.invert_key, *self.shape_keys.values(),
                   *self.window_scrubs.values(), *self.qual_keys.values(), *self.qual_scrubs.values()):
             w.setEnabled(on)
@@ -1290,6 +1336,8 @@ class ColorPage(QWidget):
             w.set_value(g[k])
         for k, s in self.scrubs.items():
             s.set_value(g[k])
+        for k, b in self.mix_keys.items():
+            b.setChecked(bool(g[k]))
         self.curves.set_points(g)
         self._fill_luts(g["lut"])
         self.cst_combo.setCurrentIndex(max(0, self.cst_combo.findData(g.get("cst_in") or "")))

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.102.0
+
+- RGB Mixer (Resolve's Primaries palette): the wheels panel has a third tab, RGB MIXER, with RED / GREEN / BLUE OUTPUT,
+  each made of R / G / B gains from -2 to 2 (drag the numbers; double-click resets). MONOCHROME turns the picture black
+  and white using the red output's mix; PRESERVE LUMINANCE keeps each pixel's brightness while colour moves between
+  channels. It's part of the node's grade (copy / paste, stills, versions, groups and the timeline grade carry it) and
+  is in the one LUT MLT plays.
+
 ## 0.101.0
 
 - Colour groups (Resolve's Group Pre-Clip / Post-Clip grades): Color > Groups > New Group (from the chosen video clips,
