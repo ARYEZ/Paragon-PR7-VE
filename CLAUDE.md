@@ -320,6 +320,13 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Colour groups (0.101.0): `groups.py` (no Qt): `project.groups` = {gid: {name, pre, post}} (in to_dict), a clip's
+  `props["group"]`; `create` / `assign` / `remove` / `rename` / `delete` (clears props["group"] in compounds and stack
+  too) / `members` / `of`. `Project.group_clip(gid, "pre" | "post")` = a stand-in whose props ARE the part's dict (ids
+  `GROUP_GRADE` + "pre:" / "post:" + gid; `find` accepts them) so nodes / versions / gallery work unchanged. build.py:
+  pre filters, the clip's grade, post filters, each skipped by its own id in `ungraded`. ColorPage `level` "pre" |
+  "clip" | "post" | "timeline", `clip_here()` = the clip under the playhead (current() = the stand-in on other levels);
+  window Color > Groups (`group_action`, `_ask("group_name" / "group_choice")`). tests/test_color_groups.py.
 - Several timelines (0.100.0): `deliver.timeline_jobs(project, s, ids)` -> (jobs, empty names): each from its own
   `from_dict` copy `timelines.switch`ed to the timeline (closes compound clips there), range "all", `_unique`
   "<name>_<timeline>". DeliverPage `timelines_key` -> `add_timelines` (`_ask("render_timelines", [(id, name, frames,

@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QColorDialog, QComboBox, QFileDialog, QFrame, QHB
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, clipmarkers, flags, metadata, shortcuts, multicam, render_place, scenecuts, subclips, tcentry
+from . import archive, clipmarkers, flags, groups, metadata, shortcuts, multicam, render_place, scenecuts, subclips, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -597,6 +597,61 @@ class MainWindow(QMainWindow):
             level = "clip" if self.color.level == "timeline" else "timeline"
         self.color.set_level(level)
 
+    def _group_targets(self) -> list[str]:
+        """Clips for a group command: the video clips chosen on the timeline, else the clip under the playhead."""
+        chosen = [cid for cid in self._chosen_clips() if self.project.find(cid)[0].kind == "video"]
+        if chosen:
+            return chosen
+        here = self.color.clip_here() if self.page == "COLOR" else edits.clip_under(self.project, self._tl_frame())
+        return [here.id] if here is not None else []
+
+    def _group_here(self) -> str | None:
+        """The colour group of the clip under the playhead (else of the first chosen clip)."""
+        for cid in self._group_targets():
+            gid = groups.of(self.project, self.project.find(cid)[1])
+            if gid:
+                return gid
+        return None
+
+    def group_action(self, what: str):
+        """Color > Groups (Resolve's): new group from the clips, add them to a group, remove them from theirs,
+        rename or delete the group of the clip under the playhead. Each is one Undo step."""
+        p, ids = self.project, self._group_targets()
+        if what == "new":
+            name = self._ask("group_name", groups.suggest(p))
+            if name:
+                self.edit(lambda pr: groups.create(pr, name, ids), "New colour group")
+        elif what == "add":
+            if not p.groups:
+                self._say("warning", "There are no groups yet: use Add into a New Group.")
+                return
+            gid = self._ask("group_choice", [(g, d["name"]) for g, d in p.groups.items()])
+            if gid:
+                self.edit(lambda pr: groups.assign(pr, gid, ids), "Add to colour group")
+        elif what == "remove":
+            self.edit(lambda pr: groups.remove(pr, ids), "Remove from colour group")
+        else:
+            gid = self._group_here()
+            if gid is None:
+                self._say("warning", "The clip under the playhead isn't in a colour group.")
+                return
+            if what == "rename":
+                name = self._ask("group_name", p.groups[gid]["name"])
+                if name:
+                    self.edit(lambda pr: groups.rename(pr, gid, name), "Rename colour group")
+            elif what == "delete":
+                self.edit(lambda pr: groups.delete(pr, gid), "Delete colour group")
+                if self.color.level in ("pre", "post"):
+                    self.color.set_level("clip")
+        if self.page == "COLOR":
+            self.color.fill()
+
+    def show_group_grade(self, part: str):
+        """Color > Groups > Pre-Clip / Post-Clip Grade: the COLOR page's controls on the group's grade."""
+        if self.page != "COLOR":
+            self.show_page("COLOR")
+        self.color.set_level(part)
+
     def toggle_lightbox(self):
         """Color > Lightbox: open on the COLOR page (from another page it goes there first), else close."""
         if self.page != "COLOR":
@@ -897,6 +952,14 @@ class MainWindow(QMainWindow):
         self._act(m, "Lightbox", self.toggle_lightbox, None, "lightbox",
                   checkable=True)
         self._act(m, "Timeline Grade", self.toggle_timeline_grade, None, "timelinegrade", checkable=True)
+        gm = m.addMenu("Groups")                       # Resolve's colour groups (Pre-Clip / Post-Clip grades)
+        self._act(gm, "Add into a New Group…", lambda: self.group_action("new"), None, "groupnew")
+        self._act(gm, "Add into a Group…", lambda: self.group_action("add"), None, "groupadd")
+        self._act(gm, "Remove from Group", lambda: self.group_action("remove"), None, "groupremove")
+        self._act(gm, "Rename Group…", lambda: self.group_action("rename"), None, "grouprename")
+        self._act(gm, "Delete Group", lambda: self.group_action("delete"), None, "groupdelete")
+        self._act(gm, "Pre-Clip Grade", lambda: self.show_group_grade("pre"), None, "grouppre")
+        self._act(gm, "Post-Clip Grade", lambda: self.show_group_grade("post"), None, "grouppost")
         lv = m.addMenu("Local Versions")
         self._act(lv, "Create New Version", lambda: self.page == "COLOR" and self.color.new_version(), None,
                   "newversion")
@@ -4979,6 +5042,15 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                                                "LUTs (*.cube);;All files (*)")[0]
         if kind == "render_folder":
             return folder_dialog(self, payload)
+        if kind == "group_name":                     # Color > Groups: a name (payload = the suggestion)
+            from PySide6.QtWidgets import QInputDialog
+            text, ok = QInputDialog.getText(self, "Colour group", "GROUP NAME", text=payload or "")
+            return text.strip() if ok else None
+        if kind == "group_choice":                   # Add into a Group…: [(id, name)] -> id
+            from PySide6.QtWidgets import QInputDialog
+            names = [n for _g, n in payload]
+            name, ok = QInputDialog.getItem(self, "Colour group", "ADD TO GROUP", names, 0, False)
+            return dict((n, g) for g, n in payload).get(name) if ok else None
         if kind == "render_timelines":               # DELIVER's ADD TIMELINES…: [(id, name, frames, open)] -> ids
             from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QLabel, QVBoxLayout
             dlg = QDialog(self)

@@ -21,7 +21,7 @@ import os
 from pathlib import Path
 
 from . import audio, dynzoom, fx, grade, keys, mlt, nodes, scaling, speed, transitions
-from .project import COMPOSITE_MODES, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
+from .project import COMPOSITE_MODES, GROUP_GRADE, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
 PICTURES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".tga", ".exr", ".dpx"}
@@ -483,8 +483,13 @@ class Timeline:
                 fade = self.fade_filter(clip.frames, head, int(clip.get("fade_in")), int(clip.get("fade_out")))
                 if fade is not None:
                     out.append(fade)
+            group = self.project.groups.get(clip.props.get("group") or "")
+            if group is not None and f"{GROUP_GRADE}pre:{clip.props['group']}" not in self.ungraded:
+                out += self.grade_filters(self.project.group_clip(clip.props["group"], "pre"))     # Pre-Clip
             if clip.id not in self.ungraded:
                 out += self.grade_filters(clip)
+            if group is not None and f"{GROUP_GRADE}post:{clip.props['group']}" not in self.ungraded:
+                out += self.grade_filters(self.project.group_clip(clip.props["group"], "post"))    # Post-Clip
         else:
             # Clip Attributes > Audio channels first (MLT's own channelcopy / mono: FFmpeg's sound filters don't run
             # in MLT 7.22), so volume and pan act on what the clip now plays

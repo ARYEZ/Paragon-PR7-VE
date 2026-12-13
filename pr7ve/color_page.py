@@ -21,7 +21,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialG
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from . import build, gallery, grade, lightbox, nodes, settings, theme, versions, widgets
+from . import build, gallery, grade, groups, lightbox, nodes, settings, theme, versions, widgets
 from .player import to_image
 from .project import GRADE, EditError
 from .timeline_view import ORANGE, PEACH, font, timecode
@@ -903,7 +903,9 @@ class ColorPage(QWidget):
         row.addStretch(1)
         # Resolve's node editor menu: Clip (the clip's own nodes) or Timeline (one grade over the whole timeline)
         self.level_keys = {}
-        for level, text, tip in (("clip", "CLIP", "The current clip's nodes"),
+        for level, text, tip in (("pre", "PRE-CLIP", "The clip's colour group's grade, before the clip's own"),
+                                 ("clip", "CLIP", "The current clip's nodes"),
+                                 ("post", "POST-CLIP", "The clip's colour group's grade, after the clip's own"),
                                  ("timeline", "TIMELINE", "One grade over the whole timeline, after every clip's")):
             k = QPushButton(text)
             k.setObjectName("tab")
@@ -1194,7 +1196,8 @@ class ColorPage(QWidget):
                 return c
         return None
 
-    level = "clip"           # "clip" | "timeline": which grade the controls change (Resolve's Clip / Timeline nodes)
+    level = "clip"           # "pre" | "clip" | "post" | "timeline": which grade the controls change (Resolve's node
+                             # editor: Pre-Clip / Clip / Post-Clip group grades, Timeline)
 
     def set_level(self, level: str):
         self.level = level
@@ -1210,9 +1213,20 @@ class ColorPage(QWidget):
         self.win._sync()
 
     def current(self):
+        """What the controls change: the clip under the playhead, its colour group's Pre- / Post-Clip grade (None
+        when it isn't in a group), or the timeline grade."""
         p = self.win.project
         if self.level == "timeline":
             return p.timeline_clip()
+        c = self.clip_here()
+        if self.level in ("pre", "post"):
+            gid = groups.of(p, c)
+            return p.group_clip(gid, self.level) if gid else None
+        return c
+
+    def clip_here(self):
+        """The clip under the playhead (the one the strip marks)."""
+        p = self.win.project
         if self.clip_id:
             try:
                 _t, c = p.find(self.clip_id)
@@ -1244,13 +1258,19 @@ class ColorPage(QWidget):
     def fill(self):
         """The strip, the controls and the LUT list from the project and the current clip."""
         clip = self.current()
+        here = self.clip_here()
+        p = self.win.project
         items = []
         for c in self.video_clips():
-            items.append((c, timecode(c.start, self.win.project.rate), self.win.project.media[c.media].name,
-                          not nodes.neutral(c), self._thumb(c)))
-        self.strip.set_items(items, clip.id if clip else None)
+            gid = groups.of(p, c)
+            name = p.media[c.media].name + (f" · {p.groups[gid]['name'].upper()}" if gid else "")
+            items.append((c, timecode(c.start, p.rate), name, not nodes.neutral(c), self._thumb(c)))
+        self.strip.set_items(items, here.id if here else None)
         if self.lightbox_open():
-            self.box.set_items(self._lightbox_items(), clip.id if clip else None)
+            self.box.set_items(self._lightbox_items(), here.id if here else None)
+        grouped = groups.of(p, here) is not None
+        for lv in ("pre", "post"):
+            self.level_keys[lv].setEnabled(grouped or self.level == lv)
         self.controls_enabled(clip is not None)
         chain = nodes.chain(clip) if clip else [{"grade": grade.normal({}), "window": None, "on": True}]
         if (clip.id if clip else None) != getattr(self, "_node_for", None):
@@ -1702,14 +1722,15 @@ class ColorPage(QWidget):
             self._frames += 1
             if self._frames % 3 == 0:
                 self.scopes.set_image(img)
-            if self.level == "clip" and (self.clip_id is None or self.current() is None
-                                         or self.current().id != self.strip.current):
+            here = self.clip_here()
+            if self.level != "timeline" and (self.clip_id is None or here is None or here.id != self.strip.current):
                 self.fill()
                 self.win._sync()                      # the status line names the clip
             return img
         before_id = self.strip.current
         self.preview = None
-        if self.level == "clip" and (self.current() is None or self.current().id != before_id):
+        here = self.clip_here()
+        if self.level != "timeline" and (here is None or here.id != before_id):
             self.fill()
             self.win._sync()
         self.scopes.set_image(img)
@@ -1738,7 +1759,7 @@ class ColorPage(QWidget):
             return
         if on:
             self.box.setGeometry(self.rect())
-            clip = self.current()
+            clip = self.clip_here()
             self.box.set_items(self._lightbox_items(), clip.id if clip else None)
             self.box.show()
             self.box.raise_()
@@ -1922,7 +1943,7 @@ class ColorPage(QWidget):
         chosen on the timeline gets node 01's lift and gain set so its black and white points (at its middle frame,
         ungraded) land on the reference's graded frame. One Undo step."""
         ref = self.current()
-        if self.level == "timeline":
+        if self.level != "clip":
             self.win._say("warning", "Shot Match works on clips: switch the node editor back to CLIP.")
             return
         if ref is None:
@@ -1972,6 +1993,13 @@ class ColorPage(QWidget):
         if self.level == "timeline":
             return (f"TIMELINE GRADE · NODE {self.node + 1:02d} OF {len(nodes.chain(clip)):02d} · "
                     f"{'GRADED' if not nodes.neutral(clip) else 'NOT GRADED'}")
+        if self.level in ("pre", "post"):
+            part = "PRE-CLIP" if self.level == "pre" else "POST-CLIP"
+            if clip is None:
+                return f"{part} · THE CLIP UNDER THE PLAYHEAD ISN'T IN A GROUP"
+            gid = groups.of(self.win.project, self.clip_here())
+            return (f"GROUP {self.win.project.groups[gid]['name'].upper()} · {part} · NODE {self.node + 1:02d} OF "
+                    f"{len(nodes.chain(clip)):02d} · {'GRADED' if not nodes.neutral(clip) else 'NOT GRADED'}")
         if clip is None:
             return f"NO CLIP UNDER THE PLAYHEAD · {done} GRADED"
         count = len(nodes.chain(clip))

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.101.0
+
+- Colour groups (Resolve's Group Pre-Clip / Post-Clip grades): Color > Groups > New Group (from the chosen video clips,
+  or the current one) / Add to Group / Remove from Group / Rename Group… / Delete Group. A group has a PRE-CLIP grade,
+  applied to every clip in it before the clip's own grade, and a POST-CLIP grade after it: the COLOR page's level keys
+  PRE-CLIP / CLIP / POST-CLIP / TIMELINE choose which one the wheels, curves, nodes and windows change (the group keys
+  work only on a clip in a group). The clip strip names each clip's group. Groups are saved in the project and every
+  change is one Undo step; deleting a group keeps its clips and their own grades.
+
 ## 0.100.0
 
 - Render several timelines at once (Resolve's render queue with more than one timeline): DELIVER's ADD TIMELINES…

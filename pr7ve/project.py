@@ -179,6 +179,7 @@ class EditError(ValueError):
 
 
 TIMELINE_GRADE = "timeline-grade"     # the timeline grade's stand-in clip id (Project.timeline_clip)
+GROUP_GRADE = "group-"                 # + "pre:" / "post:" + group id: a colour group's grade (Project.group_clip)
 
 
 class Project:
@@ -193,6 +194,9 @@ class Project:
         # "window", "nodes" ...), laid over the whole picture after every clip's grade; other timelines keep theirs
         # in compounds[mid]["grade"] (timelines.py)
         self.timeline_grade: dict = {}
+        # Resolve's colour groups (groups.py): id -> {"name", "pre": props, "post": props}; a clip's props["group"]
+        # names its group. Pre-Clip runs before the clip's own grade, Post-Clip after it.
+        self.groups: dict[str, dict] = {}
         self.tracks: list[Track] = [Track("v1", "video", "V1"), Track("a1", "audio", "A1")]
         self.markers: dict[int, str] = {}
         self.main: dict = {}                       # the MAIN bus (MAIN's keys; missing = the default)
@@ -258,9 +262,18 @@ class Project:
         node code reads and changes it as it does a clip's."""
         return Clip(TIMELINE_GRADE, "", 0, 0, max(0, self.length - 1), props=self.timeline_grade)
 
+    def group_clip(self, group_id: str, part: str) -> Clip:
+        """A colour group's Pre-Clip ("pre") or Post-Clip ("post") grade as a stand-in clip (props ARE the group's)."""
+        g = self.groups[group_id]
+        return Clip(f"{GROUP_GRADE}{part}:{group_id}", "", 0, 0, max(0, self.length - 1), props=g.setdefault(part, {}))
+
     def find(self, clip_id: str) -> tuple[Track, Clip]:
         if clip_id == TIMELINE_GRADE:
             return Track(TIMELINE_GRADE, "video", "TIMELINE"), self.timeline_clip()
+        if clip_id.startswith(GROUP_GRADE):
+            part, _, gid = clip_id[len(GROUP_GRADE):].partition(":")
+            if gid in self.groups and part in ("pre", "post"):
+                return Track(clip_id, "video", "GROUP"), self.group_clip(gid, part)
         for t in self.tracks:
             for c in t.clips:
                 if c.id == clip_id:
@@ -838,6 +851,7 @@ class Project:
                 "fps": list(self.fps), "bins": list(self.bins), "smart_bins": copy.deepcopy(self.smart_bins),
                 "stills": copy.deepcopy(self.stills),
                 "timeline_grade": copy.deepcopy(self.timeline_grade),
+                "groups": copy.deepcopy(self.groups),
                 "markers": {str(k): v for k, v in self.markers.items()},
                 "main": dict(self.main),
                 "media": [asdict(m) for m in self.media.values()],
@@ -854,6 +868,7 @@ class Project:
         p.smart_bins = copy.deepcopy(d.get("smart_bins", []))
         p.stills = copy.deepcopy(d.get("stills", []))
         p.timeline_grade = copy.deepcopy(d.get("timeline_grade", {}))
+        p.groups = copy.deepcopy(d.get("groups", {}))
         p.markers = {int(k): v for k, v in d.get("markers", {}).items()}
         p.media = {m["id"]: Media(**m) for m in d["media"]}
         p.tracks = [track_from(t) for t in d["tracks"]]
