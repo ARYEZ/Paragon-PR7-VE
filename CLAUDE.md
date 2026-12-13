@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Quick Export (0.106.0): `deliver.QUICK` (recipes) / `quick_settings(preset, path, marks)` (a known render suffix is
+  dropped from the name; In / Out only when both are set); `Job.quick`; `Queue.start(retry=False)` starts only waiting
+  jobs; `DeliverPage.render_now(job)`, `_news` says "Quick Export finished". Window `quick_export` (File menu,
+  "quickexport"; `_ask("quick_export", {presets, preset, path})` -> {preset, path}; settings quick_preset / quick_folder).
+  tests/test_quick_export.py.
 - Media Storage (0.105.0): `storage.py` (no Qt: `listing` (folders then MEDIA files, `natural` order, hidden = dot /
   Windows HIDDEN|SYSTEM), `media_in`, `parent`, `places`, ids `item_id` = "storage:" + path hash, `media_for`);
   `storage_panel.StoragePanel` (left tab "STORAGE"; `StorageModel` plain list; signals preview / add / folder_changed,

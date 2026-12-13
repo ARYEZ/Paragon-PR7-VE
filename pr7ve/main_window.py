@@ -17,13 +17,13 @@ import threading
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtGui import QColor, QImage
-from PySide6.QtWidgets import (QColorDialog, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
+from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, clipmarkers, flags, groups, metadata, shortcuts, multicam, render_place, scenecuts, storage, subclips, tcentry
+from . import archive, clipmarkers, deliver, flags, groups, metadata, shortcuts, multicam, render_place, scenecuts, storage, subclips, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -683,6 +683,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Media Management…", self.media_management, None, "mediamanagement")
         self._act(m, "Export Project Archive…", self.export_archive, None, "exportarchive")
         self._act(m, "Export Current Frame as Still…", self.export_frame, None, "exportframe")
+        self._act(m, "Quick Export…", self.quick_export, None, "quickexport")
         self._act(m, "Restore Project Archive…", self.restore_archive, None, "restorearchive")
         self._act(m, "Duplicate Timeline", self.duplicate_timeline, None, "duplicatetimeline")
         self._act(m, "Rename Timeline…", self.rename_timeline, None, "renametimeline")
@@ -1573,6 +1574,33 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                   + (f" and {k} LUT{'s' * (k != 1)}" if k else "") + f" to {pl.folder}.")
 
     FRAME_FORMATS = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp")
+
+    def quick_export(self):
+        """Resolve's File > Quick Export…: a recipe (H.264, H.265, ProRes, YouTube) and a file name, then the open
+        timeline (In to Out when both are set) renders straight away through the DELIVER queue."""
+        p = self.project
+        marks = tuple(self.marks)
+        folder = settings.get("quick_folder") or self.deliver.settings.folder or str(Path.home())
+        preset = settings.get("quick_preset", "H.264")
+        if preset not in deliver.QUICK:
+            preset = "H.264"
+        a = self._ask("quick_export", {"presets": list(deliver.QUICK), "preset": preset,
+                                       "path": str(Path(folder) / compound.path(p)[0])})
+        if not a:
+            return
+        s = deliver.quick_settings(a["preset"], a["path"], marks)
+        why = deliver.problem(s, p, marks)
+        if why:
+            return self._say("warning", why)
+        if any(j.settings.path == s.path and j.state in ("waiting", "rendering") for j in self.deliver.queue.jobs):
+            return self._say("warning", f"{s.path.name} is already in the render queue.")
+        if s.path.exists() and self._ask("replace_render", str(s.path)) != "replace":
+            return
+        settings.set("quick_preset", a["preset"])
+        settings.set("quick_folder", s.folder)
+        job = deliver.make_job(p, s, marks)
+        job.quick = True
+        self.deliver.render_now(job)
 
     def export_frame(self, path=None):
         """Resolve's File > Export > Current Frame as Still: the frame in the viewer (the timeline's, or the source
@@ -4982,6 +5010,42 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from PySide6.QtWidgets import QInputDialog
             text, ok = QInputDialog.getText(self, "Change Track Name", "NAME", text=payload)
             return text if ok else None
+        if kind == "quick_export":                  # Resolve's Quick Export box
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit
+            d = QDialog(self)
+            d.setWindowTitle("Quick Export")
+            form = QFormLayout(d)
+            row, group = QHBoxLayout(), QButtonGroup(d)
+            for name in payload["presets"]:
+                k = QPushButton(name)
+                k.setObjectName("preset")             # DELIVER's preset keys: the chosen one in the gradient
+                k.setCheckable(True)
+                k.setChecked(name == payload["preset"])
+                group.addButton(k)
+                row.addWidget(k)
+            group.setExclusive(True)
+            form.addRow("PRESET", row)
+            where_row = QHBoxLayout()
+            where = QLineEdit(payload["path"])
+            pick = QPushButton("BROWSE")
+            pick.clicked.connect(lambda: where.setText(
+                QFileDialog.getSaveFileName(d, "Quick Export to", where.text())[0] or where.text()))
+            where_row.addWidget(where, 1)
+            where_row.addWidget(pick)
+            form.addRow("FILE", where_row)
+            note = QLabel("IN TO OUT" if self.marks[0] is not None and self.marks[1] is not None
+                          else "THE WHOLE TIMELINE")
+            form.addRow("RENDERS", note)
+            keys = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            keys.button(QDialogButtonBox.StandardButton.Ok).setText("EXPORT")
+            keys.button(QDialogButtonBox.StandardButton.Cancel).setText("CANCEL")
+            keys.accepted.connect(d.accept)
+            keys.rejected.connect(d.reject)
+            form.addRow(keys)
+            d.resize(560, d.sizeHint().height())
+            if not d.exec() or not where.text().strip():
+                return None
+            return {"preset": group.checkedButton().text(), "path": where.text().strip()}
         if kind == "render_in_place":               # Resolve's Render in Place box
             from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit
             d = QDialog(self)

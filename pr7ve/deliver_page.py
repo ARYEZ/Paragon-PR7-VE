@@ -516,6 +516,16 @@ class DeliverPage(QWidget):
             self._timer.start()
         self.refresh()
 
+    def render_now(self, job):
+        """Queue a job and render what's waiting (Quick Export), stopped / failed jobs left as they are."""
+        self.queue.add(job)
+        if not self.queue.running:
+            self.win.player.stop()
+            self._run_started = time.monotonic()
+            self.queue.start(retry=False)
+            self._timer.start()
+        self.refresh()
+
     def remove(self, job):
         self.queue.remove(job)
         self.refresh()
@@ -530,6 +540,8 @@ class DeliverPage(QWidget):
             self.open_file(job.settings.path, player=True)
         if state == "failed":
             self.win._say("error", f"{job.title} wasn't rendered: {job.note}")
+        if state == "done" and job.quick:
+            self.win._say("info", f"Quick Export finished: {job.settings.path}")
         if not self.queue.running:
             self._timer.stop()
         self.refresh()

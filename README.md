@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **QUICK EXPORT**: H.264, H.265, ProRes or YouTube in two clicks, from any page.
 - **MEDIA STORAGE**: browse folders, preview a file in the source viewer, import only what you use.
 - **BLUR PALETTE**: blur or sharpen per node, inside its window.
 - **COLOR BOOST · SHADOWS · HIGHLIGHTS · HUE**: Resolve's primaries bar under the wheels.

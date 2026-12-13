@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.106.0
+
+- Quick Export (Resolve's File > Quick Export…): choose H.264, H.265, ProRes or YouTube (1080p H.264) and a file
+  name, and the open timeline renders straight away (In to Out when both are set, else the whole timeline) through the
+  DELIVER queue, without leaving the page you're on; a box says when the file is ready. The last recipe and folder are
+  remembered. Stopped or failed jobs already in the DELIVER queue are left as they are.
+
 ## 0.105.0
 
 - Media Storage (Resolve's MEDIA page browser) as the EDIT page's left-panel STORAGE tab: places (home, Videos, Music,

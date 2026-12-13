@@ -86,6 +86,26 @@ PRESETS = {
 }
 
 
+# Resolve's Quick Export (File > Quick Export…): a few fixed recipes, the file named by the user
+QUICK = {
+    "H.264": dict(format="mp4", video="h264", width=0, height=0, audio="aac", quality=18),
+    "H.265": dict(format="mp4", video="h265", width=0, height=0, audio="aac", quality=22),
+    "PRORES": dict(format="mov", video="prores", width=0, height=0, audio="pcm", quality=18),
+    "YOUTUBE": dict(format="mp4", video="h264", width=1920, height=1080, audio="aac", quality=18),
+}
+
+
+def quick_settings(preset: str, path, marks=(None, None)) -> Settings:
+    """The render settings for a Quick Export to `path` (its suffix follows the preset's format); In / Out when both
+    are set, else the whole timeline (as Resolve)."""
+    p = Path(path)
+    s = Settings(name=p.stem if p.suffix.lower() in {f[1] for f in FORMATS.values()} else p.name,
+                 folder=str(p.parent), **QUICK[preset])
+    s.subtitles, s.chapters, s.individual = "off", False, False
+    s.range = "inout" if marks[0] is not None and marks[1] is not None else "all"
+    return s
+
+
 # Resolve's own render presets ("Save As New Preset"): what a preset holds (never the file name or folder)
 PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "quality", "use_proxies", "chapters",
                  "subtitles", "individual", "handles")
@@ -292,6 +312,7 @@ class Job:
     took: float = 0.0
     encoder: str = ""
     note: str = ""                    # "software encoder: no NVENC here", an error
+    quick: bool = False               # a Quick Export: the window says when it's ready
     id: int = field(default_factory=lambda: next(_ids))
 
     @property
@@ -537,10 +558,11 @@ class Queue:
     def waiting(self) -> list[Job]:
         return [j for j in self.jobs if j.state == "waiting"]
 
-    def start(self):
-        """Render every waiting job (stopped / failed ones again too, as Resolve's Render All)."""
+    def start(self, retry: bool = True):
+        """Render every waiting job (stopped / failed ones again too, as Resolve's Render All; `retry` False leaves
+        them: a Quick Export starts only what's waiting)."""
         for j in self.jobs:
-            if j.state in ("stopped", "failed"):
+            if retry and j.state in ("stopped", "failed"):
                 j.state, j.note, j.done = "waiting", "", 0
         if self.running:
             return
