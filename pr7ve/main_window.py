@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, powergrades, storage, subclips, starttc, tcentry
+from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, powergrades, storage, subclips, starttc, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import RECENT_LUTS, REBUILD_MS, ColorPage
@@ -701,6 +701,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Export Timeline…", self.export_timeline, "Ctrl+Shift+O", "exporttimeline")
         self._act(m, "Relink Media…", self.relink_media, None, "relink")
         self._act(m, "Media Management…", self.media_management, None, "mediamanagement")
+        self._act(m, "Clone Tool…", self.clone_tool, None, "clonetool")
         self._act(m, "Remove Unused Clips…", self.remove_unused, None, "removeunused")
         self._act(m, "Export Project Archive…", self.export_archive, None, "exportarchive")
         self._act(m, "Export Current Frame as Still…", self.export_frame, None, "exportframe")
@@ -1623,6 +1624,32 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.project.blanking == ratio:
             return self._sync()
         self.edit(fn, "Output Blanking")
+
+    def clone_tool(self, source: str | None = None, destinations=None):
+        """Resolve's Clone Tool: a card or folder copied to one or more destinations at once, every copy checked
+        against the original by checksum. On a thread (the status line shows the progress); nothing is deleted."""
+        if source is None:
+            got = self._ask("clone", None)
+            if not got:
+                return
+            source, destinations = got["source"], got["destinations"]
+        try:
+            pl = clonetool.plan(source, destinations)
+        except EditError as e:
+            return self._say("info", str(e))
+
+        def work(_eng, progress, stop):
+            def tick(k, n):
+                if progress is not None:
+                    progress(int(k * 1000 // n), 1000)
+            return clonetool.run(pl, tick, stop.is_set)
+
+        def done(res):
+            if res is None or isinstance(res, dict):
+                return self._say("warning", "The clone stopped: " + (res or {}).get("error", "it was stopped."))
+            self._say("info" if res.ok else "warning", clonetool.report(pl, res))
+        if not self.run_job("CLONING", work, done):
+            self._say("info", "Wait for the job that's running to finish first.")
 
     def generate_lut(self, size: int = 33, path: str | None = None):
         """Resolve's Generate LUT: the current COLOR clip's grade (every switched-on node) as a .cube file, added to
@@ -4996,6 +5023,22 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return QFileDialog.getExistingDirectory(self, "Choose a project archive folder", folder)
         if kind == "relink_folder":
             return QFileDialog.getExistingDirectory(self, "Find the offline files in", folder)
+        if kind == "clone":                          # the card, then one destination after another
+            from PySide6.QtWidgets import QMessageBox
+            source = QFileDialog.getExistingDirectory(self, "Clone this card or folder", folder)
+            if not source:
+                return None
+            dests = []
+            while True:
+                d = QFileDialog.getExistingDirectory(self, f"Destination {len(dests) + 1}", folder)
+                if d:
+                    dests.append(d)
+                if not dests:
+                    return None
+                more = QMessageBox.question(self, "Clone Tool", f"{len(dests)} DESTINATION"
+                                            f"{'S' if len(dests) != 1 else ''} CHOSEN. ADD ANOTHER?")
+                if more != QMessageBox.StandardButton.Yes:
+                    return {"source": source, "destinations": dests}
         if kind == "media_management":
             from .media_dialog import MediaDialog
             d = MediaDialog(self, payload, folder)

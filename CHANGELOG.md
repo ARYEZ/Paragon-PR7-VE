@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.125.0
+
+- **Clone Tool** (File > Clone Tool…), as on Resolve's Media page: copy a camera card or folder to one or more
+  drives at once. Each file is read from the card once and written to every destination; then every copy is read back
+  and compared with the original by MD5. PR7-VE says when every copy matches, or names the ones that don't (and tells
+  you not to wipe the card). Files are written under a temporary ".part" name and only take their real name when
+  complete, so a stopped clone never leaves a half-written clip; nothing on the card is ever changed.
+
 ## 0.124.0
 
 - **Export and import stills** (Resolve's gallery Export / Import, where a still travels with its .drx grade): right-

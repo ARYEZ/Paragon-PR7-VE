@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Clone Tool (0.125.0): `clonetool.py` (no Qt, no MLT: `plan(source, destinations)` -> Plan (files relative, targets =
+  <dest>/<source name>; refuses a missing source, none / inside-the-source destinations, an empty folder), `run(plan,
+  progress, stop)` (each file read once in CHUNKs to every target's ".part", MD5 while copying, os.replace, then every
+  copy re-hashed: `Result` copied / verified / mismatched / stopped; a stop removes the .part files), `report`).
+  Window File > Clone Tool… ("clonetool") -> `clone_tool(source=None, destinations=None)` (`_ask("clone")` ->
+  {source, destinations}) on `run_job`. tests/test_clone_tool.py.
 - Still export / import (0.124.0): gallery.py `GRADE_SUFFIX` ".pr7grade" (JSON {format "pr7ve-grade", version,
   label, grade}), `grade_path`, `write_grade` (.part), `read_grade` (EditError), `picture_beside`, `add_imported`.
   ColorPage `export_still(sid, path)` (QImage.save by suffix through a .part name, then the grade file),
