@@ -23,10 +23,10 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, storage, subclips, starttc, tcentry
+from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, storage, subclips, starttc, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
-from .color_page import REBUILD_MS, ColorPage
+from .color_page import RECENT_LUTS, REBUILD_MS, ColorPage
 from .deliver_page import DeliverPage, folder_dialog
 from .effects import EffectsLibrary
 from .index_panel import IndexPanel
@@ -965,6 +965,9 @@ class MainWindow(QMainWindow):
                   "autocolor")
         self._act(m, "Shot Match to This Clip", lambda: self.page == "COLOR" and self.color.shot_match(), None,
                   "shotmatch")
+        gen = m.addMenu("Generate LUT")
+        for size in lutexport.SIZES:
+            self._act(gen, f"{size} Point Cube", lambda _=False, s=size: self.generate_lut(s), None, f"genlut{size}")
         m.addSeparator()
         self._act(m, "Add Serial Node", lambda: self.page == "COLOR" and self.color.add_node(), "Alt+S", "addnode")
         self._act(m, "Enable / Disable Current Node", self.ctrl_d, "Ctrl+D", "togglenode")
@@ -1617,6 +1620,31 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.project.blanking == ratio:
             return self._sync()
         self.edit(fn, "Output Blanking")
+
+    def generate_lut(self, size: int = 33, path: str | None = None):
+        """Resolve's Generate LUT: the current COLOR clip's grade (every switched-on node) as a .cube file, added to
+        the LUT list so it can go on other clips. Windows, qualifiers and blur can't be in a LUT: said when left out."""
+        if self.page != "COLOR":
+            self.show_page("COLOR")
+        clip = self.color.current()
+        if clip is None:
+            return self._say("info", "Choose a video clip on the COLOR page first.")
+        name = self.project.media[clip.media].name if clip.media in self.project.media else "Grade"
+        if path is None:
+            path = self._ask("lut_path", f"{os.path.splitext(name)[0]} {size}.cube")
+            if not path:
+                return
+        try:
+            missing = lutexport.write(clip, path, size, os.path.splitext(os.path.basename(path))[0])
+        except EditError as e:
+            return self._say("info", str(e))
+        except OSError as e:
+            return self._say("warning", f"The LUT wasn't saved: {e}")
+        recent = [path] + [x for x in settings.get_list("luts") if x and x != path]
+        settings.set("luts", recent[:RECENT_LUTS])
+        self.color.fill()
+        if missing:
+            self._say("info", "Saved. A LUT holds colour only, so these were left out: " + "; ".join(missing) + ".")
 
     def starting_timecode(self, value: str | None = None):
         """Resolve's timeline Starting Timecode (Timeline Settings): the timecode the open timeline's first frame shows;
@@ -4929,6 +4957,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if path and not interchange.kind_of(path):
                 path += ".edl" if "edl" in chosen.lower() else ".otio" if "otio" in chosen.lower() else ".fcpxml"
             return path
+        if kind == "lut_path":
+            got = QFileDialog.getSaveFileName(self, "Generate LUT", os.path.join(settings.get("lut_export_folder",
+                                              folder), payload), "3D LUT (*.cube)")[0]
+            if got:
+                settings.set("lut_export_folder", os.path.dirname(got))
+            return got
         if kind == "frame_path":
             got = QFileDialog.getSaveFileName(self, "Export Current Frame as Still",
                                               os.path.join(settings.get("frame_folder", folder), payload),

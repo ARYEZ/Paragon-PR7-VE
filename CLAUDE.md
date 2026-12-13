@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Generate LUT (0.122.0): `lutexport.py` (no Qt: SIZES, `table` = each `nodes.active` node's `grade.colour_only`
+  through `grade.run`, clamped between nodes; `text` (TITLE, LUT_3D_SIZE, DOMAIN), `write` (.part + os.replace;
+  EditError when neutral) -> `left_out` (window / qualifier / blur per node)). Window Color > Generate LUT
+  (`genlut17` / 33 / 65) -> `generate_lut(size, path=None)` (`_ask("lut_path")`, setting `lut_export_folder`; the
+  file goes first in the `luts` list). tests/test_generate_lut.py (the .cube as a clip's only grade plays like it).
 - Starting Timecode (0.121.0): `starttc.py` (no Qt: `frames_of` (EditError), `text`, `at(p, frame)`, `set_start`);
   `project.start_tc` (frames; to_dict; per timeline in timelines `_leave` / `_enter` / `duplicate`;
   project_settings `_same_tc` on a rate change). Shown positions add it (viewer tc, ruler, marks label, Edit Index

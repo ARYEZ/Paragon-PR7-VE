@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.122.0
+
+- **Generate LUT** on the COLOR page (Color > Generate LUT > 17, 33 or 65 Point Cube), as in Resolve: the current
+  clip's grade, every switched-on node in order, saved as a .cube file you can use in other programs or on other
+  clips. It goes straight into the LUT list. A LUT holds colour only, so power windows, qualifiers and the blur
+  palette are left out, and PR7-VE says which nodes had them.
+
 ## 0.121.0
 
 - **Starting Timecode** for each timeline (Timeline > Starting Timecode…), as in Resolve's Timeline Settings: type
