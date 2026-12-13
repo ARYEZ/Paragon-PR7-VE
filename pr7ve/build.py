@@ -458,9 +458,10 @@ class Timeline:
         pw, ph = float(self.project.width or 1), float(self.project.height or 1)
         fl, fr = min(1.0, t["crop_l"] / pw), min(1.0, t["crop_r"] / pw)
         ft, fb = min(1.0, t["crop_t"] / ph), min(1.0, t["crop_b"] / ph)
-        if fl <= 0 and fr <= 0 and ft <= 0 and fb <= 0:
+        soft = max(0.0, float(t.get("crop_soft") or 0.0)) / ph          # Softness in project px -> frame heights
+        if fl <= 0 and fr <= 0 and ft <= 0 and fb <= 0 and soft <= 0:
             return []
-        path = nodes.map_file(nodes.crop_window(fl, fr, ft, fb), int(pw), int(ph), long=0)
+        path = nodes.map_file(nodes.crop_window(fl, fr, ft, fb, soft, pw / ph), int(pw), int(ph), long=0)
         return [self.engine.filter("shape", **{k.split(".", 1)[1]: v for k, v in nodes.SHAPE.items()},
                                    resource=path)]
 

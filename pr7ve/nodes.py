@@ -477,10 +477,13 @@ def preview(rgb8: np.ndarray, clip, tables: dict | None = None, upto: int | None
     return out
 
 
-def crop_window(fl: float, fr: float, ft: float, fb: float) -> dict:
-    """Resolve's Cropping as a hard-edged rectangle: what's kept of the picture, edges as fractions of it."""
-    return {"shape": "linear", "x": (fl + 1 - fr) / 2, "y": (ft + 1 - fb) / 2, "w": max(0.0, 1 - fl - fr),
-            "h": max(0.0, 1 - ft - fb), "soft": 0.0}
+def crop_window(fl: float, fr: float, ft: float, fb: float, soft: float = 0.0, aspect: float = 1.0) -> dict:
+    """Resolve's Cropping as a rectangle: what's kept of the picture, edges as fractions of it. `soft` = Softness in
+    frame heights: the fade runs inward from the crop line (clear there, the whole picture `soft` inside), so the
+    rectangle shrinks by half of it on each side and the mask's fade spreads `soft` / 2 either side of that."""
+    sx, sy = soft / 2 / aspect, soft / 2
+    return {"shape": "linear", "x": (fl + 1 - fr) / 2, "y": (ft + 1 - fb) / 2,
+            "w": max(0.0, 1 - fl - fr - 2 * sx), "h": max(0.0, 1 - ft - fb - 2 * sy), "soft": soft / 2}
 
 
 def outline(window, width: int, height: int, steps: int = 96) -> list[tuple[float, float]]:

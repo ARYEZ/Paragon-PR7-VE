@@ -42,12 +42,13 @@ VIDEO = [("Transform", [("zoom", "Zoom", 0.1, 4.0, lambda v: f"{v:.3f}"),
          ("Cropping", [("crop_l", "Crop Left", 0.0, 1920.0, lambda v: f"{v:.0f}"),
                        ("crop_r", "Crop Right", 0.0, 1920.0, lambda v: f"{v:.0f}"),
                        ("crop_t", "Crop Top", 0.0, 1080.0, lambda v: f"{v:.0f}"),
-                       ("crop_b", "Crop Bottom", 0.0, 1080.0, lambda v: f"{v:.0f}")]),
+                       ("crop_b", "Crop Bottom", 0.0, 1080.0, lambda v: f"{v:.0f}"),
+                       ("crop_soft", "Softness", 0.0, 200.0, lambda v: f"{v:.0f}")]),
          ("Composite", [("opacity", "Opacity", 0.0, 100.0, lambda v: f"{v:.1f}")])]
 AUDIO = [("Audio", [("volume", "Volume", -40.0, 12.0, lambda v: f"{v:+.1f} dB" if v else "0.0 dB"),
                     ("pan", "Pan", -1.0, 1.0, pan_text)])]
 DEFAULTS = {**TRANSFORM, **SOUND}
-NO_KEYS = {"crop_l", "crop_r", "crop_t", "crop_b", "pitch_3d", "yaw_3d", "anchor_x", "anchor_y"}     # Cropping isn't keyframed here (its build is one drawbox)
+NO_KEYS = {"crop_l", "crop_r", "crop_t", "crop_b", "crop_soft", "pitch_3d", "yaw_3d", "anchor_x", "anchor_y"}     # Cropping isn't keyframed here (its build is one drawbox)
 
 
 class Knob(QWidget):

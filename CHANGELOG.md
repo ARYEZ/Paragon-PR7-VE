@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.157.0
+
+- **Cropping Softness** (inspector, Cropping): as Resolve, the cropped edges fade inward over the number of pixels you
+  set, so a picture-in-picture or a cropped shot blends into what's under it instead of ending on a hard line. On its
+  own it softens the frame's own edges. Paste Attributes' Cropping carries it.
+
 ## 0.156.0
 
 - **H.264 / H.265 advanced settings on DELIVER**, as in Resolve: **Key frames every N frames** (else the encoder's own

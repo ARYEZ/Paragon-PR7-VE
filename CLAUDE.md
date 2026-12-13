@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Crop Softness (0.157.0): TRANSFORM `crop_soft` (project px, inspector NO_KEYS, `edits.GROUPS["crop"]`);
+  `nodes.crop_window(..., soft, aspect)` shrinks the rectangle by soft / 2 a side and spreads the mask's fade soft / 2
+  either side (clear at the crop line, whole `soft` inside); build.py `crop_filters` runs for softness alone too.
+  tests/test_crop_softness.py.
 - GOP settings (0.156.0): `Settings.keyframes` (0 = Automatic), `reorder`, `profile` (`deliver.PROFILES`, H.264 only), all in PRESET_FIELDS; `consumer_props` for GOP_ENCODERS: g + keyint_min (+ sc_threshold 0 for x264 / x265), bf 0, profile; `problem` checks 0..KEYFRAMES_MAX. DeliverPage `key_every` + `keyframes` spin, `reorder` box, combo "profile" (greyed outside H.264 / H.265). tests/test_deliver_gop.py (ffprobe's key frames, picture types, profile). Tests must not import Pillow: CI's Linux runner has none (0.120.0's failure); read pictures with QImage or MLT.
 - Scanlines (0.155.0): fx kind "scanlines" (spacing / thickness / strength) -> `fx.scanlines(e, scale)` = `avfilter.drawgrid` (w 0 = no upright lines, h = spacing, t = thickness < spacing, color black@strength). tests/test_fx_scanlines.py.
 - Anchor Point (0.154.0): TRANSFORM `anchor_x` / `anchor_y` (project px from the picture's middle, Y up; inspector NO_KEYS); build.py `rect`'s `at` adds `anchor_shift(ax, ay, zoom, rotation)` = A - turn(zoom A) (screen px, Y down; positive rotation anticlockwise as fix_rotate_x = -v shows it) and keys per frame when rotation is animated; Dynamic Zoom ignores it. `edits.GROUPS["anchor"]`. tests/test_anchor_point.py.
