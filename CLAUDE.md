@@ -320,6 +320,13 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Retime Process (0.112.0): `retime.py` (no Qt, no MLT): clip prop `retime_process` ("" Nearest / "blend"; in
+  project.SPEED), `blends(clip, kind, still)`, `plan` (i, i + 1, share per retimed frame from `speed.source_at`), `runs`
+  (playlist cuts), `alpha_keys` (keys only where the slope changes). build.py `blended`: two lanes of the plain source
+  (frame i / i + 1) in a small tractor, `brightness` alpha keys on the upper, affine always_active; files and subclips
+  only (compound / multicam keep Nearest). Optical Flow isn't offered (minterpolate can't seek). Inspector SpeedPanel
+  `process_box` -> `MainWindow.set_retime_process` (the link's video clips); `edits.GROUPS["retime_process"]`.
+  tests/test_retime_process.py (a steep grey ramp; expectations mix the source's own frames).
 - Ducking (0.111.0): `ducking.py` (no Qt, no MLT): track props duck_source ("" = off) / duck_threshold / duck_depth /
   duck_attack / duck_hold / duck_release (in project.MIX; `check` clamps, refuses itself / non-audio); `key_signal`
   (the source track's clips: file peak at the source frame x `audio.level_at`, loudest wins; hidden / disabled = none),

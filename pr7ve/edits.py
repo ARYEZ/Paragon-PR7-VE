@@ -35,6 +35,7 @@ GROUPS = {
     "flip": ("Flip", "video", ("flip_h", "flip_v"), ()),
     "grade": ("Color grade", "video", (*GRADE, "window", "qualifier", "nodes"), ()),
     "dynzoom": ("Dynamic zoom", "video", ("dynamic_zoom",), ()),
+    "retime_process": ("Retime process", "video", ("retime_process",), ()),
     "fx": ("Effects", "video", ("fx",), ()),
     "video_fades": ("Fades", "video", ("fade_in", "fade_out"), ()),
     "volume": ("Volume", "audio", ("volume", "points"), ()),

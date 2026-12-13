@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **RETIME PROCESS**: Frame Blend for smooth slow motion (Inspector > Speed), as in Resolve.
 - **DUCKING**: music turns itself down under dialogue (threshold, depth, attack, hold, release), following every edit.
 - **DATA BURN-IN**: timecodes, frame numbers, clip, timeline and project names or your own text over the picture, in the viewer and in renders.
 - **SPLIT SCREEN**: the COLOR page's viewer tiled with the chosen clips, or the current clip's grade versions, to compare them (Ctrl+Alt+W).

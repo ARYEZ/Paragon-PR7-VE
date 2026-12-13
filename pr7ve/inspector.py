@@ -189,6 +189,7 @@ class SpeedPanel(QWidget):
     reverse = Signal(bool)
     pitch = Signal(bool)
     ripple = Signal(bool)
+    process = Signal(str)            # Retime Process (retime.PROCESSES' key)
 
     def __init__(self):
         super().__init__()
@@ -232,6 +233,18 @@ class SpeedPanel(QWidget):
             row.addWidget(sw)
             v.addLayout(row)
             self.switches[key] = sw
+        from . import retime
+        row = QHBoxLayout()
+        lab = QLabel("RETIME PROCESS")
+        lab.setProperty("role", "field")
+        row.addWidget(lab)
+        row.addStretch(1)
+        self.process_box = QComboBox()
+        for key, name in retime.PROCESSES.items():
+            self.process_box.addItem(name.upper(), key)
+        self.process_box.activated.connect(lambda i: self.process.emit(self.process_box.itemData(i)))
+        row.addWidget(self.process_box)
+        v.addLayout(row)
 
     def show_info(self, info: dict):
         """info: pct (the segment under the playhead), fps, duration (text), segments, pitch, ripple."""
@@ -247,6 +260,8 @@ class SpeedPanel(QWidget):
         self.switches["reverse"].set_on(pct < 0)
         self.switches["pitch"].set_on(info["pitch"])
         self.switches["ripple"].set_on(info["ripple"])
+        self.process_box.setCurrentIndex(max(0, self.process_box.findData(info.get("process", ""))))
+        self.process_box.setEnabled(bool(info.get("video", True)))
 
 
 class Inspector(QWidget):

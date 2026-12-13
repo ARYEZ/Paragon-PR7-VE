@@ -91,7 +91,7 @@ TITLE_NAMES = {"text": "Text", "scroll": "Scroll", "lower_left": "Lower third ·
                "solid": "Solid color", "adjustment": "Adjustment clip"}
 TITLE_MEDIA = "title"            # the built-in media every title clip uses (a picture with no file: any length)
 # a clip's speed (speed.py: the retime map is props["retime"]); pitch = keep the sound's pitch (Pitch Correction)
-SPEED = {"pitch": True}
+SPEED = {"pitch": True, "retime_process": ""}
 # a clip's transition in from the clip before it (transitions.py)
 TRANSITION = transitions.DEFAULTS
 GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1.0), "offset": (0.0, 0.0, 0.0),

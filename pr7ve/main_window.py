@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, render_place, scenecuts, storage, subclips, tcentry
+from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, render_place, retime, scenecuts, storage, subclips, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -451,6 +451,7 @@ class MainWindow(QMainWindow):
         self.inspector.speed.reverse.connect(lambda _on: self.retime("reverse", None))
         self.inspector.speed.pitch.connect(self.set_pitch)
         self.inspector.speed.ripple.connect(self.set_ripple)
+        self.inspector.speed.process.connect(self.set_retime_process)
         self.inspector.transition.options.connect(lambda opts: self.set_transition(**opts))
         self.inspector.transition.length.connect(lambda n: self.set_transition(frames=n))
         self.inspector.transition.pick.connect(self._pick_transition_colour)
@@ -3963,6 +3964,22 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             ids = self.project.linked([clip.id])
             self.edit(lambda p: p.set_props(ids, pitch=bool(on)), "Pitch correction")
 
+    def set_retime_process(self, process: str):
+        """Retime Process (retime.py): Nearest or Frame Blend for the selected clip's picture (the linked sound has
+        none of its own: the prop goes on the video clips of the link only)."""
+        clip = self.speed_clip()
+        if clip is None or process not in retime.PROCESSES:
+            return
+        ids = [i for i in self.project.linked([clip.id])
+               if self.project.find(i)[0].kind == "video"]
+        if not ids:
+            self._say("warning", "Retime Process acts on a clip's picture: choose a video clip.")
+            self._speed_info()
+            return
+        if all(retime.of(self.project.find(i)[1]) == process for i in ids):
+            return
+        self.edit(lambda p: p.set_props(ids, retime_process=process), "Retime process")
+
     def set_ripple(self, on: bool):
         self.ripple_speed = bool(on)
         settings.set("speed_ripple", self.ripple_speed)
@@ -4018,7 +4035,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         panel.show_info({"pct": pct, "fps": self.project.rate * abs(pct) / 100,
                          "duration": timecode(clip.frames, self.project.rate),
                          "segments": len(speed.clip_segments(clip)), "retimed": speed.retimed(clip),
-                         "pitch": bool(clip.get("pitch")), "ripple": self.ripple_speed})
+                         "pitch": bool(clip.get("pitch")), "ripple": self.ripple_speed,
+                         "process": retime.of(clip),
+                         "video": self.project.find(clip.id)[0].kind == "video"})
 
     def speed_status(self):
         """(left, right, viewer) status texts while the selected clip is retimed or shows its controls, else None."""

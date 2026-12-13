@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.112.0
+
+- Retime Process, as in Resolve's Inspector (Speed section): NEAREST (as before: a slowed clip shows each source
+  frame several times) or FRAME BLEND, where every slow-motion frame mixes the two source frames it falls between,
+  so the picture flows instead of stuttering. It works forwards, backwards and on ramps; it's one Undo step and
+  Paste Attributes carries it. Resolve's third choice, Optical Flow, needs a motion-estimation filter that FFmpeg only
+  runs over a whole stream from its start (it can't jump to a frame), so it isn't offered.
+
 ## 0.111.0
 
 - Ducking, Resolve's Ducker: right-click an audio track's head > Ducking… and choose the track it listens to (the

@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from . import audio, dynzoom, fx, grade, keys, mlt, nodes, scaling, speed, transitions
+from . import audio, dynzoom, fx, grade, keys, mlt, nodes, retime, scaling, speed, transitions
 from .project import COMPOSITE_MODES, GROUP_GRADE, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
@@ -255,7 +255,9 @@ class Timeline:
         else:
             first, last = clip.src_in - head, clip.src_out + tail
         wrap = self.engine.playlist()
-        if speed.retimed(clip) and not m.still:
+        if retime.blends(clip, track.kind, m.still) and m.kind in ("file", "subclip"):
+            self.blended(wrap, clip, first, last)
+        elif speed.retimed(clip) and not m.still:
             self.retimed(wrap, track.kind, clip, first, last)
         else:
             wrap.append(src, first, last)
@@ -318,6 +320,36 @@ class Timeline:
                 length = p.length
                 i = max(length - 1 - top, min(length - n, length - 1 - f))
             wrap.append(p, i, i + n - 1)
+
+    def blended(self, wrap: mlt.Playlist, clip, first: int, last: int) -> None:
+        """Frame Blend (retime.py): retimed frames first..last as two lanes of single source frames, the upper one
+        (frame i + 1) over the lower (frame i) at its share, keyed per frame on brightness's alpha, composited by the
+        affine transition (the clip's own transform, grade and effects come after, on `wrap`)."""
+        eng = self.engine
+        m = self.project.media[clip.media]
+        src = self.source(clip.media, "video", self.stretch_for(clip, "video"))
+        low, high, weights = retime.lanes(clip, first, last, max(0, m.frames - 1))
+        n = last - first + 1
+        tracks = []
+        for cuts in (low, high):
+            lane = eng.playlist()
+            for a, b in cuts:
+                lane.append(src, a, b)
+            self.made.append(lane)
+            tracks.append(lane)
+        if any(weights):
+            f = eng.filter("brightness", level=1, alpha=retime.alpha_keys(weights))
+            tracks[1].attach(f)
+            self.made.append(f)
+        else:
+            tracks = tracks[:1]
+        tractor = eng.tractor(tracks)
+        if len(tracks) > 1:
+            tr = eng.transition("affine", always_active=1, distort=0, fill=1)
+            tractor.plant(tr, 0, 1)
+            self.made.append(tr)
+        self.made.append(tractor)
+        wrap.append(tractor, 0, n - 1)
 
     def scroll(self, v: dict, n: int) -> mlt.Producer:
         """A scroll title, `n` frames: its text rises from below the frame until it has left the top. Each frame-sized
