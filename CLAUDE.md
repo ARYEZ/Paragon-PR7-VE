@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- More fx (0.116.0): "directional" = `avfilter.dblur` (radius = length x scale, angle % 360), "aberration" =
+  `avfilter.rgbashift` (rh +n, bh -n, edge smear). **FFmpeg's edgedetect / sobel / prewitt give black or wrong planes
+  through MLT 7.22**: don't offer Edge Detect that way. The aberration tile is drawn (a real RGB split shows cyan).
+  tests/test_fx_lens.py.
 - Generators (0.115.0): TITLE keys `pattern` ("" | "grey_scale" | "steps" | "gradient"), `card_end`, `angle`;
   TITLE_KINDS grey_scale / ten_step / gradient; `titles.pattern` paints it before anything else (STEPS bars; the
   gradient's ends land on the frame's corners for any angle); `titles.CACHE_VERSION` 3. TitlePanel `gradient_row`

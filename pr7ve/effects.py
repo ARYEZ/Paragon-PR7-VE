@@ -182,6 +182,26 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         img = img.scaled(max(1, w // 14), max(1, h // 14)).scaled(w, h)
     elif kind == "mirror":
         img = img.mirrored(True, False)
+    elif kind == "directional":
+        # sideways smears: copies of the picture slid along a line, faded in turn
+        out = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+        out.fill(QColor(0, 0, 0, 0))
+        q = QPainter(out)
+        for i in range(9):
+            q.setOpacity(1 / (i + 1))
+            q.drawImage(QPointF((i - 4) * w / 60, 0), img)
+        q.end()
+        img = out
+    elif kind == "aberration":
+        # drawn rather than computed so it stays in family colours (an RGB split of white shows cyan fringes)
+        q = QPainter(img)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        shot(q, QRectF(0, 0, w, h), 1)
+        q.setPen(Qt.PenStyle.NoPen)
+        for dx, colour in ((-h * 0.04, "#DE0639"), (h * 0.04, "#E8641E"), (0, "#F6EEEA")):
+            q.setBrush(QColor(colour))
+            q.drawEllipse(QPointF(w * 0.32 + dx, h * 0.32), h * 0.13, h * 0.13)
+        q.end()
     elif kind == "invert":
         # a true negative of the family's red is cyan, which the family forbids: dark and light swap instead (an
         # onyx sky, a pearl hill, the sun gone dark) in the family's own colours

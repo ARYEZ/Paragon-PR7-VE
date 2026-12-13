@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.116.0
+
+- **Directional Blur** and **Chromatic Aberration** in the Effects library (ResolveFX Blur / Stylize). Directional
+  Blur smears the picture along an ANGLE (0 = sideways, 90 = up and down) by a LENGTH; Chromatic Aberration pulls red
+  and blue apart sideways like a cheap lens. Both are FFmpeg filters (dblur, rgbashift), sized to the render.
+
 ## 0.115.0
 
 - **More generators** (Resolve's): GENERATORS in the Effects library now has **Gradient**, **Grey Scale** and

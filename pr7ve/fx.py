@@ -25,6 +25,11 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "lens": ("Lens Distortion", {"amount": ("Amount", -100.0, 100.0, -20.0, 1.0)},
              "Bends straight lines: minus straightens a wide lens' barrel, plus adds it"),
     "deband": ("Deband", {"strength": ("Strength", 0.0, 100.0, 30.0, 1.0)}, "Smooths steps in skies and gradients"),
+    "directional": ("Directional Blur", {"length": ("Length", 0.0, 100.0, 20.0, 1.0),
+                                         "angle": ("Angle", -180.0, 180.0, 0.0, 1.0)},
+                    "Motion blur along one direction (0 = sideways, 90 = up and down)"),
+    "aberration": ("Chromatic Aberration", {"amount": ("Amount", 0.0, 40.0, 6.0, 1.0)},
+                   "A cheap lens' colour fringes: red and blue pulled apart sideways"),
     "mirror": ("Mirror", {"axis": ("Axis", 0.0, 1.0, 0.0, 1.0)}, "Flip left-right (axis 0) or upside down (1)"),
     "invert": ("Invert", {}, "A negative"),
     "stabilize": ("Stabilizer", {"range": ("Search range", 4.0, 64.0, 16.0, 1.0)}, "Steadies shaky footage"),
@@ -278,6 +283,15 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 th = 0.005 + e["strength"] / 100 * 0.045
                 out.append(("avfilter.deband", {"av.1thr": f"{th:.4f}", "av.2thr": f"{th:.4f}",
                                                  "av.3thr": f"{th:.4f}", "av.range": max(4, round(16 * scale))}))
+        elif k == "directional":
+            # FFmpeg's dblur: radius in pixels, angle 0..360 counter-clockwise (ours -180..180, the same direction)
+            radius = e["length"] * scale
+            if radius >= 0.5:
+                out.append(("avfilter.dblur", {"av.radius": f"{radius:.2f}", "av.angle": f"{e['angle'] % 360:g}"}))
+        elif k == "aberration":
+            n = round(e["amount"] * scale)
+            if n:
+                out.append(("avfilter.rgbashift", {"av.rh": n, "av.bh": -n, "av.edge": "smear"}))
         elif k == "mirror":
             out.append(("avfilter.vflip" if e["axis"] >= 0.5 else "avfilter.hflip", {}))
         elif k == "invert":
