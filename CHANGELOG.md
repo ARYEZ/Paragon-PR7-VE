@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.143.0
+
+- COLOR page, as in Resolve: APPLY GRADE FROM TWO CLIPS PRIOR (-), next to "=" for one clip prior; RESET GRADES AND KEEP NODES (every node back to neutral, the node graph with its windows and qualifiers kept); RESET SELECTED NODE GRADE (only the node chosen in the node strip). Each is one Undo step.
+
 ## 0.142.0
 
 - CLIP ATTRIBUTES in the media pool's right-click menu, as in Resolve: per video file, DATA LEVELS (Auto, Video 16-235, Full 0-255: a clip that looks washed out is often full range without saying so) and IMAGE ORIENTATION (turn 90, 180 or 270 degrees, for phone clips recorded without their rotation flag). Every clip of the file follows, subclips and retimed clips included, and Fill / Stretch scaling uses the turned shape. One Undo step.

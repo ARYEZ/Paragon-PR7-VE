@@ -992,7 +992,13 @@ class MainWindow(QMainWindow):
         self._act(m, "Paste Grade", lambda: self.page == "COLOR" and self.color.paste_grade(), None, "pastegrade")
         self._act(m, "Apply Grade from One Clip Prior", lambda: self.page == "COLOR" and self.color.grade_from_previous(),
                   "=", "previousgrade")
+        self._act(m, "Apply Grade from Two Clips Prior",
+                  lambda: self.page == "COLOR" and self.color.grade_from_previous(2), "-", "twopriorgrade")
         self._act(m, "Reset Grade", lambda: self.page == "COLOR" and self.color.reset(), "Shift+Home", "resetgrade")
+        self._act(m, "Reset Grades and Keep Nodes", lambda: self.page == "COLOR" and self.color.reset_keep_nodes(),
+                  None, "resetkeepnodes")
+        self._act(m, "Reset Selected Node Grade", lambda: self.page == "COLOR" and self.color.reset_node(), None,
+                  "resetnode")
         self._act(m, "Auto Color", lambda: self.page == "COLOR" and self.color.auto_color(), "Alt+Shift+C",
                   "autocolor")
         self._act(m, "Shot Match to This Clip", lambda: self.page == "COLOR" and self.color.shot_match(), None,

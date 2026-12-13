@@ -2271,15 +2271,33 @@ class ColorPage(QWidget):
         data = dict(self.clipboard)
         self.win.edit(lambda p: p.set_props(ids, **data), "Paste grade")
 
-    def grade_from_previous(self):
-        """Resolve's "=": the grade of the clip before this one in the strip."""
+    def grade_from_previous(self, back: int = 1):
+        """Resolve's "=" (one clip prior) and "-" (two clips prior): the grade of that clip in the strip."""
         clip = self.current()
         clips = self.video_clips()
-        if clip is None or clip not in clips or clips.index(clip) == 0:
+        if clip is None or clip not in clips or clips.index(clip) < back:
+            self.win._say("info", "There's no clip that far before this one." if clip is not None else
+                          "There's no clip under the playhead.")
             return
-        prev = clips[clips.index(clip) - 1]
+        prev = clips[clips.index(clip) - back]
         data = nodes.grade_props(prev)
-        self.win.edit(lambda p: p.set_props([clip.id], **data), "Grade from previous clip")
+        label = "Grade from previous clip" if back == 1 else "Grade from two clips prior"
+        self.win.edit(lambda p: p.set_props([clip.id], **data), label)
+
+    def reset_keep_nodes(self):
+        """Resolve's Reset Grades and Keep Nodes."""
+        clip = self.current()
+        if clip is not None:
+            self.win.edit(lambda p: p.set_props([clip.id], **nodes.reset_keep_nodes(p.find(clip.id)[1])),
+                          "Reset grades, keep nodes")
+
+    def reset_node(self):
+        """Resolve's Reset Selected Node Grade: the node shown in the node strip."""
+        clip = self.current()
+        if clip is not None:
+            index = self.node
+            self.win.edit(lambda p: p.set_props([clip.id], **nodes.reset_node(p.find(clip.id)[1], index)),
+                          "Reset node grade")
 
     def auto_color(self):
         """Alt+Shift+C (Resolve's Auto Color): the current node's lift and gain balanced from the frame it gets."""

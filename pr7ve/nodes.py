@@ -275,6 +275,20 @@ def reset_props() -> dict:
     return {**dict(GRADE), "window": None, "qualifier": None, "nodes": []}
 
 
+def reset_keep_nodes(clip) -> dict:
+    """Resolve's Reset Grades and Keep Nodes: every node's colour back to neutral; the nodes, their windows,
+    qualifiers, labels and on / off states stay."""
+    extra = _extra(clip)
+    for n in extra:
+        n["grade"] = {}
+    return {**dict(GRADE), "nodes": extra}
+
+
+def reset_node(clip, index: int) -> dict:
+    """Resolve's Reset Selected Node Grade: that node's colour back to neutral, nothing else."""
+    return node_props(clip, index, **dict(GRADE))
+
+
 def set_qualifier(clip, index: int, qualifier) -> dict:
     """Props for node `index`'s qualifier (None removes it)."""
     q = qualifier_of(qualifier)
