@@ -105,8 +105,9 @@ class Timeline:
 
     def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None, ungraded=(),
                  meter=False, proxies: dict | None = None, subtitles: bool = True, nested: tuple = (),
-                 length: int = 0):
+                 length: int = 0, burnin: bool = False):
         self.engine, self.project = engine, project
+        self.burnin = burnin              # Data Burn-In (burnin.py): the viewer's and DELIVER's builds only
         self.min_length = length          # at least this long (a multicam angle that ends before the others)
         self.nested = tuple(nested)       # the compound clips this build plays the inside of (outermost first)
         self.compound_sources: dict[str, mlt.Producer] = {}    # compound media id -> its inside, built for this build
@@ -589,6 +590,18 @@ class Timeline:
             tractor.attach(f)
             self.made.append(f)
 
+    def burn_in(self, tractor) -> None:
+        """Resolve's Data Burn-In over everything (blanking included): one drawtext per field, a clip's fields limited
+        to its frames by the filter's in / out (set after attaching)."""
+        from . import burnin
+        eng = self.engine
+        for props, span in burnin.specs(self.project):
+            f = eng.filter("avfilter.drawtext", **props)
+            tractor.attach(f)
+            if span is not None:
+                f["in"], f["out"] = span
+            self.made.append(f)
+
     def pan_filters(self, clip, head: int = 0) -> list:
         """Pan keys. MLT 7.22's panner reads `start` as one number (not keyframes), but it moves from `start` to `end`
         across its own in..out: so one panner per stretch between keys, an eased stretch in 4-frame straight pieces."""
@@ -824,6 +837,8 @@ class Timeline:
         if not self.nested:                          # the MAIN bus and the timeline grade are the outermost's only
             self.timeline_grade(tractor)
             self.blanking(tractor)
+            if self.burnin:
+                self.burn_in(tractor)
             self.main(tractor)
         return tractor
 

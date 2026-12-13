@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.110.0
+
+- Data Burn-In (Workspace > Data Burn-In…), as in Resolve: record timecode, record frame number, source timecode,
+  source frame number, source clip name, timeline name, project name and a custom text, each at one of six positions,
+  written over the picture with a see-through box. It shows in the viewer and in renders; DELIVER's new "Data burn-in
+  (same as project)" box leaves it out of a render when unticked. Sizes follow the frame's height, so the viewer and
+  a 4K render look the same. Saved with the project; one Undo step.
+- Number boxes in dialogs (text size, gain ...) now use the family's field style instead of Qt's light default.
+
 ## 0.109.0
 
 - Split Screen on the COLOR page (Color > Split Screen, Ctrl+Alt+W, or the SPLIT SCREEN key), as in Resolve: the

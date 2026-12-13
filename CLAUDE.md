@@ -320,6 +320,16 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Data Burn-In (0.110.0): `burnin.py` (no Qt, no MLT): `project.burnin` = {on, items {item: position}, custom, size %,
+  opacity} (`normal`, `active`, ITEMS / POSITIONS / DEFAULTS), `specs(p)` -> (drawtext props, (first, last) | None);
+  build.py `Timeline(burnin=)` (False by default: only the viewer's build and DELIVER's (`Settings.burnin`, "same as
+  project") pass it) -> `burn_in(tractor)` after blanking: one `avfilter.drawtext` per field, a clip field per visible
+  stretch (`_clips` / `_uncovered`) with the filter's in / out set after attaching. **drawtext's `n` counts frames
+  through the filter (wrong after a seek); `t` is the timeline position**, so numbers are `eif` expressions of `t`
+  (`tc_text`, `frame_text`); sizes / places are expressions of `h` (MLT filters frames at the size asked for: the
+  viewer's); colons in `av.text` are not escaped (MLT sets the option directly), literal text goes through `escape`.
+  Window Workspace > Data Burn-In… ("databurnin", `_ask("data_burnin")` = `burnin_dialog.BurninDialog`).
+  tests/test_burnin.py compares each burned number with a render of the literal text.
 - Split Screen (0.109.0): `splitscreen.py` (no Qt: `grid`, `cells` (aspect kept), `clip_ids` (two or more chosen video
   clips, else the current + FOLLOWING on its track), `frame_for`). ColorPage `split_mode` / `split_on` / `tiled`,
   `set_split_screen(mode | None)`, `split_tiles` (clips: `win.timeline` frames; versions: `before_image` through each

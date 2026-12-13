@@ -1021,6 +1021,7 @@ class MainWindow(QMainWindow):
         vm = m.addMenu("Viewer Mode")                 # Resolve's Workspace > Viewer Mode
         self._act(vm, "Cinema Viewer", self.toggle_cinema, ["P", "Ctrl+F"], "cinema")
         self._act(m, "Edit Index", lambda: self.show_left("INDEX"), None, "editindex")
+        self._act(m, "Data Burn-In…", self.data_burnin, None, "databurnin")
         m.addSeparator()
         self._act(m, "Keyboard Customization…", self.keyboard_customization, "Ctrl+Alt+K", "keyboard")
         m = mb.addMenu("&View")
@@ -1179,7 +1180,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.loudness_meter is None:
             self.loudness_meter = self.engine.filter("loudness_meter", calc_range=1, calc_true_peak=1)
         self.timeline = build.Timeline(self.engine, self.project, self.sources, self.timeline_ungraded(),
-                                       meter=self.loudness_meter, proxies=self.proxy.in_use())
+                                       meter=self.loudness_meter, proxies=self.proxy.in_use(), burnin=True)
         if self.viewing == "timeline":
             self.player.set_producer(self.timeline.producer, self.project.length)
         else:
@@ -1612,6 +1613,20 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.project.blanking == ratio:
             return self._sync()
         self.edit(fn, "Output Blanking")
+
+    def data_burnin(self):
+        """Resolve's Workspace > Data Burn-In: timecodes, frame numbers and names over the picture, in the viewer and
+        in renders (DELIVER's "Data burn-in"); one Undo step."""
+        from . import burnin
+        got = self._ask("data_burnin", burnin.normal(self.project.burnin))
+        if got is None:
+            return
+        got = burnin.normal(got)
+        if got == burnin.normal(self.project.burnin):
+            return
+        def fn(p):
+            p.burnin = got
+        self.edit(fn, "Data Burn-In")
 
     def quick_export(self):
         """Resolve's File > Quick Export…: a recipe (H.264, H.265, ProRes, YouTube) and a file name, then the open
@@ -5052,6 +5067,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from PySide6.QtWidgets import QInputDialog
             text, ok = QInputDialog.getText(self, "Change Track Name", "NAME", text=payload)
             return text if ok else None
+        if kind == "data_burnin":                   # Resolve's Data Burn-In panel
+            from .burnin_dialog import BurninDialog
+            d = BurninDialog(self, payload)
+            return d.value() if d.exec() else None
         if kind == "quick_export":                  # Resolve's Quick Export box
             from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit
             d = QDialog(self)

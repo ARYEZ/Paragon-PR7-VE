@@ -54,6 +54,7 @@ class Settings:
     open_after: bool = False
     use_proxies: bool = False         # Resolve's "Use proxy media": off = the camera originals (proxies only stand in
                                       # for originals that are offline, and the job says so)
+    burnin: bool = True               # Resolve's "Data burn-in": same as project (True) or none
     chapters: bool = False            # YouTube chapters from the markers: "<name> - chapters.txt" beside the file
     subtitles: str = "off"            # Resolve's Subtitle Settings: "off" | "file" (an .srt beside it) | "burn" (in the picture)
     individual: bool = False          # Resolve's "Individual clips": a file per clip (`clip_jobs`), else a single clip
@@ -479,7 +480,7 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
         if used and not s.use_proxies:
             names = ", ".join(project.media[m].name for m in used)
             job.note = (job.note + " " if job.note else "") + f"From proxies (originals offline): {names}."
-        tl = build.Timeline(eng, project, proxies=used, subtitles=s.subtitles == "burn")
+        tl = build.Timeline(eng, project, proxies=used, subtitles=s.subtitles == "burn", burnin=s.burnin)
         tl.producer.set_range(job.first, job.last)
 
         def step(done, total):

@@ -157,9 +157,9 @@ QComboBox QAbstractItemView, QComboBox QAbstractItemView::item {{ color: {ON_DAR
 QPushButton:default {{ border: 1px solid {ACCENT}; }}
 
 /* Text fields and drop-downs: widget background, accent caret/text per spec. */
-QLineEdit, QComboBox, QSpinBox {{ background: {WIDGET}; border: 1px solid {PANEL_EDGE}; border-radius: 4px;
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {{ background: {WIDGET}; border: 1px solid {PANEL_EDGE}; border-radius: 4px;
               padding: 5px 8px; selection-background-color: {ACCENT_DIM}; selection-color: #FFFFFF; min-height: 18px; }}
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{ border: 1px solid {ACCENT}; }}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{ border: 1px solid {ACCENT}; }}
 QComboBox::drop-down {{ border: none; width: 22px; }}
 QComboBox::down-arrow {{ image: url("{_chevron()}"); width: 10px; height: 6px; margin-right: 8px; }}
 QComboBox QAbstractItemView {{ background: {MENU}; border: 1px solid {PANEL_EDGE}; padding: 4px;

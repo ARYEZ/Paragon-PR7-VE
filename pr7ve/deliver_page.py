@@ -261,6 +261,9 @@ class DeliverPage(QWidget):
         self.use_proxies = QCheckBox("Use proxy media")       # Resolve's: off renders the camera originals
         self.use_proxies.toggled.connect(lambda on: self._set(use_proxies=on))
         v.addWidget(self.use_proxies)
+        self.burnin = QCheckBox("Data burn-in (same as project)")   # Resolve's Data burn-in: Same as project / None
+        self.burnin.toggled.connect(lambda on: self._set(burnin=on))
+        v.addWidget(self.burnin)
         self.chapters = QCheckBox("YouTube chapters from markers")   # Resolve's "Chapters from markers"
         self.chapters.toggled.connect(lambda on: self._set(chapters=on))
         v.addWidget(self.chapters)
@@ -342,6 +345,7 @@ class DeliverPage(QWidget):
         self.chapters.setEnabled(not s.individual)
         self.open_after.setChecked(s.open_after)
         self.use_proxies.setChecked(s.use_proxies)
+        self.burnin.setChecked(s.burnin)
         self.chapters.setChecked(s.chapters)
         name = deliver.preset_of(s, self.user_presets())
         for n, k in self.preset_keys.items():
