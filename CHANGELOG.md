@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.133.0
+
+- **Nine more transitions** from Resolve's Wipe, Iris and Shape groups: Center Wipe, Venetian Blind, Band Wipe,
+  Spiral Wipe, X Wipe, Diamond Iris, Box, Star and Heart. They're in the Effects library's TRANSITIONS tiles and the
+  inspector's transition list, and work like the other wipes: drag one onto a cut, then set its ease, softness and
+  Reverse. Center Wipe, Venetian Blind, Band Wipe and Spiral Wipe also have an angle; the shapes open from the middle.
+
 ## 0.132.0
 
 - **Camera Shake**, Resolve's ResolveFX, in the Effects library: the picture drifts and turns a little, like a

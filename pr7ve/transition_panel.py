@@ -145,7 +145,7 @@ class TransitionPanel(QWidget):
             kind = info["kind"]
             self.ease_row.setVisible(not audio)
             self.ease.setCurrentIndex(list(transitions.EASES).index(info["ease"]))
-            self.angle.setVisible(kind in transitions.WIPES + transitions.MOVES and kind not in ("iris", "barn"))
+            self.angle.setVisible(kind in transitions.WIPES + transitions.MOVES and kind not in transitions.NO_ANGLE)
             self.angle.set_value(float(info["angle"]))
             self.feather.setVisible(kind in transitions.WIPES)
             self.feather.set_value(float(info["feather"]))

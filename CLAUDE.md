@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- More wipes (0.133.0): transitions.KINDS / WIPES add center, venetian, band (BLINDS slats / bands), spiral, x,
+  diamond, box, star, heart; `_shape` gives each its luma ramp (star / heart: `_grow` halves for the scale at which
+  `_inside` reaches a pixel), `NO_ANGLE` hides the angle in the panel. effects.transition_picture draws the new tiles
+  from `luma_map` itself. tests/test_transitions_more.py (MLT's frame half way against the map).
 - Camera Shake (0.132.0): fx kind "shake" (amount / speed / rotation); `fx.filters` gives (`fx.SHAKE`, params) and
   build.py `shake_filter` makes an affine keyed on every frame (head + frames + 4 s): `fx.shake_path(e, shake_seed(clip),
   seconds)` (three sines per axis, rates from SHAKE_HZ, seeded by the clip id) moves it by up to SHAKE_MOVE of the

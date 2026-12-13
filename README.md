@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **More transitions**: Center / Band / Spiral / X Wipe, Venetian Blind, Diamond Iris, Box, Star, Heart.
 - **Camera Shake** effect (Resolve's ResolveFX).
 - **Render Cache** (user mode: marked clips play from a cached render).
 - **Parallel nodes** on the COLOR page (Alt+P; Resolve's Parallel Mixer).

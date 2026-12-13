@@ -95,11 +95,29 @@ def transition_picture(p: QPainter, r: QRectF, kind: str, t: float):
         elif kind == "iris":
             rr = math.hypot(r.width(), r.height()) / 2 * t
             shape.addEllipse(c, rr, rr)
-        else:                                    # barn door
+        elif kind == "barn":
             w = r.width() * t
             shape.addRect(QRectF(c.x() - w / 2, r.top(), w, r.height()))
-        p.setClipPath(shape, Qt.ClipOperation.IntersectClip)
-        shot(p, r, 1)
+        else:                                    # the newer wipes: drawn from their own luma map
+            shape = None
+        if shape is None:
+            w, h = max(1, int(r.width())), max(1, int(r.height()))
+            v = transitions.luma_map(kind, 0.0, "linear", False, (w, h))
+            b = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+            b.fill(QColor(0, 0, 0, 0))
+            q = QPainter(b)
+            shot(q, QRectF(0, 0, w, h), 1)
+            q.end()
+            alpha = ((v <= t) * 255).astype("uint8")
+            mask = QImage(alpha.tobytes(), w, h, w, QImage.Format.Format_Alpha8).copy()
+            q = QPainter(b)
+            q.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
+            q.drawImage(0, 0, mask)
+            q.end()
+            p.drawImage(r.topLeft(), b)
+        else:
+            p.setClipPath(shape, Qt.ClipOperation.IntersectClip)
+            shot(p, r, 1)
     p.restore()
 
 

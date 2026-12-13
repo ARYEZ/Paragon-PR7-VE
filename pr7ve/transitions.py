@@ -30,9 +30,14 @@ import numpy as np
 from . import keys
 
 KINDS = {"dissolve": "Cross Dissolve", "dip": "Dip to Color", "edge": "Edge Wipe", "clock": "Clock Wipe",
-         "iris": "Iris", "barn": "Barn Door", "push": "Push", "slide": "Slide"}
+         "iris": "Iris", "barn": "Barn Door", "push": "Push", "slide": "Slide",
+         "center": "Center Wipe", "venetian": "Venetian Blind", "band": "Band Wipe", "spiral": "Spiral Wipe",
+         "x": "X Wipe", "diamond": "Diamond Iris", "box": "Box", "star": "Star", "heart": "Heart"}
 AUDIO_KINDS = {"+3": "Cross Fade +3 dB", "0": "Cross Fade 0 dB", "-3": "Cross Fade -3 dB"}
-WIPES = ("edge", "clock", "iris", "barn")
+WIPES = ("edge", "clock", "iris", "barn", "center", "venetian", "band", "spiral", "x", "diamond", "box", "star",
+         "heart")
+NO_ANGLE = ("iris", "barn", "x", "diamond", "box", "star", "heart")   # shapes that open from the centre
+BLINDS = 8                        # Venetian Blind's slats and Band Wipe's bands
 MOVES = ("push", "slide")
 ALIGNS = ("start", "center", "end")
 ALIGN_NAMES = {"start": "Start on edit", "center": "Center on edit", "end": "End on edit"}
@@ -88,9 +93,62 @@ def _shape(kind: str, angle: float, w: int, h: int) -> np.ndarray:
         v = r / r.max()
     elif kind == "barn":                          # two doors opening from the middle
         v = np.abs(x) / 0.5
+    elif kind in ("center", "venetian", "band"):
+        a = math.radians(angle)
+        d = x * math.cos(a) - y * math.sin(a)     # along the wipe
+        reach = (abs(math.cos(a)) + abs(math.sin(a))) / 2
+        u = (d + reach) / (2 * reach)
+        if kind == "center":                      # a band opening from the centre line both ways
+            v = np.abs(d) / reach
+        elif kind == "venetian":                  # slats all turning at once
+            v = (u * BLINDS) % 1.0
+        else:                                     # bands sliding in from both sides in turn
+            across = (x * math.sin(a) + y * math.cos(a) + reach) / (2 * reach)
+            k = np.floor(np.clip(across, 0, 0.9999) * BLINDS)
+            v = np.where(k % 2 == 0, u, 1.0 - u)
+    elif kind == "spiral":                        # a hand sweeping round and outwards at once
+        turns = 3.0
+        r = np.hypot(x * 16 / 9, y)
+        r = r / r.max()
+        theta = ((np.degrees(np.arctan2(x, -y)) - angle) % 360) / 360
+        v = np.floor(r * turns - theta) + theta + 1
+        v = (v - v.min()) / (v.max() - v.min())
+    elif kind in ("x", "diamond", "box", "star", "heart"):
+        ax, ay = x * 16 / 9, -y                   # square units, y up
+        if kind == "x":                           # out from the two diagonals
+            v = np.minimum(np.abs(x - y), np.abs(x + y))
+        elif kind == "diamond":
+            v = np.abs(ax) + np.abs(ay)
+        elif kind == "box":
+            v = np.maximum(np.abs(ax), np.abs(ay))
+        else:
+            v = _grow(kind, ax, ay)
+        v = v / v.max()
     else:
         raise ValueError(kind)
     return np.clip(v, 0.0, 1.0)
+
+
+def _inside(kind: str, x, y):
+    if kind == "heart":                           # (x^2 + y^2 - 1)^3 - x^2 y^3 <= 0, a little above centre
+        yy = y + 0.25
+        return (x * x + yy * yy - 1) ** 3 - x * x * yy ** 3 <= 0
+    r = np.hypot(x, y)                            # a five-pointed star, one point up
+    t = (np.arctan2(x, y) % (2 * np.pi / 5)) / (2 * np.pi / 5)     # 0 .. 1 between two points
+    edge = 1.0 - 0.55 * (1 - np.abs(2 * t - 1))
+    return r <= edge
+
+
+def _grow(kind: str, x, y):
+    """How big the shape must be (its scale) to reach each pixel: found by halving, the shape being star-shaped from
+    the centre."""
+    lo, hi = np.zeros_like(x), np.full_like(x, 4.0)
+    for _ in range(28):
+        mid = (lo + hi) / 2
+        inside = _inside(kind, x / np.maximum(mid, 1e-9), y / np.maximum(mid, 1e-9))
+        hi = np.where(inside, mid, hi)
+        lo = np.where(inside, lo, mid)
+    return hi
 
 
 def luma_map(kind: str, angle: float = 0.0, how: str = "linear", reverse: bool = False,
