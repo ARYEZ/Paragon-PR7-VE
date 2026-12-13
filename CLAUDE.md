@@ -320,6 +320,8 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Sat vs Lum (0.119.0): grade key `curve_sat_lum` (in FLAT, project.GRADE, the from_dict tuple list), run last in
+  `flat_curves` (RGB x 2^stops by HSV saturation, LUM_STOPS); Curves mode "SL" (GREY ... FULL axis).
 - Intermediate codecs (0.118.0): `deliver.INTERMEDIATE` (key -> FFmpeg profile, pix_fmt; "prores" stays 422 HQ for
   old settings), `PRORES` / `DNXHR` sets; `consumer_props` reads the profile for prores_ks and dnxhd; FORMATS "mxf"
   (TAKES: DNxHR + pcm / none). FFprobe reports ProRes 4444 as yuv444p12le. tests/test_deliver_codecs.py (ffprobe).

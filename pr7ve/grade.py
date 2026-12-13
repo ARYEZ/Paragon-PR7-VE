@@ -27,7 +27,7 @@ from .project import GRADE as DEFAULT  # noqa: E402
 CURVES = ("curve_y", "curve_r", "curve_g", "curve_b")
 # Resolve's flat curves (the Curves palette's other modes): x = the pixel's hue / luma / saturation, y = 0.5 changes
 # nothing. Hue runs R 0, YL 1/6, G 2/6, CY 3/6, B 4/6, MG 5/6 (HSV's order) and wraps round.
-FLAT = ("curve_hue_hue", "curve_hue_sat", "curve_hue_lum", "curve_lum_sat", "curve_sat_sat")
+FLAT = ("curve_hue_hue", "curve_hue_sat", "curve_hue_lum", "curve_lum_sat", "curve_sat_sat", "curve_sat_lum")
 PERIODIC = ("curve_hue_hue", "curve_hue_sat", "curve_hue_lum")
 HUE_TURN = 0.5                 # Hue vs Hue at the top / bottom turns the hue this much (180 degrees) either way
 LUM_STOPS = 1.0                # Hue vs Lum at the top / bottom: luma x 2 / x 0.5 (in fully saturated colours)
@@ -184,7 +184,7 @@ def rotate_hue(v: np.ndarray, turns: np.ndarray) -> np.ndarray:
 
 
 def flat_curves(g: dict, v: np.ndarray) -> np.ndarray:
-    """Hue vs Hue / Sat / Lum, Lum vs Sat and Sat vs Sat on RGB values (..., 3). Greys have no hue, so the hue curves
+    """Hue vs Hue / Sat / Lum, Lum vs Sat, Sat vs Sat and Sat vs Lum on RGB values (..., 3). Greys have no hue, so the hue curves
     leave them be (Hue vs Lum is weighted by saturation; turning or scaling a grey's colour changes nothing)."""
     if all(is_flat(g[k]) for k in FLAT):
         return v
@@ -204,6 +204,11 @@ def flat_curves(g: dict, v: np.ndarray) -> np.ndarray:
     if not is_flat(g["curve_hue_lum"]):
         stops = (_lookup(flat_table(g["curve_hue_lum"], True), hue) - 0.5) * 2 * LUM_STOPS
         v = v + (y * (2.0 ** stops[..., None] - 1)) * sat[..., None]
+    if not is_flat(g["curve_sat_lum"]):
+        # Sat vs Lum: brighter / darker by how saturated a colour is (its hue and saturation kept: RGB scaled alike);
+        # the curve's left end reaches the greys, as in Resolve
+        stops = (_lookup(flat_table(g["curve_sat_lum"]), sat) - 0.5) * 2 * LUM_STOPS
+        v = v * (2.0 ** stops[..., None])
     return v
 
 

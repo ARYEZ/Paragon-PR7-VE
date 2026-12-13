@@ -73,6 +73,17 @@ def test_lum_vs_sat_and_sat_vs_sat():
     assert chroma(strong) < 10 and chroma(weak) > 12
 
 
+def test_sat_vs_lum_darkens_strong_colours_and_keeps_their_hue():
+    g = {"curve_sat_lum": [(0.0, 0.5), (1.0, 0.0)]}                                 # full colour one stop down
+    strong, weak, grey = run(g, (200, 40, 40), (130, 110, 110), (90, 90, 90))
+    assert grey == (90, 90, 90)                                                     # the curve's left end is flat
+    assert strong[0] < 120 and abs(strong[0] / max(strong[1], 1) - 5) < 0.6       # darker, same hue / saturation
+    assert weak[0] > 110                                                            # little colour, little change
+    g = {"curve_sat_lum": [(0.0, 0.75), (1.0, 0.75)]}                               # every colour up half a stop
+    (grey,) = run(g, (90, 90, 90))
+    assert 120 <= grey[0] <= 135
+
+
 def test_mlt_plays_the_flat_curves(eng, media):
     """The curves go into the clip's 3D LUT: MLT's frame is grade.run's colour."""
     p = Project(320, 180)
@@ -96,7 +107,7 @@ def test_the_curves_menu_on_the_color_page(win):  # noqa: F811
     base = mlt_px(win, 130)
     assert chroma(base) > 200
     assert [page.curve_mode.itemText(i) for i in range(page.curve_mode.count())] == \
-        ["CUSTOM", "HUE VS HUE", "HUE VS SAT", "HUE VS LUM", "LUM VS SAT", "SAT VS SAT"]
+        ["CUSTOM", "HUE VS HUE", "HUE VS SAT", "HUE VS LUM", "LUM VS SAT", "SAT VS SAT", "SAT VS LUM"]
     page.set_curve_mode("HS")
     assert cv.channel == "HS" and cv.key() == "curve_hue_sat"
     assert not any(b.isVisible() for b in page.curve_keys.values())             # Y / R / G / B only on CUSTOM
@@ -117,7 +128,7 @@ def test_the_curves_menu_on_the_color_page(win):  # noqa: F811
     assert cv.channel == "Y" and all(b.isVisible() for b in page.curve_keys.values())
 
 
-@pytest.mark.parametrize("mode", ["HH", "HL", "LS", "SS"])
+@pytest.mark.parametrize("mode", ["HH", "HL", "LS", "SS", "SL"])
 def test_every_flat_mode_draws(win, mode):  # noqa: F811
     win.acts["page_color"].trigger()
     win.color.set_curve_mode(mode)

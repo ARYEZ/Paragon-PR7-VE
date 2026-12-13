@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.119.0
+
+- **Sat vs Lum curve** on the COLOR page's Curves palette (Resolve's): brighten or darken colours by how saturated
+  they are, keeping their hue and saturation (pull the right end down to tame glowing neon or a too-bright sky). The
+  curve's left end reaches greys too. It's part of the clip's LUT, so it plays and renders as shown.
+
 ## 0.118.0
 
 - **More render codecs on DELIVER** (Resolve's intermediates): ProRes 422 Proxy, 422 LT, 422, 422 HQ and 4444, and

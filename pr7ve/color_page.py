@@ -285,9 +285,9 @@ class Curves(QWidget):
     CHANNELS = ("Y", "R", "G", "B")
     # Resolve's Curves palette modes: (label, channel); "custom" shows the Y / R / G / B keys
     MODES = (("CUSTOM", "custom"), ("HUE VS HUE", "HH"), ("HUE VS SAT", "HS"), ("HUE VS LUM", "HL"),
-             ("LUM VS SAT", "LS"), ("SAT VS SAT", "SS"))
+             ("LUM VS SAT", "LS"), ("SAT VS SAT", "SS"), ("SAT VS LUM", "SL"))
     FLAT = {"HH": "curve_hue_hue", "HS": "curve_hue_sat", "HL": "curve_hue_lum", "LS": "curve_lum_sat",
-            "SS": "curve_sat_sat"}
+            "SS": "curve_sat_sat", "SL": "curve_sat_lum"}
     HUE_NAMES = ("R", "YL", "G", "CY", "B", "MG", "R")
 
     def __init__(self):
