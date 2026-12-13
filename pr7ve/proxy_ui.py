@@ -12,7 +12,7 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QRadioButton, QVBoxLayout)
 
-from . import powerbins, proxies, settings
+from . import metadata, powerbins, proxies, settings
 
 
 def options() -> dict:
@@ -220,7 +220,8 @@ class ProxyManager(QObject):
                 "linked": any(m.proxy for m in ms), "one": len(ms) == 1 and proxies.usable(ms[0]),
                 "busy": any(proxies.state(m, self.queue) in ("making", "waiting") for m in ms),
                 "power_bins": powerbins.Store().names() if any(m.kind == "file" for m in ms) else [],
-                "multicam": sum(1 for m in ms if m.kind == "file" and m.video) >= 2, "rename": len(ms) == 1}
+                "multicam": sum(1 for m in ms if m.kind == "file" and m.video) >= 2, "rename": len(ms) == 1,
+                "metadata": any(m.kind not in metadata.NO_META for m in ms)}
         a = self.win._ask("pool_menu", info)
         if a == "generate":
             self.generate(ids)
@@ -239,6 +240,8 @@ class ProxyManager(QObject):
             self.settings_dialog()
         elif a == "rename":
             self.win.rename_media(ids[0])
+        elif a == "metadata":
+            self.win.edit_metadata(ids)
         elif a == "multicam":
             self.win.new_multicam(ids)
         elif isinstance(a, tuple) and a[0] == "power":

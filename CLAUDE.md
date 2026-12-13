@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Clip metadata (0.91.0): `Media.meta` ({field: value}, empty fields not stored), `metadata.py` (no Qt: FIELDS, TEXT,
+  `keywords`, `common` (None = mixed), `set_values(p, ids, values)` (None = leave alone; titles / captions refused;
+  returns how many changed), `describe` = the pool's tooltip); smartbins FIELDS keywords (has / lacks a whole
+  keyword), scene ... description, good_take; pool ★ for Good Take; window `edit_metadata` (`_ask("clip_metadata",
+  (names, shared))` = `metadata_dialog.MetadataDialog`), pool menu "metadata". tests/test_metadata.py.
 - Render presets (0.90.0): `deliver.PRESET_FIELDS` / `preset_values` / `user_presets(json text)` (unknown fields and
   formats dropped) / `preset_name_problem` / `apply_preset(s, name, user)` / `preset_of(s, user)`; the user's in the
   `render_presets` setting (JSON). DeliverPage `_fill_presets` (keys objectName "userpreset", rebuilt hidden first),

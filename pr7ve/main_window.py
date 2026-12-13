@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QColorDialog, QComboBox, QFileDialog, QFrame, QHB
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, clipmarkers, flags, multicam, render_place, scenecuts, subclips, tcentry
+from . import archive, clipmarkers, flags, metadata, multicam, render_place, scenecuts, subclips, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -2798,6 +2798,25 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.pool.view.viewport().update()
         self._sync()
 
+    def edit_metadata(self, media_ids=None):
+        """Resolve's Metadata panel for the pool's chosen media: Scene, Shot, Take, Keywords, Comments, Good Take ..."""
+        ids = media_ids or [m.id for m in self.pool.selected()]
+        ms = [self.project.media[i] for i in ids if i in self.project.media
+              and self.project.media[i].kind not in metadata.NO_META]
+        if not ms:
+            self._say("info", "Choose clips in the media pool first.")
+            return
+        values = self._ask("clip_metadata", ([m.name for m in ms], metadata.common(ms)))
+        if not values:
+            return
+        ids = [m.id for m in ms]
+        test = Project.from_dict(self.project.to_dict())
+        if not metadata.set_values(test, ids, values):
+            return
+        self.edit(lambda p: metadata.set_values(p, ids, values), "Clip metadata")
+        self.pool.view.viewport().update()
+        self._sync()
+
     def rename_timeline(self):
         m = self._chosen_timeline()
         name = self._ask("timeline_name", m.name)
@@ -4428,6 +4447,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             rn = menu.addAction("RENAME CLIP…")
             rn.setEnabled(payload.get("rename", False))
             acts[rn] = "rename"
+            md = menu.addAction("CLIP METADATA…")
+            md.setEnabled(payload.get("metadata", False))
+            acts[md] = "metadata"
             mc = menu.addAction("CREATE NEW MULTICAM CLIP USING SELECTED CLIPS…")
             mc.setEnabled(payload.get("multicam", False))
             acts[mc] = "multicam"
@@ -4582,6 +4604,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             picks = {menu.addAction("Update with Current Settings"): "update",
                      menu.addAction("Rename…"): "rename", menu.addAction("Delete"): "delete"}
             return picks.get(menu.exec(QCursor.pos()))
+        if kind == "clip_metadata":
+            from PySide6.QtWidgets import QDialog
+            from .metadata_dialog import MetadataDialog
+            names, shared = payload
+            d = MetadataDialog(self, names, shared)
+            return d.values() if d.exec() == QDialog.DialogCode.Accepted else None
         if kind == "timeline_name":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Timeline", "TIMELINE NAME", text=payload)

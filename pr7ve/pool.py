@@ -13,7 +13,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QHBoxLayout, QListView, QPushButton, QStyle, QStyledItemDelegate, QVBoxLayout,
                                QWidget)
 
-from . import mlt, powerbins, smartbins, theme, widgets
+from . import metadata, mlt, powerbins, smartbins, theme, widgets
 from .player import to_image
 from .timeline_view import MEDIA_MIME, font, timecode
 
@@ -99,7 +99,8 @@ class PoolModel(QAbstractListModel):
         if role == Qt.ItemDataRole.UserRole:
             return m
         if role == Qt.ItemDataRole.ToolTipRole:
-            return m.path
+            about = metadata.describe(m)
+            return f"{m.path}\n{about}" if about and m.path else (about or m.path)
         return None
 
     def flags(self, index):
@@ -168,6 +169,12 @@ class ThumbDelegate(QStyledItemDelegate):
             p.fillRect(badge, QColor(0, 0, 0, 150))
             p.setPen(QColor(255, 255, 255))
             p.drawText(badge, Qt.AlignmentFlag.AlignCenter, word)
+        if m.meta.get("good_take"):                         # clip metadata's Good Take: a star, top right
+            star = QRectF(r.right() - 20, r.top() + 4, 16, 15)
+            p.fillRect(star, theme.family_gradient(star.left(), 0, star.right(), 0))
+            p.setPen(QColor(255, 255, 255))
+            p.setFont(font(10, True))
+            p.drawText(star, Qt.AlignmentFlag.AlignCenter, "★")
         if not m.still:
             p.setFont(font(10, True))
             badge = QRectF(r.right() - 58, r.bottom() - 18, 54, 15)

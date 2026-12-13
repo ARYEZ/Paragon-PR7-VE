@@ -6,12 +6,14 @@ project and part of Undo. A media item can be in a bin and any number of smart b
 
 Fields (`FIELDS`): name and extension (text: contains, does not contain, is, starts with, ends with; any case), type
 (video, audio, still, compound clip, timeline), usage (used / unused: in any timeline or compound clip, nested ones
-too), duration (seconds: greater / less than), bin (is / is not), proxy (linked / none).
+too), duration (seconds: greater / less than), bin (is / is not), proxy (linked / none); the clip metadata's keywords
+(has / lacks a keyword), scene, shot, take, comments, description (text) and good take (yes / no).
 """
 from __future__ import annotations
 
 from pathlib import Path
 
+from . import metadata
 from .project import EditError, Media, Project
 
 TEXT_OPS = {"contains": "contains", "not_contains": "does not contain", "is": "is", "starts": "starts with",
@@ -28,6 +30,14 @@ FIELDS = {
     "duration": ("Duration", {"greater": "longer than", "less": "shorter than"}, None, "seconds"),
     "bin": ("Bin", IS_OPS, None, "text"),
     "proxy": ("Proxy", {"is": "is"}, {"linked": "linked", "none": "none"}, None),
+    # clip metadata (metadata.py)
+    "keywords": ("Keywords", {"has": "has keyword", "lacks": "lacks keyword"}, None, "text"),
+    "scene": ("Scene", TEXT_OPS, None, "text"),
+    "shot": ("Shot", TEXT_OPS, None, "text"),
+    "take": ("Take", TEXT_OPS, None, "text"),
+    "comments": ("Comments", TEXT_OPS, None, "text"),
+    "description": ("Description", TEXT_OPS, None, "text"),
+    "good_take": ("Good Take", {"is": "is"}, {"yes": "yes", "no": "no"}, None),
 }
 
 
@@ -73,6 +83,13 @@ def rule_matches(p: Project, m: Media, rule: dict, in_use: set) -> bool:
         return (m.bin.casefold() == str(value).casefold()) == (op == "is")
     if field == "proxy":
         return bool(m.proxy) == (value == "linked")
+    if field == "keywords":
+        have = {k.casefold() for k in metadata.keywords(m.meta.get("keywords", ""))}
+        return (str(value).casefold() in have) == (op == "has")
+    if field == "good_take":
+        return bool(m.meta.get("good_take")) == (value == "yes")
+    if field in metadata.TEXT:
+        return _text(value, m.meta.get(field, ""), op)
     return False
 
 

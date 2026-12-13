@@ -118,6 +118,7 @@ class Media:
     proxy: str = ""                # its proxy file (proxies.py), "" = none linked
     parent: str = ""               # a subclip (kind "subclip", subclips.py): the file media it's a part of ...
     sub_in: int = 0                # ... from this frame, `frames` long
+    meta: dict = field(default_factory=dict)   # Resolve's clip metadata (metadata.py): scene, shot, take ...
 
 
 @dataclass

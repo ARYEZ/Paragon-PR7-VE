@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.91.0
+
+- Clip metadata, as Resolve's Metadata panel: right-click media in the pool > CLIP METADATA… to fill in Description,
+  Scene, Shot, Take, Angle, Camera, Keywords, Comments and Good Take. Several items at once: fields they share are
+  shown, the others say "Mixed" and stay as they are unless you type in them. Keywords are tidied (commas, each once).
+  The pool's tooltip lists what's filled in and a Good Take gets a ★ on its thumbnail. Smart bins can use it: has /
+  lacks a keyword, Scene / Shot / Take / Comments / Description, Good Take yes / no. Saved in the project, undoable.
+
 ## 0.90.0
 
 - DELIVER: render presets of your own, as in Resolve. SAVE AS NEW PRESET… keeps the render settings shown (format,
