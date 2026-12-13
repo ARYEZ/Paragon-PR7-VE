@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Undo History (0.98.0): `History.before(label)`; each snapshot carries `History.LABEL` ("_label") = the step that
+  left it, moved with it between the stacks on undo / redo (from_dict ignores it); `steps()` ([(FIRST, True)] + done +
+  undone), `position()`, `go(row)`. `MainWindow.edit(fn, label)` passes its label, `_knob_begin(label="Adjust")`, the
+  AUDIO page "Mixer". `history_window.HistoryWindow` (non-modal; `chosen(row)`), window `show_history` (Edit > Undo
+  History…, "history"), `_history_shown` (from `_rebuild`), `go_history`. tests/test_history.py.
 - Timeline grade (0.97.0): `project.timeline_grade` (props shaped like a clip's: GRADE keys, window, nodes,
   versions ...; in to_dict) is the open timeline's; `timelines._leave` / `_enter` / `duplicate` keep each one's in
   compounds[mid]["grade"]. `Project.timeline_clip()` = a stand-in Clip with id `TIMELINE_GRADE` whose props ARE that

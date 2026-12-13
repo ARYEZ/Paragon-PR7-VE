@@ -1183,7 +1183,7 @@ class AudioPage(QWidget):
 
     def begin(self):
         """A drag or a click starts: one Undo step (playback carries on)."""
-        self.win.history.before()
+        self.win.history.before("Mixer")
 
     def set_values(self, target: str, values: dict):
         """Controls moved: store them, show them, rebuild REBUILD_MS after the last move."""

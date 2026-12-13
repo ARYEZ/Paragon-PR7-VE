@@ -922,21 +922,56 @@ class History:
                 m.proxy = old.media[mid].proxy
         return new
 
-    def before(self) -> None:
-        self.undo_stack.append(self.project.to_dict())
+    # Each snapshot carries LABEL = the name of the step that left it (Resolve's Undo History lists those names):
+    # an undone step's name goes with the snapshot onto the redo stack and back, so the names stay with their
+    # steps however the stacks are trimmed or popped. Project.from_dict ignores the key.
+    LABEL = "_label"
+    FIRST = "Project opened"            # the History window's first row: the state before every step
+
+    def before(self, label: str = "Edit") -> None:
+        snap = self.project.to_dict()
+        snap[self.LABEL] = str(label or "Edit")
+        self.undo_stack.append(snap)
         del self.undo_stack[:-self.LIMIT]
         self.redo_stack.clear()
 
     def undo(self) -> Project | None:
         if not self.undo_stack:
             return None
-        self.redo_stack.append(self.project.to_dict())
-        self.project = self._keep_proxies(self.project, Project.from_dict(self.undo_stack.pop()))
+        snap = self.undo_stack.pop()
+        here = self.project.to_dict()
+        here[self.LABEL] = snap.get(self.LABEL, "Edit")
+        self.redo_stack.append(here)
+        self.project = self._keep_proxies(self.project, Project.from_dict(snap))
         return self.project
 
     def redo(self) -> Project | None:
         if not self.redo_stack:
             return None
-        self.undo_stack.append(self.project.to_dict())
-        self.project = self._keep_proxies(self.project, Project.from_dict(self.redo_stack.pop()))
+        snap = self.redo_stack.pop()
+        here = self.project.to_dict()
+        here[self.LABEL] = snap.get(self.LABEL, "Edit")
+        self.undo_stack.append(here)
+        self.project = self._keep_proxies(self.project, Project.from_dict(snap))
         return self.project
+
+    def steps(self) -> list[tuple[str, bool]]:
+        """Resolve's Undo History, oldest first: (name, done). Row 0 is the state before every step kept (FIRST);
+        row n is the state after step n. The done rows end at `position()`."""
+        done = [(s.get(self.LABEL, "Edit"), True) for s in self.undo_stack]
+        undone = [(s.get(self.LABEL, "Edit"), False) for s in reversed(self.redo_stack)]
+        return [(self.FIRST, True)] + done + undone
+
+    def position(self) -> int:
+        """The row of the state shown now (= how many steps are done)."""
+        return len(self.undo_stack)
+
+    def go(self, row: int) -> int:
+        """Undo or redo until the state after row `row` is shown; returns how many steps it moved (0 = none)."""
+        row = max(0, min(row, len(self.undo_stack) + len(self.redo_stack)))
+        moved = 0
+        while len(self.undo_stack) > row and self.undo():
+            moved += 1
+        while len(self.undo_stack) < row and self.redo():
+            moved += 1
+        return moved

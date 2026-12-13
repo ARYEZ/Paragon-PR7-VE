@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.98.0
+
+- Undo History (Edit > Undo History…, as in Resolve): every Undo step by name (Blade, Paste grade, Mixer …), oldest
+  first, with "Project opened" for the state before them all. Done steps are bright, undone ones dim; clicking any
+  row undoes or redoes straight to it, and the window follows every edit, Undo and Redo while it's open.
+
 ## 0.97.0
 
 - Timeline grade (Resolve's Timeline node graph): the COLOR page's NODES panel has CLIP / TIMELINE keys, and

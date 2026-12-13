@@ -649,6 +649,7 @@ class MainWindow(QMainWindow):
         m = mb.addMenu("&Edit")
         self._act(m, "Undo", self.undo, "Ctrl+Z", "undo")
         self._act(m, "Redo", self.redo, "Ctrl+Shift+Z", "redo")       # Ctrl+Y is Select Clips Backward (Resolve)
+        self._act(m, "Undo History…", self.show_history, None, "history")
         m.addSeparator()
         # one set of keys: on the COLOR page Ctrl+C / Ctrl+V copy and paste the grade (Resolve's)
         self._act(m, "Cut", lambda: self.cut(ripple=False), "Ctrl+X", "cut")
@@ -1094,6 +1095,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.index.set_project(self.project)
         if hasattr(self, "audio"):
             self.audio.rebuilt()
+        self._history_shown()
         if playing:
             self.player.play(playing)
         else:
@@ -1108,7 +1110,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         """Change the project as one Undo step. With Position Lock on, an edit that moves, trims or removes a clip
         already on the timeline is refused (adding clips and changing their properties still work), as in Resolve."""
         self.player.stop()
-        self.history.before()
+        self.history.before(label)
         before = self._placements() if self.position_lock else None
         try:
             fn(self.project)
@@ -1125,6 +1127,32 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self._rebuild()
         self._selection_changed()
         return True
+
+    history_window = None
+
+    def show_history(self):
+        """Edit > Undo History: the steps by name; a click goes back (or forward) to any of them."""
+        if self.history_window is None:
+            from .history_window import HistoryWindow
+            self.history_window = HistoryWindow(self)
+            self.history_window.chosen.connect(self.go_history)
+        self._history_shown(force=True)
+        self.history_window.show()
+        self.history_window.raise_()
+
+    def _history_shown(self, force: bool = False):
+        w = self.history_window
+        if w is not None and (force or w.isVisible()):
+            w.set_steps(self.history.steps(), self.history.position())
+
+    def go_history(self, row: int):
+        """Undo or redo to the state after step `row` (row 0 = before every step kept) as Undo / Redo would."""
+        self.player.stop()
+        if self.history.go(row):
+            self._rebuild()
+            self._selection_changed()
+        else:
+            self._history_shown()
 
     def undo(self):
         if self.history.undo():
@@ -3559,9 +3587,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self._title_box()
         self._knob_timer.start()
 
-    def _knob_begin(self):
+    def _knob_begin(self, label: str = "Adjust"):
         self.player.stop()
-        self.history.before()
+        self.history.before(label if isinstance(label, str) else "Adjust")
 
     def _knob_change(self, kind: str, key: str, value: float):
         video, audio = self._selected_pair()
