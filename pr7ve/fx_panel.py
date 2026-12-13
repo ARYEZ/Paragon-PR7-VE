@@ -116,3 +116,71 @@ class FxPanel(QWidget):
         for (i, key), k in self.knobs.items():
             if i < len(effects):
                 k.set_value(float(effects[i][key]))
+
+
+class _Holder:
+    """What FxPanel shows: anything with `props["fx"]` (a clip, or here the track's list being edited)."""
+    def __init__(self, effects):
+        self.props = {"fx": effects}
+
+
+class TrackFxDialog:
+    """Fairlight's track FX for one audio track: its effects as the inspector shows a clip's, plus an ADD list of the
+    audio effects. Works on a copy; OK returns `effects` (one Undo step in the window)."""
+
+    def __new__(cls, parent, track_name: str, effects):
+        from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox
+
+        d = QDialog(parent)
+        d.setWindowTitle(f"Track FX · {track_name}")
+        d.effects = [dict(e) for e in effects]
+        v = QVBoxLayout(d)
+        panel = FxPanel("TRACK FX", "No effects on this track yet: choose one and ADD.")
+        v.addWidget(panel)
+        row = QHBoxLayout()
+        pick = QComboBox()
+        for kind in fx.AUDIO_EFFECTS:
+            pick.addItem(fx.name(kind).upper(), kind)
+        add = QPushButton("ADD")
+        row.addWidget(pick, 1)
+        row.addWidget(add)
+        v.addLayout(row)
+        box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        box.accepted.connect(d.accept)
+        box.rejected.connect(d.reject)
+        v.addWidget(box)
+
+        def show():
+            panel.show_clip(_Holder(d.effects))
+
+        def changed(i, key, value):
+            if 0 <= i < len(d.effects):
+                d.effects[i][key] = value
+
+        def toggled(i, on):
+            if 0 <= i < len(d.effects):
+                d.effects[i]["on"] = on
+                show()
+
+        def removed(i):
+            if 0 <= i < len(d.effects):
+                del d.effects[i]
+                show()
+
+        def moved(i, to):
+            if 0 <= i < len(d.effects):
+                e = d.effects.pop(i)
+                d.effects.insert(max(0, min(len(d.effects), to)), e)
+                show()
+
+        def added():
+            d.effects.append(fx.new(pick.currentData()))
+            show()
+
+        panel.change.connect(changed)
+        panel.toggle.connect(toggled)
+        panel.remove.connect(removed)
+        panel.move.connect(moved)
+        add.clicked.connect(added)
+        show()
+        return d

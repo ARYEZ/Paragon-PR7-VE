@@ -4452,6 +4452,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             values = self._ask("caption_style", (t.name, subtitles.style(t)))
             if values and values != subtitles.style(t):
                 self.edit(lambda p: subtitles.set_style(p, track_id, **values), "Caption Style")
+        elif what == "track_fx":
+            effects = self._ask("track_fx", (t.name, fx.of(t)))
+            if effects is not None and effects != fx.of(t):
+                self.edit(lambda p: fx.set_all(p, track_id, effects), "Track FX")
         elif what == "ducking":
             from . import ducking
             others = [(x.id, x.name) for x in self.project.audio_tracks() if x.id != track_id]
@@ -5264,6 +5268,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             d = PasteAttributesDialog(self, payload["name"], payload["video"], payload["audio"],
                                       remove=payload.get("remove", False))
             return d.values() if d.exec() else None
+        if kind == "track_fx":                      # Fairlight's track FX: an audio track's own effects
+            from .fx_panel import TrackFxDialog
+            d = TrackFxDialog(self, *payload)
+            return d.effects if d.exec() else None
         if kind == "track_menu":                    # a track head's right-click menu
             from PySide6.QtWidgets import QMenu
             t, at = payload
@@ -5283,6 +5291,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 duck.setCheckable(True)
                 duck.setChecked(bool(t.get("duck_source")))
                 choices[duck] = "ducking"
+                n = len(t.props.get("fx") or ())
+                choices[menu.addAction(f"Track FX ({n})…" if n else "Track FX…")] = "track_fx"
             colors = menu.addMenu("Change Track Color")
             now = t.get("track_color")
             for name in (None,) + edits.CLIP_COLORS:

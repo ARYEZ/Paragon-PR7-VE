@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.128.0
+
+- **Track FX** (right-click an audio track's head > Track FX…), as on Resolve's Fairlight page: audio effects on a
+  whole track instead of one clip. Every clip on the track goes through them, after the track's EQ, compressor and
+  ducking and before its fader. The same ten effects as on clips (echo, reverb, filter, compressor, gate, chorus,
+  flanger, phaser, tremolo, distortion), each with ON, order and settings. The dialog works on a copy; OK applies the
+  change as one Undo step. The menu shows how many effects a track has, and they're saved with the project.
+
 ## 0.127.0
 
 - **Auto Sync Audio** (media pool, right-click on a camera clip and a sound recording), as in Resolve: PR7-VE lines

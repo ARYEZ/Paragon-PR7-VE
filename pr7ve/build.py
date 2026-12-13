@@ -831,6 +831,8 @@ class Timeline:
         duck = self.duck_level(track)
         if duck:
             out.append(eng.filter("volume", level=duck))
+        for service, resource, props in fx.audio_filters(track):     # Fairlight track FX: inserts before the fader
+            out.append(eng.filter(service, resource, **props))
         if track.get("fader") != MIX["fader"]:
             out.append(eng.filter("volume", level=f"{track.get('fader'):g}"))
         if track.get("pan") != MIX["pan"]:

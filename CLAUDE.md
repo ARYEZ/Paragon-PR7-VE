@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Track FX (0.128.0): an audio track's `props["fx"]` (same dicts as a clip's). fx.py's edits take a track id too
+  (`_video_clip` returns the Track: audio tracks and audio kinds only); `set_all(p, target, effects)` replaces a list
+  (kinds checked, settings clamped, unknown keys dropped). build.py `mixer`: `fx.audio_filters(track)` after ducking,
+  before the fader. Track menu "Track FX…" (audio) -> `track_action(id, "track_fx")` -> `_ask("track_fx", (name,
+  fx.of(t)))` = `fx_panel.TrackFxDialog` (FxPanel on a `_Holder` copy + ADD) -> one edit. tests/test_track_fx.py.
 - Auto Sync Audio (0.127.0): `audiosync.py` (no Qt, no MLT: `pair` (one file with picture + sound, one sound-only
   file; EditError), `offset` (multicam.offsets_by_sound: recording start on the camera clip), `make(p, ids, envelopes,
   keep_camera, name)` -> a compound.KIND media (camera's frames; inside v1 picture, a1 the recording trimmed to the

@@ -115,6 +115,13 @@ def of(clip) -> list[dict]:
 def _video_clip(p, clip_id, kind: str | None = None):
     """The clip an effect is on or goes on: video effects on video clips, audio effects on sound clips (kind None:
     an effect already on the clip, so either)."""
+    track = next((t for t in p.tracks if t.id == clip_id), None)
+    if track is not None:                    # Fairlight's track FX: an audio track holds a list of its own
+        if track.kind != "audio":
+            raise EditError("Only audio tracks have track effects.")
+        if kind is not None and not is_audio(kind):
+            raise EditError(f"{name(kind)} is a video effect: track effects are audio effects.")
+        return track
     t, c = p.find(clip_id)
     want = ("video", "audio") if kind is None else ("audio",) if is_audio(kind) else ("video",)
     if t.kind not in want:
@@ -155,6 +162,27 @@ def change(p, clip_id: str, index: int, **values) -> None:
             v = max(lo, min(hi, float(v)))
         fx[index][k] = v
     c.props["fx"] = fx
+
+
+def set_all(p, target: str, effects) -> None:
+    """Replace a clip's or an audio track's effects with `effects` (each checked: known kind, settings clamped)."""
+    holder = _video_clip(p, target)
+    out = []
+    for e in effects:
+        kind = e.get("kind")
+        _video_clip(p, target, kind) if kind in ALL else None
+        d = new(kind)
+        for k, v in e.items():
+            if k == "on":
+                d["on"] = bool(v)
+            elif k in params(kind):
+                lo, hi = params(kind)[k][1:3]
+                d[k] = max(lo, min(hi, float(v))) if isinstance(lo, (int, float)) and lo != hi else v
+        out.append(d)
+    if out:
+        holder.props["fx"] = out
+    else:
+        holder.props.pop("fx", None)
 
 
 def remove(p, clip_id: str, index: int) -> None:
