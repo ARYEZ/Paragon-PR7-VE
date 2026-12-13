@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Title stroke (0.135.0): TITLE keys `stroke` (project px, 0 = none) / `stroke_color`; `titles._text` strokes each
+  line's path with a pen 2 x stroke x scale wide (round joins) before filling, so `stroke` px show outside the letter
+  (the shadow pass, coloured, includes it); CACHE_VERSION 4. TitlePanel STROKE section (`stroke_switch`,
+  `knobs["stroke"]`, `stroke_colour` Swatches, pick key "stroke_color"). tests/test_title_stroke.py.
 - Flicker / Emboss (0.134.0): fx kind "flicker" (amount / speed) -> (`fx.FLICKER`, params), build.py `flicker_filter` =
   `brightness` level keyed per frame from `fx.flicker_levels` (cosine-joined random targets FLICKER_HZ apart, depth
   FLICKER_DEPTH, seeded by `shake_seed`); "emboss" (strength) = `avfilter.colorchannelmixer` to luma, then

@@ -71,7 +71,9 @@ TITLE = {"kind": "text", "text": "Title", "font": "Inter", "style": "SemiBold", 
          "sub_color": "#F4B49A", "sub_size": 0.55, "bg": 0.0, "bg_color": "#0C0A0C", "corner": 4.0, "rule": False,
          "shadow": 0.0, "softness": 8.0, "card": "", "scroll": False, "title_in": 0, "title_out": 0,
          # GENERATORS' patterns (titles.render): "" | "grey_scale" | "steps" | "gradient" (card -> card_end at angle)
-         "pattern": "", "card_end": "#DE0639", "angle": 0.0}
+         "pattern": "", "card_end": "#DE0639", "angle": 0.0,
+         # Resolve's Text: Stroke (an outline round every letter, its width in the project's pixels; 0 = none)
+         "stroke": 0.0, "stroke_color": "#1A1214"}
 # the Effects library's TITLES: each kind's own values (positions as fractions of the frame: `title_preset` turns them
 # into the project's pixels)
 TITLE_KINDS = {

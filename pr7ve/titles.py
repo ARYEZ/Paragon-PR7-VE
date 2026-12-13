@@ -30,7 +30,7 @@ WEIGHTS = {"Light": QFont.Weight.Light, "Regular": QFont.Weight.Normal, "Medium"
            "SemiBold": QFont.Weight.DemiBold, "Bold": QFont.Weight.Bold, "Black": QFont.Weight.Black}
 STYLES = list(WEIGHTS) + [w + " Italic" for w in WEIGHTS]
 FAMILY_GRADIENT = ("#DE0639", "#CD6619")       # the family's accent (theme.family_gradient's stops)
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 
 
 def _app():
@@ -139,6 +139,15 @@ def _blurred(img: QImage, radius: float) -> QImage:
 
 
 def _text(p: QPainter, lay: Layout, v: dict, dy: float = 0.0, colour: QColor | None = None):
+    """Every line's letters. A stroke (Resolve's Text: Stroke) is drawn first, twice its width with round joins, so
+    the fill on top leaves exactly `stroke` pixels of outline outside each letter."""
+    stroke = float(v.get("stroke") or 0.0) * lay.scale
+    pen = None
+    if stroke > 0:
+        from PySide6.QtGui import QPen
+        pen = QPen(colour or QColor(str(v.get("stroke_color") or "#1A1214")), 2 * stroke)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     y = lay.block.top() + dy
     spacing = float(v["line_spacing"])
     for ln in lay.lines:
@@ -147,6 +156,8 @@ def _text(p: QPainter, lay: Layout, v: dict, dy: float = 0.0, colour: QColor | N
                 if v["align"] == "right" else lay.block.center().x() - ln.width / 2
             path = QPainterPath()
             path.addText(QPointF(x, y + ln.ascent), ln.font, ln.text)
+            if pen is not None:
+                p.strokePath(path, pen)
             p.fillPath(path, colour or QColor(ln.colour))
         y += ln.height * spacing
 

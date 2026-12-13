@@ -229,6 +229,15 @@ class TitlePanel(QWidget):
         cl.addWidget(self.gradient_row)
         v.addWidget(self.card_row)
 
+        self.stroke_switch = Switch()
+        self.stroke_switch.toggled.connect(lambda on: self._switch("stroke", on, 4.0))
+        v.addLayout(section("Stroke", self.stroke_switch))
+        knob("stroke", "Size", 0.0, 40.0, lambda x: f"{x:.0f}")
+        self.stroke_colour = Swatches()
+        self.stroke_colour.chosen.connect(lambda c: self._set("stroke_color", c))
+        self.stroke_colour.more.connect(lambda: self.pick.emit("stroke_color"))
+        v.addLayout(row("Color", self.stroke_colour))
+
         self.shadow_switch = Switch()
         self.shadow_switch.toggled.connect(lambda on: self._switch("shadow", on, 4.0))
         v.addLayout(section("Drop shadow", self.shadow_switch))
@@ -265,6 +274,8 @@ class TitlePanel(QWidget):
             self.scroll_switch.set_on(bool(values["scroll"]))
             self.bg_switch.set_on(float(values["bg"]) > 0)
             self.shadow_switch.set_on(float(values["shadow"]) > 0)
+            self.stroke_switch.set_on(float(values.get("stroke") or 0) > 0)
+            self.stroke_colour.set_colour(str(values.get("stroke_color") or TITLE["stroke_color"]))
             pattern = values.get("pattern") or ""
             self.card_row.setVisible(bool(values["card"]) and pattern in ("", "gradient"))
             self.gradient_row.setVisible(pattern == "gradient")
@@ -294,8 +305,8 @@ class TitlePanel(QWidget):
             return
         self.values[key] = value
         self.change.emit(key, value)
-        if key in ("bg", "shadow"):
-            (self.bg_switch if key == "bg" else self.shadow_switch).set_on(value > 0)
+        if key in ("bg", "shadow", "stroke"):
+            {"bg": self.bg_switch, "shadow": self.shadow_switch, "stroke": self.stroke_switch}[key].set_on(value > 0)
 
     def _switch(self, key: str, on: bool, default: float):
         self._set(key, default if on else 0.0)

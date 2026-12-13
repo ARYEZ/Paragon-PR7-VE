@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.135.0
+
+- **Title outlines (Resolve's Text: Stroke)**: the inspector's TITLE tab has a STROKE section. Switch it on for a
+  4-pixel outline round every letter, set its SIZE (up to 40, in the project's pixels, so it scales with the render),
+  and pick its COLOR from the swatches or "…". The outline sits under the letters, so they keep their own colour and
+  shape, and the drop shadow follows the outlined letters. Each change is one Undo step.
+
 ## 0.134.0
 
 - Two more video effects from Resolve's ResolveFX, in the Effects library's EFFECTS tab:
