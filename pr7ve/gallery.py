@@ -112,3 +112,64 @@ def apply_grade(p, grade: dict, clip_ids) -> int:
     if not done:
         raise EditError("Choose a video clip to apply the still's grade to.")
     return done
+
+
+# ------------------------------------------------------------------------- export / import (Resolve's .drx beside a still)
+GRADE_SUFFIX = ".pr7grade"
+GRADE_FORMAT = "pr7ve-grade"
+IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp")
+
+
+def grade_path(image_path) -> str:
+    """Where a still's grade goes: next to its picture with the same name (Resolve writes name.drx the same way)."""
+    import os
+    return os.path.splitext(str(image_path))[0] + GRADE_SUFFIX
+
+
+def write_grade(still: dict, path) -> None:
+    import json
+    import os
+    data = json.dumps({"format": GRADE_FORMAT, "version": 1, "label": still.get("label", ""),
+                       "grade": still["grade"]}, indent=1)
+    part = f"{path}.part"
+    with open(part, "w", encoding="utf-8") as fh:
+        fh.write(data)
+    os.replace(part, path)
+
+
+def read_grade(path) -> tuple[str, dict]:
+    """(label, grade) from a .pr7grade file; EditError when it isn't one."""
+    import json
+    import os
+    try:
+        with open(path, encoding="utf-8") as fh:
+            d = json.load(fh)
+    except (OSError, ValueError) as e:
+        raise EditError(f"{os.path.basename(str(path))} couldn't be read: {e}") from None
+    if not isinstance(d, dict) or d.get("format") != GRADE_FORMAT or not isinstance(d.get("grade"), dict):
+        raise EditError(f"{os.path.basename(str(path))} isn't a PR7-VE grade file.")
+    label = " ".join(str(d.get("label") or "").split()) or os.path.splitext(os.path.basename(str(path)))[0]
+    return label, d["grade"]
+
+
+def picture_beside(grade_file) -> str | None:
+    """The still's picture saved next to its grade file, if there is one."""
+    import os
+    stem = os.path.splitext(str(grade_file))[0]
+    for ext in IMAGE_SUFFIXES:
+        for e in (ext, ext.upper()):
+            if os.path.isfile(stem + e):
+                return stem + e
+    return None
+
+
+def add_imported(p, label: str, grade: dict, jpeg: bytes) -> dict:
+    """An imported still into the project's gallery (keeps its label when free, else the next number)."""
+    if not hasattr(p, "stills"):
+        p.stills = []
+    used = {s["label"] for s in stills(p)}
+    still = {"id": p.new_id("g"), "label": label if label not in used else next_label(p),
+             "grade": copy.deepcopy(grade), "image": base64.b64encode(jpeg).decode("ascii"), "clip": "",
+             "frame": 0, "timeline": ""}
+    p.stills.append(still)
+    return still

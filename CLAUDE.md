@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Still export / import (0.124.0): gallery.py `GRADE_SUFFIX` ".pr7grade" (JSON {format "pr7ve-grade", version,
+  label, grade}), `grade_path`, `write_grade` (.part), `read_grade` (EditError), `picture_beside`, `add_imported`.
+  ColorPage `export_still(sid, path)` (QImage.save by suffix through a .part name, then the grade file),
+  `import_stills(paths)` (a picture -> its grade beside it; no picture = a PANEL tile; into `album`); still menu
+  "export" / "import", Color menu exportstill / importstill, `_ask("still_export" / "still_import")` (setting
+  `still_folder`). tests/test_still_export.py.
 - PowerGrades (0.123.0): `powergrades.py` (no Qt: <data>/powergrades.json, `Store` load / save (.part) / find / add
   (a copy, id "pg" + 12 hex) / rename / delete, `is_power`); `gallery.apply_grade(p, grade, ids)` (`apply` uses it).
   ColorPage strip key "powergrade", `album` ("gallery" | "powergrade"), `album_stills`, `_still(sid)` (album or project),

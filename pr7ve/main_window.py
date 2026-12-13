@@ -985,6 +985,9 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         self._act(m, "Grab Still", lambda: self.page == "COLOR" and self.color.grab_still(), "Ctrl+Alt+G",
                   "grabstill")
+        self._act(m, "Export Still…", lambda: self.page == "COLOR" and self.color.export_still(), None, "exportstill")
+        self._act(m, "Import Stills…", lambda: self.page == "COLOR" and self.color.import_stills(), None,
+                  "importstill")
         self._act(m, "Apply Grade from Still", lambda: self.page == "COLOR" and self.color.apply_still(), None,
                   "applystill")
         self._act(m, "Show Reference Wipe", lambda: self.page == "COLOR" and self.color.toggle_wipe(), "Ctrl+W",
@@ -4775,6 +4778,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                     menu.addAction("RENAME…"): "rename"}
             if not powergrades.is_power(payload):
                 acts[menu.addAction("COPY TO POWERGRADE")] = "powergrade"
+            acts[menu.addAction("EXPORT…")] = "export"
+            acts[menu.addAction("IMPORT…")] = "import"
             menu.addSeparator()
             acts[menu.addAction("DELETE STILL")] = "delete"
             return acts.get(menu.exec(QCursor.pos()))
@@ -4959,6 +4964,19 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if path and not interchange.kind_of(path):
                 path += ".edl" if "edl" in chosen.lower() else ".otio" if "otio" in chosen.lower() else ".fcpxml"
             return path
+        if kind == "still_export":
+            got = QFileDialog.getSaveFileName(self, "Export Still", os.path.join(settings.get("still_folder", folder),
+                                              payload), "JPEG (*.jpg);;PNG (*.png);;TIFF (*.tif);;BMP (*.bmp)")[0]
+            if got:
+                settings.set("still_folder", os.path.dirname(got))
+            return got
+        if kind == "still_import":
+            got = QFileDialog.getOpenFileNames(self, "Import Stills", settings.get("still_folder", folder),
+                                               "PR7-VE grades (*.pr7grade);;Pictures (*.jpg *.jpeg *.png *.tif *.tiff "
+                                               "*.bmp)")[0]
+            if got:
+                settings.set("still_folder", os.path.dirname(got[0]))
+            return got
         if kind == "lut_path":
             got = QFileDialog.getSaveFileName(self, "Generate LUT", os.path.join(settings.get("lut_export_folder",
                                               folder), payload), "3D LUT (*.cube)")[0]

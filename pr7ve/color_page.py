@@ -12,6 +12,7 @@ preview only work on a stopped viewer, as the window's edits do.
 """
 from __future__ import annotations
 
+import base64
 import copy
 import math
 import os
@@ -2148,6 +2149,69 @@ class ColorPage(QWidget):
             self.delete_still(sid)
         elif what == "powergrade":
             self.copy_to_powergrade(sid)
+        elif what == "export":
+            self.export_still(sid)
+        elif what == "import":
+            self.import_stills()
+
+    def export_still(self, sid: str | None = None, path: str | None = None) -> bool:
+        """Resolve's gallery Export: the still's picture (JPEG, PNG, TIFF or BMP, by the name's ending) and its grade
+        beside it (<name>.pr7grade, as Resolve writes <name>.drx), for another project or another PR7-VE."""
+        sid = sid or self.still
+        if sid is None:
+            self.win._say("info", "Choose a still in the gallery first.")
+            return False
+        still = self._still(sid)
+        if path is None:
+            path = self.win._ask("still_export", still["label"].replace("/", "_") + ".jpg")
+            if not path:
+                return False
+        img = self.still_image(sid)
+        part = path + ".part" + os.path.splitext(path)[1]
+        try:
+            if img is None or not img.save(part):
+                raise OSError("the picture couldn't be written")
+            os.replace(part, path)
+            gallery.write_grade(still, gallery.grade_path(path))
+        except OSError as e:
+            if os.path.exists(part):
+                os.remove(part)
+            self.win._say("warning", f"The still wasn't exported: {e}")
+            return False
+        return True
+
+    def import_stills(self, paths=None) -> int:
+        """Resolve's gallery Import: .pr7grade files (with the picture saved beside them when there is one) into the
+        album on show (the project's gallery as one Undo step, or the PowerGrade album)."""
+        if paths is None:
+            paths = self.win._ask("still_import", None)
+            if not paths:
+                return 0
+        got, problems = [], []
+        for path in paths:
+            if not str(path).lower().endswith(gallery.GRADE_SUFFIX):
+                path = gallery.grade_path(path)               # a picture chosen: its grade file beside it
+            try:
+                label, g = gallery.read_grade(path)
+            except EditError as e:
+                problems.append(str(e))
+                continue
+            pic = gallery.picture_beside(path)
+            img = QImage(pic) if pic else QImage()
+            if img.isNull():                                   # no picture: a plain tile, the grade is what counts
+                img = QImage(320, 180, QImage.Format.Format_RGB32)
+                img.fill(QColor(theme.PANEL))
+            got.append((label, g, jpeg_bytes(img)))
+        if got and self.album == "powergrade":
+            for label, g, jpeg in got:
+                self.powergrades.add({"label": label, "grade": g,
+                                      "image": base64.b64encode(jpeg).decode("ascii")})
+        elif got:
+            self.win.edit(lambda p: [gallery.add_imported(p, *x) for x in got], "Import stills")
+        if problems:
+            self.win._say("warning", " ".join(problems))
+        self.fill_gallery()
+        return len(got)
 
     def copy_to_powergrade(self, sid: str | None = None) -> str | None:
         """Resolve's drag of a still into the PowerGrade album: a copy kept outside the project."""

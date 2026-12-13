@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.124.0
+
+- **Export and import stills** (Resolve's gallery Export / Import, where a still travels with its .drx grade): right-
+  click a still and choose EXPORT…, or use Color > Export Still…. PR7-VE saves the picture as JPEG, PNG, TIFF or BMP
+  and the grade beside it as <name>.pr7grade. IMPORT… (or Color > Import Stills…) takes those grade files back, or
+  the pictures with a grade file next to them, into the gallery on show: the project's (one Undo step) or the
+  PowerGrade album. A file that isn't a PR7-VE grade is named and skipped.
+
 ## 0.123.0
 
 - **PowerGrade album** on the COLOR page, as in Resolve: right-click a gallery still and choose COPY TO POWERGRADE,
