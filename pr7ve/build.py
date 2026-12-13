@@ -530,6 +530,11 @@ class Timeline:
             if clip.get("flip_v"):
                 out.append(eng.filter("avfilter.vflip"))
             t = {k: clip.get(k) for k in TRANSFORM}
+            if t["pitch_3d"] or t["yaw_3d"]:
+                # Pitch / Yaw: the picture turned in 3D (perspective + its outline's alpha, Corner Pin's filters),
+                # before the crop and the 2D transform so it moves and scales with them
+                pw, ph = float(self.project.width or eng.width), float(self.project.height or eng.height)
+                out += self.corner_filters(fx.view_corners(float(t["pitch_3d"]), float(t["yaw_3d"]), pw, ph))
             if not adjust:
                 out += self.crop_filters(t)
             moving = [k for k in ("zoom", "x", "y") if keys.animated(clip, k)]
@@ -637,15 +642,18 @@ class Timeline:
         return out
 
     def pin_filters(self, e: dict) -> list:
+        return self.corner_filters(fx.pin_corners(e))
+
+    def corner_filters(self, corners) -> list:
         """Corner Pin: FFmpeg's perspective puts the picture's corners where the effect says (sense destination: the
         points are where they go), then MLT's `shape` makes everything outside the pinned outline see-through
         (perspective smears the edge pixels there), as Cropping does, so the track below shows round it."""
         eng = self.engine
         props = {"av.sense": "destination", "av.interpolation": "linear"}
-        for i, (x, y) in enumerate(fx.pin_corners(e)):
+        for i, (x, y) in enumerate(corners):
             props[f"av.x{i}"] = f"W*{x:.5f}"
             props[f"av.y{i}"] = f"H*{y:.5f}"
-        path = nodes.map_file(fx.pin_window(e), int(self.project.width or eng.width),
+        path = nodes.map_file(fx.corners_window(corners), int(self.project.width or eng.width),
                               int(self.project.height or eng.height), long=0)
         return [eng.filter("avfilter.perspective", **props),
                 eng.filter("shape", resource=path, **{k.split(".", 1)[1]: v for k, v in nodes.SHAPE.items()})]

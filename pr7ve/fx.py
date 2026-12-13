@@ -306,10 +306,34 @@ def pin_corners(e: dict) -> list[tuple[float, float]]:
             (0 + e["bl_x"] / 100, 1 + e["bl_y"] / 100), (1 + e["br_x"] / 100, 1 + e["br_y"] / 100)]
 
 
+VIEW_DISTANCE = 2.0          # Pitch / Yaw's camera: this many frame widths from the picture (a ~28 degree lens)
+
+
+def view_corners(pitch: float, yaw: float, w: float, h: float) -> list[tuple[float, float]]:
+    """Resolve's Pitch / Yaw: the picture's corners (perspective's order) as frame fractions after turning it about
+    its middle, yaw about the up axis (positive: the right edge goes away) then pitch about the across axis (positive:
+    the top goes away), seen from VIEW_DISTANCE widths."""
+    import math
+    py, yy = math.radians(pitch), math.radians(yaw)
+    f = VIEW_DISTANCE * w
+    out = []
+    for x, y in ((-w / 2, -h / 2), (w / 2, -h / 2), (-w / 2, h / 2), (w / 2, h / 2)):
+        x1, z1 = x * math.cos(yy), x * math.sin(yy)
+        y2, z2 = y * math.cos(py) + z1 * math.sin(py), -y * math.sin(py) + z1 * math.cos(py)
+        k = f / max(f * 0.05, f + z2)
+        out.append((0.5 + x1 * k / w, 0.5 + y2 * k / h))
+    return out
+
+
+def corners_window(corners) -> dict:
+    """Four corners (perspective's order) as a hard-edged polygon window (nodes.py)."""
+    tl, tr, bl, br = corners
+    return {"shape": "polygon", "points": (tl, tr, br, bl), "soft": 0.0}
+
+
 def pin_window(e: dict) -> dict:
     """The pinned picture's outline as a hard-edged polygon window (nodes.py), so build.py makes the rest see-through."""
-    tl, tr, bl, br = pin_corners(e)
-    return {"shape": "polygon", "points": (tl, tr, br, bl), "soft": 0.0}
+    return corners_window(pin_corners(e))
 
 
 TILT = "pr7ve.tilt_shift"

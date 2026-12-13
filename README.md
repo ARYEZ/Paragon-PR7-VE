@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Pitch / Yaw** (Inspector): turn the picture in 3D.
 - **Despill** (Chroma Key): removes the screen's colour from edges.
 - **Corner Pin** (Effects): move each corner to fit the picture onto a screen.
 - **Write on** (Titles): letters appear one after another.

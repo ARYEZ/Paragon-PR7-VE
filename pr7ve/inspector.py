@@ -34,7 +34,9 @@ def pan_text(v: float) -> str:
 VIDEO = [("Transform", [("zoom", "Zoom", 0.1, 4.0, lambda v: f"{v:.3f}"),
                         ("x", "Position X", -1920.0, 1920.0, lambda v: f"{v:.1f}"),
                         ("y", "Position Y", -1080.0, 1080.0, lambda v: f"{v:.1f}"),
-                        ("rotation", "Rotation", -180.0, 180.0, lambda v: f"{v:.1f}°")]),
+                        ("rotation", "Rotation", -180.0, 180.0, lambda v: f"{v:.1f}°"),
+                        ("pitch_3d", "Pitch", -60.0, 60.0, lambda v: f"{v:.1f}°"),
+                        ("yaw_3d", "Yaw", -60.0, 60.0, lambda v: f"{v:.1f}°")]),
          ("Cropping", [("crop_l", "Crop Left", 0.0, 1920.0, lambda v: f"{v:.0f}"),
                        ("crop_r", "Crop Right", 0.0, 1920.0, lambda v: f"{v:.0f}"),
                        ("crop_t", "Crop Top", 0.0, 1080.0, lambda v: f"{v:.0f}"),
@@ -43,7 +45,7 @@ VIDEO = [("Transform", [("zoom", "Zoom", 0.1, 4.0, lambda v: f"{v:.3f}"),
 AUDIO = [("Audio", [("volume", "Volume", -40.0, 12.0, lambda v: f"{v:+.1f} dB" if v else "0.0 dB"),
                     ("pan", "Pan", -1.0, 1.0, pan_text)])]
 DEFAULTS = {**TRANSFORM, **SOUND}
-NO_KEYS = {"crop_l", "crop_r", "crop_t", "crop_b"}     # Cropping isn't keyframed here (its build is one drawbox)
+NO_KEYS = {"crop_l", "crop_r", "crop_t", "crop_b", "pitch_3d", "yaw_3d"}     # Cropping isn't keyframed here (its build is one drawbox)
 
 
 class Knob(QWidget):

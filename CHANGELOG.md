@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.150.0
+
+- Inspector: **Pitch and Yaw** in Transform, as Resolve's: they turn the picture in 3D about its middle. Yaw takes
+  the right edge away (negative: the left), and Pitch takes the top away (negative: the bottom). The track below shows
+  round the turned picture. Paste Attributes has a Pitch / Yaw group. Unlike Zoom or Rotation, they can't be
+  keyframed yet.
+
 ## 0.149.0
 
 - Effects: the Chroma Key has **Despill**, as Resolve's keyer: it takes the screen's green (or blue, for a blue
