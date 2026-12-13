@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Embedded timecode (0.158.0): `deliver.timecode_props(s, project, first)` = {"meta.attr.timecode.markup":
+  `starttc.at(project, first)`} for TIMECODE_FORMATS (mov / mp4 / mxf; video only, not sequences): MLT hands it to
+  FFmpeg as file metadata and the muxer writes its timecode (MOV / MP4 a tmcd track). The plain `timecode` consumer
+  prop does nothing. tests/test_deliver_timecode.py (ffprobe).
 - Crop Softness (0.157.0): TRANSFORM `crop_soft` (project px, inspector NO_KEYS, `edits.GROUPS["crop"]`);
   `nodes.crop_window(..., soft, aspect)` shrinks the rectangle by soft / 2 a side and spreads the mask's fade soft / 2
   either side (clear at the crop line, whole `soft` inside); build.py `crop_filters` runs for softness alone too.

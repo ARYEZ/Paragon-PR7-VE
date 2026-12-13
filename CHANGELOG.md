@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.158.0
+
+- **Timecode in rendered files** (DELIVER): as Resolve does, MOV, MP4 and MXF renders carry the timeline's timecode of
+  their first frame (the Starting Timecode plus where the render starts), so another editor or a player that shows
+  timecode lines up with PR7-VE's. MKV has no place for it; picture sequences and audio-only renders don't get one.
+
 ## 0.157.0
 
 - **Cropping Softness** (inspector, Cropping): as Resolve, the cropped edges fade inward over the number of pixels you

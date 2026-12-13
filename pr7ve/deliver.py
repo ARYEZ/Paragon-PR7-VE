@@ -306,6 +306,19 @@ def frame_range(s: Settings, project: Project, marks=(None, None)) -> tuple[int,
     return a, b
 
 
+TIMECODE_FORMATS = ("mov", "mp4", "mxf")      # containers FFmpeg writes a start timecode into (MKV has no such field)
+
+
+def timecode_props(s: Settings, project: Project, first: int) -> dict:
+    """Resolve writes the timeline's timecode of the render's first frame into the file (MOV / MP4: a timecode
+    track), so an editor or player that reads it lines up with PR7-VE's. MLT passes `meta.attr.<name>.markup` to
+    FFmpeg as the file's metadata, and the muxers turn "timecode" into their own field."""
+    if s.sequence or s.video is None or s.format not in TIMECODE_FORMATS:
+        return {}
+    from . import starttc
+    return {"meta.attr.timecode.markup": starttc.at(project, first)}
+
+
 def colour_tags(height: int, full: bool = False) -> dict:
     """The colour standard, said in the file: HD and up BT.709, SD BT.601 (what MLT converts with). Without the tags a
     player guesses, and Windows' ProRes / DNxHR read SD back as BT.709: greener and brighter (CI, 0.0.1 and 0.131.0)."""
@@ -679,7 +692,7 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
                 progress(job)
 
         target = part / f"{s.name}_%0{DIGITS}d{FORMATS[s.format][1]}" if s.sequence else part
-        finished = tl.producer.render(str(target), progress=step, stop=stop, **consumer_props(s, encoder, h))
+        finished = tl.producer.render(str(target), progress=step, stop=stop, **consumer_props(s, encoder, h), **timecode_props(s, project, job.first))
         if not finished:
             job.state = "stopped"
             return

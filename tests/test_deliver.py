@@ -29,7 +29,8 @@ def codecs(p):
     out = {}
     for i in range(int(p["meta.media.nb_streams"] or 0)):
         kind = p[f"meta.media.{i}.stream.type"]
-        out[kind] = p[f"meta.media.{i}.codec.name"]
+        if kind:                                   # a MOV / MP4 timecode track (0.158.0) is a data stream: no type
+            out[kind] = p[f"meta.media.{i}.codec.name"]
     return out
 
 
