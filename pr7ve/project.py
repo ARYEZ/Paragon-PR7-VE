@@ -178,6 +178,9 @@ class EditError(ValueError):
     """An edit that can't be made (a locked track, nothing there): the window says why."""
 
 
+TIMELINE_GRADE = "timeline-grade"     # the timeline grade's stand-in clip id (Project.timeline_clip)
+
+
 class Project:
     def __init__(self, width=1920, height=1080, fps=(25, 1), name="Untitled"):
         self.width, self.height, self.fps = width, height, tuple(fps)
@@ -186,6 +189,10 @@ class Project:
         self.bins = ["MASTER"]
         self.smart_bins: list[dict] = []           # smartbins.py: [{"name", "match", "rules"}]
         self.stills: list[dict] = []               # gallery.py: the COLOR page's stills
+        # Resolve's Timeline node graph: the open timeline's own grade (props shaped like a clip's: GRADE keys,
+        # "window", "nodes" ...), laid over the whole picture after every clip's grade; other timelines keep theirs
+        # in compounds[mid]["grade"] (timelines.py)
+        self.timeline_grade: dict = {}
         self.tracks: list[Track] = [Track("v1", "video", "V1"), Track("a1", "audio", "A1")]
         self.markers: dict[int, str] = {}
         self.main: dict = {}                       # the MAIN bus (MAIN's keys; missing = the default)
@@ -246,7 +253,14 @@ class Project:
     def audio_tracks(self) -> list[Track]:
         return [t for t in self.tracks if t.kind == "audio"]
 
+    def timeline_clip(self) -> Clip:
+        """The timeline grade as a clip spanning the timeline (its props ARE `timeline_grade`), so the COLOR page's
+        node code reads and changes it as it does a clip's."""
+        return Clip(TIMELINE_GRADE, "", 0, 0, max(0, self.length - 1), props=self.timeline_grade)
+
     def find(self, clip_id: str) -> tuple[Track, Clip]:
+        if clip_id == TIMELINE_GRADE:
+            return Track(TIMELINE_GRADE, "video", "TIMELINE"), self.timeline_clip()
         for t in self.tracks:
             for c in t.clips:
                 if c.id == clip_id:
@@ -822,6 +836,7 @@ class Project:
         return {"pr7ve": VERSION, "name": self.name, "width": self.width, "height": self.height,
                 "fps": list(self.fps), "bins": list(self.bins), "smart_bins": copy.deepcopy(self.smart_bins),
                 "stills": copy.deepcopy(self.stills),
+                "timeline_grade": copy.deepcopy(self.timeline_grade),
                 "markers": {str(k): v for k, v in self.markers.items()},
                 "main": dict(self.main),
                 "media": [asdict(m) for m in self.media.values()],
@@ -837,6 +852,7 @@ class Project:
         p.bins = list(d.get("bins", ["MASTER"]))
         p.smart_bins = copy.deepcopy(d.get("smart_bins", []))
         p.stills = copy.deepcopy(d.get("stills", []))
+        p.timeline_grade = copy.deepcopy(d.get("timeline_grade", {}))
         p.markers = {int(k): v for k, v in d.get("markers", {}).items()}
         p.media = {m["id"]: Media(**m) for m in d["media"]}
         p.tracks = [track_from(t) for t in d["tracks"]]

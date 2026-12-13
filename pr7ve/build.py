@@ -21,7 +21,7 @@ import os
 from pathlib import Path
 
 from . import audio, dynzoom, fx, grade, keys, mlt, nodes, scaling, speed, transitions
-from .project import COMPOSITE_MODES, MAIN, MIX, SOUND, TRANSFORM, Project
+from .project import COMPOSITE_MODES, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
 PICTURES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".tga", ".exr", ".dpx"}
@@ -542,6 +542,16 @@ class Timeline:
             out.append(eng.filter("mask_apply", transition="affine"))
         return out
 
+    def timeline_grade(self, tractor) -> None:
+        """Resolve's Timeline node graph: the project's timeline grade on the tractor itself, so it sees every track
+        composited (clip grades, titles, adjustment clips) and changes the whole picture. Bypass / the COLOR page's
+        before frame leave it out through `ungraded` like a clip's."""
+        if TIMELINE_GRADE in self.ungraded or nodes.neutral(self.project.timeline_clip()):
+            return
+        for f in self.grade_filters(self.project.timeline_clip()):
+            tractor.attach(f)
+            self.made.append(f)
+
     def pan_filters(self, clip, head: int = 0) -> list:
         """Pan keys. MLT 7.22's panner reads `start` as one number (not keyframes), but it moves from `start` to `end`
         across its own in..out: so one panner per stretch between keys, an eased stretch in 4-frame straight pieces."""
@@ -774,7 +784,8 @@ class Timeline:
             tractor.plant(tr, 0, i)
             self.made.append(tr)
         tractor["out"] = max(0, n - 1)
-        if not self.nested:                          # the MAIN bus is the outermost timeline's only
+        if not self.nested:                          # the MAIN bus and the timeline grade are the outermost's only
+            self.timeline_grade(tractor)
             self.main(tractor)
         return tractor
 

@@ -320,6 +320,14 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Timeline grade (0.97.0): `project.timeline_grade` (props shaped like a clip's: GRADE keys, window, nodes,
+  versions ...; in to_dict) is the open timeline's; `timelines._leave` / `_enter` / `duplicate` keep each one's in
+  compounds[mid]["grade"]. `Project.timeline_clip()` = a stand-in Clip with id `TIMELINE_GRADE` whose props ARE that
+  dict; `find` / `set_props` accept the id, so nodes.py / versions / gallery work on it unchanged. build.py
+  `timeline_grade(tractor)` attaches `grade_filters` to the outermost tractor (skipped when `TIMELINE_GRADE` is in
+  `ungraded`, so ALL bypasses it). ColorPage `level` ("clip" | "timeline"), `level_keys`, `set_level`; `current()`
+  returns the stand-in on "timeline"; window `toggle_timeline_grade` (Color > Timeline Grade, "timelinegrade").
+  tests/test_timeline_grade.py.
 - Lightbox (0.96.0): `lightbox.py` (`layout` / `content_height` plain arithmetic, `Grid` painted tiles: wheel scroll,
   `at`, `chosen` / `opened`; `Lightbox` = header (count, SIZES keys, setting `lightbox_size`, CLOSE) + grid, painted in
   `theme.PANEL`). ColorPage `box` (made on first open, `setGeometry(self.rect())` in `resizeEvent`), `toggle_lightbox`,

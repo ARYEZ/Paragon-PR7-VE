@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.97.0
+
+- Timeline grade (Resolve's Timeline node graph): the COLOR page's NODES panel has CLIP / TIMELINE keys, and
+  Color > Timeline Grade switches to it from any page. On TIMELINE every control (wheels, curves, LUT, colour space,
+  nodes, windows, qualifier, local versions, copy / paste, reset) changes one grade laid over the whole picture after
+  every clip's own grade, titles and adjustment clips included. Each timeline keeps its own (a new one starts
+  ungraded, a duplicate keeps it); it's saved in the project, part of Undo, rendered by DELIVER, and left out by
+  Bypass Color Grades and the before / after split.
+
 ## 0.96.0
 
 - **Lightbox** (Resolve's COLOR page View > Lightbox): Color > Lightbox, or the LIGHTBOX key beside GRAB STILL, lays

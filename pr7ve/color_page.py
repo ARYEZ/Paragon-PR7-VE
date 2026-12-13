@@ -901,6 +901,18 @@ class ColorPage(QWidget):
         row = QHBoxLayout()
         row.addWidget(heading("Nodes"))
         row.addStretch(1)
+        # Resolve's node editor menu: Clip (the clip's own nodes) or Timeline (one grade over the whole timeline)
+        self.level_keys = {}
+        for level, text, tip in (("clip", "CLIP", "The current clip's nodes"),
+                                 ("timeline", "TIMELINE", "One grade over the whole timeline, after every clip's")):
+            k = QPushButton(text)
+            k.setObjectName("tab")
+            k.setCheckable(True)
+            k.setToolTip(tip)
+            k.clicked.connect(lambda _=False, lv=level: self.set_level(lv))
+            self.level_keys[level] = k
+            row.addWidget(k)
+        self.level_keys["clip"].setChecked(True)
         self.version_key = QPushButton("VERSION 1")      # Resolve's Local Versions: click for the list
         self.version_key.setObjectName("tab")
         self.version_key.setToolTip("Local grade versions of this clip")
@@ -1182,8 +1194,25 @@ class ColorPage(QWidget):
                 return c
         return None
 
+    level = "clip"           # "clip" | "timeline": which grade the controls change (Resolve's Clip / Timeline nodes)
+
+    def set_level(self, level: str):
+        self.level = level
+        for lv, k in self.level_keys.items():
+            k.setChecked(lv == level)
+        self.node = 0
+        self.preview = None
+        self.drop_before()
+        if "timelinegrade" in self.win.acts:
+            self.win.acts["timelinegrade"].setChecked(level == "timeline")
+        self.fill()
+        self.win.player.show_current()
+        self.win._sync()
+
     def current(self):
         p = self.win.project
+        if self.level == "timeline":
+            return p.timeline_clip()
         if self.clip_id:
             try:
                 _t, c = p.find(self.clip_id)
@@ -1673,13 +1702,14 @@ class ColorPage(QWidget):
             self._frames += 1
             if self._frames % 3 == 0:
                 self.scopes.set_image(img)
-            if self.clip_id is None or self.current() is None or self.current().id != self.strip.current:
+            if self.level == "clip" and (self.clip_id is None or self.current() is None
+                                         or self.current().id != self.strip.current):
                 self.fill()
                 self.win._sync()                      # the status line names the clip
             return img
         before_id = self.strip.current
         self.preview = None
-        if self.current() is None or (self.current().id if self.current() else None) != before_id:
+        if self.level == "clip" and (self.current() is None or self.current().id != before_id):
             self.fill()
             self.win._sync()
         self.scopes.set_image(img)
@@ -1892,6 +1922,9 @@ class ColorPage(QWidget):
         chosen on the timeline gets node 01's lift and gain set so its black and white points (at its middle frame,
         ungraded) land on the reference's graded frame. One Undo step."""
         ref = self.current()
+        if self.level == "timeline":
+            self.win._say("warning", "Shot Match works on clips: switch the node editor back to CLIP.")
+            return
         if ref is None:
             self.win._say("warning", "Put the playhead on the clip to match to.")
             return
@@ -1936,6 +1969,9 @@ class ColorPage(QWidget):
         clips = self.video_clips()
         clip = self.current()
         done = sum(1 for c in clips if not nodes.neutral(c))
+        if self.level == "timeline":
+            return (f"TIMELINE GRADE · NODE {self.node + 1:02d} OF {len(nodes.chain(clip)):02d} · "
+                    f"{'GRADED' if not nodes.neutral(clip) else 'NOT GRADED'}")
         if clip is None:
             return f"NO CLIP UNDER THE PLAYHEAD · {done} GRADED"
         count = len(nodes.chain(clip))

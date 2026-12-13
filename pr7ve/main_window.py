@@ -587,6 +587,16 @@ class MainWindow(QMainWindow):
             self.acts[key] = a
         return a
 
+    def toggle_timeline_grade(self):
+        """Color > Timeline Grade: the COLOR page's controls change the grade over the whole timeline (Resolve's
+        node editor set to Timeline), or back to the clip's; from another page it opens COLOR first."""
+        if self.page != "COLOR":
+            self.show_page("COLOR")
+            level = "timeline"
+        else:
+            level = "clip" if self.color.level == "timeline" else "timeline"
+        self.color.set_level(level)
+
     def toggle_lightbox(self):
         """Color > Lightbox: open on the COLOR page (from another page it goes there first), else close."""
         if self.page != "COLOR":
@@ -885,6 +895,7 @@ class MainWindow(QMainWindow):
                   "wipe")
         self._act(m, "Lightbox", self.toggle_lightbox, None, "lightbox",
                   checkable=True)
+        self._act(m, "Timeline Grade", self.toggle_timeline_grade, None, "timelinegrade", checkable=True)
         lv = m.addMenu("Local Versions")
         self._act(lv, "Create New Version", lambda: self.page == "COLOR" and self.color.new_version(), None,
                   "newversion")
