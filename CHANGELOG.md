@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.136.0
+
+- **Audio stems (Resolve's "Export each track")**: DELIVER has an "Export each audio track (stems)" box. With it
+  ticked, ADD TO RENDER QUEUE also queues a 24-bit WAV for every audio track that has clips and isn't muted, over the
+  same range, named "<name>_<track name>". Each holds only that track's sound, with its EQ, dynamics, effects, fader
+  and pan, so the stems add up to the mix. Normalize Audio applies only to the main file. The setting is saved in
+  render presets.
+
 ## 0.135.0
 
 - **Title outlines (Resolve's Text: Stroke)**: the inspector's TITLE tab has a STROKE section. Switch it on for a

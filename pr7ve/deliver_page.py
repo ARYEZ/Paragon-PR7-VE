@@ -266,6 +266,10 @@ class DeliverPage(QWidget):
         self.burnin = QCheckBox("Data burn-in (same as project)")   # Resolve's Data burn-in: Same as project / None
         self.burnin.toggled.connect(lambda on: self._set(burnin=on))
         v.addWidget(self.burnin)
+        self.stems = QCheckBox("Export each audio track (stems)")   # Resolve's audio "Export each track"
+        self.stems.setToolTip("A WAV per audio track as well, over the same range, named <name>_<track>")
+        self.stems.toggled.connect(lambda on: self._set(stems=on))
+        v.addWidget(self.stems)
         self.chapters = QCheckBox("YouTube chapters from markers")   # Resolve's "Chapters from markers"
         self.chapters.toggled.connect(lambda on: self._set(chapters=on))
         v.addWidget(self.chapters)
@@ -356,6 +360,8 @@ class DeliverPage(QWidget):
         self.use_proxies.setChecked(s.use_proxies)
         self.burnin.setChecked(s.burnin)
         self.chapters.setChecked(s.chapters)
+        self.stems.setChecked(s.stems)
+        self.stems.setEnabled(not s.individual and not s.sequence and s.audio != "none")
         name = deliver.preset_of(s, self.user_presets())
         for n, k in self.preset_keys.items():
             k.setChecked(n == name)
@@ -490,6 +496,9 @@ class DeliverPage(QWidget):
         if s.path.exists() and self.win._ask("replace_render", str(s.path)) != "replace":
             return False
         self.queue.add(deliver.make_job(p, s, tuple(self.win.marks)))
+        if s.stems and s.audio != "none" and not s.sequence:
+            for j in deliver.stem_jobs(p, s, tuple(self.win.marks)):
+                self.queue.add(j)
         self.refresh()
         return True
 

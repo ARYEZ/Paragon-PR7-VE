@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Audio stems (0.136.0): `Settings.stems` (in PRESET_FIELDS); `deliver.stem_jobs(project, s, marks)` = per audio
+  track with clips in the range and not muted, a project copy with only that track soloed (props "solo"), Settings
+  wav / pcm / no video / no loudness, `_unique` "<name>_<track>"; DeliverPage `stems` box (greyed for individual
+  clips, sequences, no audio), `add_job` queues them after the main job. tests/test_deliver_stems.py (440 / 2000 Hz
+  tones read back by frequency).
 - Title stroke (0.135.0): TITLE keys `stroke` (project px, 0 = none) / `stroke_color`; `titles._text` strokes each
   line's path with a pen 2 x stroke x scale wide (round joins) before filling, so `stroke` px show outside the letter
   (the shadow pass, coloured, includes it); CACHE_VERSION 4. TitlePanel STROKE section (`stroke_switch`,

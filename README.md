@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Audio stems**: a WAV per audio track beside the render.
 - **Title outlines**: Resolve's Text Stroke, size and colour.
 - **Flicker Addition and Emboss**: two more ResolveFX video effects.
 - **More transitions**: Center / Band / Spiral / X Wipe, Venetian Blind, Diamond Iris, Box, Star, Heart.

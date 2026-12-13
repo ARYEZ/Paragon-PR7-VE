@@ -85,6 +85,7 @@ class Settings:
     subtitles: str = "off"            # Resolve's Subtitle Settings: "off" | "file" (an .srt beside it) | "burn" (in the picture)
     individual: bool = False          # Resolve's "Individual clips": a file per clip (`clip_jobs`), else a single clip
     handles: int = 0                  # frames of source added before and after each individual clip
+    stems: bool = False               # Resolve's audio "Export each track": a WAV per audio track as well (`stem_jobs`)
     loudness: str = ""                # Resolve's Normalize Audio: a LOUDNESS key (the render's own range measured
                                       # first, then a gain after MAIN's fader to hit the target), "" = off
 
@@ -175,7 +176,7 @@ def quick_settings(preset: str, path, marks=(None, None)) -> Settings:
 
 # Resolve's own render presets ("Save As New Preset"): what a preset holds (never the file name or folder)
 PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "quality", "use_proxies", "chapters",
-                 "subtitles", "individual", "handles", "loudness")
+                 "subtitles", "individual", "handles", "loudness", "stems")
 
 
 def preset_values(s: Settings) -> dict:
@@ -490,6 +491,31 @@ def clip_jobs(project: Project, s: Settings, marks=(None, None)) -> list[Job]:
             one = replace(s, name=_unique(folder, f"{s.name}_{label}", s.ext, taken), individual=False,
                           chapters=False, subtitles="burn" if s.subtitles == "burn" else "off")
             jobs.append(Job(one, q.to_dict(), a, b, one.path.name, describe(one, project)))
+    return jobs
+
+
+def stem_jobs(project: Project, s: Settings, marks=(None, None)) -> list[Job]:
+    """Resolve's "Export each track" (audio stems): beside the main render, one 24-bit WAV per audio track that
+    holds clips and isn't muted, over the same range, named "<name>_<track name>" (unique in the folder). Each comes
+    from a copy of the project with only that track soloed, so its EQ, dynamics, Track FX, fader and pan apply and
+    the MAIN bus's level and limiter too (the stems add up to the mix); Normalize Audio isn't applied to them."""
+    if project.stack:
+        from . import compound
+        project = compound.outermost(project)
+    first, last = frame_range(s, project, marks)
+    folder, taken, jobs = Path(s.folder), {s.name.casefold()}, []
+    for t in project.audio_tracks():
+        if t.hidden or not any(c.end > first and c.start <= last and not c.props.get("disabled") for c in t.clips):
+            continue
+        q = Project.from_dict(project.to_dict())
+        for qt in q.audio_tracks():
+            qt.props.pop("solo", None)
+        q.track(t.id).props["solo"] = True
+        label = "".join("_" if ch in '<>:"/\\|?*' else ch for ch in t.name)
+        one = replace(s, format="wav", video=None, audio="pcm", individual=False, chapters=False, subtitles="off",
+                      loudness="", stems=False, open_after=False)
+        one.name = _unique(folder, f"{s.name}_{label}", one.ext, taken)
+        jobs.append(Job(one, q.to_dict(), first, last, one.path.name, describe(one, q)))
     return jobs
 
 
