@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Camera Shake (0.132.0): fx kind "shake" (amount / speed / rotation); `fx.filters` gives (`fx.SHAKE`, params) and
+  build.py `shake_filter` makes an affine keyed on every frame (head + frames + 4 s): `fx.shake_path(e, shake_seed(clip),
+  seconds)` (three sines per axis, rates from SHAKE_HZ, seeded by the clip id) moves it by up to SHAKE_MOVE of the
+  height and turns it up to SHAKE_TURN degrees, `shake_zoom` covers the corners. Tile drawn in effects.py.
+  tests/test_camera_shake.py (a square's centre read back).
 - **The scaler fix** (0.131.0): MLT 7.42's swscale filter (Windows) calls `mlt_set_luma_transfer` for RGB pictures
   too (range 1 from avcolour_space), and swscale, which scales RGB through its own YUV, returns video-range RGB: red
   253 -> 231 whenever a clip or a frame is resized (frame properties can't help: clips inside a tractor are scaled

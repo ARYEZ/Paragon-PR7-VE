@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.132.0
+
+- **Camera Shake**, Resolve's ResolveFX, in the Effects library: the picture drifts and turns a little, like a
+  hand-held camera. AMOUNT sets how far it moves (up to 3 % of the frame's height), SPEED how quickly, ROTATION how far
+  it turns (up to 2 degrees). The picture is drawn just big enough that no edge ever shows, and the same clip always
+  shakes the same way, so playback, renders and Undo agree. It comes before the clip's Transform, as Resolve's effects do.
+
 ## 0.131.0
 
 - **Render Cache**, as in Resolve's user mode: Timeline > Render Cache Clip Output marks the chosen video clips, and

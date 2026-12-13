@@ -488,6 +488,9 @@ class Timeline:
             # the clip's effects (fx.py) first, on its own picture, so they move and scale with it
             scale = self.engine.width / (self.project.width or self.engine.width)
             for service, props in fx.filters(clip, scale):
+                if service == fx.SHAKE:
+                    out.append(self.shake_filter(clip, props, head))
+                    continue
                 out.append(eng.filter(service, **props))
             # Transform's Flip keys: the picture turned over before cropping and the transform, as in Resolve (so
             # Crop Left still cuts the left of what's shown and Position moves the flipped picture)
@@ -670,6 +673,30 @@ class Timeline:
         spans.append((last[0], clip.frames + 2 * head + 1000, last[1], last[1]))
         return [self.engine.filter("panner", channel=-1, start=f"{pos(a):g}", end=f"{pos(b):g}",
                                    **{"in": f0 + head, "out": f1 + head}) for f0, f1, a, b in spans]
+
+    def shake_filter(self, clip, e: dict, head: int = 0):
+        """Camera Shake (fx.py): an affine filter keyed on every frame, the picture drawn shake_zoom bigger and moved /
+        turned along fx.shake_path; frames from the playlist's start, `head` = a dissolve's handle, and a few seconds
+        past the end for the next clip's transition (after the last key it stays: repeat_off)."""
+        eng = self.engine
+        w, h = eng.width, eng.height
+        num, den = self.project.fps if isinstance(self.project.fps, (tuple, list)) else (self.project.fps, 1)
+        rate = num / den
+        n = head + clip.frames + int(4 * rate)
+        path = fx.shake_path(e, fx.shake_seed(clip), [(g - head) / rate for g in range(n)])
+        z = fx.shake_zoom(e, w / h)
+        zw, zh = w * z, h * z
+        rects, turns = [], []
+        for g, (dx, dy, deg) in enumerate(path):
+            rects.append(f"{g}={(w - zw) / 2 + dx * h:.2f} {(h - zh) / 2 + dy * h:.2f} {zw:.2f} {zh:.2f} 1")
+            turns.append(f"{g}={-deg:.4f}")
+        f = eng.filter("affine", background="color:#00000000")
+        f["transition.rect"] = ";".join(rects)
+        f["transition.fix_rotate_x"] = ";".join(turns)
+        f["transition.distort"] = 0
+        f["transition.fill"] = 1
+        f["transition.repeat_off"] = 1
+        return f
 
     def rect(self, clip, head: int = 0) -> str:
         """The affine filter's rect for a clip's zoom and position, keyframed when they're animated. One rect holds

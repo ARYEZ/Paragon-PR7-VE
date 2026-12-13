@@ -7,7 +7,9 @@ project's size and `filters` scales them to the engine's, so a render at another
 No Qt, no MLT here: `filters` returns (service, {property: value}) pairs that build.py makes into MLT filters."""
 from __future__ import annotations
 
+import hashlib
 import math
+import random
 
 from .project import EditError
 
@@ -37,6 +39,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "similarity": ("Similarity", 1.0, 100.0, 20.0, 1.0),
                                   "blend": ("Blend", 0.0, 100.0, 5.0, 1.0)},
                    "Makes a green / blue screen see-through"),
+    "shake": ("Camera Shake", {"amount": ("Amount", 0.0, 100.0, 30.0, 1.0),
+                               "speed": ("Speed", 1.0, 100.0, 40.0, 1.0),
+                               "rotation": ("Rotation", 0.0, 100.0, 20.0, 1.0)},
+              "A hand-held wobble: the picture drifts and turns a little, zoomed in so no edge shows"),
 }
 ORDER = list(EFFECTS)
 
@@ -327,11 +333,53 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
         elif k == "stabilize":
             r = max(4, min(64, round(e["range"] * scale)))
             out.append(("avfilter.deshake", {"av.rx": r - r % 4 or 4, "av.ry": r - r % 4 or 4, "av.edge": "mirror"}))
+        elif k == "shake":
+            if e["amount"] > 0 or e["rotation"] > 0:
+                out.append((SHAKE, dict(e)))            # build.py turns it into keyed affine filter (it knows the size)
         elif k == "chroma_key":
             out.append(("avfilter.chromakey", {"av.color": _rgb(str(e["color"])),
                                                "av.similarity": f"{e['similarity'] / 100:.3f}",
                                                "av.blend": f"{e['blend'] / 100:.3f}"}))
     return out
+
+
+SHAKE = "pr7ve.shake"
+SHAKE_MOVE = 0.03          # Amount 100: the picture drifts up to 3 % of the frame height off centre
+SHAKE_TURN = 2.0           # Rotation 100: up to 2 degrees either way
+SHAKE_HZ = (0.15, 3.0)     # Speed 1 .. 100: the main wobble's rate in cycles a second
+
+
+def shake_seed(clip) -> int:
+    """The same clip always shakes the same way (its id), so playback, renders and Undo agree."""
+    return int(hashlib.sha1(str(getattr(clip, "id", clip)).encode()).hexdigest()[:8], 16)
+
+
+def shake_path(e: dict, seed: int, seconds) -> list[tuple[float, float, float]]:
+    """(dx, dy as fractions of the frame height, degrees) at each time: a few sines at unrelated rates, so it never
+    repeats visibly and moves smoothly (Resolve's Camera Shake); the sum stays within the amounts."""
+    rnd = random.Random(seed)
+    lo, hi = SHAKE_HZ
+    hz = lo + (hi - lo) * ((float(e["speed"]) - 1) / 99) ** 1.5
+    parts = []
+    for _axis in range(3):
+        parts.append([(w, hz * rnd.uniform(0.7, 1.3) * m, rnd.uniform(0, 2 * math.pi))
+                      for w, m in ((0.6, 1.0), (0.3, 2.3), (0.1, 5.1))])
+    move = float(e["amount"]) / 100 * SHAKE_MOVE
+    turn = float(e["rotation"]) / 100 * SHAKE_TURN
+    out = []
+    for t in seconds:
+        v = [sum(w * math.sin(2 * math.pi * f * t + ph) for w, f, ph in axis) for axis in parts]
+        out.append((v[0] * move, v[1] * move, v[2] * turn))
+    return out
+
+
+def shake_zoom(e: dict, aspect: float) -> float:
+    """How much bigger the picture is drawn so the moved and turned frame never shows an edge."""
+    move = float(e["amount"]) / 100 * SHAKE_MOVE
+    a = math.radians(float(e["rotation"]) / 100 * SHAKE_TURN)
+    # a turned frame needs cos a + sin a * (the other side / this side) to cover its own corners
+    turn = max(math.cos(a) + math.sin(a) / aspect, math.cos(a) + math.sin(a) * aspect)
+    return turn + 2 * move * max(1.0, 1 / aspect) + 0.004
 
 
 def describe(e: dict) -> str:

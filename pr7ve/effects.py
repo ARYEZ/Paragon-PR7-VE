@@ -202,6 +202,23 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             q.setBrush(QColor(colour))
             q.drawEllipse(QPointF(w * 0.32 + dx, h * 0.32), h * 0.13, h * 0.13)
         q.end()
+    elif kind == "shake":
+        # the picture tilted and drawn again a little off, fainter: a hand-held wobble
+        out = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+        out.fill(QColor(0, 0, 0, 0))
+        q = QPainter(out)
+        q.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        for i, (dx, dy, deg, alpha) in enumerate(((0, 0, -4, 1.0), (-w * 0.05, h * 0.04, 2, 0.3),
+                                                  (w * 0.05, -h * 0.03, -9, 0.3))):
+            q.save()
+            q.setOpacity(alpha)
+            q.translate(w / 2 + dx, h / 2 + dy)
+            q.rotate(deg)
+            q.scale(1.2, 1.2)
+            q.drawImage(QPointF(-w / 2, -h / 2), img)
+            q.restore()
+        q.end()
+        img = out
     elif kind == "invert":
         # a true negative of the family's red is cyan, which the family forbids: dark and light swap instead (an
         # onyx sky, a pearl hill, the sun gone dark) in the family's own colours
