@@ -3,7 +3,7 @@ per frame of the range, each the frame it should be; no sound, no chapters; a st
 import threading
 
 import pytest
-from PIL import Image
+from PySide6.QtGui import QColor, QImage
 from conftest import band, close_to
 
 from pr7ve import build, deliver
@@ -34,7 +34,7 @@ def win(qapp):
 
 
 @pytest.mark.parametrize("fmt, ext", [("tiff", ".tif"), ("png", ".png"), ("dpx", ".dpx")])
-def test_each_frame_is_one_numbered_picture(eng, proj, tmp_path, fmt, ext):
+def test_each_frame_is_one_numbered_picture(eng, proj, tmp_path, fmt, ext, qapp):
     s = settings(tmp_path, format=fmt, range="inout", chapters=True)
     assert deliver.problem(s, proj, (20, 31)) is None
     job = deliver.make_job(proj, s, (20, 31))
@@ -45,13 +45,14 @@ def test_each_frame_is_one_numbered_picture(eng, proj, tmp_path, fmt, ext):
     assert names == [f"shot_{n:05d}{ext}" for n in range(12)]
     assert not list(tmp_path.glob("*.part*")) and not list(tmp_path.glob("*.txt"))
     for n in (0, 5, 11):
-        if fmt == "dpx":                          # Pillow can't read DPX: ask MLT
+        if fmt == "dpx":                          # Qt can't read DPX: ask MLT
             pic = eng.media(folder / names[n]).picture(0)
             px = pic.pixel(160, 90)
-        else:
-            img = Image.open(folder / names[n]).convert("RGB")
-            assert img.size == (320, 180)
-            px = img.getpixel((160, 90))
+        else:                                     # Qt's own readers (CI's Linux has no Pillow)
+            img = QImage(str(folder / names[n]))
+            assert (img.width(), img.height()) == (320, 180)
+            c = QColor(img.pixel(160, 90))
+            px = (c.red(), c.green(), c.blue())
         assert close_to(px, band(20 + n)), (n, px)
 
 
