@@ -213,6 +213,7 @@ class DeliverPage(QWidget):
                 ("Encoder", combo("hardware", [("Hardware (NVENC) when there", "hw"), ("Software", "sw")])),
                 ("Audio", combo("audio", [(text, k) for k, text in AUDIO.items()])),
                 ("Data levels", combo("levels", [(t, k) for k, t in deliver.LEVELS.items()])),
+                ("Profile", combo("profile", [(t, k) for k, t in deliver.PROFILES.items()])),
                 ("Normalize", combo("loudness", [("Off", "")] + [(f"{n} · {t:g} LUFS · {c:g} dBTP", k)
                                                                 for k, (n, t, c) in deliver.LOUDNESS.items()])),
                 ("Subtitles", combo("subtitles", [(text, k) for k, text in deliver.SUBTITLE_MODES.items()]))]
@@ -241,6 +242,24 @@ class DeliverPage(QWidget):
         br.addWidget(self.bitrate)
         br.addStretch(1)
         v.addLayout(br)
+        kr = QHBoxLayout()                            # Resolve's Key Frames (Automatic / Every N) and Frame reordering
+        self.key_every = QCheckBox("Key frames every")
+        self.key_every.setToolTip("Resolve's Key Frames: a key frame every N frames (some players and upload sites "
+                                  "ask for it), else the encoder's own choice")
+        self.keyframes = QSpinBox()
+        self.keyframes.setRange(1, deliver.KEYFRAMES_MAX)
+        self.keyframes.setValue(25)
+        self.keyframes.setSuffix(" frames")
+        self.key_every.toggled.connect(lambda on: self._set(keyframes=self.keyframes.value() if on else 0))
+        self.keyframes.valueChanged.connect(lambda n: self.key_every.isChecked() and self._set(keyframes=n))
+        self.reorder = QCheckBox("Frame reordering")
+        self.reorder.setToolTip("Resolve's Frame reordering: B-frames (smaller files); off, each frame only refers back")
+        self.reorder.toggled.connect(lambda on: self._set(reorder=on))
+        kr.addWidget(self.key_every)
+        kr.addWidget(self.keyframes)
+        kr.addWidget(self.reorder)
+        kr.addStretch(1)
+        v.addLayout(kr)
         rr = QHBoxLayout()
         rr.addWidget(_field("Range"))
         self.range_all = QRadioButton("Entire timeline")
@@ -300,7 +319,18 @@ class DeliverPage(QWidget):
         self.timelines_key.setToolTip("One render per chosen timeline, each whole, named after it")
         self.timelines_key.clicked.connect(self.add_timelines)
         v.addWidget(self.timelines_key)
-        return f
+        # in a scroll area: the column grew past a laptop screen's height and set the whole window's minimum
+        # (every page shares it); now it scrolls instead
+        scroll = QScrollArea()
+        scroll.setObjectName("settings_scroll")
+        scroll.setWidget(f)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setFixedWidth(f.width() + scroll.verticalScrollBar().sizeHint().width() + 2)
+        scroll.setStyleSheet("QScrollArea#settings_scroll { background: transparent; }")
+        scroll.viewport().setAutoFillBackground(False)
+        return scroll
 
     def _queue_panel(self):
         f = QFrame()
@@ -378,6 +408,19 @@ class DeliverPage(QWidget):
         self.restrict.setEnabled(rate_ok)
         self.bitrate.setEnabled(rate_ok and bool(s.bitrate))
         self.quality.setEnabled(rate_ok and not s.bitrate)       # one or the other, as in Resolve
+        gop_ok = not audio_only and s.video in ("h264", "h265") and not s.sequence
+        for w, value in ((self.key_every, bool(s.keyframes)), (self.reorder, s.reorder)):
+            w.blockSignals(True)
+            w.setChecked(value)
+            w.blockSignals(False)
+            w.setEnabled(gop_ok)
+        if s.keyframes:
+            self.keyframes.blockSignals(True)
+            self.keyframes.setValue(s.keyframes)
+            self.keyframes.blockSignals(False)
+        self.keyframes.setEnabled(gop_ok and bool(s.keyframes))
+        c["profile"].setCurrentIndex(max(0, c["profile"].findData(s.profile or "auto")))
+        c["profile"].setEnabled(not audio_only and s.video == "h264" and not s.sequence)
         (self.range_inout if s.range == "inout" else self.range_all).setChecked(True)
         (self.individual if s.individual else self.single).setChecked(True)
         self.handles.setValue(s.handles)

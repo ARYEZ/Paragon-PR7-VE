@@ -89,6 +89,9 @@ class Settings:
     handles: int = 0                  # frames of source added before and after each individual clip
     stems: bool = False               # Resolve's audio "Export each track": a WAV per audio track as well (`stem_jobs`)
     levels: str = "auto"              # Resolve's Data Levels: "auto" / "video" = limited (16-235), "full" = 0-255
+    keyframes: int = 0                # Resolve's Key Frames: every N frames (0 = Automatic, the encoder's choice)
+    reorder: bool = True              # Resolve's Frame reordering (B-frames); off = each frame refers only backwards
+    profile: str = "auto"             # Resolve's Encoding Profile (H.264 only): PROFILES
     loudness: str = ""                # Resolve's Normalize Audio: a LOUDNESS key (the render's own range measured
                                       # first, then a gain after MAIN's fader to hit the target), "" = off
 
@@ -180,7 +183,10 @@ def quick_settings(preset: str, path, marks=(None, None)) -> Settings:
 # Resolve's own render presets ("Save As New Preset"): what a preset holds (never the file name or folder)
 PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "quality", "use_proxies", "chapters",
                  "subtitles", "individual", "handles", "loudness", "stems", "levels",
-                 "bitrate")
+                 "bitrate", "keyframes", "reorder", "profile")
+PROFILES = {"auto": "Auto", "baseline": "Baseline", "main": "Main", "high": "High"}     # H.264's
+GOP_ENCODERS = ("libx264", "libx265", "h264_nvenc", "hevc_nvenc")                       # what Key Frames / reordering touch
+KEYFRAMES_MAX = 1000
 LEVELS = {"auto": "Auto", "video": "Video", "full": "Full"}
 RATE_ENCODERS = ("libx264", "libx265", "libsvtav1", "h264_nvenc", "hevc_nvenc", "av1_nvenc")
 BITRATE_MAX = 400_000                 # kb/s (400 Mb/s: past any delivery format)
@@ -260,6 +266,10 @@ def describe(s: Settings, project: Project) -> str:
 
 def problem(s: Settings, project: Project, marks=(None, None)) -> str | None:
     """Why these settings can't be rendered (shown before the job goes in the queue), or None."""
+    if not 0 <= s.keyframes <= KEYFRAMES_MAX:
+        return f"Key frames: every 1 to {KEYFRAMES_MAX} frames, or Automatic."
+    if s.profile not in PROFILES:
+        return "Unknown encoding profile."
     if project.stack:
         from . import compound
         project = compound.outermost(project)
@@ -324,6 +334,16 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
             # peaks in check without starving hard scenes
             # crf None: Producer.render's own default (CRF 20) would otherwise win over the rate
             p.update(vb=f"{rate}k", maxrate=f"{rate * 3 // 2}k", bufsize=f"{rate * 2}k", crf=None)
+        if encoder in GOP_ENCODERS and not s.sequence:
+            if s.keyframes:
+                # a key frame every N: the GOP fixed, scene-cut key frames off so the spacing holds (x264 / x265)
+                p.update(g=s.keyframes, keyint_min=s.keyframes)
+                if encoder.startswith("lib"):
+                    p["sc_threshold"] = 0
+            if not s.reorder:
+                p["bf"] = 0
+            if s.profile != "auto" and encoder in ("libx264", "h264_nvenc"):
+                p["profile"] = s.profile
         if encoder in ("libx264", "libx265"):
             p.update(preset="medium", pix_fmt="yuv420p")
             if not rate:

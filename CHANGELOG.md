@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.156.0
+
+- **H.264 / H.265 advanced settings on DELIVER**, as in Resolve: **Key frames every N frames** (else the encoder's own
+  choice), **Frame reordering** (switch off B-frames, for players and editors that want each frame to refer only
+  back) and the H.264 **Encoding Profile** (Auto, Baseline, Main, High). They are kept in render presets.
+- DELIVER's settings column scrolls when the window is short, instead of making every page's window taller than a
+  laptop screen.
+
 ## 0.155.0
 
 - **Scanlines** effect, as in Resolve's Stylize effects: dark lines across the picture for an old screen's look, with
