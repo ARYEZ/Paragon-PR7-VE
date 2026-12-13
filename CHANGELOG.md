@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.103.0
+
+- Resolve's second primaries bar, under the primaries wheels: COLOR BOOST (saturates the muted colours, leaves the
+  strong ones and greys alone; negative mutes them), SHADOWS and HIGHLIGHTS (brighten or darken only the dark or only
+  the light tones; the middle stays), and HUE (turns every colour around the wheel, brightness kept; 50 = unchanged,
+  as in Resolve). Drag the numbers; double-click resets. They're part of the node's grade and the LUT MLT plays.
+
 ## 0.102.0
 
 - RGB Mixer (Resolve's Primaries palette): the wheels panel has a third tab, RGB MIXER, with RED / GREEN / BLUE OUTPUT,

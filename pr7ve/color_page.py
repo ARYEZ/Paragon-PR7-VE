@@ -1065,6 +1065,23 @@ class ColorPage(QWidget):
                 self.wheels[key] = w
                 wheels.addWidget(w, 1)
             box.addLayout(wheels, 1)
+            if keys == grade.PRIMARY_WHEELS:        # Resolve's second primaries bar (shown as -100..100, Hue 50)
+                bar = QHBoxLayout()
+                bar.addStretch(1)
+                for key, label, fmt, lo, hi in (
+                        ("color_boost", "COLOR BOOST", lambda x: f"{x * 100:+.1f}", -1, 1),
+                        ("shadows", "SHADOWS", lambda x: f"{x * 100:+.1f}", -1, 1),
+                        ("highlights", "HIGHLIGHTS", lambda x: f"{x * 100:+.1f}", -1, 1),
+                        ("hue", "HUE", lambda x: f"{50 + x * 100:.1f}", -0.5, 0.5)):
+                    s = Scrub(key, label, lo, hi, 0.002, fmt)
+                    s.setMinimumWidth(150 if key == "color_boost" else 124)   # the label and number never touch
+                    s.begin.connect(self.win._knob_begin)
+                    s.change.connect(self.set_value)
+                    self.scrubs[key] = s
+                    bar.addWidget(s)
+                    bar.addSpacing(10)
+                bar.addStretch(1)
+                box.addLayout(bar)
             if keys == grade.LOG_WHEELS:
                 ranges = QHBoxLayout()
                 ranges.addStretch(1)

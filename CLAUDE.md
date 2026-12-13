@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Primaries bar (0.103.0): grade keys `color_boost`, `shadows`, `highlights` (-1..1) and `hue` (turns, -0.5..0.5;
+  shown 50 + x * 100); `grade.adjustments` runs after saturation in `run`: boost = saturation gain 1 + b (1 - HSV
+  sat) about luma, shadows / highlights = TONE_REACH offsets weighted by 1 - smoothstep(0, TONE_SPLIT) / smoothstep(
+  TONE_SPLIT, 1) of luma, hue = `rotate_hue`. Scrubs under the PRIMARY_WHEELS page (in `scrubs`).
+  tests/test_primaries_bar.py.
 - RGB Mixer (0.102.0): grade keys `mix_rr` ... `mix_bb` (`grade.MIX_KEYS`, rows = output), `mix_mono`, `mix_preserve`
   (floats 0 / 1); `grade.rgb_mixer` runs right after `before_wheels` in `run` (mono = the red row for every channel;
   preserve = scaled back to the input's Rec. 709 luma, an offset only where the mix left no light). ColorPage

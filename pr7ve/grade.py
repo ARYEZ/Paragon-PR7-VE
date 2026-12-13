@@ -321,6 +321,29 @@ def rgb_mixer(g: dict, v: np.ndarray) -> np.ndarray:
     return out
 
 
+TONE_REACH = 0.3        # Shadows / Highlights at full: how far (in luma) black / white tones are moved
+TONE_SPLIT = 0.5        # the luma where Shadows stop and Highlights start acting
+
+
+def adjustments(g: dict, v: np.ndarray) -> np.ndarray:
+    """Resolve's primaries bar beside Saturation: Color Boost (saturation of the less saturated colours only, so
+    skin and already strong colours stay), Shadows / Highlights (brightness of the dark / light tones only, the
+    other end untouched) and Hue (every colour turned, luma kept)."""
+    boost, shadows, highlights, turn = g["color_boost"], g["shadows"], g["highlights"], g["hue"]
+    if boost:
+        _h, s = hsv_parts(np.clip(v, 0, 1))
+        y = (v * LUMA).sum(axis=-1, keepdims=True)
+        v = y + (v - y) * np.maximum(0.0, 1 + boost * (1 - s))[..., None]
+    if shadows or highlights:
+        y = (v * LUMA).sum(axis=-1, keepdims=True)
+        lo = 1 - _smooth(0.0, TONE_SPLIT, y)                 # 1 at black, 0 from the split up
+        hi = _smooth(TONE_SPLIT, 1.0, y)                     # 0 up to the split, 1 at white
+        v = v + TONE_REACH * (shadows * lo * (1 - y) + highlights * hi * y)
+    if turn:
+        v = rotate_hue(np.clip(v, 0, None), np.float32(turn))
+    return v
+
+
 def run(g: dict, rgb: np.ndarray) -> np.ndarray:
     """The grade on float RGB values (..., 3) in 0..1."""
     g = normal(g)
@@ -331,6 +354,7 @@ def run(g: dict, rgb: np.ndarray) -> np.ndarray:
     v = np.maximum(v, 0) ** (1 / np.maximum(np.array(g["gamma"], np.float32), 0.05))
     y = (v * LUMA).sum(axis=-1, keepdims=True)
     v = y + (v - y) * g["saturation"]
+    v = adjustments(g, v)
     v = log_wheels(g, v)
     if not is_straight(g["curve_y"]):
         v = _lookup(curve_table(g["curve_y"]), v)

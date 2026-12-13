@@ -101,6 +101,8 @@ GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1
          # RGB Mixer (grade.rgb_mixer): output channel <- input channel gains, Monochrome, Preserve Luminance
          "mix_rr": 1.0, "mix_rg": 0.0, "mix_rb": 0.0, "mix_gr": 0.0, "mix_gg": 1.0, "mix_gb": 0.0,
          "mix_br": 0.0, "mix_bg": 0.0, "mix_bb": 1.0, "mix_mono": 0.0, "mix_preserve": 0.0,
+         # Resolve's primaries bar (grade.adjustments): Color Boost / Shadows / Highlights -1..1, Hue in turns
+         "color_boost": 0.0, "shadows": 0.0, "highlights": 0.0, "hue": 0.0,
          "lut": ""}
 
 
