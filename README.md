@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **KEYBOARD CUSTOMIZATION**: put any command on the key you like; Resolve's keys stay the defaults.
 - **SHOW DUPLICATE FRAMES**: repeated footage marked on the timeline in matching colours.
 - **CLIP METADATA**: scene, shot, take, keywords, comments and good takes, searchable through smart bins.
 - **YOUR OWN RENDER PRESETS**: save the DELIVER settings under a name, shared by every project.

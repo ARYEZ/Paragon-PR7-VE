@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.93.0
+
+- Workspace > Keyboard Customization… (Ctrl+Alt+K), as Resolve's: every command with its menu and key(s), a search
+  over commands and keys, and ASSIGN (adds the key you press), CLEAR, DEFAULT (Resolve's key for that command) and
+  RESET ALL. A key belongs to one command at a time: taking one from another command asks first. Keys you changed
+  show in bold, are remembered and apply at once. For example, Ctrl+Y can go back to Redo if you prefer that to
+  Resolve's Select Clips Backward.
+
 ## 0.92.0
 
 - Timeline > Timeline View Options > Show Duplicate Frames, as in Resolve: where two video clips on the timeline use

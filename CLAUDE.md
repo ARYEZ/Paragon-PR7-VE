@@ -320,6 +320,13 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Keyboard Customization (0.93.0): `shortcuts.py` (no Qt: `load` / `dump` the `shortcuts` setting = {command: [keys]}
+  only where different from the default, `effective`, `taken_by`, `change` (takes the keys from other commands));
+  window `default_keys` (every `acts` entry's keys right after `_menus`), `apply_shortcuts` (start-up and after each
+  change), `commands()` (menu path + name; nameless actions like tcnum left out), `set_shortcut` (`_ask
+  ("shortcut_taken", (key, other name))`), `reset_shortcuts(command=None)`, Workspace > `keyboard` (Ctrl+Alt+K) ->
+  `_ask("keyboard")` = `keyboard_dialog.KeyboardDialog`. New `_act`s are customisable by themselves.
+  tests/test_shortcuts.py.
 - Duplicate frames (0.92.0): `edits.duplicate_frames(p)` -> {clip id: [(first, last, colour)]} (video tracks, file
   / subclip media by the parent file's frames; switched off / retimed / stills skipped; merged per clip; a colour per
   file in markers.COLORS order); `TimelineView.show_dups` / `dups` / `refresh_dups` (from `set_project`) / `_dups`

@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QColorDialog, QComboBox, QFileDialog, QFrame, QHB
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, clipmarkers, flags, metadata, multicam, render_place, scenecuts, subclips, tcentry
+from . import archive, clipmarkers, flags, metadata, shortcuts, multicam, render_place, scenecuts, subclips, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -170,6 +170,8 @@ class MainWindow(QMainWindow):
         self.resize(1640, 1000)
         self._build()
         self._menus()
+        self.default_keys = {k: [s.toString() for s in a.shortcuts()] for k, a in self.acts.items()}
+        self.apply_shortcuts()                          # Keyboard Customization: the user's keys over Resolve's
         self.restyle()
         self._load_project(p)
         self.set_timeline_view()                        # Timeline View Options as they were left
@@ -882,6 +884,8 @@ class MainWindow(QMainWindow):
         vm = m.addMenu("Viewer Mode")                 # Resolve's Workspace > Viewer Mode
         self._act(vm, "Cinema Viewer", self.toggle_cinema, ["P", "Ctrl+F"], "cinema")
         self._act(m, "Edit Index", lambda: self.show_left("INDEX"), None, "editindex")
+        m.addSeparator()
+        self._act(m, "Keyboard Customization…", self.keyboard_customization, "Ctrl+Alt+K", "keyboard")
         m = mb.addMenu("&View")
         fm = m.addMenu("Finish")
         group = QActionGroup(self)
@@ -2827,6 +2831,58 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.pool.view.viewport().update()
         self._sync()
 
+    # ------------------------------------------------------------------ Keyboard Customization
+    def custom_keys(self) -> dict:
+        return shortcuts.load(settings.get("shortcuts", "{}"))
+
+    def apply_shortcuts(self):
+        """Every command gets its key(s): the user's where changed, else Resolve's."""
+        for k, keys in shortcuts.effective(self.default_keys, self.custom_keys()).items():
+            a = self.acts[k]
+            a.setShortcuts([QKeySequence(s) for s in keys])
+            if keys:
+                a.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
+
+    def commands(self) -> list[tuple[str, str, str]]:
+        """(command key, menu path, name) for every command with a name, in menu order (the dialog's list)."""
+        names = {id(a): k for k, a in self.acts.items()}
+        out = []
+
+        def walk(menu, path):
+            for a in menu.actions():
+                if a.menu():
+                    walk(a.menu(), path + [a.menu().title().replace("&", "")])
+                elif id(a) in names and a.text():
+                    out.append((names[id(a)], " > ".join(path), a.text().split("\t")[0]))
+        for top in self.menuBar().actions():
+            if top.menu():
+                walk(top.menu(), [top.menu().title().replace("&", "")])
+        return out
+
+    def set_shortcut(self, command: str, keys: list[str]) -> bool:
+        """Give `command` exactly `keys` (Resolve asks before taking a key from another command)."""
+        now = shortcuts.effective(self.default_keys, self.custom_keys())
+        for k in keys:
+            other = shortcuts.taken_by(now, k, but=command)
+            if other and not self._ask("shortcut_taken", (k, self.acts[other].text().split("\t")[0])):
+                return False
+        custom = shortcuts.change(self.default_keys, self.custom_keys(), command, keys)
+        settings.set("shortcuts", shortcuts.dump(custom))
+        self.apply_shortcuts()
+        return True
+
+    def reset_shortcuts(self, command: str | None = None):
+        """Back to Resolve's keys: one command, or every one."""
+        if command is None:
+            settings.set("shortcuts", "{}")
+        else:
+            self.set_shortcut(command, self.default_keys[command])
+            return
+        self.apply_shortcuts()
+
+    def keyboard_customization(self):
+        self._ask("keyboard")
+
     def rename_timeline(self):
         m = self._chosen_timeline()
         name = self._ask("timeline_name", m.name)
@@ -4614,6 +4670,15 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             picks = {menu.addAction("Update with Current Settings"): "update",
                      menu.addAction("Rename…"): "rename", menu.addAction("Delete"): "delete"}
             return picks.get(menu.exec(QCursor.pos()))
+        if kind == "keyboard":
+            from .keyboard_dialog import KeyboardDialog
+            KeyboardDialog(self).exec()
+            return None
+        if kind == "shortcut_taken":
+            key, other = payload
+            return QMessageBox.question(self, "Keyboard Customization",
+                                        f"{key} is used by “{other}”. Use it for this command instead?") \
+                == QMessageBox.StandardButton.Yes
         if kind == "clip_metadata":
             from PySide6.QtWidgets import QDialog
             from .metadata_dialog import MetadataDialog
