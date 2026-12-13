@@ -320,6 +320,16 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Render Cache (0.131.0): `rendercache.py` (no Qt: clip prop `cache_output` (`PROP`), `marked`, `set_marked`, `key`
+  (the clip without start / id / dissolve / LEFT_LIVE props, its media (all media + compounds when nested) with file
+  size + mtime, its colour group, size, fps; VERSION), `folder()` = PR7VE_CACHE else <data>/RenderCache, `cached` /
+  `missing`, `isolated` (render_place's, no timeline grade / blanking), `render` (DNxHR HQ, ProRes below 256 x 120,
+  "<key>.mov"), `has_transition` (played live), `swapped(p, files)` (a project copy; media id "cache:<key>"), `clear`).
+  Window: `render_cache` ("none" | "user", setting `render_cache`; Playback > Render Cache `rendercache_<mode>`,
+  `deletecache` -> `_ask("delete_cache")`), Timeline > `cacheclip` -> `toggle_cache_output`; `_rebuild` builds the viewer
+  from `_cached_project()` and sets `tl.cache_state` ({id: done | wait}: `_cache_line`), then `_cache_next` writes one
+  missing file on its own thread (`_cache_job`; inline when `sync`; a failure is said once per key) and rebuilds.
+  tests/test_render_cache.py.
 - Parallel nodes (0.130.0): an extra node's `"parallel": True` joins the run before it (`nodes.groups`, `in_parallel`);
   `stages(clip)` = what plays: serial nodes, or a group's live members as {"mix": [grades]} (one live member = itself);
   `add_parallel(clip, index)` (refused when a member has a window / qualifier), `make_serial`; `set_window` /

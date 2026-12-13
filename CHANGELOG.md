@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.131.0
+
+- **Render Cache**, as in Resolve's user mode: Timeline > Render Cache Clip Output marks the chosen video clips, and
+  with Playback > Render Cache set to User, PR7-VE renders each marked clip's picture once (grade, nodes, effects, speed,
+  transform and crop) to a cache file in the background, then the viewer plays that file instead of working the clip
+  out every frame. The timeline itself never changes, and DELIVER still renders the clips themselves.
+- A line along the top of a marked clip shows its state: red while it waits, pearl once it's cached. Any change to the
+  clip makes a new cache file, so an old picture is never shown; opacity and the composite mode stay live. A clip with a
+  transition on either end keeps playing live (the cache file has no handles for the transition).
+- Playback > Delete Render Cache… removes every cache file (they're made again when needed).
+
 ## 0.130.0
 
 - **Parallel nodes** on the COLOR page, as in Resolve: Color > Add Parallel Node (Alt+P), or ADD PARALLEL NODE in a

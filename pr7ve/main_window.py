@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, powergrades, storage, subclips, starttc, tcentry
+from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import RECENT_LUTS, REBUILD_MS, ColorPage
@@ -141,6 +141,8 @@ class MainWindow(QMainWindow):
     stacked = False          # Timeline View Options > Stacked Timelines (Resolve's): the tabs over the timeline
     follow_playhead = False  # Timeline > Selection Follows Playhead (Resolve's): see `_follow_selection`
     play_res = "full"        # Playback > Timeline Proxy Resolution (Resolve's): see `_frame_size`
+    render_cache = "none"    # Playback > Render Cache (Resolve's): "none" | "user" (rendercache.py)
+    _cache_job = None        # (thread, stop event, clip id) while a cache file is being written
     sync = False        # tests set True: long jobs (media management, scene cuts) run inline, without progress boxes
     def __init__(self, project: Project | None = None, audio: bool = True):
         super().__init__()
@@ -185,6 +187,10 @@ class MainWindow(QMainWindow):
             self.set_stacked(True)
         if settings.get_bool("follow_playhead", False):    # Selection Follows Playhead was left on
             self.set_follow_playhead(True)
+        if settings.get("render_cache", "none") == "user":    # Render Cache as it was left
+            self.render_cache = "user"
+            if "rendercache_user" in self.acts:
+                self.acts["rendercache_user"].setChecked(True)
         if settings.get("play_res", "full") != "full":      # Timeline Proxy Resolution as it was left
             self.set_play_res(settings.get("play_res"))
         self._autosave = QTimer(self, interval=5000)    # Live Save and Project Backups look every 5 s
@@ -881,6 +887,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Open in Timeline", self.open_compound, None, "opencompound")
         self._act(m, "Decompose in Place", self.decompose_compound, None, "decompose")
         self._act(m, "Render in Place…", self.render_in_place, None, "renderinplace")
+        self._act(m, "Render Cache Clip Output", self.toggle_cache_output, None, "cacheclip")
         self._act(m, "Delete Empty Tracks", self.delete_empty_tracks, None, "deleteemptytracks")
         self._act(m, "Decompose to Original", self.decompose_original, None, "decomposeoriginal")
         self._act(m, "Back to Parent Timeline", lambda: self.close_compound(1), None, "closecompound")
@@ -970,6 +977,13 @@ class MainWindow(QMainWindow):
             group.addAction(a)
             self.proxy_acts[key] = a
         self._act(m, "Proxy Settings…", self.proxy.settings_dialog, None, "proxysettings")
+        cm = m.addMenu("Render Cache")                # Resolve's Playback > Render Cache (None / User)
+        group = QActionGroup(self)
+        for key, name in (("none", "None"), ("user", "User")):
+            a = self._act(cm, name, lambda _=False, k=key: self.set_render_cache(k), None, "rendercache_" + key, True)
+            a.setChecked(key == self.render_cache)
+            group.addAction(a)
+        self._act(m, "Delete Render Cache…", self.delete_render_cache, None, "deletecache")
         m = mb.addMenu("&Color")
         self._act(m, "Copy Grade", lambda: self.page == "COLOR" and self.color.copy_grade(), None, "copygrade")
         self._act(m, "Paste Grade", lambda: self.page == "COLOR" and self.color.paste_grade(), None, "pastegrade")
@@ -1205,7 +1219,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         old = self.timeline
         if self.loudness_meter is None:
             self.loudness_meter = self.engine.filter("loudness_meter", calc_range=1, calc_true_peak=1)
-        self.timeline = build.Timeline(self.engine, self.project, self.sources, self.timeline_ungraded(),
+        shown, cache_state = self._cached_project()
+        self.timeline = build.Timeline(self.engine, shown, self.sources, self.timeline_ungraded(),
                                        meter=self.loudness_meter, proxies=self.proxy.in_use(), burnin=True,
                                        peaks=self.analyser.peaks.get)
         if self.viewing == "timeline":
@@ -1218,6 +1233,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             old.close()
         build.prune(self.sources, self.timeline)
         self.tl.set_project(self.project)
+        self.tl.cache_state = cache_state
         self.change_count = getattr(self, "change_count", 0) + 1     # Live Save / backups look at this
         timelines.sync(self.project)                  # the open timeline's length, for the pool
         self.pool.follow(self.project)                # compound clips and timelines come and go with edits, Undo
@@ -1231,6 +1247,91 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         else:
             self.player.show_current()
         self._sync()
+        self._cache_next()
+
+    # ------------------------------------------------------------------------------------------------ render cache
+    def _cached_project(self):
+        """(the project the viewer plays, {clip id: "done" | "wait"}): with Render Cache on User, clips marked
+        Render Cache Clip Output play their cache file once it's written (rendercache.swapped)."""
+        if self.render_cache != "user":
+            return self.project, {}
+        marked = rendercache.marked(self.project)
+        if not marked:
+            return self.project, {}
+        files = rendercache.cached(self.project, marked)
+        state = {i: ("done" if i in files else "wait") for i in marked}
+        try:
+            return rendercache.swapped(self.project, files), state
+        except (EditError, KeyError) as e:          # never let a cache stop the timeline from playing
+            self.status_left.setText("Render cache: " + str(e))
+            return self.project, {}
+
+    def _cache_next(self):
+        """Write the next missing cache file on a thread (inline when `sync`), then rebuild to play it."""
+        if self.render_cache != "user" or self._cache_job is not None:
+            return
+        failed = getattr(self, "_cache_failed", set())
+        todo = [i for i in rendercache.missing(self.project) if rendercache.key(self.project, i) not in failed]
+        if not todo:
+            return
+        cid = todo[0]
+        snap = Project.from_dict(self.project.to_dict())   # what's rendered: the project as it is now
+        k = rendercache.key(snap, cid)
+        stop = threading.Event()
+
+        def work():
+            try:
+                return rendercache.render(snap, cid, None, stop)
+            except Exception as e:                    # an engine problem: say it once, never crash the window
+                return {"error": str(e)}
+
+        def finish(result):
+            self._cache_job = None
+            if isinstance(result, dict):
+                self._cache_failed = failed | {k}
+                self._say("warning", "The render cache couldn't be written: " + result["error"])
+            elif result is not None and self.render_cache == "user":
+                self._rebuild()
+        if self.sync:
+            self._cache_job = (None, stop, cid)
+            return finish(work())
+        bridge = _SceneBridge()
+        bridge.found.connect(lambda result, _g: finish(result), Qt.ConnectionType.QueuedConnection)
+        th = threading.Thread(target=lambda: bridge.found.emit(work(), 0), name="pr7ve-cache", daemon=True)
+        self._cache_job = (th, stop, cid, bridge)
+        th.start()
+
+    def set_render_cache(self, mode: str):
+        """Resolve's Playback > Render Cache: None (everything live) or User (marked clips play their cache)."""
+        self.render_cache = "user" if mode == "user" else "none"
+        settings.set("render_cache", self.render_cache)
+        if "rendercache_" + self.render_cache in self.acts:
+            self.acts["rendercache_" + self.render_cache].setChecked(True)
+        if self.render_cache == "none" and self._cache_job is not None:
+            self._cache_job[1].set()                  # stop writing; a finished file is kept for later
+        self._rebuild()
+
+    def toggle_cache_output(self):
+        """Resolve's Render Cache Clip Output on the chosen video clips (on unless they all have it), one Undo step."""
+        p = self.project
+        ids = [i for i in self._chosen_clips() if p.find(i)[0].kind == "video"]
+        if not ids:
+            return self._say("info", "Choose the video clips to cache first.")
+        on = not all(p.find(i)[1].props.get(rendercache.PROP) for i in ids)
+        if self.edit(lambda q: rendercache.set_marked(q, ids, on), "Render cache clip output") and on \
+                and self.render_cache != "user":
+            self._say("info", "Marked for the render cache: it's used while Playback > Render Cache is set to User.")
+
+    def delete_render_cache(self):
+        """Resolve's Playback > Delete Render Cache: every cache file goes (they're made again when needed)."""
+        if not self._ask("delete_cache", str(rendercache.folder())):
+            return
+        if self._cache_job is not None:
+            self._cache_job[1].set()
+        self._release_files()
+        n = rendercache.clear()
+        self._rebuild()
+        self._say("info", f"Render cache deleted ({n} file{'s' if n != 1 else ''}).")
 
     def _placements(self) -> dict:
         """Where every clip in the open timeline sits: id -> (track, start, src In, src Out). Position Lock compares it."""
@@ -5040,6 +5141,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 for name in payload["power_bins"]:
                     acts[sub.addAction(name.upper())] = ("power", name)
             return acts.get(menu.exec(payload["where"]))
+        if kind == "delete_cache":
+            box = QMessageBox(QMessageBox.Icon.Question, "PR7-VE",
+                              "Delete every render cache file? Clips marked for the cache are rendered again when "
+                              f"they're needed.\n\n{payload}",
+                              QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+            return box.exec() == QMessageBox.StandardButton.Yes
         if kind in ("remove_used", "remove_unused"):
             names = payload[0] if kind == "remove_used" else payload
             shown = "\n".join(names[:12]) + ("\n…" if len(names) > 12 else "")

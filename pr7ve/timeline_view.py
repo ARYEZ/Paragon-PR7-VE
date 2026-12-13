@@ -126,6 +126,7 @@ class TimelineView(QWidget):
         self.show_waves = True                   # Timeline View Options: audio waveforms
         self.show_dups = False                   # View > Show Duplicate Frames
         self.dups = {}                           # edits.duplicate_frames, kept in step by set_project
+        self.cache_state = {}                    # Render Cache: clip id -> "done" | "wait" (the window sets it)
         self._hover = None                       # the clip under the pointer (its fade handles show)
         self.project: Project | None = None
         self.offline: set = set()                # media whose file is missing: "MEDIA OFFLINE" on their clips
@@ -1415,6 +1416,14 @@ class TimelineView(QWidget):
             p.drawText(QRectF(r.left() + 6, y - 16 if y - 16 > body.top() else y + 2, 90, 14),
                        Qt.AlignmentFlag.AlignLeft, f"{db:+.1f} dB")
 
+    def _cache_line(self, p, c, r):
+        """Resolve's render cache line along the top of the clip: pearl once cached, the family red while waiting."""
+        state = self.cache_state.get(c.id)
+        if not state:
+            return
+        p.fillRect(QRectF(r.left(), r.top(), r.width(), 3),
+                   QColor(markers.COLORS["pearl"] if state == "done" else theme.ACCENT))
+
     def _flags(self, p, c, r):
         """Resolve's clip flags: small squares in their colours at the right end of the name bar."""
         from . import flags
@@ -1520,6 +1529,7 @@ class TimelineView(QWidget):
         self._clip_markers(p, c, r)
         self._flags(p, c, r)
         self._dups(p, c, r)
+        self._cache_line(p, c, r)
         if not ghost:
             self._fades(p, t, c, r)
             if t.kind == "audio":
