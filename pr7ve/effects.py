@@ -175,7 +175,22 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
     q = QPainter(img)
     q.setRenderHint(QPainter.RenderHint.Antialiasing)
     rr = QRectF(0, 0, w, h)
-    if kind == "luma_key":
+    if kind == "corner_pin":
+        # the shot pinned onto a tilted screen over dark: its corners pulled in unevenly
+        from PySide6.QtGui import QPolygonF, QTransform
+        q.fillRect(rr, QColor("#241C20"))
+        quad = QPolygonF([QPointF(w * 0.18, h * 0.12), QPointF(w * 0.86, h * 0.24), QPointF(w * 0.80, h * 0.82),
+                          QPointF(w * 0.10, h * 0.90)])
+        t = QTransform()
+        if QTransform.quadToQuad(QPolygonF([QPointF(0, 0), QPointF(w, 0), QPointF(w, h), QPointF(0, h)]), quad, t):
+            q.setTransform(t)
+            shot(q, rr, 1)
+            q.resetTransform()
+        q.setPen(QColor("#F6EEEA"))
+        q.setBrush(QColor("#F6EEEA"))
+        for c in quad:
+            q.drawEllipse(c, h * 0.035, h * 0.035)
+    elif kind == "luma_key":
         # the shot's dark half keyed out: see-through, so a chequerboard; the light half stays
         shot(q, rr, 1)
         cell = max(4.0, h / 8)

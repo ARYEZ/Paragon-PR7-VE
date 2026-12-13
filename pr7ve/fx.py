@@ -39,6 +39,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "similarity": ("Similarity", 1.0, 100.0, 20.0, 1.0),
                                   "blend": ("Blend", 0.0, 100.0, 5.0, 1.0)},
                    "Makes a green / blue screen see-through"),
+    "corner_pin": ("Corner Pin", {f"{c}_{a}": (f"{n} {a.upper()}", -100.0, 100.0, 0.0, 1.0)
+                                  for c, n in (("tl", "Top left"), ("tr", "Top right"), ("bl", "Bottom left"),
+                                               ("br", "Bottom right")) for a in ("x", "y")},
+                   "Moves each corner of the picture (percent of the frame) to fit it onto a screen or a sign"),
     "luma_key": ("Luma Keyer", {"level": ("Luma", 0.0, 100.0, 0.0, 1.0),
                                 "range": ("Range", 1.0, 100.0, 15.0, 1.0),
                                 "softness": ("Softness", 0.0, 100.0, 5.0, 1.0)},
@@ -290,6 +294,22 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
     return out
 
 
+PIN = "pr7ve.corner_pin"
+
+
+def pin_corners(e: dict) -> list[tuple[float, float]]:
+    """Corner Pin's four corners as frame fractions, in FFmpeg perspective's order: top left, top right, bottom left,
+    bottom right (each moved by its X / Y percent of the frame from where it sits)."""
+    return [(0 + e["tl_x"] / 100, 0 + e["tl_y"] / 100), (1 + e["tr_x"] / 100, 0 + e["tr_y"] / 100),
+            (0 + e["bl_x"] / 100, 1 + e["bl_y"] / 100), (1 + e["br_x"] / 100, 1 + e["br_y"] / 100)]
+
+
+def pin_window(e: dict) -> dict:
+    """The pinned picture's outline as a hard-edged polygon window (nodes.py), so build.py makes the rest see-through."""
+    tl, tr, bl, br = pin_corners(e)
+    return {"shape": "polygon", "points": (tl, tr, br, bl), "soft": 0.0}
+
+
 TILT = "pr7ve.tilt_shift"
 TILT_SIGMA = 0.3     # Blur 100 = a Gaussian sigma of 30 project pixels (Gaussian Blur's scale)
 
@@ -414,6 +434,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 out.append((TILT, dict(e)))             # build.py draws the band's map at the engine's size
         elif k == "glow":
             out.extend(glow(e, scale))
+        elif k == "corner_pin":
+            if any(e[key] for key in EFFECTS["corner_pin"][1]):
+                out.append((PIN, dict(e)))              # build.py: perspective, then the outline's alpha
         elif k == "luma_key":
             # FFmpeg's lumakey: luma within threshold +- tolerance goes see-through, softness feathers the edge
             out.append(("avfilter.lumakey", {"av.threshold": f"{e['level'] / 100:.3f}",

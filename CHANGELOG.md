@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.148.0
+
+- Effects: **Corner Pin**, as Resolve's: move each corner of the picture (X and Y, in percent of the frame) to
+  fit it onto a screen, a sign or a page in the shot. Outside the pinned picture the track below shows through.
+
 ## 0.147.0
 
 - Titles: **Write on**, as Resolve's text animation: the TITLE tab's WRITE ON knob makes the letters appear one

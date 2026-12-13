@@ -519,6 +519,9 @@ class Timeline:
                 if service == fx.TILT:
                     out.extend(self.tilt_filters(props, scale))
                     continue
+                if service == fx.PIN:
+                    out.extend(self.pin_filters(props))
+                    continue
                 out.append(eng.filter(service, **props))
             # Transform's Flip keys: the picture turned over before cropping and the transform, as in Resolve (so
             # Crop Left still cuts the left of what's shown and Position moves the flipped picture)
@@ -632,6 +635,20 @@ class Timeline:
             out.extend(changes)
             out.append(eng.filter("mask_apply", transition="affine"))
         return out
+
+    def pin_filters(self, e: dict) -> list:
+        """Corner Pin: FFmpeg's perspective puts the picture's corners where the effect says (sense destination: the
+        points are where they go), then MLT's `shape` makes everything outside the pinned outline see-through
+        (perspective smears the edge pixels there), as Cropping does, so the track below shows round it."""
+        eng = self.engine
+        props = {"av.sense": "destination", "av.interpolation": "linear"}
+        for i, (x, y) in enumerate(fx.pin_corners(e)):
+            props[f"av.x{i}"] = f"W*{x:.5f}"
+            props[f"av.y{i}"] = f"H*{y:.5f}"
+        path = nodes.map_file(fx.pin_window(e), int(self.project.width or eng.width),
+                              int(self.project.height or eng.height), long=0)
+        return [eng.filter("avfilter.perspective", **props),
+                eng.filter("shape", resource=path, **{k.split(".", 1)[1]: v for k, v in nodes.SHAPE.items()})]
 
     def tilt_filters(self, e: dict, scale: float) -> list:
         """Tilt-Shift Blur: the grade windows' mask pair (mask_start with the band's inverted map, FFmpeg's gblur,

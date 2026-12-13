@@ -158,3 +158,24 @@ def test_luma_key_shows_the_track_below(eng, pics, media):
     assert lum(px(eng, p, 240, 90)) < 15                                      # now black stays ...
     r, g, b = px(eng, p, 80, 90)
     assert r > 200 and g < 60                                                 # ... and white is keyed out
+
+
+def test_corner_pin_moves_the_corners_and_shows_the_track_below(eng, pics, media):
+    """Corner Pin (0.148.0): the left corners pulled in by 25 %: the picture's white half now ends at 200 (160 x 0.75
+    + 80), and left of 80 the red track below shows (not smeared edge pixels)."""
+    p = Project(W, H)
+    red = p.add_media(media["red"], build.probe(eng, media["red"]))
+    half = p.add_media(pics["half"], build.probe(eng, pics["half"]))           # white left, black right
+    p.place(red.id, "v1", None, 0, 0, 24)
+    v2 = p.add_track("video")
+    c = p.place(half.id, v2.id, None, 0, 0, 24)[0]
+    i = fx.add(p, c.id, "corner_pin")
+    assert fx.filters(c, 1.0) == []                                           # all at 0: nothing to do
+    fx.change(p, c.id, i, tl_x=25, bl_x=25)
+    r, g, b = px(eng, p, 40, 90)
+    assert r > 200 and g < 60                                                 # outside the pin: the track below
+    assert lum(px(eng, p, 120, 90)) > 240 and lum(px(eng, p, 190, 90)) > 240  # white stretched to ~200
+    assert lum(px(eng, p, 212, 90)) < 15 and lum(px(eng, p, 300, 90)) < 15
+    fx.change(p, c.id, i, tr_y=50)                                             # the top right corner down to mid-height
+    r, g, b = px(eng, p, 310, 20)
+    assert r > 200 and g < 60                                                 # above the lowered edge: red again
