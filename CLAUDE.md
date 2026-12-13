@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Pool list view (0.94.0): pool.py `COLUMNS`, `column_text`, `sort_value` (natural names), `search_matches` (every
+  word in name / file name / meta); `MediaPool.mode` ("thumbs" | "list", setting `pool_view`; `set_mode` swaps the
+  delegate: `ThumbDelegate` / `ListDelegate`), `ListHeader` (click -> `click_column`: asc, desc, off), `sort_by`,
+  `search` (QLineEdit) -> `set_search`; `_shown` filters then sorts; `_refill` keeps the selection; `column_rects`
+  drops columns that don't fit. tests/test_pool_list.py.
 - Keyboard Customization (0.93.0): `shortcuts.py` (no Qt: `load` / `dump` the `shortcuts` setting = {command: [keys]}
   only where different from the default, `effective`, `taken_by`, `change` (takes the keys from other commands));
   window `default_keys` (every `acts` entry's keys right after `_menus`), `apply_shortcuts` (start-up and after each

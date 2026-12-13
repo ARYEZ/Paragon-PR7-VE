@@ -10,14 +10,51 @@ import threading
 
 from PySide6.QtCore import QAbstractListModel, QMimeData, QModelIndex, QObject, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QHBoxLayout, QListView, QPushButton, QStyle, QStyledItemDelegate, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QListView, QPushButton, QStyle, QStyledItemDelegate,
+                               QVBoxLayout, QWidget)
 
-from . import metadata, mlt, powerbins, smartbins, theme, widgets
+from . import metadata, mlt, powerbins, settings, smartbins, theme, widgets
 from .player import to_image
 from .timeline_view import MEDIA_MIME, font, timecode
 
 THUMB = (240, 135)
+
+# Resolve's list view: (column, heading, width in px; 0 = what's left)
+COLUMNS = (("name", "CLIP NAME", 0), ("duration", "DURATION", 84), ("resolution", "RESOLUTION", 92),
+           ("type", "TYPE", 74), ("scene", "SCENE", 56), ("shot", "SHOT", 50), ("take", "TAKE", 48),
+           ("keywords", "KEYWORDS", 120))
+ROW_H = 24
+NAME_MIN = 140
+
+
+def column_text(m, column: str, fps: float) -> str:
+    if column == "name":
+        return m.name
+    if column == "duration":
+        return "" if m.still else timecode(m.frames, fps)
+    if column == "resolution":
+        return f"{m.width} × {m.height}" if m.width and m.height else ""
+    if column == "type":
+        return smartbins.TYPES.get(smartbins.kind_of(m), "").upper()
+    return str(metadata.get(m, column) or "")
+
+
+def sort_value(m, column: str):
+    """What a column sorts by: numbers as numbers, words without case, natural order for names ("clip 2" < "clip 10")."""
+    import re
+    if column == "duration":
+        return (m.still, m.frames)
+    if column == "resolution":
+        return (m.width * m.height, m.width)
+    text = column_text(m, column, 25).casefold()
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", text)]
+
+
+def search_matches(m, text: str) -> bool:
+    """The pool's search: every word somewhere in the name, the file's name or the clip metadata."""
+    hay = " ".join([m.name, os.path.basename(m.path or "")] + [str(v) for k, v in m.meta.items()
+                                                               if k != "good_take"]).casefold()
+    return all(w in hay for w in text.casefold().split())
 
 
 class Analyser(QObject):
@@ -215,6 +252,70 @@ class ThumbDelegate(QStyledItemDelegate):
             p.fillRect(done, theme.family_gradient(done.left(), 0, bar.right(), 0))
 
 
+class ListDelegate(QStyledItemDelegate):
+    """Resolve's list view: one row per item, the columns of COLUMNS (widths from `column_rects`)."""
+
+    def __init__(self, pool):
+        super().__init__()
+        self.pool = pool
+
+    def sizeHint(self, option, index):
+        return QSize(self.pool.view.viewport().width(), ROW_H)
+
+    def paint(self, p, option, index):
+        m = index.data(Qt.ItemDataRole.UserRole)
+        o = option.rect
+        p.save()
+        if option.state & QStyle.StateFlag.State_Selected:
+            p.fillRect(o, theme.family_gradient(o.left(), 0, o.right(), 0))
+            ink = QColor(255, 255, 255)
+        else:
+            if index.row() % 2:
+                p.fillRect(o, QColor(255, 255, 255, 8))
+            ink = QColor(theme.TEXT)
+        p.setFont(font(11))
+        for (col, _head, _w), (x, w) in zip(COLUMNS, self.pool.column_rects(o.width())):
+            text = column_text(m, col, self.pool.fps)
+            if col == "name":
+                if m.meta.get("good_take"):
+                    text = "★ " + text
+                if m.kind == "file" and m.id in self.pool.offline:
+                    text += "  · OFFLINE"
+            p.setPen(ink if col == "name" or option.state & QStyle.StateFlag.State_Selected
+                     else QColor(theme.TEXT_DIM))
+            shown = p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, int(w) - 10)
+            p.drawText(QRectF(o.left() + x + 6, o.top(), w - 8, o.height()),
+                       Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, shown)
+        p.restore()
+
+
+class ListHeader(QWidget):
+    """The list view's headings; a click sorts by that column (again: the other way round, a third time: off)."""
+
+    def __init__(self, pool):
+        super().__init__()
+        self.pool = pool
+        self.setFixedHeight(22)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor(theme.PANEL))
+        p.setFont(font(9, True))
+        col, desc = self.pool.sort_by or (None, False)
+        for (key, head, _w), (x, w) in zip(COLUMNS, self.pool.column_rects(self.width())):
+            text = head + ((" ▼" if desc else " ▲") if key == col else "")
+            p.setPen(QColor(theme.TEXT) if key == col else QColor(theme.TEXT_DIM))
+            p.drawText(QRectF(x + 6, 0, w - 8, self.height()), Qt.AlignmentFlag.AlignVCenter, text)
+        p.end()
+
+    def mousePressEvent(self, e):
+        for (key, _h, _w), (x, w) in zip(COLUMNS, self.pool.column_rects(self.width())):
+            if x <= e.position().x() < x + w:
+                self.pool.click_column(key)
+                return
+
+
 class MediaPool(QWidget):
     append = Signal(str)          # double-clicked: the window shows it (source viewer, or opens a timeline)
     import_media = Signal()
@@ -235,9 +336,33 @@ class MediaPool(QWidget):
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(8)
+        self.mode = settings.get("pool_view", "thumbs")     # Resolve's thumbnail / list view, remembered
+        self.mode = self.mode if self.mode in ("thumbs", "list") else "thumbs"
+        self.sort_by: tuple | None = None        # (column, descending) or None = the pool's own order
+        self.search_text = ""
+        tools = QHBoxLayout()
+        tools.setSpacing(6)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search clips, keywords, scene ...")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self.set_search)
+        tools.addWidget(self.search, 1)
+        self.mode_keys = {}
+        for mode, label, tip in (("thumbs", "▦", "Thumbnail view"), ("list", "☰", "List view")):
+            k = QPushButton(label)
+            k.setObjectName("bin")
+            k.setToolTip(tip)
+            k.setCheckable(True)
+            k.setFixedWidth(30)
+            k.clicked.connect(lambda _=False, m=mode: self.set_mode(m))
+            tools.addWidget(k)
+            self.mode_keys[mode] = k
+        v.addLayout(tools)
         self.bins_row = QHBoxLayout()
         self.bins_row.setSpacing(6)
         v.addLayout(self.bins_row)
+        self.header = ListHeader(self)
+        v.addWidget(self.header)
         self.model = PoolModel()
         self.view = QListView()
         self.view.setViewMode(QListView.ViewMode.IconMode)
@@ -249,11 +374,66 @@ class MediaPool(QWidget):
         self.view.setDragDropMode(QListView.DragDropMode.DragOnly)
         self.view.setSelectionMode(QListView.SelectionMode.ExtendedSelection)
         self.view.setModel(self.model)
-        self.view.setItemDelegate(ThumbDelegate(self))
+        self.thumb_delegate, self.list_delegate = ThumbDelegate(self), ListDelegate(self)
         self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.view.customContextMenuRequested.connect(self._menu)
         self.view.doubleClicked.connect(lambda i: self.append.emit(i.data(Qt.ItemDataRole.UserRole).id))
         v.addWidget(self.view, 1)
+        self.set_mode(self.mode, save=False)
+
+    # ------------------------------------------------------------------ list view, sort, search (Resolve's pool header)
+    def set_mode(self, mode: str, save: bool = True):
+        self.mode = mode
+        lst = mode == "list"
+        self.view.setViewMode(QListView.ViewMode.ListMode if lst else QListView.ViewMode.IconMode)
+        self.view.setSpacing(0 if lst else 2)
+        self.view.setItemDelegate(self.list_delegate if lst else self.thumb_delegate)
+        self.view.setMovement(QListView.Movement.Static)
+        self.view.setDragEnabled(True)
+        self.header.setVisible(lst)
+        for k, b in self.mode_keys.items():
+            b.setChecked(k == mode)
+        if save:
+            settings.set("pool_view", mode)
+        self.view.scheduleDelayedItemsLayout()
+        self.view.viewport().update()
+
+    def column_rects(self, width: float) -> list:
+        """(x, width) per column of COLUMNS that fits: the name column keeps NAME_MIN at least, the other columns
+        come in order while there's room (a narrow pool shows fewer), and the name column takes what's left."""
+        n, used = 1, NAME_MIN
+        while n < len(COLUMNS) and used + COLUMNS[n][2] <= width:
+            used += COLUMNS[n][2]
+            n += 1
+        out, x = [], 0.0
+        for i, (_c, _h, w) in enumerate(COLUMNS[:n]):
+            w = w or max(NAME_MIN, width - (used - NAME_MIN))
+            out.append((x, w))
+            x += w
+        return out
+
+    def click_column(self, column: str):
+        col, desc = self.sort_by or (None, False)
+        if col != column:
+            self.sort_by = (column, False)
+        elif not desc:
+            self.sort_by = (column, True)
+        else:
+            self.sort_by = None                   # the third click: the pool's own order again
+        self.header.update()
+        self._refill()
+
+    def set_search(self, text: str):
+        self.search_text = text.strip()
+        self._refill()
+
+    def _refill(self):
+        chosen = {m.id for m in self.selected()}
+        self.model.set_items(self._shown())
+        sm = self.view.selectionModel()
+        for i, m in enumerate(self.model.items):  # the choice survives a sort or a search that keeps the item
+            if m.id in chosen:
+                sm.select(self.model.index(i), sm.SelectionFlag.Select)
 
     def set_project(self, project):
         self.project = project
@@ -346,11 +526,17 @@ class MediaPool(QWidget):
 
     def _shown(self) -> list:
         if self.power is not None:
-            return powerbins.Store().items(self.power, self.project.rate)
-        sb = self.smart()
-        if sb is not None:
-            return smartbins.items(self.project, sb)
-        return [m for m in self.project.pool_items() if self.bin == "MASTER" or m.bin == self.bin]
+            items = powerbins.Store().items(self.power, self.project.rate)
+        elif (sb := self.smart()) is not None:
+            items = smartbins.items(self.project, sb)
+        else:
+            items = [m for m in self.project.pool_items() if self.bin == "MASTER" or m.bin == self.bin]
+        if self.search_text:
+            items = [m for m in items if search_matches(m, self.search_text)]
+        if self.sort_by:
+            col, desc = self.sort_by
+            items = sorted(items, key=lambda m: sort_value(m, col), reverse=desc)
+        return items
 
     def follow(self, project):
         """After an edit or Undo: the project's media again, refilled only when what's shown changed (a refill loses

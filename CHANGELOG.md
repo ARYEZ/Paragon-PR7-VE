@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.94.0
+
+- Media pool: Resolve's list view and search. The ▦ / ☰ keys switch between thumbnails and a list with columns
+  (clip name, duration, resolution, type, scene, shot, take, keywords: as many as fit the pool's width), remembered.
+  Click a heading to sort by it (again: the other way round, a third time: the pool's own order); names sort
+  naturally ("Clip 2" before "Clip 10"). The search box shows only items with every word you type somewhere in the
+  name, the file's name or the clip metadata. Sorting and searching keep your choice of clips.
+
 ## 0.93.0
 
 - Workspace > Keyboard Customization… (Ctrl+Alt+K), as Resolve's: every command with its menu and key(s), a search
