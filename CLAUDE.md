@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Timeline Proxy Resolution (0.126.0): `PLAY_RES` / `PLAY_DIVISOR`, `MainWindow.play_res` (class default "full";
+  setting `play_res`), `set_play_res` (actions `playres_<key>`, re-emits the viewer's / cinema's size), `_frame_size`
+  (caps width at project width / divisor, shape kept) used by `_viewer_resized` and `_cinema_resized`. DELIVER builds
+  its own. tests/test_play_res.py.
 - Clone Tool (0.125.0): `clonetool.py` (no Qt, no MLT: `plan(source, destinations)` -> Plan (files relative, targets =
   <dest>/<source name>; refuses a missing source, none / inside-the-source destinations, an empty folder), `run(plan,
   progress, stop)` (each file read once in CHUNKs to every target's ".part", MD5 while copying, os.replace, then every

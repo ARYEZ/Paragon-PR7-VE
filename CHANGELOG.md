@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.126.0
+
+- **Playback > Timeline Proxy Resolution** (Full / Half / Quarter), as in Resolve: the viewer and the cinema viewer
+  read frames at no more than half or a quarter of the project's size, so a heavy 4K timeline plays smoothly on a big
+  screen. The picture is scaled up to fill the viewer. Rendering on the DELIVER page is always full size. The choice
+  is remembered.
+
 ## 0.125.0
 
 - **Clone Tool** (File > Clone Tool…), as on Resolve's Media page: copy a camera card or folder to one or more

@@ -131,12 +131,16 @@ class _SceneBridge(QObject):
     progress = Signal(int, int)
 
 
+PLAY_RES = {"full": "Full", "half": "Half", "quarter": "Quarter"}     # Playback > Timeline Proxy Resolution
+PLAY_DIVISOR = {"full": 1, "half": 2, "quarter": 4}
+
 VIDEO_VIEWS = (("filmstrip", "Video: Filmstrip"), ("thumbnail", "Video: Thumbnail"), ("none", "Video: Name Only"))
 
 class MainWindow(QMainWindow):
     position_lock = False   # Timeline > Position Lock (Resolve's): see `edit`
     stacked = False          # Timeline View Options > Stacked Timelines (Resolve's): the tabs over the timeline
     follow_playhead = False  # Timeline > Selection Follows Playhead (Resolve's): see `_follow_selection`
+    play_res = "full"        # Playback > Timeline Proxy Resolution (Resolve's): see `_frame_size`
     sync = False        # tests set True: long jobs (media management, scene cuts) run inline, without progress boxes
     def __init__(self, project: Project | None = None, audio: bool = True):
         super().__init__()
@@ -181,6 +185,8 @@ class MainWindow(QMainWindow):
             self.set_stacked(True)
         if settings.get_bool("follow_playhead", False):    # Selection Follows Playhead was left on
             self.set_follow_playhead(True)
+        if settings.get("play_res", "full") != "full":      # Timeline Proxy Resolution as it was left
+            self.set_play_res(settings.get("play_res"))
         self._autosave = QTimer(self, interval=5000)    # Live Save and Project Backups look every 5 s
         self._autosave.timeout.connect(lambda: self.autosave_tick())
         self._autosave.start()
@@ -947,6 +953,12 @@ class MainWindow(QMainWindow):
         self._act(m, "Play Around Current Frame", self.play_around, "/", "playaround")
         self._act(m, "Loop", self.toggle_loop, "Ctrl+/", "loop", True)
         m.addSeparator()
+        rm = m.addMenu("Timeline Proxy Resolution")   # Resolve's: the viewer's frames at a fraction of the project's
+        group = QActionGroup(self)
+        for key, name in PLAY_RES.items():
+            a = self._act(rm, name, lambda k=key: self.set_play_res(k), None, "playres_" + key, True)
+            a.setChecked(key == self.play_res)
+            group.addAction(a)
         pm = m.addMenu("Proxy Handling")              # Resolve's Playback > Proxy Handling
         group = QActionGroup(self)
         self.proxy_acts = {}
@@ -4205,8 +4217,29 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.cinema.set_image(self.viewer.image)
         self.cinema.open()
 
+    def set_play_res(self, key: str):
+        """Resolve's Timeline Proxy Resolution: frames read for the viewer (and the cinema viewer) at most this
+        fraction of the project's size, so heavy timelines play smoothly; DELIVER always renders full size."""
+        self.play_res = key if key in PLAY_RES else "full"
+        settings.set("play_res", self.play_res)
+        if "playres_" + self.play_res in self.acts:
+            self.acts["playres_" + self.play_res].setChecked(True)
+        if self.cinema is not None:
+            self.cinema.viewer._emit_size()
+        else:
+            self.viewer._emit_size()
+
+    def _frame_size(self, w, h):
+        """The viewer's size, capped at the project's size divided by the playback resolution."""
+        div = PLAY_DIVISOR[self.play_res]
+        if div > 1:
+            top = self.project.width / div
+            if w > top:
+                h, w = h * top / w, top
+        self.player.frame_size(int(w), int(h))
+
     def _cinema_resized(self, w, h):
-        self.player.frame_size(w, h)
+        self._frame_size(w, h)
         if not self.player.playing and self.timeline is not None:
             self.player.show_current()
 
@@ -4218,7 +4251,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     def _viewer_resized(self, w, h):
         if self.cinema is not None:                   # the cinema window decides the frame size while it's open
             return
-        self.player.frame_size(w, h)
+        self._frame_size(w, h)
         if not self.player.playing and self.timeline is not None:
             self.player.show_current()
 
