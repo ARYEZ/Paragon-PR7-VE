@@ -51,6 +51,29 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
     "gate": ("Noise Gate", {"threshold": ("Threshold dB", -80.0, -10.0, -45.0, 1.0),
                             "release": ("Release ms", 10.0, 1000.0, 150.0, 10.0)},
              "Silences what's quieter than the threshold (hiss between words)"),
+    "filter": ("Filter", {"low_cut": ("Low cut Hz", 20.0, 2000.0, 80.0, 5.0),
+                          "high_cut": ("High cut Hz", 1000.0, 20000.0, 20000.0, 100.0)},
+               "Cuts rumble below and hiss above (20 Hz / 20 kHz = off)"),
+    "compressor": ("Compressor", {"threshold": ("Threshold dB", -60.0, 0.0, -20.0, 1.0),
+                                  "ratio": ("Ratio", 1.0, 20.0, 4.0, 0.5),
+                                  "attack": ("Attack ms", 1.0, 200.0, 20.0, 1.0),
+                                  "release": ("Release ms", 10.0, 1000.0, 250.0, 10.0),
+                                  "makeup": ("Make-up dB", 0.0, 24.0, 0.0, 0.5)},
+                   "Evens out loud and quiet parts"),
+    "chorus": ("Chorus", {"depth": ("Depth ms", 1.0, 10.0, 2.0, 0.5),
+                          "speed": ("Speed Hz", 0.1, 5.0, 0.25, 0.05),
+                          "mix": ("Wet", 0.0, 100.0, 40.0, 1.0)}, "A fuller sound, as if doubled"),
+    "flanger": ("Flanger", {"depth": ("Depth ms", 0.0, 10.0, 2.0, 0.5),
+                            "speed": ("Speed Hz", 0.1, 10.0, 0.5, 0.1),
+                            "feedback": ("Feedback", -95.0, 95.0, 0.0, 1.0),
+                            "mix": ("Wet", 0.0, 100.0, 71.0, 1.0)}, "A sweeping, jet-like sound"),
+    "phaser": ("Phaser", {"delay": ("Delay ms", 0.1, 5.0, 3.0, 0.1),
+                          "feedback": ("Feedback", 10.0, 50.0, 40.0, 1.0),
+                          "speed": ("Speed Hz", 0.1, 2.0, 0.5, 0.05)}, "A soft, swirling sweep"),
+    "distortion": ("Distortion", {"drive": ("Drive", 0.0, 100.0, 20.0, 1.0),
+                                  "colour": ("Colour", 0.0, 100.0, 20.0, 1.0),
+                                  "output": ("Output dB", -30.0, 0.0, -12.0, 0.5)},
+                   "Overdriven, crunchy sound"),
 }
 AUDIO_ORDER = list(AUDIO_EFFECTS)
 ALL = {**EFFECTS, **AUDIO_EFFECTS}
@@ -182,6 +205,30 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
             out.append(("avfilter.agate", None, {"av.threshold": f"{10 ** (e['threshold'] / 20):.6g}",
                                                  "av.range": "0.0001", "av.ratio": "9000", "av.attack": "1",
                                                  "av.release": f"{e['release']:g}"}))
+        elif k == "filter":                           # SoX's two-pole filters (FFmpeg's biquads do nothing in MLT)
+            if e["low_cut"] > 20:
+                out.append(("sox", f"highpass {e['low_cut']:g}", {}))
+            if e["high_cut"] < 20000:
+                out.append(("sox", f"lowpass {e['high_cut']:g}", {}))
+        elif k == "compressor":
+            if e["ratio"] > 1:
+                out.append(("avfilter.acompressor", None, {
+                    "av.threshold": f"{10 ** (e['threshold'] / 20):.6g}", "av.ratio": f"{e['ratio']:g}",
+                    "av.attack": f"{e['attack']:g}", "av.release": f"{e['release']:g}",
+                    "av.makeup": f"{10 ** (e['makeup'] / 20):.6g}"}))
+        elif k == "chorus":                           # gain-in gain-out delay decay speed depth -t
+            if e["mix"] > 0:
+                out.append(("sox", f"chorus 0.7 0.9 40 {e['mix'] / 100:.3g} {e['speed']:g} {e['depth']:g} -t", {}))
+        elif k == "flanger":                          # delay depth regen width speed shape phase interp
+            if e["mix"] > 0 and e["depth"] > 0:
+                out.append(("sox", f"flanger 0 {e['depth']:g} {e['feedback']:g} {e['mix']:g} {e['speed']:g} "
+                                   "sine 25 linear", {}))
+        elif k == "phaser":                           # gain-in gain-out delay decay speed -t
+            out.append(("sox", f"phaser 0.8 0.74 {e['delay']:g} {e['feedback'] / 100:.3g} {e['speed']:g} -t", {}))
+        elif k == "distortion":
+            if e["drive"] > 0:
+                out.append(("sox", f"overdrive {e['drive']:g} {e['colour']:g}", {}))
+                out.append(("sox", f"gain {e['output']:g}", {}))
     return out
 
 

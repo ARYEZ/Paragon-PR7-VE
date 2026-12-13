@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.89.0
+
+- Six more audio effects in the Effects library's AUDIO FX tab, as Resolve's Fairlight FX: Filter (low cut and high
+  cut, for rumble and hiss), Compressor (threshold, ratio, attack, release, make-up), Chorus, Flanger, Phaser and
+  Distortion (drive, colour, output level). Each was measured on the sound MLT really plays. Resolve's Noise
+  Reduction and De-Esser aren't here yet: FFmpeg's versions of them don't run inside MLT 7.
+
 ## 0.88.0
 
 - Viewer zoom, as Resolve: a zoom menu over the viewer (FIT, 10 % to 400 %), Ctrl+scroll in the viewer zooms in and

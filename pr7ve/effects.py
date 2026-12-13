@@ -129,6 +129,20 @@ def audio_picture(p: QPainter, r: QRectF, kind: str):
         wave(lambda u: burst(u), "#FF7A1A")
     elif kind == "tremolo":
         wave(lambda u: 0.15 + 0.85 * abs(math.sin(u * math.pi * 4)), "#FF7A1A")
+    elif kind == "filter":
+        wave(lambda u: 0.25 + 0.7 * math.exp(-((u - 0.5) / 0.22) ** 2), "#FF7A1A")
+    elif kind == "compressor":
+        wave(lambda u: 0.95 if 0.15 <= u < 0.45 else 0.35 if u >= 0.45 else 0.0, "#F5A07A")
+        wave(lambda u: 0.55 if 0.15 <= u < 0.45 else 0.35 if u >= 0.45 else 0.0, "#FF7A1A")
+    elif kind in ("chorus", "flanger", "phaser"):
+        wave(lambda u: 0.8, "#F5A07A", width=0.7)
+        n = {"chorus": 2, "flanger": 5, "phaser": 3}[kind]
+        wave(lambda u, n=n: 0.45 + 0.4 * math.sin(u * math.pi * n), "#FF7A1A")
+    elif kind == "distortion":
+        wave(lambda u: 0.9 if 0.1 <= u < 0.9 else 0.0, "#FF7A1A", width=1.4)
+        p.setPen(QPen(QColor("#F5A07A"), 2))
+        for y in (mid - h * 0.27, mid + h * 0.27):
+            p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
     elif kind == "gate":
         wave(lambda u: 0.95 if 0.3 <= u < 0.7 else 0.0, "#FF7A1A")
         p.setPen(QPen(QColor("#F5A07A"), 2, Qt.PenStyle.DashLine))

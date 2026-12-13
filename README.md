@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **MORE AUDIO FX**: filter, compressor, chorus, flanger, phaser, distortion.
 - **VIEWER ZOOM**: FIT to 400 %, Ctrl+scroll about the pointer, middle-drag to pan.
 - **INDIVIDUAL CLIPS**: DELIVER renders a file per timeline clip, with handles.
 - **EXPORT FRAME**: the current frame as a full-size PNG / JPEG / TIFF still.

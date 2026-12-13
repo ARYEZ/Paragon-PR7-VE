@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- More audio FX (0.89.0): "filter" (SoX highpass / lowpass, left out at 20 Hz / 20 kHz), "compressor"
+  (`avfilter.acompressor`), "chorus" / "flanger" / "phaser" (SoX), "distortion" (SoX overdrive + gain). FFmpeg's
+  afftdn / anlmdn fail in MLT 7.22 ("Unexpected return format"), deesser does nothing: don't offer them.
+  tests/test_audio_fx_more.py. An effect's params are stored flat in its dict (`fx.new`).
 - Viewer zoom: `Viewer.zoom` (None = fit; else project px per device px), `pan`, ZOOMS, `set_zoom(z, about)` (keeps
   the point under `about`), `step_zoom`, `_clamp_pan`, `fit_zoom`; `picture_rect` places the zoomed picture (every
   overlay goes through it); `_emit_size` caps frames at the project's width; Ctrl+wheel, middle drag. Window
