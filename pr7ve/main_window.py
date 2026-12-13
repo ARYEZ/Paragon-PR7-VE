@@ -23,13 +23,14 @@ from PySide6.QtWidgets import (QColorDialog, QComboBox, QFileDialog, QFrame, QHB
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, clipmarkers, flags, groups, metadata, shortcuts, multicam, render_place, scenecuts, subclips, tcentry
+from . import archive, clipmarkers, flags, groups, metadata, shortcuts, multicam, render_place, scenecuts, storage, subclips, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
 from .deliver_page import DeliverPage, folder_dialog
 from .effects import EffectsLibrary
 from .index_panel import IndexPanel
+from .storage_panel import StoragePanel
 from .inspector import Inspector
 from .player import DragKey, Player, Scrubber, Viewer, to_image
 from .pool import Analyser, MediaPool
@@ -252,9 +253,10 @@ class MainWindow(QMainWindow):
         v.setContentsMargins(12, 10, 12, 10)
         v.setSpacing(8)
         row = QHBoxLayout()
-        row.setSpacing(14)
+        row.setSpacing(10)
         self.left_tabs = {}
-        for name in ("MEDIA POOL", "EFFECTS", "INDEX"):   # Resolve's Media Pool / Effects library / Edit Index
+        for name in ("MEDIA POOL", "EFFECTS", "INDEX", "STORAGE"):   # Resolve's Media Pool / Effects / Edit Index /
+            #                                                              the Media page's Media Storage
             k = QPushButton(name)
             k.setObjectName("paneltab")
             k.setCheckable(True)
@@ -293,6 +295,12 @@ class MainWindow(QMainWindow):
         self.index = IndexPanel()
         self.index.chosen.connect(self.index_chosen)
         self.left.addWidget(self.index)
+        self.storage_media = {}                  # files only previewed from MEDIA STORAGE: storage id -> Media
+        self.storage = StoragePanel(settings.get("storage_folder") or None)
+        self.storage.preview.connect(self.preview_storage)
+        self.storage.add.connect(self.add_from_storage)
+        self.storage.folder_changed.connect(lambda folder: settings.set("storage_folder", folder))
+        self.left.addWidget(self.storage)
         v.addWidget(self.left, 1)
         self.show_left("MEDIA POOL")
         return f
@@ -300,7 +308,8 @@ class MainWindow(QMainWindow):
     def show_left(self, name: str):
         for n, k in self.left_tabs.items():
             k.setChecked(n == name)
-        self.left.setCurrentWidget({"MEDIA POOL": self.pool, "EFFECTS": self.effects, "INDEX": self.index}[name])
+        self.left.setCurrentWidget({"MEDIA POOL": self.pool, "EFFECTS": self.effects, "INDEX": self.index,
+                                    "STORAGE": self.storage}[name])
         if name == "INDEX":
             self.index.set_project(self.project)
         self.import_key.setVisible(name == "MEDIA POOL")
@@ -1024,7 +1033,7 @@ QPushButton#dragkey {{ background: transparent; color: {theme.TEXT_DIM}; border:
 QPushButton#dragkey:hover {{ color: {theme.TEXT}; border-color: #DE0639; }}
 QPlainTextEdit#titletext {{ font-family: "Inter"; font-size: 13px; }}
 QPushButton#paneltab {{ background: transparent; color: {theme.TEXT_DIM}; border: none; padding: 2px 0;
-    font-size: 12px; font-weight: 600; letter-spacing: 0.5px; }}
+    font-size: 11px; font-weight: 600; letter-spacing: 0.3px; }}
 QPushButton#paneltab:checked {{ color: {theme.TEXT}; border-bottom: 2px solid {theme.ACCENT}; }}
 QPushButton#preset {{ background: {theme.BUTTON}; color: {theme.ON_DARK}; border: none; border-radius: 6px;
     font-size: 10.5px; font-weight: 600; }}
@@ -3071,8 +3080,18 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         return powerbins.as_media(i, "", self.project.rate) if i else None
 
     def take_power(self, media_id: str) -> str | None:
-        """The project's media id for something chosen in the pool: a power bin's file is imported first (Resolve
-        adds it to the project's media), unless the project has that file already. None when it can't be read."""
+        """The project's media id for something chosen in the pool: a power bin's file, or a file only previewed from
+        MEDIA STORAGE, is imported first (Resolve adds it to the project's media), unless the project has that file
+        already. None when it can't be read."""
+        if storage.is_storage(media_id):
+            m = self.storage_media.get(media_id)
+            if m is None:
+                return None
+            have = powerbins.in_project(self.project, m.path)
+            if have is not None:
+                return have.id
+            added = self.import_media([m.path])
+            return added[0].id if added else None
         if not powerbins.is_power(media_id):
             return media_id
         i = powerbins.Store().item(media_id)
@@ -4202,7 +4221,29 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.scrubber.set(self.player.position, self._side_length(), tuple(marks))
 
     # ================================================================ the source viewer
+    def preview_storage(self, path: str) -> bool:
+        """A double-click in MEDIA STORAGE: the file in the source viewer, not imported (Resolve's Media page
+        viewer); marking it and editing it in imports it."""
+        try:
+            info = build.probe(self.engine, path)
+        except OSError:
+            self._say("warning", f"PR7-VE can't read {Path(path).name}.")
+            return False
+        m = storage.media_for(path, info, self.project.rate)
+        self.storage_media[m.id] = m
+        return self.load_source(m.id)
+
+    def add_from_storage(self, paths) -> list:
+        """MEDIA STORAGE's ADD TO MEDIA POOL: the files the project doesn't have yet are imported (one Undo step)."""
+        new = [p for p in paths if powerbins.in_project(self.project, p) is None]
+        if not new:
+            self._say("info", "The media pool has those files already.")
+            return []
+        return self.import_media(new)
+
     def _source_media(self, media_id: str):
+        if storage.is_storage(media_id):
+            return self.storage_media.get(media_id)
         if powerbins.is_power(media_id):
             i = powerbins.Store().item(media_id)
             return powerbins.as_media(i, "", self.project.rate) if i else None

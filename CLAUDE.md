@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Media Storage (0.105.0): `storage.py` (no Qt: `listing` (folders then MEDIA files, `natural` order, hidden = dot /
+  Windows HIDDEN|SYSTEM), `media_in`, `parent`, `places`, ids `item_id` = "storage:" + path hash, `media_for`);
+  `storage_panel.StoragePanel` (left tab "STORAGE"; `StorageModel` plain list; signals preview / add / folder_changed,
+  setting `storage_folder`). Window `storage_media` (previewed files' Media), `preview_storage` (probe -> `load_source`),
+  `_source_media` / `take_power` handle storage ids (import on first edit, `powerbins.in_project` first),
+  `add_from_storage`. tests/test_media_storage.py.
 - Blur palette (0.104.0): grade key `blur_radius` (0.5 neutral) is in `grade.SPATIAL`: not in the LUT (`colour_only` for
   `key` / `lut_file`, so a blur alone makes no LUT) but it makes the grade non-neutral. `grade.spatial` -> (sigma as a
   fraction of the frame height, unsharp amount); build.py `spatial_filters` (avfilter.gblur / unsharp, scaled to the

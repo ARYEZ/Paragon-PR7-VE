@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.105.0
+
+- Media Storage (Resolve's MEDIA page browser) as the EDIT page's left-panel STORAGE tab: places (home, Videos, Music,
+  Pictures, Desktop, Downloads, the drives), the folder's path (type one and press Enter), UP, and the folder's sub
+  folders and media files in natural order (Clip 2 before Clip 10; other files and hidden ones left out).
+  Double-click a folder to open it, or a file to watch it in the source viewer WITHOUT importing it: mark In / Out
+  and edit it in (F9 ... F12, Shift+F12, a drag to the timeline), and only then is it imported, once. ADD TO MEDIA
+  POOL imports the chosen files (a chosen folder: the media files in it) as one Undo step. The last folder is
+  remembered.
+
 ## 0.104.0
 
 - Blur palette (Resolve's COLOR page Blur): the wheels panel's BLUR tab has RADIUS. 0.50 leaves the picture as it is,
