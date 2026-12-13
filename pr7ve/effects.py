@@ -175,7 +175,15 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
     q = QPainter(img)
     q.setRenderHint(QPainter.RenderHint.Antialiasing)
     rr = QRectF(0, 0, w, h)
-    if kind == "chroma_key":
+    if kind == "luma_key":
+        # the shot's dark half keyed out: see-through, so a chequerboard; the light half stays
+        shot(q, rr, 1)
+        cell = max(4.0, h / 8)
+        for iy in range(int(h / cell) + 1):
+            for ix in range(int(w / 2 / cell) + 1):
+                q.fillRect(QRectF(ix * cell, iy * cell, cell, cell).intersected(QRectF(0, h / 2, w, h / 2)),
+                           QColor("#3A3034" if (ix + iy) % 2 else "#241C20"))
+    elif kind == "chroma_key":
         # the screen (family orange) on the right; the left half keyed out: see-through, so a chequerboard
         q.fillRect(rr, QColor("#E8641E"))
         cell = max(4.0, h / 8)

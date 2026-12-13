@@ -139,3 +139,22 @@ def test_sizes_follow_the_render_size(pics):
     c = Clip("c1", "m1", 0, 0, 9, props={"fx": [{"kind": "mosaic", "size": 20}]})
     assert fx.filters(c, 1.0)[0][1]["av.width"] == 20
     assert fx.filters(c, 6.0)[0][1]["av.width"] == 120                # a 1920-wide render of a 320 project
+
+
+def test_luma_key_shows_the_track_below(eng, pics, media):
+    """Luma Keyer (0.146.0): black keyed out shows the red track below; white stays; Luma 100 keys white instead."""
+    p = Project(W, H)
+    red = p.add_media(media["red"], build.probe(eng, media["red"]))
+    half = p.add_media(pics["half"], build.probe(eng, pics["half"]))           # white left, black right
+    p.place(red.id, "v1", None, 0, 0, 24)
+    v2 = p.add_track("video")
+    c = p.place(half.id, v2.id, None, 0, 0, 24)[0]
+    assert lum(px(eng, p, 240, 90)) < 15                                      # black covers the red
+    i = fx.add(p, c.id, "luma_key")
+    r, g, b = px(eng, p, 240, 90)
+    assert r > 200 and g < 60                                                 # black keyed out: red underneath
+    assert lum(px(eng, p, 80, 90)) > 240                                      # white stays
+    fx.change(p, c.id, i, level=100)
+    assert lum(px(eng, p, 240, 90)) < 15                                      # now black stays ...
+    r, g, b = px(eng, p, 80, 90)
+    assert r > 200 and g < 60                                                 # ... and white is keyed out

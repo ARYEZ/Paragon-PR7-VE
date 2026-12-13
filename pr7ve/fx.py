@@ -39,6 +39,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "similarity": ("Similarity", 1.0, 100.0, 20.0, 1.0),
                                   "blend": ("Blend", 0.0, 100.0, 5.0, 1.0)},
                    "Makes a green / blue screen see-through"),
+    "luma_key": ("Luma Keyer", {"level": ("Luma", 0.0, 100.0, 0.0, 1.0),
+                                "range": ("Range", 1.0, 100.0, 15.0, 1.0),
+                                "softness": ("Softness", 0.0, 100.0, 5.0, 1.0)},
+                 "Makes one brightness see-through: 0 keys out black (Luma), 100 white"),
     "shake": ("Camera Shake", {"amount": ("Amount", 0.0, 100.0, 30.0, 1.0),
                                "speed": ("Speed", 1.0, 100.0, 40.0, 1.0),
                                "rotation": ("Rotation", 0.0, 100.0, 20.0, 1.0)},
@@ -410,6 +414,11 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 out.append((TILT, dict(e)))             # build.py draws the band's map at the engine's size
         elif k == "glow":
             out.extend(glow(e, scale))
+        elif k == "luma_key":
+            # FFmpeg's lumakey: luma within threshold +- tolerance goes see-through, softness feathers the edge
+            out.append(("avfilter.lumakey", {"av.threshold": f"{e['level'] / 100:.3f}",
+                                             "av.tolerance": f"{e['range'] / 100:.3f}",
+                                             "av.softness": f"{e['softness'] / 100:.3f}"}))
         elif k == "chroma_key":
             out.append(("avfilter.chromakey", {"av.color": _rgb(str(e["color"])),
                                                "av.similarity": f"{e['similarity'] / 100:.3f}",

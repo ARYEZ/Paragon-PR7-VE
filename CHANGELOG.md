@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.146.0
+
+- Effects: **Luma Keyer**, as Resolve's: makes one brightness see-through so the track below shows. Luma 0 keys
+  out black, 100 white; Range widens it and Softness feathers the edge.
+
 ## 0.145.0
 
 - EDIT: **Close Up**, Resolve's edit (Edit menu): the source clip goes on top at the playhead, like Place on Top,

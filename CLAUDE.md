@@ -320,6 +320,7 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Luma Keyer (0.146.0): fx kind "luma_key" (level / range / softness 0..100) -> `avfilter.lumakey` (threshold / tolerance / softness as fractions); tile in effects.fx_picture. tests/test_fx.py.
 - Close Up (0.145.0): `edits.close_up` = `place_on_top` then the video clip's zoom = `CLOSE_UP_ZOOM` (1.5; Studio's face framing not copied); EDIT_KEYS "closeup", Edit menu action "closeup" with no default key. tests/test_close_up.py.
 - Restrict to (0.144.0): `Settings.bitrate` (kb/s, 0 = Automatic; in PRESET_FIELDS), `deliver.restricted(s)` (0 for audio only, INTERMEDIATE, sequences), `RATE_ENCODERS`, `BITRATE_MAX`; `consumer_props` sets vb / maxrate 1.5x / bufsize 2x and **crf None** (else `Producer.render`'s default CRF 20 wins over vb); `problem` checks 100..BITRATE_MAX. DeliverPage `restrict` box + `bitrate` spin (the quality knob greys while it's on). tests/test_deliver_bitrate.py (ffprobe's bit rate on a noisy source).
 - Grade commands (0.143.0): `ColorPage.grade_from_previous(back)` ("=" previousgrade, "-" twopriorgrade; says why when there's no such clip), `reset_keep_nodes` (`nodes.reset_keep_nodes`: GRADE defaults + every extra node's grade {}), `reset_node` (`nodes.reset_node(clip, index)`); actions resetkeepnodes / resetnode. tests/test_grade_shortcuts.py.
