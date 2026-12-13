@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.144.0
+
+- DELIVER: **Restrict to X Kb/s**, as Resolve's Quality setting: tick it and the video is held to an average bit
+  rate (with a ceiling of 1.5 times it) instead of a quality, for upload limits or a file size you can work out. H.264,
+  H.265, AV1 and NVENC; intermediate codecs and image sequences don't use it. Kept in your render presets.
+
 ## 0.143.0
 
 - COLOR page, as in Resolve: APPLY GRADE FROM TWO CLIPS PRIOR (-), next to "=" for one clip prior; RESET GRADES AND KEEP NODES (every node back to neutral, the node graph with its windows and qualifiers kept); RESET SELECTED NODE GRADE (only the node chosen in the node strip). Each is one Undo step.

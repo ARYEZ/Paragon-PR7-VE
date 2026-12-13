@@ -76,6 +76,8 @@ class Settings:
     hardware: bool = True             # NVENC when this PC has it
     audio: str = "aac"
     quality: int = 18                 # CRF / CQ: lower is better; ProRes ignores it
+    bitrate: int = 0                  # Resolve's "Restrict to X Kb/s": an average video bit rate in kb/s; 0 = Automatic
+                                      # (the quality above). Intermediate codecs and sequences ignore it
     range: str = "all"                # "all" | "inout"
     open_after: bool = False
     use_proxies: bool = False         # Resolve's "Use proxy media": off = the camera originals (proxies only stand in
@@ -177,8 +179,18 @@ def quick_settings(preset: str, path, marks=(None, None)) -> Settings:
 
 # Resolve's own render presets ("Save As New Preset"): what a preset holds (never the file name or folder)
 PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "quality", "use_proxies", "chapters",
-                 "subtitles", "individual", "handles", "loudness", "stems", "levels")
+                 "subtitles", "individual", "handles", "loudness", "stems", "levels",
+                 "bitrate")
 LEVELS = {"auto": "Auto", "video": "Video", "full": "Full"}
+RATE_ENCODERS = ("libx264", "libx265", "libsvtav1", "h264_nvenc", "hevc_nvenc", "av1_nvenc")
+BITRATE_MAX = 400_000                 # kb/s (400 Mb/s: past any delivery format)
+
+
+def restricted(s: "Settings") -> int:
+    """The kb/s a render is held to (Resolve's Restrict to), or 0 for Automatic quality."""
+    if s.video is None or s.video in INTERMEDIATE or s.sequence:
+        return 0
+    return max(0, int(s.bitrate or 0))
 
 
 def full_range(s: Settings) -> bool:
@@ -266,6 +278,8 @@ def problem(s: Settings, project: Project, marks=(None, None)) -> str | None:
         return "Audio only with no audio would be an empty file."
     if s.audio not in audios:
         return f"{FORMATS[s.format][0]} can't hold {AUDIO[s.audio].split(' ·')[0]}: choose another audio setting."
+    if s.bitrate and not 100 <= s.bitrate <= BITRATE_MAX:
+        return f"Restrict the bit rate to between 100 and {BITRATE_MAX:,} kb/s (or choose Automatic quality)."
     if project.length <= 0:
         return "The timeline is empty."
     if s.range == "inout" and (marks[0] is None and marks[1] is None):
@@ -304,14 +318,26 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
     else:
         p["vcodec"] = encoder
         p.update(colour_tags(height, full_range(s)))
+        rate = restricted(s)
+        if rate and encoder in RATE_ENCODERS:
+            # an average rate with a ceiling, as Resolve's Restrict to: maxrate 1.5 x and a 2 s buffer keep the
+            # peaks in check without starving hard scenes
+            # crf None: Producer.render's own default (CRF 20) would otherwise win over the rate
+            p.update(vb=f"{rate}k", maxrate=f"{rate * 3 // 2}k", bufsize=f"{rate * 2}k", crf=None)
         if encoder in ("libx264", "libx265"):
-            p.update(crf=s.quality, preset="medium", pix_fmt="yuv420p")
+            p.update(preset="medium", pix_fmt="yuv420p")
+            if not rate:
+                p["crf"] = s.quality
             if encoder == "libx265":
                 p["tag"] = "hvc1"          # Apple players and Windows' Photos need the hvc1 tag in MP4 / MOV
         elif encoder == "libsvtav1":
-            p.update(crf=min(63, s.quality + 10), preset=8, pix_fmt="yuv420p")
+            p.update(preset=8, pix_fmt="yuv420p")
+            if not rate:
+                p["crf"] = min(63, s.quality + 10)
         elif encoder and encoder.endswith("_nvenc"):
-            p.update(rc="vbr", cq=s.quality, b=0, preset="p5", pix_fmt="yuv420p")
+            p.update(rc="vbr", preset="p5", pix_fmt="yuv420p")
+            if not rate:
+                p.update(cq=s.quality, b=0)
         elif encoder == "prores_ks":
             profile, pix = INTERMEDIATE.get(s.video, INTERMEDIATE["prores"])
             p.update(profile=profile, vendor="apl0", pix_fmt=pix)              # 0 Proxy ... 3 422 HQ, 4 4444

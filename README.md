@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Restrict to Kb/s** (Deliver): hold a render to an average bit rate instead of a quality.
 - **Grade commands** (Color): grade from two clips prior, reset grades and keep nodes, reset one node.
 - **Clip Attributes** (Media pool): a file's data levels and image orientation.
 - **Data Levels** (Deliver): Video (16-235) or Full (0-255) renders.

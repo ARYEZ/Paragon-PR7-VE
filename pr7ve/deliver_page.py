@@ -226,6 +226,21 @@ class DeliverPage(QWidget):
         self.quality = Knob("Quality", 0, 51, 33, lambda val: f"CRF {51 - round(val)}")
         self.quality.change.connect(lambda val: self._set(quality=51 - round(val)))
         v.addWidget(self.quality)
+        br = QHBoxLayout()                            # Resolve's Quality: Automatic or Restrict to X Kb/s
+        self.restrict = QCheckBox("Restrict to")
+        self.restrict.setToolTip("Resolve's Restrict to: hold the video to an average bit rate instead of a quality "
+                                 "(for upload limits and file sizes you can work out)")
+        self.bitrate = QSpinBox()
+        self.bitrate.setRange(100, deliver.BITRATE_MAX)
+        self.bitrate.setSingleStep(1000)
+        self.bitrate.setValue(10000)
+        self.bitrate.setSuffix(" Kb/s")
+        self.restrict.toggled.connect(lambda on: self._set(bitrate=self.bitrate.value() if on else 0))
+        self.bitrate.valueChanged.connect(lambda n: self.restrict.isChecked() and self._set(bitrate=n))
+        br.addWidget(self.restrict)
+        br.addWidget(self.bitrate)
+        br.addStretch(1)
+        v.addLayout(br)
         rr = QHBoxLayout()
         rr.addWidget(_field("Range"))
         self.range_all = QRadioButton("Entire timeline")
@@ -356,6 +371,13 @@ class DeliverPage(QWidget):
             c[key].setEnabled(not s.sequence)
         c["hardware"].setEnabled(not audio_only and not s.sequence)
         self.quality.set_value(51 - s.quality)
+        rate_ok = not audio_only and s.video not in deliver.INTERMEDIATE and not s.sequence
+        self.restrict.setChecked(bool(s.bitrate))
+        if s.bitrate:
+            self.bitrate.setValue(s.bitrate)
+        self.restrict.setEnabled(rate_ok)
+        self.bitrate.setEnabled(rate_ok and bool(s.bitrate))
+        self.quality.setEnabled(rate_ok and not s.bitrate)       # one or the other, as in Resolve
         (self.range_inout if s.range == "inout" else self.range_all).setChecked(True)
         (self.individual if s.individual else self.single).setChecked(True)
         self.handles.setValue(s.handles)
