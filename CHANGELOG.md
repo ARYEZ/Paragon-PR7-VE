@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.99.0
+
+- Speed ramps: a speed segment's menu (the ▾ in the retime controls, Ctrl+R) has SPEED RAMP > EASE IN FROM THE SPEED
+  BEFORE / EASE OUT TO THE SPEED AFTER. The segment's footage (the same frames as before) is split into eight steps
+  whose speed eases from one speed to the other, so a jump from 100 % to 200 % becomes a smooth speed-up. Each step
+  keeps its own speed point, so it can still be changed or removed; the linked sound ramps alike; one Undo step.
+  Freezes, and a first / last segment with nothing to ramp from / to, are refused with a reason.
+
 ## 0.98.0
 
 - Undo History (Edit > Undo History…, as in Resolve): every Undo step by name (Blade, Paste grade, Mixer …), oldest

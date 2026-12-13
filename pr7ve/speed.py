@@ -254,6 +254,52 @@ def move_point(clip, rel: int, to: int) -> int:
     return to
 
 
+RAMP_STEPS = 8                  # a ramp is this many pieces (fewer in a short segment)
+
+
+def _eased(t: float) -> float:
+    return t * t * (3 - 2 * t)          # smoothstep: the speed eases out of the old one and into the new
+
+
+def ramp(clip, rel: int, toward: str = "in") -> int:
+    """Resolve's speed ramp on the segment at clip frame `rel`: its footage, the same frames as now, split into
+    RAMP_STEPS pieces whose speed eases from the previous segment's to its own ("in": a ramp into this speed) or from
+    its own to the next segment's ("out"). The speed points between the pieces stay, so each can still be changed.
+    Freezes and a segment with no neighbour that way are refused (ValueError). Returns the frames it grew."""
+    ps, k, end = _segment(clip, rel)
+    w0, pct, s0 = ps[k]
+    clip_end = clip.src_out + 1
+    if toward == "in":
+        if w0 <= clip.src_in:
+            raise ValueError("the first segment has no speed before it to ramp from: add a speed point first")
+        other = ps[k - 1][1]
+    else:
+        if end >= clip_end:
+            raise ValueError("the last segment has no speed after it to ramp to: add a speed point first")
+        other = ps[k + 1][1]
+    if pct == 0 or other == 0:
+        raise ValueError("a freeze frame can't be ramped")
+    if (pct < 0) != (other < 0):
+        raise ValueError("a ramp can't turn the footage round: both speeds must run the same way")
+    n = end - w0
+    steps = max(1, min(RAMP_STEPS, n))
+    span = n * pct / 100                       # the footage the segment shows now (signed)
+    a, b = (abs(other), abs(pct)) if toward == "in" else (abs(pct), abs(other))
+    part = span / steps
+    new, w = [], w0
+    for i in range(steps):
+        aim = a + (b - a) * _eased((i + 0.5) / steps)
+        frames = max(1, round(abs(part) * 100 / aim))
+        # the speed that shows exactly this step's footage in whole frames, so the steps join with no skip and the
+        # last one ends where the segment did (never past the source's end)
+        speed = check(round(abs(part) * 100 / frames, 3))
+        new.append((w, speed if pct > 0 else -speed, s0 + i * part))
+        w += frames
+    delta = (w - w0) - n
+    rest = [(x + delta, p, s) for x, p, s in ps[k + 1:]]
+    return _finish(clip, ps[:k] + new + rest, delta)
+
+
 def set_clip(clip, pct: float, reverse: bool, frames: int, freeze_rel: int | None = None) -> int:
     """Change Clip Speed: the whole clip at one speed over the footage it shows now (its segments become one), or
     (`freeze_rel`) the frame at that clip frame held for the clip's length. `frames` = the media's length."""

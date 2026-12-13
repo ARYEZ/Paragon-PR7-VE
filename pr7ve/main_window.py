@@ -3786,7 +3786,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self._retime(clip.id, op, at, *args)
 
     RETIME_LABELS = {"segment": "Change speed", "reverse": "Reverse segment", "freeze": "Freeze frame",
-                     "add_point": "Add speed point", "remove_point": "Remove speed point"}
+                     "add_point": "Add speed point", "remove_point": "Remove speed point", "ramp": "Speed ramp"}
 
     def _retime(self, clip_id: str, op: str, at: int, *args):
         ripple = self.ripple_speed
@@ -3812,7 +3812,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         here = self.player.position - c.start
         info = {"pct": speed.speed_at(c, rel), "point": start or None, "ripple": self.ripple_speed,
                 "pitch": bool(c.get("pitch")),
-                "add": 0 < here < c.frames and here not in speed.points(c), "where": where}
+                "add": 0 < here < c.frames and here not in speed.points(c), "where": where,
+                "ramp_in": bool(start), "ramp_out": any(x > rel for x in speed.points(c))}
         choice = self._ask("speed_menu", info)
         if not choice:
             return
@@ -3829,6 +3830,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self._retime(clip_id, "reverse", frame)
         elif choice in ("reverse", "freeze"):
             self._retime(clip_id, choice, frame)
+        elif choice in ("ramp_in", "ramp_out"):
+            self._retime(clip_id, "ramp", frame, choice[5:])
         elif choice == "add_point":
             self._retime(clip_id, "add_point", self.player.position)
         elif choice == "remove_point" and start:
@@ -4510,6 +4513,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             acts[menu.addAction("REVERSE SEGMENT")] = "reverse"
             acts[menu.addAction("FREEZE FRAME")] = "freeze"
             acts[menu.addAction("RESET TO 100 %")] = "reset"
+            ramp = menu.addMenu("SPEED RAMP")
+            a = ramp.addAction("EASE IN FROM THE SPEED BEFORE")
+            a.setEnabled(payload.get("ramp_in", False))
+            acts[a] = "ramp_in"
+            a = ramp.addAction("EASE OUT TO THE SPEED AFTER")
+            a.setEnabled(payload.get("ramp_out", False))
+            acts[a] = "ramp_out"
             menu.addSeparator()
             a = menu.addAction("ADD SPEED POINT")
             a.setEnabled(payload["add"])

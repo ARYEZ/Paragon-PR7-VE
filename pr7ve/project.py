@@ -734,7 +734,8 @@ class Project:
     # ------------------------------------------------------------------ speed (speed.py)
     RETIME_OPS = {"segment": retiming.set_segment, "reverse": retiming.reverse_segment,
                   "freeze": retiming.freeze_segment, "add_point": retiming.add_point,
-                  "remove_point": retiming.remove_point, "move_point": retiming.move_point}
+                  "remove_point": retiming.remove_point, "move_point": retiming.move_point,
+                  "ramp": retiming.ramp}
 
     def retime(self, clip_id: str, op: str, frame: int, *args, ripple: bool = True) -> int:
         """A retime control on the clip at timeline frame `frame` (its segment / speed point there), done to its linked
@@ -756,7 +757,7 @@ class Project:
                 out = fn(c, frame - c.start, *args)
             except ValueError as e:                 # a speed out of timewarp's range
                 raise EditError(str(e)) from None
-            if op in ("segment", "remove_point"):
+            if op in ("segment", "remove_point", "ramp"):
                 grew = out
         if op == "move_point":
             return 0
