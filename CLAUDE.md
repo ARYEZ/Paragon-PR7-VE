@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Color Slice (0.113.0): grade keys `slice_<range>_<hue|sat|den>` (-1..1, `grade.SLICES` = name + HSV hue centre,
+  `SLICE_KEYS`); `grade.color_slice` runs after `flat_curves` in `run` (in the LUT): `slice_weights` = a raised cosine
+  between the two centres a hue lies between (shares add up to 1), HUE turns SLICE_TURN, SAT gains 1 + x about luma,
+  DENSITY scales by 1 - SLICE_DENSITY x saturation. ColorPage wheel tab "slice" (`_slice_page`: `slice_keys` +
+  `slice_pages`, scrubs in `scrubs`; `show_slice`, `_mark_slices` dots changed ranges in `fill`). Range names only:
+  no colour swatches (family colours). tests/test_color_slice.py.
 - Retime Process (0.112.0): `retime.py` (no Qt, no MLT): clip prop `retime_process` ("" Nearest / "blend"; in
   project.SPEED), `blends(clip, kind, still)`, `plan` (i, i + 1, share per retimed frame from `speed.source_at`), `runs`
   (playlist cuts), `alpha_keys` (keys only where the slope changes). build.py `blended`: two lanes of the plain source

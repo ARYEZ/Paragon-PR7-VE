@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.113.0
+
+- Color Slice, as in Resolve (COLOR page, the SLICE tab beside BLUR): seven colour ranges (RED, SKIN, YELLOW,
+  GREEN, CYAN, BLUE, MAGENTA), each with HUE (turn it up to 30 degrees), SAT (-100 = grey) and DENSITY (darker or
+  lighter, the way dense film dyes are). Only that range moves; neighbouring ranges hand over smoothly and greys
+  never change, so skin can be warmed or a sky deepened without a qualifier. A dot on a range's key shows it's
+  changed. It's part of the node's grade (in its LUT, so it plays at full speed, inside windows and qualifiers too).
+
 ## 0.112.0
 
 - Retime Process, as in Resolve's Inspector (Speed section): NEAREST (as before: a slowed clip shows each source

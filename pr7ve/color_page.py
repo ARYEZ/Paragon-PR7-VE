@@ -1034,7 +1034,7 @@ class ColorPage(QWidget):
         self.wheel_heading = heading("Primaries · wheels")
         row.addWidget(self.wheel_heading)
         self.wheel_tabs = {}
-        for name in ("primaries", "log", "mixer", "blur"):   # Resolve's Primaries / Log Wheels, RGB Mixer, Blur
+        for name in ("primaries", "log", "mixer", "slice", "blur"):   # Resolve's Primaries / Log, RGB Mixer, Color Slice, Blur
             b = QPushButton("RGB MIXER" if name == "mixer" else name.upper())
             b.setObjectName("tab")
             b.setCheckable(True)
@@ -1106,6 +1106,7 @@ class ColorPage(QWidget):
             self.wheel_pages.addWidget(page)
         self.wheel_pages.addWidget(self._mixer_page())
         self.wheel_pages.addWidget(self._blur_page())
+        self.wheel_pages.addWidget(self._slice_page())
         v.addWidget(self.wheel_pages, 1)
         return f
 
@@ -1145,6 +1146,55 @@ class ColorPage(QWidget):
         box.addLayout(keys)
         return page
 
+    def _slice_page(self):
+        """Resolve's Color Slice: one colour range at a time (RED, SKIN, YELLOW ...; a key shows which ranges are
+        changed) with its HUE, SAT and DENSITY. It goes into the node's LUT, like the curves."""
+        page = QWidget()
+        box = QVBoxLayout(page)
+        box.setContentsMargins(0, 6, 0, 0)
+        keys = QHBoxLayout()
+        keys.setSpacing(4)
+        self.slice_keys = {}
+        self.slice_pages = QStackedWidget()
+        for i, (name, _centre) in enumerate(grade.SLICES):
+            b = QPushButton(name.upper())
+            b.setObjectName("tab")
+            b.setCheckable(True)
+            b.setChecked(i == 0)
+            b.setToolTip(f"The {name} colours (a dot: this range is changed)")
+            b.clicked.connect(lambda _c, k=i: self.show_slice(k))
+            self.slice_keys[name] = b
+            keys.addWidget(b)
+            sub_page = QWidget()
+            row = QHBoxLayout(sub_page)
+            row.setContentsMargins(0, 8, 0, 0)
+            for part, label in (("hue", "HUE"), ("sat", "SAT"), ("den", "DENSITY")):
+                key = f"slice_{name}_{part}"
+                s = Scrub(key, label, -1, 1, 0.002, lambda x: f"{x * 100:+.0f}")
+                s.begin.connect(self.win._knob_begin)
+                s.change.connect(self.set_value)
+                self.scrubs[key] = s
+                row.addWidget(s)
+                row.addSpacing(12)
+            row.addStretch(1)
+            self.slice_pages.addWidget(sub_page)
+        keys.addStretch(1)
+        box.addLayout(keys)
+        box.addWidget(self.slice_pages)
+        box.addStretch(1)
+        return page
+
+    def show_slice(self, index: int):
+        for k, (name, _c) in enumerate(grade.SLICES):
+            self.slice_keys[name].setChecked(k == index)
+        self.slice_pages.setCurrentIndex(index)
+
+    def _mark_slices(self, g: dict):
+        """A dot on the keys of the ranges this node changes."""
+        for name, _c in grade.SLICES:
+            on = any(abs(float(g.get(f"slice_{name}_{p}", 0.0))) > 1e-6 for p in grade.SLICE_PARTS)
+            self.slice_keys[name].setText(name.upper() + (" •" if on else ""))
+
     def _blur_page(self):
         """Resolve's Blur palette: RADIUS 0.50 leaves the picture alone, higher blurs it, lower sharpens it. It
         acts inside the node's window and qualifier, so a circle can soften a face or sharpen eyes."""
@@ -1178,9 +1228,9 @@ class ColorPage(QWidget):
         """PRIMARIES (lift / gamma / gain / offset) or LOG (shadow / midtone / highlight with their ranges)."""
         for n, b in self.wheel_tabs.items():
             b.setChecked(n == name)
-        self.wheel_pages.setCurrentIndex({"primaries": 0, "log": 1, "mixer": 2, "blur": 3}[name])
+        self.wheel_pages.setCurrentIndex({"primaries": 0, "log": 1, "mixer": 2, "blur": 3, "slice": 4}[name])
         self.wheel_heading.setText({"primaries": "PRIMARIES · WHEELS", "log": "LOG · WHEELS",
-                                    "mixer": "RGB MIXER", "blur": "BLUR"}[name])
+                                    "mixer": "RGB MIXER", "blur": "BLUR", "slice": "COLOR SLICE"}[name])
 
     def _curves_panel(self):
         f = panel("curves")
@@ -1384,6 +1434,7 @@ class ColorPage(QWidget):
             w.set_value(g[k])
         for k, s in self.scrubs.items():
             s.set_value(g[k])
+        self._mark_slices(g)
         for k, b in self.mix_keys.items():
             b.setChecked(bool(g[k]))
         self.curves.set_points(g)

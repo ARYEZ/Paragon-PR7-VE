@@ -344,6 +344,54 @@ def adjustments(g: dict, v: np.ndarray) -> np.ndarray:
     return v
 
 
+# Resolve's Color Slice: seven colour ranges by their HSV hue centre (degrees). A pixel belongs to the two centres
+# its hue lies between, shared by a raised cosine (the shares add up to 1, so neighbouring ranges hand over smoothly
+# and a colour exactly on a centre is that range alone); greys belong to none (every change scales with saturation).
+SLICES = (("red", 0.0), ("skin", 25.0), ("yellow", 58.0), ("green", 120.0), ("cyan", 180.0), ("blue", 235.0),
+          ("magenta", 300.0))
+SLICE_PARTS = ("hue", "sat", "den")
+SLICE_KEYS = tuple(f"slice_{n}_{p}" for n, _c in SLICES for p in SLICE_PARTS)
+SLICE_TURN = 30.0 / 360       # HUE at +-1: the range's colours turn 30 degrees
+SLICE_DENSITY = 0.5           # DENSITY at +1: a fully saturated colour of the range keeps half its brightness
+
+
+def slice_weights(hue: np.ndarray) -> np.ndarray:
+    """Each range's share (..., 7) of HSV hues (0..1)."""
+    deg = (hue * 360.0) % 360.0
+    centres = [c for _n, c in SLICES]
+    w = np.zeros(hue.shape + (len(centres),), np.float32)
+    for k, c0 in enumerate(centres):
+        k1 = (k + 1) % len(centres)
+        c1 = centres[k1] + (360.0 if k1 == 0 else 0.0)
+        d = (deg - c0) % 360.0
+        inside = d < (c1 - c0)
+        t = np.where(inside, d / (c1 - c0), 0.0)
+        share = 0.5 + 0.5 * np.cos(np.pi * t)
+        w[..., k] += np.where(inside, share, 0.0)
+        w[..., k1] += np.where(inside, 1.0 - share, 0.0)
+    return w
+
+
+def color_slice(g: dict, v: np.ndarray) -> np.ndarray:
+    """Resolve's Color Slice: per colour range HUE (turn), SAT (saturation gain 1 + x: -1 = grey) and DENSITY (+
+    darkens the range's saturated colours, - lightens them, as dense film dyes do; scaled by saturation so pale tones
+    stay), each weighted by `slice_weights`. A grey has no colour to turn or scale."""
+    vals = np.array([[g[f"slice_{n}_{p}"] for p in SLICE_PARTS] for n, _c in SLICES], np.float32)
+    if not vals.any():
+        return v
+    x = np.clip(v, 0, 1)
+    hue, sat = hsv_parts(x)
+    w = slice_weights(hue)
+    turn, gain, dens = (w @ vals[:, i] for i in range(3))
+    out = x
+    if vals[:, 0].any():
+        out = rotate_hue(out, (turn * SLICE_TURN).astype(np.float32))
+    y = (out * LUMA).sum(axis=-1, keepdims=True)
+    out = y + (out - y) * np.maximum(0.0, 1.0 + gain)[..., None]
+    out = out * np.clip(1.0 - SLICE_DENSITY * dens * sat, 0.0, 2.0)[..., None]
+    return out
+
+
 def run(g: dict, rgb: np.ndarray) -> np.ndarray:
     """The grade on float RGB values (..., 3) in 0..1."""
     g = normal(g)
@@ -361,7 +409,7 @@ def run(g: dict, rgb: np.ndarray) -> np.ndarray:
     for c, key in enumerate(("curve_r", "curve_g", "curve_b")):
         if not is_straight(g[key]):
             v[..., c] = _lookup(curve_table(g[key]), v[..., c])
-    v = np.clip(flat_curves(g, v), 0, 1)
+    v = np.clip(color_slice(g, flat_curves(g, v)), 0, 1)
     if g["lut"]:
         v = np.clip(_user_lut(g["lut"])(v), 0, 1)
     return v.astype(np.float32)
