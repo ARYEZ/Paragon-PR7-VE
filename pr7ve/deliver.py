@@ -223,9 +223,17 @@ def try_encoder(encoder: str) -> bool:
         return False
     finally:
         eng.close()
+        # Windows can hold the file a moment after MLT closes it: a failed clean-up must not turn a working encoder
+        # into "doesn't work" (0.71.0's install check failed this way). What's left is in the temp folder.
         for f in Path(d).glob("*"):
-            f.unlink()
-        os.rmdir(d)
+            try:
+                f.unlink()
+            except OSError:
+                pass
+        try:
+            os.rmdir(d)
+        except OSError:
+            pass
 
 
 @dataclass

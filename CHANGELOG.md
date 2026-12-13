@@ -7,6 +7,8 @@
   timelines share a name. One Undo step.
 - Relink no longer replaces a name you gave a clip with the new file's name (a clip still called by its file's name
   follows the new file, as before).
+- Fixed: the H.264 / NVENC check (which encoders work on this PC) could say H.264 doesn't work when Windows still held
+  its two-frame test file while it was being deleted; the clean-up no longer changes the answer.
 
 ## 0.70.0
 

@@ -49,7 +49,7 @@ def installed():
     command = value(HKCU, PROGID + r"\shell\open\command") or ""
     check(str(exe).lower() in command.lower() and "%1" in command, f"projects open in PR7-VE ({command})", p)
     r = subprocess.run([str(exe), "--probe-encoder", "libx264"], timeout=120, check=False)
-    check(r.returncode == 0, "the installed exe encodes H.264 (--probe-encoder libx264)", p)
+    check(r.returncode == 0, f"the installed exe encodes H.264 (--probe-encoder libx264 answered {r.returncode})", p)
     start = time.time()
     try:
         r = subprocess.run([str(exe), "--probe-encoder", "h264_nvenc"], timeout=120, check=False)
