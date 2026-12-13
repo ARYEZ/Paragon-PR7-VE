@@ -179,3 +179,17 @@ def test_corner_pin_moves_the_corners_and_shows_the_track_below(eng, pics, media
     fx.change(p, c.id, i, tr_y=50)                                             # the top right corner down to mid-height
     r, g, b = px(eng, p, 310, 20)
     assert r > 200 and g < 60                                                 # above the lowered edge: red again
+
+
+def test_despill_takes_the_screen_colour_out(eng, tmp_path, qapp):
+    """Chroma Key's Despill (0.149.0): a greenish edge colour (spill) that the key leaves keeps less green; 0 = off."""
+    pic = picture(tmp_path / "spill.png", lambda p: p.fillRect(0, 0, W, H, QColor(170, 220, 150)))
+    p, c = one(eng, pic, "chroma_key")
+    assert abs(px(eng, p, 100, 90)[1] - 220) <= 3                             # not the key colour: untouched
+    fx.change(p, c.id, 0, despill=100)
+    r, g, b = px(eng, p, 100, 90)
+    assert abs(g - 160) <= 4 and abs(r - 170) <= 3 and abs(b - 150) <= 3      # green down to the others' mix
+    fx.change(p, c.id, 0, despill=50)
+    assert abs(px(eng, p, 100, 90)[1] - 190) <= 4                             # half of the excess
+    fx.change(p, c.id, 0, color="#0000FF", despill=100)                       # a blue screen: green is left alone
+    assert abs(px(eng, p, 100, 90)[1] - 220) <= 3

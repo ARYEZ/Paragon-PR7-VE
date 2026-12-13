@@ -37,7 +37,9 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "stabilize": ("Stabilizer", {"range": ("Search range", 4.0, 64.0, 16.0, 1.0)}, "Steadies shaky footage"),
     "chroma_key": ("Chroma Key", {"color": ("Key colour", 0, 0, "#00FF00", 0),
                                   "similarity": ("Similarity", 1.0, 100.0, 20.0, 1.0),
-                                  "blend": ("Blend", 0.0, 100.0, 5.0, 1.0)},
+                                  "blend": ("Blend", 0.0, 100.0, 5.0, 1.0),
+                                  # Resolve's keyer Despill: the screen's colour taken out of what's left (edges, hair)
+                                  "despill": ("Despill", 0.0, 100.0, 0.0, 1.0)},
                    "Makes a green / blue screen see-through"),
     "corner_pin": ("Corner Pin", {f"{c}_{a}": (f"{n} {a.upper()}", -100.0, 100.0, 0.0, 1.0)
                                   for c, n in (("tl", "Top left"), ("tr", "Top right"), ("bl", "Bottom left"),
@@ -446,6 +448,13 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.append(("avfilter.chromakey", {"av.color": _rgb(str(e["color"])),
                                                "av.similarity": f"{e['similarity'] / 100:.3f}",
                                                "av.blend": f"{e['blend'] / 100:.3f}"}))
+            if e.get("despill", 0) > 0:
+                # FFmpeg's despill: the screen channel's excess over the other two's mix is taken off, scaled by
+                # its channel option (-1 = all of it); a blue screen when the key colour is bluer than green
+                c = _rgb(str(e["color"]))[2:]
+                screen = "blue" if int(c[4:6], 16) > int(c[2:4], 16) else "green"
+                out.append(("avfilter.despill", {"av.type": screen, "av.mix": "0.5", "av.expand": "0",
+                                                 f"av.{screen}": f"{-e['despill'] / 100:.3f}"}))
     return out
 
 

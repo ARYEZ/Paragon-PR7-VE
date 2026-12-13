@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.149.0
+
+- Effects: the Chroma Key has **Despill**, as Resolve's keyer: it takes the screen's green (or blue, for a blue
+  screen) out of what the key leaves, so edges and hair lose their coloured fringe. 0 leaves the picture as it was, so
+  existing keys look the same.
+
 ## 0.148.0
 
 - Effects: **Corner Pin**, as Resolve's: move each corner of the picture (X and Y, in percent of the frame) to
