@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Box Blur** (Effects): strength, iterations and a horizontal / vertical ratio.
 - **Audio level keys**: Ctrl+Alt+= / Ctrl+Alt+- (Shift: 3 dB) raise or lower the chosen clips' sound.
 - **Safe Area** (View menu): action and title safe boxes, a centre cross and a thirds grid over the viewer.
 - **Pitch / Yaw** (Inspector): turn the picture in 3D.

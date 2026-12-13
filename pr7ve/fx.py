@@ -30,6 +30,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "directional": ("Directional Blur", {"length": ("Length", 0.0, 100.0, 20.0, 1.0),
                                          "angle": ("Angle", -180.0, 180.0, 0.0, 1.0)},
                     "Motion blur along one direction (0 = sideways, 90 = up and down)"),
+    "box_blur": ("Box Blur", {"strength": ("Strength", 0.0, 100.0, 10.0, 1.0),
+                              "iterations": ("Iterations", 1.0, 5.0, 2.0, 1.0),
+                              "ratio": ("Horizontal / Vertical", -100.0, 100.0, 0.0, 1.0)},
+                 "Averages the picture in boxes: more iterations soften it more smoothly; the ratio favours one way"),
     "aberration": ("Chromatic Aberration", {"amount": ("Amount", 0.0, 40.0, 6.0, 1.0)},
                    "A cheap lens' colour fringes: red and blue pulled apart sideways"),
     "mirror": ("Mirror", {"axis": ("Axis", 0.0, 1.0, 0.0, 1.0)}, "Flip left-right (axis 0) or upside down (1)"),
@@ -426,6 +430,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             radius = e["length"] * scale
             if radius >= 0.5:
                 out.append(("avfilter.dblur", {"av.radius": f"{radius:.2f}", "av.angle": f"{e['angle'] % 360:g}"}))
+        elif k == "box_blur":
+            for args in box_blur(e, scale):
+                out.append(("avfilter.avgblur", args))
         elif k == "aberration":
             n = round(e["amount"] * scale)
             if n:
@@ -553,3 +560,17 @@ def describe(e: dict) -> str:
         v = e.get(k)
         bits.append(f"{label} {v}" if isinstance(v, str) else f"{label} {v:g}")
     return name(e["kind"]) + (" · " + ", ".join(bits) if bits else "")
+
+
+def box_blur(e: dict, scale: float = 1.0) -> list[dict]:
+    """Resolve's Box Blur as FFmpeg avgblur passes: the box's half sizes across and down (Strength in the project's
+    pixels, the ratio taking from one side: +100 = across only, -100 = down only), repeated Iterations times (a box
+    run twice is a tent, three times close to a Gaussian). [] when it changes nothing."""
+    r = e["strength"] * scale
+    t = max(-1.0, min(1.0, e["ratio"] / 100))
+    sx, sy = round(r * min(1.0, 1 + t)), round(r * min(1.0, 1 - t))
+    if sx < 1 and sy < 1:
+        return []
+    # avgblur's sizes start at 1 (0 for sizeY means "as sizeX"), so the side the ratio leaves out keeps the smallest box
+    args = {"av.sizeX": max(1, sx), "av.sizeY": max(1, sy)}
+    return [dict(args) for _ in range(int(round(e["iterations"])))]

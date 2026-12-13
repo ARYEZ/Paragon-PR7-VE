@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.153.0
+
+- **Box Blur** effect, as in Resolve: Strength, Iterations (one pass is a box, more passes soften more smoothly) and a
+  Horizontal / Vertical ratio, so it can smear across only or down only. Drag it from Effects onto a clip.
+
 ## 0.152.0
 
 - **Audio level keys**, as in Resolve: Ctrl+Alt+= / Ctrl+Alt+- raise or lower the chosen clips' sound by 1 dB, and

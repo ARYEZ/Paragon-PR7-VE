@@ -221,6 +221,11 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
     elif kind == "mosaic":
         img = img.scaled(max(1, w // 14), max(1, h // 14)).scaled(w, h)
+    elif kind == "box_blur":
+        # a box blur: the picture shrunk and stretched back without smoothing, then softened once
+        img = img.scaled(max(1, w // 6), max(1, h // 6), Qt.AspectRatioMode.IgnoreAspectRatio,
+                         Qt.TransformationMode.SmoothTransformation).scaled(
+            w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
     elif kind == "mirror":
         img = img.mirrored(True, False)
     elif kind == "directional":
