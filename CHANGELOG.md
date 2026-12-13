@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.152.0
+
+- **Audio level keys**, as in Resolve: Ctrl+Alt+= / Ctrl+Alt+- raise or lower the chosen clips' sound by 1 dB, and
+  with Shift by 3 dB (Timeline > Audio Level). Choosing only the picture changes its linked sound too; a clip with volume
+  points has every point moved; the level stays within the inspector's -60..+12 dB. Each press is one Undo step.
+
 ## 0.151.0
 
 - **View > Safe Area**, as in Resolve: Action Safe (93 %) and Title Safe (90 %) boxes, a Center cross and a Grid

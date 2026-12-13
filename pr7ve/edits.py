@@ -1063,3 +1063,31 @@ def duplicate_frames(p: Project) -> dict:
                 merged.append((first, last, colour))
         out[cid] = merged
     return out
+
+
+# ================================================================ Clip > Audio level keys (Resolve's Ctrl+Alt+= / -)
+LEVEL_MIN, LEVEL_MAX = -60.0, 12.0          # the inspector's volume range
+
+
+def change_level(p, clip_ids, db: float) -> int:
+    """Raise / lower the sound of the chosen clips by `db`: their audio clips, and the audio linked to a chosen video
+    clip (so Ctrl+Alt+= on a picture works with linked selection off, as in Resolve). A clip with volume points has
+    every point moved; each value clamped to LEVEL_MIN..LEVEL_MAX. Locked tracks refuse; returns the clips changed."""
+    ids = set(clip_ids)
+    links = {p.find(i)[1].link for i in ids} - {None}
+    changed = 0
+    for t in p.audio_tracks():
+        for c in t.clips:
+            if c.id not in ids and (c.link is None or c.link not in links):
+                continue
+            p._writable(t)
+            clamp = lambda v: round(max(LEVEL_MIN, min(LEVEL_MAX, v + db)), 1)
+            pts = c.props.get("points")
+            if pts:
+                c.props["points"] = tuple((f, clamp(v)) for f, v in pts)
+            else:
+                c.props["volume"] = clamp(float(c.get("volume")))
+            changed += 1
+    if not changed:
+        raise EditError("Choose clips with sound to change their level.")
+    return changed

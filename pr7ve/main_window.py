@@ -867,6 +867,11 @@ class MainWindow(QMainWindow):
         self._act(m, "Starting Timecode…", self.starting_timecode, None, "starttimecode")
         self._act(m, "Normalize Audio Levels…", self.normalize_audio, None, "normalizeaudio")
         self._act(m, "Enable / Disable Clip", self.toggle_enabled, "D", "enableclip")
+        lv = m.addMenu("Audio Level")                 # Resolve's Clip > Audio level keys
+        for db, key, name in ((1, "Ctrl+Alt+=", "levelup1"), (-1, "Ctrl+Alt+-", "leveldown1"),
+                              (3, "Ctrl+Alt+Shift+=", "levelup3"), (-3, "Ctrl+Alt+Shift+-", "leveldown3")):
+            self._act(lv, f"{'Increase' if db > 0 else 'Decrease'} Audio Level {abs(db)} dB",
+                      lambda d=db: self.change_level(d), key, name)
         colors = m.addMenu("Clip Color")
         for name in edits.CLIP_COLORS:
             self._act(colors, name.capitalize(), lambda n=name: self.clip_color(n), None, "clipcolor_" + name)
@@ -2113,6 +2118,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not ids:
             return self._say("info", "Choose the clips to switch on or off first.")
         self.edit(lambda p: edits.toggle_enabled(p, ids), "Enable / disable clip")
+
+    def change_level(self, db: float):
+        """Resolve's Ctrl+Alt+= / Ctrl+Alt+- (Shift: 3 dB): the chosen clips' sound up or down, one Undo step."""
+        ids = self._chosen_clips()
+        if not ids:
+            return self._say("info", "Choose the clips to change the level of first.")
+        self.edit(lambda p: edits.change_level(p, ids, db), f"Audio level {db:+g} dB")
 
     def link_clips(self):
         """Resolve's Link Clips (Ctrl+Alt+L): tie the chosen clips together, or untie them when they already are."""
