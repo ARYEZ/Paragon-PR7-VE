@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.120.0
+
+- **Image sequences on DELIVER** (Resolve's TIFF, PNG and DPX formats): every frame of the range becomes one numbered
+  picture, "<name>_00000.tif" and on, in a folder named after the render. A second render into the same folder
+  replaces only its own pictures; other files there are left alone. Sequences carry no sound, chapters or subtitle
+  files, so those settings are greyed out while one is chosen; burned-in captions and data burn-in still show. A stopped
+  or failed render leaves no pictures behind, and Open when done opens the folder.
+
 ## 0.119.0
 
 - **Sat vs Lum curve** on the COLOR page's Curves palette (Resolve's): brighten or darken colours by how saturated

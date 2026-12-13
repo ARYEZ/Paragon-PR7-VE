@@ -336,19 +336,22 @@ class DeliverPage(QWidget):
         c["audio"].setCurrentIndex(c["audio"].findData(s.audio))
         c["subtitles"].setCurrentIndex(max(0, c["subtitles"].findData(s.subtitles)))
         c["loudness"].setCurrentIndex(max(0, c["loudness"].findData(s.loudness or "")))
-        c["loudness"].setEnabled(s.audio != "none")
+        c["loudness"].setEnabled(s.audio != "none" and not s.sequence)
         c["loudness"].setToolTip("Resolve's Normalize Audio: the render's range is measured first and the MAIN fader "
                                  "moved to the standard's loudness (the true peak kept under its ceiling)")
         audio_only = s.video is None
         for key in ("size", "rate", "hardware"):
             c[key].setEnabled(not audio_only)
-        self.quality.setEnabled(not audio_only and s.video not in deliver.INTERMEDIATE)
+        self.quality.setEnabled(not audio_only and s.video not in deliver.INTERMEDIATE and not s.sequence)
+        for key in ("video", "audio", "subtitles"):               # an image sequence is pictures only
+            c[key].setEnabled(not s.sequence)
+        c["hardware"].setEnabled(not audio_only and not s.sequence)
         self.quality.set_value(51 - s.quality)
         (self.range_inout if s.range == "inout" else self.range_all).setChecked(True)
         (self.individual if s.individual else self.single).setChecked(True)
         self.handles.setValue(s.handles)
         self.handles.setEnabled(s.individual)
-        self.chapters.setEnabled(not s.individual)
+        self.chapters.setEnabled(not s.individual and not s.sequence)
         self.open_after.setChecked(s.open_after)
         self.use_proxies.setChecked(s.use_proxies)
         self.burnin.setChecked(s.burnin)
@@ -595,6 +598,8 @@ class DeliverPage(QWidget):
     def open_file(self, path, player: bool = False):
         """Open a render: in PR7-M when asked and installed (Resolve's "open when done"), else the default app."""
         path = str(path)
+        if player and os.path.isdir(path):           # an image sequence: its folder, not a player
+            player = False
         if player:
             if "launch" in self.win.answers:
                 self.win.answers["launch"](("PR7-M", path))

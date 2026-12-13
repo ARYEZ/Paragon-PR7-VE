@@ -12,6 +12,7 @@ NVIDIA card and driver); otherwise the software encoder does the job and the que
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,7 +26,13 @@ from .project import Project
 
 FORMATS = {"mp4": ("MP4", ".mp4", "mp4"), "mov": ("QuickTime (MOV)", ".mov", "mov"),
            "mkv": ("Matroska (MKV)", ".mkv", "matroska"), "mxf": ("MXF OP1a", ".mxf", "mxf"),
-           "wav": ("WAVE (audio only)", ".wav", "wav")}
+           "wav": ("WAVE (audio only)", ".wav", "wav"),
+           "tiff": ("TIFF sequence", ".tif", "image2"), "png": ("PNG sequence", ".png", "image2"),
+           "dpx": ("DPX sequence", ".dpx", "image2")}
+# Resolve's image sequences: a folder "<name>" holding "<name>_00000.<ext>" ... (numbered from 0, one picture per
+# frame, no sound). Format -> FFmpeg image encoder. The video codec setting doesn't apply to them.
+SEQUENCES = {"tiff": "tiff", "png": "png", "dpx": "dpx"}
+DIGITS = 5
 VIDEO = {"h264": ("H.264", "libx264", "h264_nvenc"), "h265": ("H.265 (HEVC)", "libx265", "hevc_nvenc"),
          "av1": ("AV1", "libsvtav1", "av1_nvenc"),
          "prores_proxy": ("ProRes 422 Proxy", "prores_ks", None), "prores_lt": ("ProRes 422 LT", "prores_ks", None),
@@ -49,7 +56,8 @@ SIZES = [(0, 0), (3840, 2160), (2560, 1440), (1920, 1080), (1280, 720), (854, 48
 TAKES = {"mp4": ({"h264", "h265", "av1"}, {"aac", "none"}),
          "mov": ({"h264", "h265"} | PRORES | DNXHR, {"aac", "pcm", "none"}),
          "mkv": ({"h264", "h265", "av1"} | PRORES | DNXHR, {"aac", "pcm", "none"}),
-         "mxf": (set(DNXHR), {"pcm", "none"}), "wav": (set(), {"pcm"})}
+         "mxf": (set(DNXHR), {"pcm", "none"}), "wav": (set(), {"pcm"}),
+         **{k: (set(VIDEO), set(AUDIO)) for k in SEQUENCES}}
 
 
 def size_text(w: int, h: int) -> str:
@@ -82,11 +90,20 @@ class Settings:
 
     @property
     def ext(self) -> str:
-        return FORMATS[self.format][1]
+        """The file's extension; "" for an image sequence (its path is a folder)."""
+        return "" if self.sequence else FORMATS[self.format][1]
+
+    @property
+    def sequence(self) -> bool:
+        return self.format in SEQUENCES
 
     @property
     def path(self) -> Path:
+        """The rendered file, or the folder an image sequence's pictures go in."""
         return Path(self.folder) / (self.name + self.ext)
+
+    def frame_name(self, n: int) -> str:
+        return f"{self.name}_{n:0{DIGITS}d}{FORMATS[self.format][1]}"
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -234,6 +251,8 @@ def problem(s: Settings, project: Project, marks=(None, None)) -> str | None:
     videos, audios = TAKES[s.format]
     if s.video is not None and s.video not in videos:
         return f"{FORMATS[s.format][0]} can't hold {VIDEO[s.video][0]}: choose another format."
+    if s.sequence and s.video is None:
+        return "An image sequence needs a picture: choose a video codec (it's not used for the pictures)."
     if s.video is None and s.format != "wav" and s.audio == "none":
         return "Audio only with no audio would be an empty file."
     if s.audio not in audios:
@@ -257,6 +276,11 @@ def frame_range(s: Settings, project: Project, marks=(None, None)) -> tuple[int,
 def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict:
     """MLT's avformat consumer settings (FFmpeg's names) for these settings, the video encoder chosen and the
     picture's height."""
+    if s.sequence:
+        # one picture per frame, numbered from 0. DPX needs its pixel format said: left to MLT it writes grey
+        return {"f": "image2", "vcodec": SEQUENCES[s.format], "an": 1, "start_number": 0, "threads": 0,
+                "pix_fmt": "rgb24" if s.format == "dpx" else None,
+                "acodec": None, "crf": None, "preset": None, "frequency": None, "channels": None}
     p = {"f": FORMATS[s.format][2], "threads": 0, "frequency": 48000, "channels": 2}
     if s.video is None:
         p["vn"] = 1
@@ -508,6 +532,18 @@ def chapters_file(final: Path) -> Path:
     return final.with_name(final.stem + " - chapters.txt")
 
 
+def _settle_sequence(s: Settings, part: Path, final: Path, frames: int):
+    """Move a finished sequence's pictures from "<name>.part" into "<name>" (same names replaced, other files in that
+    folder left alone, as Resolve does), then remove the empty part folder."""
+    made = sorted(part.glob(f"{s.name}_*{FORMATS[s.format][1]}"))
+    if len(made) != frames or any(f.stat().st_size == 0 for f in made):
+        raise OSError(f"FFmpeg wrote {len(made)} of {frames} pictures")
+    final.mkdir(parents=True, exist_ok=True)
+    for f in made:
+        os.replace(f, final / f.name)
+    shutil.rmtree(part, ignore_errors=True)
+
+
 def render(job: Job, stop: threading.Event | None = None, progress=None):
     """Render one job here and now (the queue calls it on its thread). Sets the job's state."""
     s = job.settings
@@ -523,8 +559,14 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
             else:
                 job.note = "Software encoder: this PC has no NVENC."
     job.encoder = encoder or "audio"
+    if s.sequence:
+        job.encoder = SEQUENCES[s.format]
     final = s.path
     part = final.with_name(final.stem + ".part" + final.suffix)
+    if s.sequence:                                    # pictures into "<name>.part/", moved into "<name>/" when done
+        part = final.with_name(final.name + ".part")
+        shutil.rmtree(part, ignore_errors=True)
+        part.mkdir(parents=True)
     eng = mlt.Engine(w, h, project.fps)
     tl = None
     job.state, job.started, job.done = "rendering", time.monotonic(), 0
@@ -534,7 +576,7 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
         if used and not s.use_proxies:
             names = ", ".join(project.media[m].name for m in used)
             job.note = (job.note + " " if job.note else "") + f"From proxies (originals offline): {names}."
-        if s.loudness in LOUDNESS and s.audio != "none":
+        if s.loudness in LOUDNESS and s.audio != "none" and not s.sequence:
             from . import audio
             got = audio.measure(project.to_dict(), stop=stop, first=job.first, last=job.last)
             if got is None:
@@ -552,21 +594,25 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
             if progress:
                 progress(job)
 
-        finished = tl.producer.render(str(part), progress=step, stop=stop, **consumer_props(s, encoder, h))
+        target = part / f"{s.name}_%0{DIGITS}d{FORMATS[s.format][1]}" if s.sequence else part
+        finished = tl.producer.render(str(target), progress=step, stop=stop, **consumer_props(s, encoder, h))
         if not finished:
             job.state = "stopped"
             return
-        if not part.exists() or part.stat().st_size == 0:
-            raise OSError("FFmpeg wrote nothing")
-        os.replace(part, final)
-        if s.chapters:
+        if s.sequence:
+            _settle_sequence(s, part, final, job.frames)
+        else:
+            if not part.exists() or part.stat().st_size == 0:
+                raise OSError("FFmpeg wrote nothing")
+            os.replace(part, final)
+        if s.chapters and not s.sequence:
             from . import markers
             text = markers.chapters(project, job.first, job.last + 1)
             chapters_file(final).write_text(text, encoding="utf-8", newline="\r\n")
             problems = markers.chapter_problems(project, job.first, job.last + 1)
             if problems:
                 job.note = (job.note + " " if job.note else "") + " ".join(problems)
-        if s.subtitles in ("file", "vtt"):
+        if s.subtitles in ("file", "vtt") and not s.sequence:
             from . import subtitles
             for tid, path in subtitle_files(project, final, ".vtt" if s.subtitles == "vtt" else ".srt"):
                 subtitles.write_file(project, tid, path, job.first, job.last + 1)
@@ -582,7 +628,10 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
         eng.close()
         if job.state != "done" and part.exists():
             try:
-                part.unlink()
+                if part.is_dir():
+                    shutil.rmtree(part)
+                else:
+                    part.unlink()
             except OSError:
                 pass
         if progress:
