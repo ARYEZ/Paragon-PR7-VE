@@ -32,7 +32,10 @@ TRANSFORM = {"zoom": 1.0, "x": 0.0, "y": 0.0, "rotation": 0.0, "crop_l": 0.0, "c
              "crop_b": 0.0, "opacity": 100.0,
              # Resolve's Pitch / Yaw: the picture turned in 3D about its middle (degrees; fx.view_corners)
              # (not "pitch": that's SPEED's Pitch Correction)
-             "pitch_3d": 0.0, "yaw_3d": 0.0}
+             "pitch_3d": 0.0, "yaw_3d": 0.0,
+             # Resolve's Anchor Point: the point (project pixels from the picture's middle, Y up) that Zoom and
+             # Rotation turn about; it stays where it is while the picture grows or turns round it
+             "anchor_x": 0.0, "anchor_y": 0.0}
 # Resolve's Composite Mode (frei0r's cairoblend in build.py): how a clip's picture mixes with what's under it
 COMPOSITE = {"composite": "normal", "scaling": "", "flip_h": False, "flip_v": False}   # scaling: scaling.MODES ("" = Fit)
 COMPOSITE_MODES = {"normal": "Normal", "add": "Add", "multiply": "Multiply", "screen": "Screen", "overlay": "Overlay",

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.154.0
+
+- **Anchor Point** in the inspector's Transform, as in Resolve: Anchor Point X / Y choose the point Zoom and Rotation
+  work about (in project pixels from the picture's middle, Y up). Put it on a corner and the picture grows out of that
+  corner; turn the picture and it swings round the anchor. Keyframed Rotation swings round it too. Paste Attributes
+  has an Anchor Point group.
+
 ## 0.153.0
 
 - **Box Blur** effect, as in Resolve: Strength, Iterations (one pass is a box, more passes soften more smoothly) and a

@@ -29,6 +29,7 @@ GROUPS = {
     "position": ("Position", "video", ("x", "y"), ("x", "y")),
     "rotation": ("Rotation", "video", ("rotation",), ("rotation",)),
     "pitch_yaw": ("Pitch / Yaw", "video", ("pitch_3d", "yaw_3d"), ()),
+    "anchor": ("Anchor Point", "video", ("anchor_x", "anchor_y"), ()),
     "crop": ("Cropping", "video", ("crop_l", "crop_r", "crop_t", "crop_b"), ()),
     "opacity": ("Opacity", "video", ("opacity",), ("opacity",)),
     "composite": ("Composite mode", "video", ("composite",), ()),

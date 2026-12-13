@@ -17,6 +17,7 @@ clip going out, `in_filters` on the one coming in).
 """
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 
@@ -107,6 +108,17 @@ def prune(sources: dict, timeline: "Timeline") -> None:
         sources.pop(key).close()
     for key in [k for k in sources if ("proxy" in k or "offline" in k) and k not in timeline.proxy_keys]:
         sources.pop(key).close()
+
+
+def anchor_shift(ax: float, ay: float, zoom: float, rotation: float) -> tuple[float, float]:
+    """How far a picture's middle moves (screen pixels, Y down) so the anchor point (ax, ay) from it stays where it
+    was while the picture is zoomed by `zoom` and turned `rotation` degrees about its middle (Resolve's positive =
+    anticlockwise, as MLT shows it with fix_rotate_x = -rotation): A - turn(zoom x A)."""
+    t = math.radians(rotation)
+    zx, zy = ax * zoom, ay * zoom
+    rx = zx * math.cos(t) + zy * math.sin(t)
+    ry = -zx * math.sin(t) + zy * math.cos(t)
+    return ax - rx, ay - ry
 
 
 class Timeline:
@@ -798,14 +810,21 @@ class Timeline:
             _l, _t, bw, bh = scaling.box(sc, *clipattrs.oriented(m), w, h, self.project.width or w,
                                          self.project.height or h)
 
+        ax, ay = clip.get("anchor_x") * sx, -clip.get("anchor_y") * sy      # on screen, from the middle, Y down
+
         def at(f) -> str:
             z = keys.value_at(clip, "zoom", f)
             zw, zh = bw * z, bh * z
             left = (w - zw) / 2 + keys.value_at(clip, "x", f) * sx
             top = (h - zh) / 2 - keys.value_at(clip, "y", f) * sy          # Resolve's Y goes up
+            if ax or ay:                          # the anchor stays put: the middle moves by A - turn(z A)
+                dx, dy = anchor_shift(ax, ay, z, keys.value_at(clip, "rotation", f))
+                left, top = left + dx, top + dy
             return f"{left:g} {top:g} {zw:g} {zh:g} 1"
 
         moving = [k for k in ("zoom", "x", "y") if keys.animated(clip, k)]
+        if (ax or ay) and keys.animated(clip, "rotation"):
+            moving.append("rotation")             # the turn moves the middle round the anchor: keyed with it
         d = dynzoom.of(clip)
         if d is not None:                         # Resolve's Dynamic Zoom: the box first, then the Transform
             last = max(1, clip.frames - 1)
