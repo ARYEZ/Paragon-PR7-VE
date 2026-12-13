@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, powergrades, storage, subclips, starttc, tcentry
+from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, powergrades, storage, subclips, starttc, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import RECENT_LUTS, REBUILD_MS, ColorPage
@@ -734,6 +734,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Export Markers as YouTube Chapters…", lambda: self.export_markers("youtube"), None,
                   "export_chapters")
         self._act(m, "Export Markers as CSV…", lambda: self.export_markers("csv"), None, "export_markers_csv")
+        self._act(m, "Export Markers as EDL…", lambda: self.export_markers("edl"), None, "export_markers_edl")
+        self._act(m, "Import Markers from EDL…", self.import_markers_edl, None, "import_markers_edl")
         m.addSeparator()
         self._act(m, "Import Subtitle…", self.import_subtitle, None, "import_subtitle")
         self._act(m, "Export Subtitle…", self.export_subtitle, None, "export_subtitle")
@@ -3006,6 +3008,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         try:
             if kind == "youtube":
                 path.write_text(markers.chapters(self.project), encoding="utf-8", newline="\r\n")
+            elif kind == "edl":
+                path.write_text(markeredl.export(self.project, self._timeline_name()), encoding="utf-8",
+                                newline="\r\n")
             else:
                 path.write_bytes(markers.index_csv(self.project, timecode).encode("utf-8-sig"))
         except OSError as e:
@@ -3014,6 +3019,20 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         problems = markers.chapter_problems(self.project) if kind == "youtube" else []
         if problems:
             self._say("warning", f"{path.name} is written. " + " ".join(problems))
+
+    def import_markers_edl(self, path: str | None = None):
+        """Resolve's Import > Timeline Markers from EDL: each event's |C: |M: |D: comment becomes a marker."""
+        path = path or self._ask("markers_edl_open", None)
+        if not path:
+            return
+        try:
+            text = Path(path).read_text(encoding="utf-8-sig", errors="replace")
+            found = markeredl.parse(text, self.project)
+        except (OSError, EditError) as e:
+            return self._say("info", f"PR7-VE couldn't read markers from {Path(path).name}: {e}")
+        n = []
+        if self.edit(lambda p: n.append(markeredl.import_into(p, found)), "Import markers"):
+            self._say("info", f"{n[0]} marker{'s' if n[0] != 1 else ''} imported from {Path(path).name}.")
 
     # ================================================================ timelines (timelines.py)
     def pool_open(self, media_id: str):
@@ -5259,10 +5278,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                                                       payload["text"])
             return value if ok else None
         if kind == "markers_path":
-            youtube = payload == "youtube"
-            name = self.project.name + (" - chapters.txt" if youtube else " - markers.csv")
-            return QFileDialog.getSaveFileName(self, "Export markers", os.path.join(folder, name),
-                                               "Text (*.txt)" if youtube else "CSV (*.csv)")[0]
+            suffix, kinds = {"youtube": (" - chapters.txt", "Text (*.txt)"), "edl": (" - markers.edl", "EDL (*.edl)")
+                             }.get(payload, (" - markers.csv", "CSV (*.csv)"))
+            return QFileDialog.getSaveFileName(self, "Export markers", os.path.join(folder, self.project.name + suffix),
+                                               kinds)[0]
+        if kind == "markers_edl_open":
+            return QFileDialog.getOpenFileName(self, "Import markers from EDL", folder, "EDL (*.edl);;All files (*)")[0]
         if kind in ("paste_attributes", "remove_attributes"):
             from .paste_dialog import PasteAttributesDialog
             d = PasteAttributesDialog(self, payload["name"], payload["video"], payload["audio"],

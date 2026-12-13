@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Marker EDL (0.129.0): `markeredl.py` (no Qt: `export(p, title)` (an event per marker, record = `starttc.at`, comment
+  ` |C:ResolveColor<name> |M:<name> |D:<frames>`, a note as "* " line), `parse(text, p)` -> {frame: marker} (base =
+  start_tc when every event is at or after it, else the first event's hour), `import_into`; TO_RESOLVE / FROM_RESOLVE
+  colour maps). Window File menu export_markers_edl (`export_markers("edl")`, `_ask("markers_path", "edl")`) and
+  import_markers_edl (`import_markers_edl(path=None)`, `_ask("markers_edl_open")`). tests/test_marker_edl.py.
 - Track FX (0.128.0): an audio track's `props["fx"]` (same dicts as a clip's). fx.py's edits take a track id too
   (`_video_clip` returns the Track: audio tracks and audio kinds only); `set_all(p, target, effects)` replaces a list
   (kinds checked, settings clamped, unknown keys dropped). build.py `mixer`: `fx.audio_filters(track)` after ducking,

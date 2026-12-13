@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.129.0
+
+- **Markers to and from an EDL** (File > Export Markers as EDL… / Import Markers from EDL…), in the form Resolve's
+  Timeline Markers to EDL writes: one event per marker with its colour, name and duration, timed from the timeline's
+  Starting Timecode. A Resolve file made on a timeline that starts at 01:00:00:00 lands on the right frames here even
+  when this timeline starts at 0. Notes travel too.
+  - Resolve has sixteen marker colours and the family eight, so they're matched by nearest: Resolve's blues, greens
+    and purples come in as pearl, and pearl goes out as Lavender. Importing is one Undo step; a marker already on the
+    same frame is replaced.
+
 ## 0.128.0
 
 - **Track FX** (right-click an audio track's head > Track FX…), as on Resolve's Fairlight page: audio effects on a
