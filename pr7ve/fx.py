@@ -48,6 +48,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                 "Brightness that wavers like old film or a failing lamp"),
     "emboss": ("Emboss", {"strength": ("Strength", 0.0, 100.0, 50.0, 1.0)},
                "Grey relief: edges raised and lit from the top left"),
+    "glow": ("Glow", {"threshold": ("Threshold", 0.0, 99.0, 70.0, 1.0),
+                      "spread": ("Spread", 1.0, 100.0, 20.0, 1.0),
+                      "gain": ("Gain", 0.0, 300.0, 100.0, 1.0)},
+             "A soft halo around the brightest parts of the picture"),
 }
 ORDER = list(EFFECTS)
 
@@ -276,6 +280,34 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
     return out
 
 
+GLOW_SIGMA = 0.5     # Spread 100 = a Gaussian sigma of 50 project pixels
+
+
+def glow_levels(threshold: float, gain: float) -> dict:
+    """FFmpeg colorlevels for Glow's bright pass: everything below Threshold black, the rest stretched to full and
+    scaled by Gain (above 100 % the stretch ends sooner, so more of the bright part reaches white)."""
+    t = min(max(threshold / 100, 0.0), 0.99)
+    g = max(gain / 100, 0.0)
+    imax = t + (1 - t) / g if g > 1 else 1.0
+    out = {}
+    for c in "rgb":
+        out.update({f"filter.av.{c}imin": f"{t:.4f}", f"filter.av.{c}imax": f"{imax:.4f}",
+                    f"filter.av.{c}omax": f"{min(g, 1.0):.4f}"})
+    return out
+
+
+def glow(e: dict, scale: float) -> list[tuple[str, dict]]:
+    """Resolve's Glow as MLT's mask pair: mask_start keeps the picture and runs the bright pass on a copy, gblur
+    spreads it, and mask_apply lays it back over the kept picture with frei0r cairoblend's Screen (only ever lighter:
+    a black pass changes nothing, so the parts below Threshold stay as they were)."""
+    if e["gain"] <= 0:
+        return []
+    sigma = max(e["spread"] * GLOW_SIGMA * scale, 0.5)
+    return [("mask_start", {"filter": "avfilter.colorlevels", **glow_levels(e["threshold"], e["gain"])}),
+            ("avfilter.gblur", {"av.sigma": f"{sigma:g}", "av.steps": 2}),
+            ("mask_apply", {"transition": "frei0r.cairoblend", "transition.1": "screen"})]
+
+
 def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
     """(MLT service, properties) per video effect that's on; `scale` = engine width / project width."""
     out = []
@@ -356,6 +388,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                     conv.update({f"av.{plane}m": EMBOSS, f"av.{plane}rdiv": f"{e['strength'] / 100:.4f}",
                                  f"av.{plane}bias": 128})
                 out.append(("avfilter.convolution", conv))
+        elif k == "glow":
+            out.extend(glow(e, scale))
         elif k == "chroma_key":
             out.append(("avfilter.chromakey", {"av.color": _rgb(str(e["color"])),
                                                "av.similarity": f"{e['similarity'] / 100:.3f}",

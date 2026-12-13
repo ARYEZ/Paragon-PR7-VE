@@ -237,6 +237,19 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             q.restore()
         q.end()
         img = out
+    elif kind == "glow":
+        # a night shot: a lamp and its soft halo (rings of the family's peach fading into onyx)
+        img.fill(QColor("#1A1214"))
+        q = QPainter(img)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        q.setPen(Qt.PenStyle.NoPen)
+        c = QPointF(w * 0.5, h * 0.45)
+        for i in range(12, 0, -1):
+            q.setBrush(QColor(255, 196, 160, int(150 / i)))
+            q.drawEllipse(c, h * 0.08 + i * h * 0.035, h * 0.08 + i * h * 0.035)
+        q.setBrush(QColor("#F6EEEA"))
+        q.drawEllipse(c, h * 0.08, h * 0.08)
+        q.end()
     elif kind == "emboss":
         # grey relief: the shot's shapes as light and dark edges on mid grey
         img.fill(QColor(128, 128, 128))

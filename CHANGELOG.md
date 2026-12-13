@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.139.0
+
+- Glow (EFFECTS), as Resolve's: a soft halo around the brightest parts of the picture. THRESHOLD sets how bright a part must be to glow, SPREAD how far the halo reaches, GAIN how strong it is. Parts below the threshold stay exactly as they were. Built from MLT's mask pair: a bright pass, FFmpeg's blur, laid back over the picture with Screen.
+
 ## 0.138.0
 
 - Midtone Detail on the COLOR page's primaries bar (MID DETAIL, -100..100), as in Resolve: positive values bring out texture in the middle tones (a wide unsharp on the picture's detail), negative ones soften it (skin, haze). Rendered by FFmpeg's unsharp filter, previewed the same way; LUT export says it leaves it out.
