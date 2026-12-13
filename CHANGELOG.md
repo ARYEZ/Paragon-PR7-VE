@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.145.0
+
+- EDIT: **Close Up**, Resolve's edit (Edit menu): the source clip goes on top at the playhead, like Place on Top,
+  zoomed in 1.5 times about its centre, so the same shot cuts to a tighter framing over the wide one. It has no
+  default key, as in Resolve; give it one in Workspace > Keyboard Customization.
+
 ## 0.144.0
 
 - DELIVER: **Restrict to X Kb/s**, as Resolve's Quality setting: tick it and the video is held to an average bit

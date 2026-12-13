@@ -408,6 +408,22 @@ def place_on_top(p: Project, media_id: str, playhead: int, marks=(None, None), s
     return [c.id for c in p.place(media_id, v, a, start, s_in, s_out)]
 
 
+CLOSE_UP_ZOOM = 1.5                  # Resolve's Close Up: the shot over itself, tighter (Studio's face framing aside)
+
+
+def close_up(p: Project, media_id: str, playhead: int, marks=(None, None), source=(None, None)) -> list[str]:
+    """Resolve's Close Up edit: Place on Top, then the new picture zoomed in by CLOSE_UP_ZOOM about its centre, so the
+    same shot cuts to a tighter framing over the wide one. Sound-only media have no picture to frame."""
+    if not p.media[media_id].video:
+        raise EditError("Close Up needs a clip with a picture")
+    made = place_on_top(p, media_id, playhead, marks, source)
+    for i in made:
+        t, c = p.find(i)
+        if t.kind == "video":
+            c.props["zoom"] = CLOSE_UP_ZOOM
+    return made
+
+
 def fit_to_fill(p: Project, media_id: str, playhead: int, marks=(None, None), source=(None, None)) -> list[str]:
     """Shift+F11: the source's In..Out sped up or slowed down to fill the timeline's In..Out exactly (Resolve needs
     all four points). The clip gets one speed (speed.py's map), so trims, blade and DELIVER treat it as any retimed clip;
