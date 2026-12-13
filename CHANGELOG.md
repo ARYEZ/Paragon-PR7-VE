@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.141.0
+
+- DATA LEVELS on the DELIVER page, as in Resolve: Auto and Video keep video's usual 16-235 range, Full stores 0-255 and marks the file as full range, so players read it right. Saved with render presets. Greyed out for audio-only renders and image sequences, which are RGB.
+
 ## 0.140.0
 
 - Tilt-Shift Blur (EFFECTS), as Resolve's: a sharp band across the picture with the rest blurred, the miniature look. BLUR, POSITION (the band's centre), FOCUS BAND (its height), SOFTNESS (how gently the blur fades in) and ANGLE. Built from MLT's mask pair: FFmpeg's blur on a copy, cut away along the band, laid back over the picture.

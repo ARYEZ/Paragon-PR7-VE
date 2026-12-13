@@ -212,6 +212,7 @@ class DeliverPage(QWidget):
                 ("Frame rate", combo("rate", [("", "timeline")])),
                 ("Encoder", combo("hardware", [("Hardware (NVENC) when there", "hw"), ("Software", "sw")])),
                 ("Audio", combo("audio", [(text, k) for k, text in AUDIO.items()])),
+                ("Data levels", combo("levels", [(t, k) for k, t in deliver.LEVELS.items()])),
                 ("Normalize", combo("loudness", [("Off", "")] + [(f"{n} · {t:g} LUFS · {c:g} dBTP", k)
                                                                 for k, (n, t, c) in deliver.LOUDNESS.items()])),
                 ("Subtitles", combo("subtitles", [(text, k) for k, text in deliver.SUBTITLE_MODES.items()]))]
@@ -339,6 +340,10 @@ class DeliverPage(QWidget):
         c["hardware"].setCurrentIndex(0 if s.hardware else 1)
         c["audio"].setCurrentIndex(c["audio"].findData(s.audio))
         c["subtitles"].setCurrentIndex(max(0, c["subtitles"].findData(s.subtitles)))
+        c["levels"].setCurrentIndex(max(0, c["levels"].findData(s.levels or "auto")))
+        c["levels"].setEnabled(s.video is not None and not s.sequence)
+        c["levels"].setToolTip("Resolve's Data Levels: Auto and Video keep video's 16-235, Full stores 0-255 (and says "
+                               "so in the file)")
         c["loudness"].setCurrentIndex(max(0, c["loudness"].findData(s.loudness or "")))
         c["loudness"].setEnabled(s.audio != "none" and not s.sequence)
         c["loudness"].setToolTip("Resolve's Normalize Audio: the render's range is measured first and the MAIN fader "

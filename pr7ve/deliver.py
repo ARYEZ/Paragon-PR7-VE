@@ -86,6 +86,7 @@ class Settings:
     individual: bool = False          # Resolve's "Individual clips": a file per clip (`clip_jobs`), else a single clip
     handles: int = 0                  # frames of source added before and after each individual clip
     stems: bool = False               # Resolve's audio "Export each track": a WAV per audio track as well (`stem_jobs`)
+    levels: str = "auto"              # Resolve's Data Levels: "auto" / "video" = limited (16-235), "full" = 0-255
     loudness: str = ""                # Resolve's Normalize Audio: a LOUDNESS key (the render's own range measured
                                       # first, then a gain after MAIN's fader to hit the target), "" = off
 
@@ -176,7 +177,14 @@ def quick_settings(preset: str, path, marks=(None, None)) -> Settings:
 
 # Resolve's own render presets ("Save As New Preset"): what a preset holds (never the file name or folder)
 PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "quality", "use_proxies", "chapters",
-                 "subtitles", "individual", "handles", "loudness", "stems")
+                 "subtitles", "individual", "handles", "loudness", "stems", "levels")
+LEVELS = {"auto": "Auto", "video": "Video", "full": "Full"}
+
+
+def full_range(s: Settings) -> bool:
+    """Resolve's Data Levels: Auto is the codec's usual range, which for every video codec here is Video (limited);
+    Full stores 0-255 and says so in the file (color_range pc), as cameras' and screen recordings' JPEG-range video."""
+    return s.levels == "full"
 
 
 def preset_values(s: Settings) -> dict:
@@ -295,7 +303,7 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
         p["vn"] = 1
     else:
         p["vcodec"] = encoder
-        p.update(colour_tags(height))
+        p.update(colour_tags(height, full_range(s)))
         if encoder in ("libx264", "libx265"):
             p.update(crf=s.quality, preset="medium", pix_fmt="yuv420p")
             if encoder == "libx265":

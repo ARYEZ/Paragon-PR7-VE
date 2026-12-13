@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Data Levels** (Deliver): Video (16-235) or Full (0-255) renders.
 - **Tilt-Shift Blur** (Effects): a sharp band with the rest blurred, the miniature look.
 - **Glow** (Effects): a soft halo around the brightest parts of the picture.
 - **Midtone Detail** (COLOR primaries bar): bring out or soften texture in the middle tones.
