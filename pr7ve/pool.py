@@ -8,7 +8,7 @@ import os
 import array
 import threading
 
-from PySide6.QtCore import QAbstractListModel, QMimeData, QModelIndex, QObject, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QAbstractListModel, QEvent, QMimeData, QModelIndex, QObject, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QListView, QPushButton, QStyle, QStyledItemDelegate,
                                QVBoxLayout, QWidget)
@@ -18,6 +18,8 @@ from .player import to_image
 from .timeline_view import MEDIA_MIME, font, timecode
 
 THUMB = (240, 135)
+SCRUB = (120, 68)          # hover scrub frames: half a thumbnail (they're drawn at the thumbnail's size)
+SCRUB_FRAMES = 16          # how many, evenly spread over the file
 
 # Resolve's list view: (column, heading, width in px; 0 = what's left)
 COLUMNS = (("name", "CLIP NAME", 0), ("duration", "DURATION", 84), ("resolution", "RESOLUTION", 92),
@@ -57,11 +59,21 @@ def search_matches(m, text: str) -> bool:
     return all(w in hay for w in text.casefold().split())
 
 
+def scrub_frame(i: int, n: int, length: int) -> int:
+    """The file frame shown for hover scrub picture i of n: the middle of its share of the file."""
+    return min(length - 1, int((i + 0.5) * length / n))
+
+
+def scrub_index(fraction: float, n: int) -> int:
+    """Which of n hover scrub pictures a pointer `fraction` (0..1) across the thumbnail shows."""
+    return max(0, min(n - 1, int(fraction * n)))
+
+
 class Analyser(QObject):
     """Reads each media file once on a thread: a thumbnail (a frame a tenth of the way in) and, for sound, one peak
     per frame (0..1). `sync = True` does it inline (tests)."""
 
-    done = Signal(str, QImage, list)
+    done = Signal(str, QImage, list, list)
 
     def __init__(self, width: int, height: int, fps: tuple):
         super().__init__()
@@ -69,6 +81,7 @@ class Analyser(QObject):
         self.sync = False
         self.thumbs: dict[str, QImage] = {}
         self.peaks: dict[str, list] = {}
+        self.strips: dict[str, list] = {}           # Live Media Preview: SCRUB_FRAMES pictures across each video file
         self.done.connect(self._store, Qt.ConnectionType.QueuedConnection)
         self._lock = threading.Lock()
 
@@ -79,15 +92,18 @@ class Analyser(QObject):
         threading.Thread(target=lambda: self.done.emit(media.id, *self._read(media)), daemon=True,
                          name="pr7ve-analyse").start()
 
-    def _read(self, media) -> tuple[QImage, list]:
+    def _read(self, media) -> tuple[QImage, list, list]:
         with self._lock:                           # one engine at a time: MLT's factory isn't built for crowds
             eng = mlt.Engine(*self.size, self.fps)
             try:
-                img, peaks = QImage(), []
+                img, peaks, strip = QImage(), [], []
                 if media.video:
                     p = eng.media(media.path)
                     at = 0 if media.still else min(p.length - 1, p.length // 10)
                     img = to_image(p.picture(at, *THUMB))
+                    if not media.still and p.length > 1:
+                        n = min(SCRUB_FRAMES, p.length)
+                        strip = [to_image(p.picture(scrub_frame(i, n, p.length), *SCRUB)) for i in range(n)]
                     p.close()
                 if media.audio:
                     a = eng.media(media.path)
@@ -97,14 +113,16 @@ class Analyser(QObject):
                         data = array.array("h", s.s16)
                         peaks.append(max((abs(x) for x in data), default=0) / 32768)
                     a.close()
-                return img, peaks
+                return img, peaks, strip
             except OSError:
-                return QImage(), []
+                return QImage(), [], []
             finally:
                 eng.close()
 
-    def _store(self, media_id: str, img: QImage, peaks: list):
+    def _store(self, media_id: str, img: QImage, peaks: list, strip: list = ()):
         self.thumbs[media_id] = img
+        if strip:
+            self.strips[media_id] = list(strip)
         if peaks:
             self.peaks[media_id] = peaks
         self.changed(media_id)
@@ -176,7 +194,13 @@ class ThumbDelegate(QStyledItemDelegate):
         path.addRoundedRect(r, 5, 5)
         p.setClipPath(path)
         img = self.pool.analyser.thumbs.get(m.id) if self.pool.analyser else None
-        if img is not None and not img.isNull():
+        hover = self.pool.hover if self.pool.hover_scrub else None
+        strip = self.pool.analyser.strips.get(m.id) if self.pool.analyser and hover and hover[0] == m.id else None
+        if strip:                                             # Live Media Preview: the frame under the pointer
+            p.drawImage(r, strip[scrub_index(hover[1], len(strip))])
+            x = r.left() + r.width() * max(0.0, min(1.0, hover[1]))
+            p.fillRect(QRectF(x - 1, r.top(), 2, r.height()), theme.family_gradient(0, r.top(), 0, r.bottom()))
+        elif img is not None and not img.isNull():
             p.drawImage(r, img)
         elif m.video:
             p.fillRect(r, theme.family_gradient(r.left(), r.top(), r.right(), r.bottom(), brightness=theme.DIM))
@@ -328,6 +352,8 @@ class MediaPool(QWidget):
         self.fps = fps
         self.project = None
         self.offline: set = set()                # media whose file is missing (MEDIA OFFLINE badge)
+        self.hover_scrub = settings.get_bool("live_preview", True)   # Resolve's Live Media Preview (hover scrub)
+        self.hover: tuple | None = None          # (media id, fraction across its thumbnail) under the pointer
         self.analyser: Analyser | None = None
         self.proxy_state = None       # media -> (state, fraction): the window's ProxyManager.pool_state
         self.bin = "MASTER"
@@ -378,8 +404,42 @@ class MediaPool(QWidget):
         self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.view.customContextMenuRequested.connect(self._menu)
         self.view.doubleClicked.connect(lambda i: self.append.emit(i.data(Qt.ItemDataRole.UserRole).id))
+        self.view.setMouseTracking(True)
+        self.view.viewport().installEventFilter(self)
         v.addWidget(self.view, 1)
         self.set_mode(self.mode, save=False)
+
+    # ------------------------------------------------------------------ Live Media Preview (hover scrub)
+    def eventFilter(self, obj, e):
+        if obj is self.view.viewport():
+            t = e.type()
+            if t == QEvent.Type.MouseMove and not e.buttons():
+                self.scrub_at(e.position())
+            elif t in (QEvent.Type.Leave, QEvent.Type.MouseButtonPress):
+                self.scrub_at(None)
+        return super().eventFilter(obj, e)
+
+    def scrub_at(self, pos):
+        """The pointer at `pos` on the view (None: gone): over a video thumbnail, which picture of the file it shows
+        (Resolve's Live Media Preview scrubs a clip by moving across its thumbnail)."""
+        old = self.hover
+        self.hover = None
+        if pos is not None and self.hover_scrub and self.mode == "thumbs":
+            index = self.view.indexAt(pos.toPoint())
+            if index.isValid():
+                m = index.data(Qt.ItemDataRole.UserRole)
+                o = self.view.visualRect(index)
+                left, width = o.left() + 3, o.width() - 6
+                if m is not None and m.video and not m.still and o.top() + 3 <= pos.y() <= o.top() + 75 and width > 0:
+                    self.hover = (m.id, max(0.0, min(1.0, (pos.x() - left) / width)))
+        if self.hover != old:
+            self.view.viewport().update()
+
+    def set_hover_scrub(self, on: bool):
+        self.hover_scrub = bool(on)
+        settings.set("live_preview", "1" if on else "0")
+        if not on:
+            self.scrub_at(None)
 
     # ------------------------------------------------------------------ list view, sort, search (Resolve's pool header)
     def set_mode(self, mode: str, save: bool = True):

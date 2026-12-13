@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Live Media Preview (0.137.0): `pool.Analyser.strips[mid]` = SCRUB_FRAMES pictures at SCRUB size (`scrub_frame`:
+  the middle of each share; files with video, not stills) read with the thumbnail (`done` carries it);
+  `MediaPool.hover_scrub` (setting `live_preview`, default on; Playback > Live Media Preview "livepreview"), `hover` =
+  (media id, fraction) from the viewport's event filter (`scrub_at`; thumbnail mode only, the 72 px picture band),
+  `ThumbDelegate.paint` draws `strip[scrub_index]` and a gradient line. tests/test_live_preview.py.
 - Audio stems (0.136.0): `Settings.stems` (in PRESET_FIELDS); `deliver.stem_jobs(project, s, marks)` = per audio
   track with clips in the range and not muted, a project copy with only that track soloed (props "solo"), Settings
   wav / pcm / no video / no loudness, `_unique` "<name>_<track>"; DeliverPage `stems` box (greyed for individual

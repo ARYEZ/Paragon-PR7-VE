@@ -185,6 +185,7 @@ class MainWindow(QMainWindow):
         self.set_audio_scrub(settings.get_bool("audio_scrub", True))    # on unless turned off, as in Resolve
         if settings.get_bool("stacked_timelines", False):  # Stacked Timelines was left on
             self.set_stacked(True)
+        self.acts["livepreview"].setChecked(self.pool.hover_scrub)     # Live Media Preview as it was left
         if settings.get_bool("follow_playhead", False):    # Selection Follows Playhead was left on
             self.set_follow_playhead(True)
         if settings.get("render_cache", "none") == "user":    # Render Cache as it was left
@@ -927,6 +928,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Zoom to Fit", self.tl.fit, "Shift+Z", "fit")
         m = mb.addMenu("&Playback")
         self._act(m, "Play / Stop", self.player.toggle, "Space", "play")
+        self._act(m, "Live Media Preview", lambda: self.pool.set_hover_scrub(self.acts["livepreview"].isChecked()),
+                  None, "livepreview", True)               # Resolve's View > Live Media Preview: hover scrub
         self._act(m, "Play Reverse", lambda: self.jkl(-1), "J", "j")
         self._act(m, "Stop", lambda: self.jkl(0), "K", "k")
         self._act(m, "Play Forward", lambda: self.jkl(1), "L", "l")

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.137.0
+
+- **Live Media Preview (hover scrub)**: move the pointer across a video clip's thumbnail in the media pool and
+  the thumbnail shows that point of the file, with a thin line marking where you are, as in Resolve. The left edge is
+  the start of the file and the right edge the end. Playback > Live Media Preview switches it off and on, and
+  PR7-VE remembers the choice. Each file's sixteen preview pictures are read once, along with its thumbnail.
+
 ## 0.136.0
 
 - **Audio stems (Resolve's "Export each track")**: DELIVER has an "Export each audio track (stems)" box. With it
