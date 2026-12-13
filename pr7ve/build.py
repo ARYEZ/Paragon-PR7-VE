@@ -613,14 +613,21 @@ class Timeline:
         render at another size match) or unsharp."""
         eng = self.engine
         sigma, amount = grade.spatial(g)
+        out = []
         if sigma > 0:
-            return [eng.filter("avfilter.gblur", **{"av.sigma": f"{sigma * eng.height:g}", "av.steps": 2})]
-        if amount > 0:
+            out.append(eng.filter("avfilter.gblur", **{"av.sigma": f"{sigma * eng.height:g}", "av.steps": 2}))
+        elif amount > 0:
             size = grade.sharpen_size(eng.height)
-            return [eng.filter("avfilter.unsharp", **{"av.luma_msize_x": size, "av.luma_msize_y": size,
-                                                      "av.luma_amount": f"{amount:g}", "av.chroma_msize_x": size,
-                                                      "av.chroma_msize_y": size})]
-        return []
+            out.append(eng.filter("avfilter.unsharp", **{"av.luma_msize_x": size, "av.luma_msize_y": size,
+                                                         "av.luma_amount": f"{amount:g}", "av.chroma_msize_x": size,
+                                                         "av.chroma_msize_y": size}))
+        md = grade.midtone_detail(g)
+        if md:                                   # MIDTONE DETAIL: a wide unsharp mask (negative amounts soften)
+            size = grade.md_size(eng.height)
+            out.append(eng.filter("avfilter.unsharp", **{"av.luma_msize_x": size, "av.luma_msize_y": size,
+                                                         "av.luma_amount": f"{md:g}", "av.chroma_msize_x": size,
+                                                         "av.chroma_msize_y": size, "av.chroma_amount": f"{md:g}"}))
+        return out
 
     def timeline_grade(self, tractor) -> None:
         """Resolve's Timeline node graph: the project's timeline grade on the tractor itself, so it sees every track

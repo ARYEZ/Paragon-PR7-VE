@@ -1093,7 +1093,8 @@ class ColorPage(QWidget):
                         ("color_boost", "COLOR BOOST", lambda x: f"{x * 100:+.1f}", -1, 1),
                         ("shadows", "SHADOWS", lambda x: f"{x * 100:+.1f}", -1, 1),
                         ("highlights", "HIGHLIGHTS", lambda x: f"{x * 100:+.1f}", -1, 1),
-                        ("hue", "HUE", lambda x: f"{50 + x * 100:.1f}", -0.5, 0.5)):
+                        ("hue", "HUE", lambda x: f"{50 + x * 100:.1f}", -0.5, 0.5),
+                        ("midtone_detail", "MID DETAIL", lambda x: f"{x * 100:+.1f}", -1, 1)):
                     s = Scrub(key, label, lo, hi, 0.002, fmt)
                     s.setMinimumWidth(150 if key == "color_boost" else 124)   # the label and number never touch
                     s.begin.connect(self.win._knob_begin)

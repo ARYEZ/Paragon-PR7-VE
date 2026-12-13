@@ -597,7 +597,9 @@ def key(g: dict) -> str:
     return hashlib.sha1(json.dumps([g, stamp], sort_keys=True).encode()).hexdigest()[:20]
 
 
-SPATIAL = ("blur_radius",)        # grade keys that act on neighbouring pixels: filters of their own, not the LUT
+SPATIAL = ("blur_radius", "midtone_detail")   # keys that act on neighbouring pixels: filters of their own, not the LUT
+MD_MAX = 1.0                      # MIDTONE DETAIL +100: a wide unsharp mask of amount 1 (-100: amount -1, softer)
+MD_SIZE = 0.03                    # its matrix: 3 % of the frame height (odd, 3..23 pixels: FFmpeg's limit)
 BLUR_MAX = 0.02                   # RADIUS 1.0: a Gaussian sigma of 2 % of the frame height
 SHARPEN_MAX = 2.0                 # RADIUS 0.0: unsharp mask amount 2
 SHARPEN_SIZE = 0.005              # the unsharp mask's matrix: 0.5 % of the frame height (odd, 3..23 pixels)
@@ -644,6 +646,16 @@ def spatial(g: dict) -> tuple[float, float]:
     return 0.0, (0.5 - r) / 0.5 * SHARPEN_MAX
 
 
+def midtone_detail(g: dict) -> float:
+    """Resolve's MIDTONE DETAIL -1..1 -> the wide unsharp mask's amount (0 = none): local contrast over areas a few
+    percent of the frame wide, up for texture and crispness, down to soften (skin)."""
+    return normal(g)["midtone_detail"] * MD_MAX
+
+
+def md_size(height: int) -> int:
+    return max(3, min(23, int(round(height * MD_SIZE)) | 1))
+
+
 def gaussian(rgb: np.ndarray, sigma: float) -> np.ndarray:
     """A separable Gaussian blur (sigma in pixels) of an (h, w, 3) float picture, edges repeated: the preview's
     stand-in for FFmpeg's gblur."""
@@ -670,12 +682,17 @@ def apply_spatial(rgb8: np.ndarray, g: dict) -> np.ndarray:
     sigma, amount = spatial(g)
     h = rgb8.shape[0]
     if sigma > 0:
-        return np.clip(gaussian(rgb8, sigma * h) + 0.5, 0, 255).astype(np.uint8)
-    if amount > 0:
+        rgb8 = np.clip(gaussian(rgb8, sigma * h) + 0.5, 0, 255).astype(np.uint8)
+    elif amount > 0:
         size = sharpen_size(h)
         soft = gaussian(rgb8, size / 6.0)                   # unsharp's box-ish mask, close enough for a preview
         v = rgb8.astype(np.float32)
-        return np.clip(v + amount * (v - soft) + 0.5, 0, 255).astype(np.uint8)
+        rgb8 = np.clip(v + amount * (v - soft) + 0.5, 0, 255).astype(np.uint8)
+    md = midtone_detail(g)
+    if md:
+        soft = gaussian(rgb8, md_size(h) / 6.0)
+        v = rgb8.astype(np.float32)
+        rgb8 = np.clip(v + md * (v - soft) + 0.5, 0, 255).astype(np.uint8)
     return rgb8
 
 

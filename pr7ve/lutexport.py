@@ -23,7 +23,8 @@ def left_out(clip) -> list[str]:
         if not node["on"] or grade.neutral(node["grade"]):
             continue
         parts = [w for w, there in (("window", node["window"] is not None), ("qualifier", node["qualifier"] is not None),
-                                    ("blur", grade.spatial(node["grade"]) != grade.spatial(grade.normal({}))))
+                                    ("blur", grade.spatial(node["grade"]) != grade.spatial(grade.normal({}))),
+                                    ("midtone detail", grade.midtone_detail(node["grade"]) != 0))
                  if there]
         if parts:
             out.append(f"Node {n:02d}: " + " and ".join(parts))

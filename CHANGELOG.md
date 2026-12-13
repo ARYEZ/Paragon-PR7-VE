@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.138.0
+
+- Midtone Detail on the COLOR page's primaries bar (MID DETAIL, -100..100), as in Resolve: positive values bring out texture in the middle tones (a wide unsharp on the picture's detail), negative ones soften it (skin, haze). Rendered by FFmpeg's unsharp filter, previewed the same way; LUT export says it leaves it out.
+
 ## 0.137.0
 
 - **Live Media Preview (hover scrub)**: move the pointer across a video clip's thumbnail in the media pool and

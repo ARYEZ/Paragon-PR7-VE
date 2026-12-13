@@ -320,6 +320,7 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Midtone Detail (0.138.0): GRADE `midtone_detail` (-1..1, MD_MAX); grade.SPATIAL; build.spatial_filters appends an `avfilter.unsharp` (size `md_size(height)`, odd 3..23; amount md) after blur / sharpen; `apply_spatial` mirrors it on the preview; lutexport.left_out names it. Tests measure softening by the steepest step (a blur keeps the total detail).
 - Live Media Preview (0.137.0): `pool.Analyser.strips[mid]` = SCRUB_FRAMES pictures at SCRUB size (`scrub_frame`:
   the middle of each share; files with video, not stills) read with the thumbnail (`done` carries it);
   `MediaPool.hover_scrub` (setting `live_preview`, default on; Playback > Live Media Preview "livepreview"), `hover` =

@@ -117,6 +117,8 @@ GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1
          "color_boost": 0.0, "shadows": 0.0, "highlights": 0.0, "hue": 0.0,
          # Resolve's Blur palette RADIUS (grade.spatial): 0.5 = untouched, above blurs, below sharpens; not in the LUT
          "blur_radius": 0.5,
+         # Resolve's primaries bar MIDTONE DETAIL (grade.midtone_detail): -1..1, local contrast; not in the LUT
+         "midtone_detail": 0.0,
          # Resolve's Color Slice (grade.color_slice): per colour range HUE / SAT / DENSITY (-1..1), all neutral at 0
          **{f"slice_{name}_{part}": 0.0 for name in ("red", "skin", "yellow", "green", "cyan", "blue", "magenta")
             for part in ("hue", "sat", "den")},
