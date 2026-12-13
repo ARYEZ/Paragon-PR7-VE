@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.155.0
+
+- **Scanlines** effect, as in Resolve's Stylize effects: dark lines across the picture for an old screen's look, with
+  Spacing, Thickness and Strength.
+
 ## 0.154.0
 
 - **Anchor Point** in the inspector's Transform, as in Resolve: Anchor Point X / Y choose the point Zoom and Rotation

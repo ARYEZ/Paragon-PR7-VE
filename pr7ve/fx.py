@@ -34,6 +34,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                               "iterations": ("Iterations", 1.0, 5.0, 2.0, 1.0),
                               "ratio": ("Horizontal / Vertical", -100.0, 100.0, 0.0, 1.0)},
                  "Averages the picture in boxes: more iterations soften it more smoothly; the ratio favours one way"),
+    "scanlines": ("Scanlines", {"spacing": ("Spacing", 2.0, 40.0, 6.0, 1.0),
+                                "thickness": ("Thickness", 1.0, 20.0, 2.0, 1.0),
+                                "strength": ("Strength", 0.0, 100.0, 60.0, 1.0)},
+                  "Dark lines across the picture, an old screen's look"),
     "aberration": ("Chromatic Aberration", {"amount": ("Amount", 0.0, 40.0, 6.0, 1.0)},
                    "A cheap lens' colour fringes: red and blue pulled apart sideways"),
     "mirror": ("Mirror", {"axis": ("Axis", 0.0, 1.0, 0.0, 1.0)}, "Flip left-right (axis 0) or upside down (1)"),
@@ -430,6 +434,10 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             radius = e["length"] * scale
             if radius >= 0.5:
                 out.append(("avfilter.dblur", {"av.radius": f"{radius:.2f}", "av.angle": f"{e['angle'] % 360:g}"}))
+        elif k == "scanlines":
+            args = scanlines(e, scale)
+            if args:
+                out.append(("avfilter.drawgrid", args))
         elif k == "box_blur":
             for args in box_blur(e, scale):
                 out.append(("avfilter.avgblur", args))
@@ -574,3 +582,15 @@ def box_blur(e: dict, scale: float = 1.0) -> list[dict]:
     # avgblur's sizes start at 1 (0 for sizeY means "as sizeX"), so the side the ratio leaves out keeps the smallest box
     args = {"av.sizeX": max(1, sx), "av.sizeY": max(1, sy)}
     return [dict(args) for _ in range(int(round(e["iterations"])))]
+
+
+def scanlines(e: dict, scale: float = 1.0) -> dict | None:
+    """Resolve's Scanlines as FFmpeg drawgrid: a row of black lines `thickness` high every `spacing` (the project's
+    pixels, scaled to the engine), see-through by 1 - strength. None when it changes nothing."""
+    a = max(0.0, min(1.0, e["strength"] / 100))
+    if a <= 0:
+        return None
+    gap = max(2, round(e["spacing"] * scale))
+    t = max(1, min(gap - 1, round(e["thickness"] * scale)))
+    # w 0 = cells as wide as the picture (no upright lines); x / y 0 = the first line at the top
+    return {"av.x": 0, "av.y": 0, "av.w": 0, "av.h": gap, "av.t": t, "av.color": f"black@{a:.3f}"}
