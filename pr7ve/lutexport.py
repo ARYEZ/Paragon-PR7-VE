@@ -38,7 +38,11 @@ def table(clip, size: int = 33) -> np.ndarray:
     axis = np.linspace(0.0, 1.0, size, dtype=np.float32)
     b, gg, r = np.meshgrid(axis, axis, axis, indexing="ij")
     rgb = np.stack([r, gg, b], axis=-1)
-    for node in nodes.active(clip):
+    for node in nodes.stages(clip):
+        if node.get("mix"):                           # parallel nodes: each change on the same input, added up
+            rgb = np.clip(rgb + sum(np.clip(grade.run(grade.colour_only(g), rgb), 0.0, 1.0) - rgb
+                                    for g in node["mix"]), 0.0, 1.0)
+            continue
         rgb = np.clip(grade.run(grade.colour_only(node["grade"]), rgb), 0.0, 1.0)
     return rgb
 

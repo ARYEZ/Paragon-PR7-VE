@@ -603,6 +603,34 @@ SHARPEN_MAX = 2.0                 # RADIUS 0.0: unsharp mask amount 2
 SHARPEN_SIZE = 0.005              # the unsharp mask's matrix: 0.5 % of the frame height (odd, 3..23 pixels)
 
 
+def mix_table(grades, size: int = SIZE) -> np.ndarray:
+    """Resolve's Parallel Mixer: every grade gets the same input and their changes add up (in + sum(out_i - in)),
+    clamped to 0..1. [b, g, r, 3]."""
+    axis = np.linspace(0.0, 1.0, size, dtype=np.float32)
+    b, gg, r = np.meshgrid(axis, axis, axis, indexing="ij")
+    rgb = np.stack([r, gg, b], axis=-1)
+    out = rgb.copy()
+    for g in grades:
+        out += np.clip(run(colour_only(g), rgb), 0.0, 1.0) - rgb
+    return np.clip(out, 0.0, 1.0)
+
+
+def mix_lut_file(grades) -> str:
+    """The .cube for a parallel group (kept by the members' keys)."""
+    k = hashlib.sha1("|".join(key(g) for g in grades).encode()).hexdigest()[:20]
+    folder = lut_folder()
+    path = os.path.join(folder, f"mix-{k}.cube")
+    if not os.path.exists(path):
+        os.makedirs(folder, exist_ok=True)
+        rows = mix_table(grades).reshape(-1, 3)
+        body = "\n".join(f"{r:.6f} {gg:.6f} {b:.6f}" for r, gg, b in rows.tolist())
+        part = f"{path}.{os.getpid()}.part"
+        with open(part, "w", encoding="ascii", newline="\n") as fh:
+            fh.write(f"TITLE \"PR7-VE parallel\"\nLUT_3D_SIZE {SIZE}\n{body}\n")
+        os.replace(part, path)
+    return path
+
+
 def colour_only(g: dict) -> dict:
     """The grade without its spatial keys: what the LUT is made from."""
     return {**normal(g), **{k: DEFAULT[k] for k in SPATIAL}}

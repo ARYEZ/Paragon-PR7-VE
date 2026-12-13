@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.130.0
+
+- **Parallel nodes** on the COLOR page, as in Resolve: Color > Add Parallel Node (Alt+P), or ADD PARALLEL NODE in a
+  node's menu, adds a node beside the current one. Every node in a parallel group gets the same picture, and their
+  changes are added together (Resolve's Parallel Mixer), so two corrections don't pile on each other the way serial
+  nodes do. The node strip draws a parallel node with a dashed link and a PARALLEL label; MAKE NODE SERIAL puts it back
+  in the chain. Playback, DELIVER, the live preview and Generate LUT all mix them the same way.
+- Parallel nodes mix colour only: a node with a window or a qualifier can't join a group, and a parallel node can't be
+  given one until it's made serial (PR7-VE says so). Blur on a parallel node is left out of the mix.
+
 ## 0.129.0
 
 - **Markers to and from an EDL** (File > Export Markers as EDL… / Import Markers from EDL…), in the form Resolve's

@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, powergrades, storage, subclips, starttc, tcentry
+from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, powergrades, storage, subclips, starttc, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import RECENT_LUTS, REBUILD_MS, ColorPage
@@ -985,6 +985,8 @@ class MainWindow(QMainWindow):
             self._act(gen, f"{size} Point Cube", lambda _=False, s=size: self.generate_lut(s), None, f"genlut{size}")
         m.addSeparator()
         self._act(m, "Add Serial Node", lambda: self.page == "COLOR" and self.color.add_node(), "Alt+S", "addnode")
+        self._act(m, "Add Parallel Node", lambda: self.page == "COLOR" and self.color.add_parallel(), "Alt+P",
+                  "addparallel")
         self._act(m, "Enable / Disable Current Node", self.ctrl_d, "Ctrl+D", "togglenode")
         self._act(m, "Delete Current Node", lambda: self.page == "COLOR" and self.color.delete_node(), None,
                   "deletenode")
@@ -4895,7 +4897,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from PySide6.QtGui import QCursor
             from PySide6.QtWidgets import QMenu
             menu = QMenu(self)
-            acts = {menu.addAction("ADD SERIAL NODE"): "add"}
+            acts = {menu.addAction("ADD SERIAL NODE"): "add", menu.addAction("ADD PARALLEL NODE"): "parallel"}
+            clip = self.color.current()
+            s = menu.addAction("MAKE NODE SERIAL")
+            s.setEnabled(bool(clip is not None and payload and nodes.chain(clip)[payload].get("parallel")))
+            acts[s] = "serial"
             t = menu.addAction("ENABLE / DISABLE NODE")
             t.setEnabled(payload != 0)
             acts[t] = "toggle"

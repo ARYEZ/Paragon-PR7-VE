@@ -607,11 +607,12 @@ class NodeStrip(QWidget):
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        for i, (on, done, windowed) in enumerate(self.items):
+        for i, (on, done, windowed, *rest) in enumerate(self.items):
             r = self.box(i)
-            if i + 1 < len(self.items):            # the link to the next node
+            if i + 1 < len(self.items):            # the link to the next node (dashed into a parallel one)
                 n = self.box(i + 1)
-                p.setPen(QPen(QColor(theme.TEXT_DIM), 1.5))
+                beside = len(self.items[i + 1]) > 3 and self.items[i + 1][3]
+                p.setPen(QPen(QColor(theme.TEXT_DIM), 1.5, Qt.PenStyle.DashLine if beside else Qt.PenStyle.SolidLine))
                 if abs(n.top() - r.top()) < 1:
                     p.drawLine(QPointF(r.right(), r.center().y()), QPointF(n.left(), n.center().y()))
             p.setOpacity(1.0 if on else 0.35)
@@ -625,6 +626,11 @@ class NodeStrip(QWidget):
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor(ORANGE))
                 p.drawEllipse(QPointF(r.right() - 8, r.top() + 8), 3.5, 3.5)
+            if rest and rest[0]:                   # a parallel node: ∥ at the bottom
+                p.setPen(QColor(PEACH))
+                p.setFont(font(9, True))
+                p.drawText(r.adjusted(0, 0, 0, -2), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom,
+                           "PARALLEL")
             if windowed:
                 p.setPen(QPen(QColor(PEACH), 1.4))
                 p.setBrush(Qt.BrushStyle.NoBrush)
@@ -1431,7 +1437,8 @@ class ColorPage(QWidget):
             self.version_key.setText(f"{vs[versions.current(clip)].upper()} · {versions.current(clip) + 1}/{len(vs)}")
         else:
             self.version_key.setText("VERSION 1")
-        self.node_strip.set_items([(n["on"], not grade.neutral(n["grade"]), n["window"] is not None) for n in chain],
+        self.node_strip.set_items([(n["on"], not grade.neutral(n["grade"]), n["window"] is not None,
+                                    bool(n.get("parallel"))) for n in chain],
                                   self.node)
         g = chain[self.node]["grade"]
         self._fill_window(chain[self.node]["window"])
@@ -1549,6 +1556,25 @@ class ColorPage(QWidget):
             self.fill()
             self.win._sync()
 
+    def add_parallel(self, index: int | None = None):
+        """Alt+P: a node beside the current one, fed the same picture; their changes add up (Resolve's Parallel
+        Mixer)."""
+        made = {}
+        at = self.node if index is None else index
+
+        def fn(clip):
+            props, made["index"] = nodes.add_parallel(clip, at)
+            return props
+        if self._clip_edit(fn, "Add parallel node"):
+            self.node = made["index"]
+            self.fill()
+            self.win._sync()
+
+    def make_serial(self, index: int | None = None):
+        index = self.node if index is None else index
+        if self._clip_edit(lambda c: nodes.make_serial(c, index), "Make node serial"):
+            self.fill()
+
     def delete_node(self, index: int | None = None):
         index = self.node if index is None else index
         if self._clip_edit(lambda c: nodes.delete_node(c, index), "Delete node"):
@@ -1576,6 +1602,10 @@ class ColorPage(QWidget):
             self.reset_node(index)
         elif what == "add":
             self.add_node()
+        elif what == "parallel":
+            self.add_parallel(index)
+        elif what == "serial":
+            self.make_serial(index)
 
     # ------------------------------------------------------------------ the current node's window
     def window(self):

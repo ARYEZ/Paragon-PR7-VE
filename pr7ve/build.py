@@ -567,7 +567,14 @@ class Timeline:
         picture, and mask_apply lays the changed picture over the snapshot through that alpha (`affine`)."""
         eng = self.engine
         out = []
-        for n in (nodes.active(clip) if not nodes.simple(clip) else [{"grade": grade.of(clip), "window": None}]):
+        for n in (nodes.stages(clip) if not nodes.simple(clip) else [{"grade": grade.of(clip), "window": None}]):
+            if n.get("mix"):                             # parallel nodes: their changes added up, one LUT
+                try:
+                    out.append(eng.filter("avfilter.lut3d", **{"av.file": grade.mix_lut_file(n["mix"]),
+                                                               "av.interp": "tetrahedral"}))
+                except grade.CubeError as e:
+                    self.problems.append(str(e))
+                continue
             try:
                 lut = grade.lut_file(n["grade"])
             except grade.CubeError as e:

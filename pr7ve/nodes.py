@@ -110,8 +110,69 @@ def chain(clip) -> list[dict]:
     for n in clip.get("nodes") or ():
         out.append({"grade": grade.normal(n.get("grade") or {}), "window": window_of(n.get("window")),
                     "on": bool(n.get("on", True)), "label": str(n.get("label") or ""),
+                    "parallel": bool(n.get("parallel")),
                     "qualifier": qualifier_of(n.get("qualifier"))})
     return out
+
+
+def groups(clip) -> list[list[int]]:
+    """Node indexes in runs: a node marked parallel shares its input with the one before it (Resolve's parallel
+    nodes, joined by a Parallel Mixer)."""
+    out: list[list[int]] = []
+    for i, n in enumerate(chain(clip)):
+        if n.get("parallel") and out:
+            out[-1].append(i)
+        else:
+            out.append([i])
+    return out
+
+
+def in_parallel(clip, index: int) -> bool:
+    return any(index in g and len(g) > 1 for g in groups(clip))
+
+
+def stages(clip) -> list[dict]:
+    """What plays, in order: a serial node as itself, or a parallel group's on / graded members as one stage
+    {"mix": [grades], "grade": None, "window": None, "qualifier": None} (one member left: that node alone)."""
+    ch = chain(clip)
+    out = []
+    for g in groups(clip):
+        live = [ch[i] for i in g if ch[i]["on"] and not grade.neutral(ch[i]["grade"])]
+        if len(g) == 1 or len(live) <= 1:
+            out.extend(live)
+        else:
+            out.append({"mix": [n["grade"] for n in live], "grade": None, "window": None, "qualifier": None,
+                        "on": True})
+    return out
+
+
+def add_parallel(clip, index: int) -> tuple[dict, int]:
+    """Resolve's Add Parallel Node (Alt+P): a neutral node beside `index` (after its group's last member) that gets
+    the same input; their changes are added up. Windows, qualifiers and blur don't mix that way: refused here."""
+    ch = chain(clip)
+    if not 0 <= index < len(ch):
+        raise EditError("There's no such node.")
+    grp = next(g for g in groups(clip) if index in g)
+    for i in grp:
+        if ch[i]["window"] is not None or ch[i].get("qualifier") is not None:
+            raise EditError(f"Node {i + 1:02d} has a window or a qualifier: parallel nodes here mix colour only.")
+    nodes = _extra(clip)
+    if len(nodes) + 1 >= MAX_NODES:
+        raise EditError(f"A clip can have up to {MAX_NODES} nodes.")
+    at = grp[-1]                                     # after the group's last member: index in `nodes` = at
+    n = new_node()
+    n["parallel"] = True
+    nodes.insert(at, n)
+    return {"nodes": nodes}, at + 1
+
+
+def make_serial(clip, index: int) -> dict:
+    """A parallel node back in the serial chain (it then takes the group's mixed result)."""
+    nodes = _extra(clip)
+    if not 0 < index <= len(nodes):
+        raise EditError("There's no such node.")
+    nodes[index - 1].pop("parallel", None)
+    return {"nodes": nodes}
 
 
 def active(clip) -> list[dict]:
@@ -153,6 +214,8 @@ def node_grade(clip, index: int) -> dict:
 def set_window(clip, index: int, window) -> dict:
     """Props for node `index`'s window (None removes it)."""
     w = window_of(window)
+    if w is not None and in_parallel(clip, index):
+        raise EditError("Parallel nodes mix colour only: make this node serial to give it a window.")
     if index == 0:
         return {"window": w}
     nodes = _extra(clip)
@@ -215,6 +278,8 @@ def reset_props() -> dict:
 def set_qualifier(clip, index: int, qualifier) -> dict:
     """Props for node `index`'s qualifier (None removes it)."""
     q = qualifier_of(qualifier)
+    if q is not None and in_parallel(clip, index):
+        raise EditError("Parallel nodes mix colour only: make this node serial to give it a qualifier.")
     if index == 0:
         return {"qualifier": q}
     nodes = _extra(clip)
@@ -363,11 +428,22 @@ def preview(rgb8: np.ndarray, clip, tables: dict | None = None, upto: int | None
     window / qualifier. `tables` caches grade.table by grade.key; `upto` stops before that node (what it gets)."""
     out = rgb8
     chain_ = chain(clip)
-    for i, n in enumerate(chain_):
-        if upto is not None and i >= upto:
+    for grp in groups(clip):
+        if upto is not None and upto <= grp[-1]:     # a parallel member's input is its group's input
             break
-        if not n["on"] or grade.neutral(n["grade"]):
+        live = [chain_[i] for i in grp if chain_[i]["on"] and not grade.neutral(chain_[i]["grade"])]
+        if len(live) > 1:                             # the Parallel Mixer: one table for the group
+            k = "mix:" + "|".join(grade.key(n["grade"]) for n in live)
+            tbl = tables.get(k) if tables is not None else None
+            if tbl is None:
+                tbl = grade.mix_table([n["grade"] for n in live])
+                if tables is not None:
+                    tables[k] = tbl
+            out = grade.apply(out, tbl)
             continue
+        if not live:
+            continue
+        n = live[0]
         k = grade.key(n["grade"])
         tbl = tables.get(k) if tables is not None else None
         if tbl is None:

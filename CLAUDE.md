@@ -320,6 +320,13 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Parallel nodes (0.130.0): an extra node's `"parallel": True` joins the run before it (`nodes.groups`, `in_parallel`);
+  `stages(clip)` = what plays: serial nodes, or a group's live members as {"mix": [grades]} (one live member = itself);
+  `add_parallel(clip, index)` (refused when a member has a window / qualifier), `make_serial`; `set_window` /
+  `set_qualifier` refuse a parallel member. `grade.mix_table` = in + sum(clip(run(colour_only(g))) - in), clamped;
+  `mix_lut_file` ("mix-<hash>.cube"). build.py `grade_filters`, `nodes.preview` and `lutexport.table` walk the stages
+  (blur on a mixed member is left out). NodeStrip items carry the parallel flag (dashed link, PARALLEL); window
+  Color > Add Parallel Node (Alt+P, "addparallel"), node menu "parallel" / "serial". tests/test_parallel_nodes.py.
 - Marker EDL (0.129.0): `markeredl.py` (no Qt: `export(p, title)` (an event per marker, record = `starttc.at`, comment
   ` |C:ResolveColor<name> |M:<name> |D:<frames>`, a note as "* " line), `parse(text, p)` -> {frame: marker} (base =
   start_tc when every event is at or after it, else the first event's hour), `import_into`; TO_RESOLVE / FROM_RESOLVE
