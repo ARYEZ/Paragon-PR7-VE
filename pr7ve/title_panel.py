@@ -247,6 +247,7 @@ class TitlePanel(QWidget):
         v.addLayout(section("Fades", None))
         knob("title_in", "Fade in", 0.0, 125.0, lambda x: f"{x:.0f} F")
         knob("title_out", "Fade out", 0.0, 125.0, lambda x: f"{x:.0f} F")
+        knob("write_on", "Write on", 0.0, 250.0, lambda x: "OFF" if x < 0.5 else f"{x:.0f} F")   # Resolve's Write On
         v.addStretch(1)
 
     # ------------------------------------------------------------------ showing a clip
@@ -265,7 +266,7 @@ class TitlePanel(QWidget):
             self.colour.set_colour(str(values["color"]))
             self.knobs["tx"].low, self.knobs["tx"].high = -float(width), float(width)
             self.knobs["ty"].low, self.knobs["ty"].high = -float(height), float(height)
-            for key in ("title_in", "title_out"):
+            for key in ("title_in", "title_out", "write_on"):
                 self.knobs[key].high = float(max(1, frames))
             for key, k in self.knobs.items():
                 k.set_value(float(values.get(key, TITLE[key])))

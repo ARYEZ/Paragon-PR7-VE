@@ -30,7 +30,7 @@ WEIGHTS = {"Light": QFont.Weight.Light, "Regular": QFont.Weight.Normal, "Medium"
            "SemiBold": QFont.Weight.DemiBold, "Bold": QFont.Weight.Bold, "Black": QFont.Weight.Black}
 STYLES = list(WEIGHTS) + [w + " Italic" for w in WEIGHTS]
 FAMILY_GRADIENT = ("#DE0639", "#CD6619")       # the family's accent (theme.family_gradient's stops)
-CACHE_VERSION = 4
+CACHE_VERSION = 5
 
 
 def _app():
@@ -150,12 +150,16 @@ def _text(p: QPainter, lay: Layout, v: dict, dy: float = 0.0, colour: QColor | N
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     y = lay.block.top() + dy
     spacing = float(v["line_spacing"])
+    left = v.get("chars")                         # Write On: only the first `chars` letters (None = all)
     for ln in lay.lines:
-        if ln.text:
+        text = ln.text
+        if left is not None:
+            text, left = text[:max(0, left)], max(0, left - len(text))
+        if text:
             x = lay.block.left() if v["align"] == "left" else lay.block.right() - ln.width \
                 if v["align"] == "right" else lay.block.center().x() - ln.width / 2
             path = QPainterPath()
-            path.addText(QPointF(x, y + ln.ascent), ln.font, ln.text)
+            path.addText(QPointF(x, y + ln.ascent), ln.font, text)
             if pen is not None:
                 p.strokePath(path, pen)
             p.fillPath(path, colour or QColor(ln.colour))
@@ -245,6 +249,27 @@ def render(v: dict, width: int, height: int, project_w: int, project_h: int) -> 
     _text(p, lay, v)
     p.end()
     return img
+
+
+def letters(v: dict) -> int:
+    """How many letters Write On reveals (every character of the laid-out lines; line breaks don't count)."""
+    return sum(len(line) for line in str(v["text"]).split("\n"))
+
+
+def write_on_steps(v: dict, frames: int) -> list[tuple[int, int]]:
+    """Write On as (letters shown, frames) runs over a title `frames` long: the letters arrive evenly over
+    `write_on` frames (the last one on its final frame), then the whole title stays."""
+    total, span = letters(v), min(int(v.get("write_on") or 0), frames)
+    if span <= 0 or total <= 0 or v.get("scroll"):
+        return [(total, frames)]
+    runs: list[list[int]] = []
+    for t in range(frames):
+        shown = total if t >= span - 1 else (t + 1) * total // span
+        if runs and runs[-1][0] == shown:
+            runs[-1][1] += 1
+        else:
+            runs.append([shown, 1])
+    return [(a, b) for a, b in runs]
 
 
 def folder() -> Path:

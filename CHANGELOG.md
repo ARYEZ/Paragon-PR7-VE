@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.147.0
+
+- Titles: **Write on**, as Resolve's text animation: the TITLE tab's WRITE ON knob makes the letters appear one
+  after another over that many frames from the clip's start. Each letter lands where it sits in the finished title,
+  so nothing shifts as the line fills in. OFF (0) shows the whole title at once.
+
 ## 0.146.0
 
 - Effects: **Luma Keyer**, as Resolve's: makes one brightness see-through so the track below shows. Luma 0 keys

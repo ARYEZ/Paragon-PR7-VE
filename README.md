@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Write on** (Titles): letters appear one after another.
 - **Luma Keyer** (Effects): key out black or white to show the track below.
 - **Close Up edit** (Edit): place on top, zoomed in 1.5 times.
 - **Restrict to Kb/s** (Deliver): hold a render to an average bit rate instead of a quality.
