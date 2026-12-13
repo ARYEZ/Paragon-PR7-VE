@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.108.0
+
+- OpenTimelineIO: File > Export Timeline and Import Timeline also write and read .otio files (Resolve 18.5 and later,
+  and other editors that use OpenTimelineIO). Every video and audio track goes out with its gaps, cuts and cross
+  dissolves; picture and sound of the same cut come back linked; files at other frame rates, media that starts at a
+  timecode and the older OTIO clip form are read. What a timeline holds that OTIO can't carry (titles, captions,
+  compound clips, switched-off clips) is listed, as for EDL and FCPXML. Checked against the official OpenTimelineIO
+  library both ways.
+
 ## 0.107.0
 
 - Output Blanking (Resolve's Timeline > Output Blanking): black bars outside a picture shape (1.33, 1.66, 1.77, 1.85,

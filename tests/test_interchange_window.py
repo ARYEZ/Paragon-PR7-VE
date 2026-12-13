@@ -34,12 +34,13 @@ def centre(qapp, win, frame):
     return c.red(), c.green(), c.blue()
 
 
-def test_fcpxml_out_and_back(qapp, win, media, tmp_path):
+@pytest.mark.parametrize("ext", ["fcpxml", "otio"])
+def test_out_and_back(qapp, win, media, tmp_path, ext):
     win.import_media([media["red"], media["blue"]])     # m1 red, m2 blue
     win.append_media("m1")
     win.append_media("m2")
     length = win.project.length
-    out = tmp_path / "cut.fcpxml"
+    out = tmp_path / f"cut.{ext}"
     win.answers["timeline_export"] = str(out)
     win.acts["exporttimeline"].trigger()
     assert out.exists() and win.said[-1][0] == "info"

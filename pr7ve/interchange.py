@@ -18,6 +18,11 @@ picture and sound kept apart with `srcEnable` so nothing plays twice; transition
 Pro's and Resolve's (asset `src` or `media-rep`, `asset-clip`, `clip` with `video` / `audio`, gaps, connected clips and
 storylines, transitions).
 
+OpenTimelineIO (`export_otio` / `parse_otio`, Resolve 18.5's .otio): JSON, a Stack of Video then Audio tracks, each a run
+of Gap / Clip.2 (an ExternalReference by file URL) / Transition (in_offset before the cut, out_offset after); the
+timeline starts at 01:00:00:00. Import also reads Clip.1, other rates (RationalTime rescaled) and media that starts at a
+timecode (available_range); nested stacks are listed as left out. OTIO has no clip links: `_pair` re-links them.
+
 Files nobody can find come in as offline media (MEDIA OFFLINE: File > Relink Media finds them), as in Resolve."""
 from __future__ import annotations
 
@@ -34,7 +39,7 @@ from .project import EditError, Media, Project, SUFFIX  # noqa: F401  (SUFFIX: t
 
 START_HOURS = 1                   # Resolve's timelines start at 01:00:00:00
 FILE_KINDS = ("file",)
-FORMATS = {".edl": "edl", ".fcpxml": "fcpxml", ".xml": "fcpxml"}
+FORMATS = {".edl": "edl", ".fcpxml": "fcpxml", ".xml": "fcpxml", ".otio": "otio"}
 
 
 @dataclass
@@ -451,10 +456,107 @@ def parse_fcpxml(text: str, fps: float) -> Parsed:
     return out
 
 
+# ================================================================ OpenTimelineIO
+def _rt(frames, fps: float) -> dict:
+    return {"OTIO_SCHEMA": "RationalTime.1", "rate": float(fps), "value": float(frames)}
+
+
+def _range(start, frames, fps: float) -> dict:
+    return {"OTIO_SCHEMA": "TimeRange.1", "start_time": _rt(start, fps), "duration": _rt(frames, fps)}
+
+
+def _base(schema: str, name: str = "") -> dict:
+    return {"OTIO_SCHEMA": schema, "metadata": {}, "name": name}
+
+
+def export_otio(p: Project, name: str) -> tuple[str, list[str]]:
+    """OpenTimelineIO JSON (Resolve 18.5's .otio): a Stack of Video then Audio tracks, each a run of Gap / Clip /
+    Transition, clips pointing at their files by URL; the timeline starts at 01:00:00:00. A dissolve is centred on its
+    cut (in_offset before it, out_offset after), as the EDL writes it."""
+    import json
+    items, left = items_of(p)
+    fps = p.rate
+    tracks = []
+    for kind, label in (("video", "Video"), ("audio", "Audio")):
+        n = len(p.video_tracks() if kind == "video" else p.audio_tracks())
+        for lane in range(1, n + 1):
+            kids, at = [], 0
+            for it in sorted((i for i in items if i.kind == kind and i.lane == lane), key=lambda i: i.start):
+                if it.start > at:
+                    kids.append({**_base("Gap.1"), "source_range": _range(0, it.start - at, fps), "effects": [],
+                                 "markers": [], "enabled": True})
+                if it.dissolve and kids and kids[-1]["OTIO_SCHEMA"].startswith("Clip.") and it.start == at:
+                    before = it.dissolve // 2
+                    kids.append({**_base("Transition.1", "Cross Dissolve"), "transition_type": "SMPTE_Dissolve",
+                                 "in_offset": _rt(before, fps), "out_offset": _rt(it.dissolve - before, fps)})
+                ref = {**_base("ExternalReference.1"), "target_url": file_url(it.path), "available_range": None}
+                kids.append({**_base("Clip.2", it.name), "source_range": _range(it.src_in, it.frames, fps),
+                             "media_references": {"DEFAULT_MEDIA": ref}, "active_media_reference_key": "DEFAULT_MEDIA",
+                             "effects": [], "markers": [], "enabled": True})
+                at = it.start + it.frames
+            tracks.append({**_base("Track.1", f"{label[0]}{lane}"), "kind": label, "children": kids,
+                           "source_range": None, "effects": [], "markers": [], "enabled": True})
+    doc = {**_base("Timeline.1", name), "global_start_time": _rt(START_HOURS * 3600 * nominal(fps), fps),
+           "tracks": {**_base("Stack.1", "tracks"), "children": tracks, "source_range": None, "effects": [],
+                      "markers": [], "enabled": True}}
+    return json.dumps(doc, indent=4) + "\n", left
+
+
+def _frames(rt, fps: float) -> int:
+    """A RationalTime in this project's frames."""
+    if not isinstance(rt, dict):
+        return 0
+    rate = float(rt.get("rate") or fps)
+    return round(float(rt.get("value", 0)) * fps / rate)
+
+
+def parse_otio(text: str, fps: float, name: str = "Timeline") -> Parsed:
+    import json
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        raise EditError("That isn't an OpenTimelineIO file.")
+    if not isinstance(doc, dict) or not str(doc.get("OTIO_SCHEMA", "")).startswith("Timeline."):
+        raise EditError("That OpenTimelineIO file holds no timeline.")
+    out = Parsed(doc.get("name") or name)
+    lanes = {"video": 0, "audio": 0}
+    for track in (doc.get("tracks") or {}).get("children", []):
+        if not str(track.get("OTIO_SCHEMA", "")).startswith("Track."):
+            out.skipped.append(f"{track.get('name') or 'a stack'} (nested tracks)")
+            continue
+        kind = "audio" if str(track.get("kind", "")).lower() == "audio" else "video"
+        lanes[kind] += 1
+        at, dissolve = 0, 0
+        for child in track.get("children", []):
+            schema = str(child.get("OTIO_SCHEMA", ""))
+            if schema.startswith("Transition."):
+                dissolve = _frames(child.get("in_offset"), fps) + _frames(child.get("out_offset"), fps)
+                continue
+            rng = child.get("source_range") or {}
+            frames = _frames(rng.get("duration"), fps)
+            if schema.startswith("Clip.") and child.get("enabled", True):
+                refs = child.get("media_references") or {}
+                ref = refs.get(child.get("active_media_reference_key") or "DEFAULT_MEDIA") or \
+                    child.get("media_reference") or {}
+                path = url_path(ref.get("target_url", "")) if "ExternalReference" in str(ref.get("OTIO_SCHEMA")) else ""
+                first = _frames((ref.get("available_range") or {}).get("start_time"), fps)
+                nm = child.get("name") or (Path(path).name if path else "Clip")
+                if frames > 0:
+                    out.items.append(Item(kind, lanes[kind], at, _frames(rng.get("start_time"), fps) - first, frames,
+                                          nm, path, dissolve=dissolve))
+            elif schema.startswith("Clip."):
+                out.skipped.append(f"{child.get('name') or 'a clip'} (switched off)")
+            elif not schema.startswith("Gap."):
+                out.skipped.append(f"{child.get('name') or schema} ({schema.split('.')[0]})")
+            at += frames
+            dissolve = 0
+    return out
+
+
 def parse(path, fps: float) -> Parsed:
     kind = kind_of(path)
     if kind is None:
-        raise EditError("Import Timeline reads .edl and .fcpxml files.")
+        raise EditError("Import Timeline reads .edl, .fcpxml and .otio files.")
     raw = Path(path).read_bytes()
     for enc in ("utf-8-sig", "cp1252"):
         try:
@@ -462,6 +564,8 @@ def parse(path, fps: float) -> Parsed:
             break
         except UnicodeDecodeError:
             continue
+    if kind == "otio":
+        return parse_otio(text, fps, Path(path).stem)
     return parse_edl(text, fps) if kind == "edl" else parse_fcpxml(text, fps)
 
 
@@ -469,8 +573,9 @@ def export(p: Project, path, name: str) -> list[str]:
     """Write the open timeline; returns what was left out."""
     kind = kind_of(path)
     if kind is None:
-        raise EditError("Export Timeline writes .edl and .fcpxml files.")
-    text, left = export_edl(p, name) if kind == "edl" else export_fcpxml(p, name)
+        raise EditError("Export Timeline writes .edl, .fcpxml and .otio files.")
+    write = {"edl": export_edl, "fcpxml": export_fcpxml, "otio": export_otio}[kind]
+    text, left = write(p, name)
     target = Path(path)
     part = target.with_name(target.name + ".part")
     with open(part, "w", encoding="utf-8", newline="") as f:
