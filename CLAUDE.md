@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Normalize Audio (0.114.0): `deliver.LOUDNESS` (key -> name, target LUFS, true-peak ceiling), `Settings.loudness`
+  (in PRESET_FIELDS), `loudness_gain(measured, key)` -> (dB, note; lowered to keep max true peak under the ceiling).
+  `render`: `audio.measure(project, first=, last=)` over the job's range (None = stopped), then `Job.loudness_gain`
+  -> `build.Timeline(output_gain=)` = a `volume` filter after MAIN's fader, before its limiter (the fader's +12 dB
+  range would stop a quiet mix short). DeliverPage combo "loudness" (off when audio is "none").
+  tests/test_deliver_loudness.py (a -30 dBFS tone: YouTube and EBU files 9 dB apart).
 - Color Slice (0.113.0): grade keys `slice_<range>_<hue|sat|den>` (-1..1, `grade.SLICES` = name + HSV hue centre,
   `SLICE_KEYS`); `grade.color_slice` runs after `flat_curves` in `run` (in the LUT): `slice_weights` = a raised cosine
   between the two centres a hue lies between (shares add up to 1), HUE turns SLICE_TURN, SAT gains 1 + x about luma,

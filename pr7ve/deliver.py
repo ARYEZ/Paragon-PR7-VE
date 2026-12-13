@@ -59,6 +59,8 @@ class Settings:
     subtitles: str = "off"            # Resolve's Subtitle Settings: "off" | "file" (an .srt beside it) | "burn" (in the picture)
     individual: bool = False          # Resolve's "Individual clips": a file per clip (`clip_jobs`), else a single clip
     handles: int = 0                  # frames of source added before and after each individual clip
+    loudness: str = ""                # Resolve's Normalize Audio: a LOUDNESS key (the render's own range measured
+                                      # first, then a gain after MAIN's fader to hit the target), "" = off
 
     @property
     def ext(self) -> str:
@@ -75,6 +77,35 @@ class Settings:
     def from_dict(cls, d: dict) -> "Settings":
         known = {k: v for k, v in d.items() if k in cls.__dataclass_fields__}
         return cls(**known)
+
+
+# Resolve's Deliver > Audio > Normalize Audio: standard -> (name, target LUFS, true peak ceiling dBTP)
+LOUDNESS = {
+    "youtube": ("YouTube", -14.0, -1.0),
+    "ebu": ("EBU R128", -23.0, -1.0),
+    "atsc": ("ATSC A/85", -24.0, -2.0),
+    "netflix": ("Netflix", -27.0, -2.0),
+    "podcast": ("Podcast / Apple", -16.0, -1.0),
+}
+
+
+def loudness_gain(measured: dict | None, standard: str) -> tuple[float | None, str]:
+    """(dB to add to MAIN, a note for the job) for a measurement (audio.read_loudness's keys) and a LOUDNESS key: the
+    distance to the target, lowered so the true peak stays under the standard's ceiling (then said)."""
+    name, target, ceiling = LOUDNESS[standard]
+    program = (measured or {}).get("program")
+    if program is None:
+        return None, f"{name}: no sound to measure, left as it was."
+    gain = target - program
+    peak = (measured or {}).get("max_true_peak")
+    if peak is None:
+        peak = (measured or {}).get("true_peak")
+    note = f"{name}: measured {program:.1f} LUFS, {gain:+.1f} dB."
+    if peak is not None and peak + gain > ceiling:
+        gain = ceiling - peak
+        note = (f"{name}: measured {program:.1f} LUFS; {gain:+.1f} dB keeps the true peak under {ceiling:g} dBTP, "
+                f"so it ends at {program + gain:.1f} LUFS.")
+    return gain, note
 
 
 # Resolve's quick-export presets, as the mock-up shows them; CUSTOM keeps whatever is set
@@ -109,7 +140,7 @@ def quick_settings(preset: str, path, marks=(None, None)) -> Settings:
 
 # Resolve's own render presets ("Save As New Preset"): what a preset holds (never the file name or folder)
 PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "quality", "use_proxies", "chapters",
-                 "subtitles", "individual", "handles")
+                 "subtitles", "individual", "handles", "loudness")
 
 
 def preset_values(s: Settings) -> dict:
@@ -313,6 +344,7 @@ class Job:
     took: float = 0.0
     encoder: str = ""
     note: str = ""                    # "software encoder: no NVENC here", an error
+    loudness_gain: float = 0.0        # dB Normalize Audio added after MAIN's fader (measured when the render starts)
     quick: bool = False               # a Quick Export: the window says when it's ready
     id: int = field(default_factory=lambda: next(_ids))
 
@@ -480,7 +512,17 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
         if used and not s.use_proxies:
             names = ", ".join(project.media[m].name for m in used)
             job.note = (job.note + " " if job.note else "") + f"From proxies (originals offline): {names}."
-        tl = build.Timeline(eng, project, proxies=used, subtitles=s.subtitles == "burn", burnin=s.burnin)
+        if s.loudness in LOUDNESS and s.audio != "none":
+            from . import audio
+            got = audio.measure(project.to_dict(), stop=stop, first=job.first, last=job.last)
+            if got is None:
+                job.state = "stopped"
+                return
+            gain, note = loudness_gain(got, s.loudness)
+            job.note = (job.note + " " if job.note else "") + note
+            job.loudness_gain = gain or 0.0
+        tl = build.Timeline(eng, project, proxies=used, subtitles=s.subtitles == "burn", burnin=s.burnin,
+                            output_gain=job.loudness_gain)
         tl.producer.set_range(job.first, job.last)
 
         def step(done, total):

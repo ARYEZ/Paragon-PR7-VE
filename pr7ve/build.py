@@ -115,8 +115,9 @@ class Timeline:
 
     def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None, ungraded=(),
                  meter=False, proxies: dict | None = None, subtitles: bool = True, nested: tuple = (),
-                 length: int = 0, burnin: bool = False, peaks=None):
+                 length: int = 0, burnin: bool = False, peaks=None, output_gain: float = 0.0):
         self.engine, self.project = engine, project
+        self.output_gain = output_gain    # dB after MAIN's fader, before its limiter: DELIVER's Normalize Audio
         self.peaks = peaks                # media id -> peaks per frame (the pool's analyser) or None: ducking's key
         self.burnin = burnin              # Data Burn-In (burnin.py): the viewer's and DELIVER's builds only
         self.min_length = length          # at least this long (a multicam angle that ends before the others)
@@ -864,6 +865,8 @@ class Timeline:
         fs = []
         if p.main_get("fader") != MAIN["fader"]:
             fs.append(eng.filter("volume", level=f"{p.main_get('fader'):g}"))
+        if self.output_gain:
+            fs.append(eng.filter("volume", level=f"{self.output_gain:g}"))
         lim = audio.limiter(p.main_get)
         if lim:
             fs.append(eng.filter("avfilter.alimiter", **lim))

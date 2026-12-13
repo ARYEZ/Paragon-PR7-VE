@@ -206,22 +206,24 @@ def read_loudness(meter) -> dict:
     return out
 
 
-def measure(project_dict: dict, progress=None, stop: threading.Event | None = None) -> dict | None:
-    """The whole timeline's loudness as it plays (MAIN after its fader and limiter), with an engine of its own: run it
-    on a thread. None when stopped."""
+def measure(project_dict: dict, progress=None, stop: threading.Event | None = None,
+            first: int = 0, last: int | None = None) -> dict | None:
+    """The timeline's loudness as it plays (MAIN after its fader and limiter), frames first..last (default: all),
+    with an engine of its own: run it on a thread. None when stopped."""
     from . import build, mlt
     from .project import Project
     p = Project.from_dict(project_dict)
     eng = mlt.Engine(64, 36, tuple(p.fps))
     tl = build.Timeline(eng, p, meter=True)
     try:
-        n = p.length
-        for k in range(n):
+        end = p.length - 1 if last is None else min(last, p.length - 1)
+        n = max(0, end - first + 1)
+        for i, k in enumerate(range(first, end + 1)):
             if stop is not None and stop.is_set():
                 return None
             tl.producer.frame(k, picture=False, frequency=RATE, channels=2)
-            if progress and k % 25 == 0:
-                progress(k, n)
+            if progress and i % 25 == 0:
+                progress(i, n)
         return read_loudness(tl.loudness)
     finally:
         tl.close()

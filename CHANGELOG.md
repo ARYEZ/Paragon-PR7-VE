@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.114.0
+
+- Normalize Audio on the DELIVER page, as in Resolve's render settings: choose a standard (YouTube -14 LUFS,
+  EBU R128 -23, ATSC A/85 -24, Netflix -27, Podcast / Apple -16) and the render first measures the loudness of
+  exactly what it will write, then adds the gain that brings it to the target, keeping the true peak under the
+  standard's ceiling (when the ceiling stops it short, the queue row says so and where it ended). The gain is the
+  render's own: the project's MAIN fader isn't touched. Saved render presets remember the choice.
+
 ## 0.113.0
 
 - Color Slice, as in Resolve (COLOR page, the SLICE tab beside BLUR): seven colour ranges (RED, SKIN, YELLOW,

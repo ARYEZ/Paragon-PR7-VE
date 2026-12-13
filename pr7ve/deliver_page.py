@@ -212,6 +212,8 @@ class DeliverPage(QWidget):
                 ("Frame rate", combo("rate", [("", "timeline")])),
                 ("Encoder", combo("hardware", [("Hardware (NVENC) when there", "hw"), ("Software", "sw")])),
                 ("Audio", combo("audio", [(text, k) for k, text in AUDIO.items()])),
+                ("Normalize", combo("loudness", [("Off", "")] + [(f"{n} · {t:g} LUFS · {c:g} dBTP", k)
+                                                                for k, (n, t, c) in deliver.LOUDNESS.items()])),
                 ("Subtitles", combo("subtitles", [(text, k) for k, text in deliver.SUBTITLE_MODES.items()]))]
         for i, (label, w) in enumerate(rows):
             g.addWidget(_field(label), i, 0)
@@ -333,6 +335,10 @@ class DeliverPage(QWidget):
         c["hardware"].setCurrentIndex(0 if s.hardware else 1)
         c["audio"].setCurrentIndex(c["audio"].findData(s.audio))
         c["subtitles"].setCurrentIndex(max(0, c["subtitles"].findData(s.subtitles)))
+        c["loudness"].setCurrentIndex(max(0, c["loudness"].findData(s.loudness or "")))
+        c["loudness"].setEnabled(s.audio != "none")
+        c["loudness"].setToolTip("Resolve's Normalize Audio: the render's range is measured first and the MAIN fader "
+                                 "moved to the standard's loudness (the true peak kept under its ceiling)")
         audio_only = s.video is None
         for key in ("size", "rate", "hardware"):
             c[key].setEnabled(not audio_only)
