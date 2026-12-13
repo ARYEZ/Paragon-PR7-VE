@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.140.0
+
+- Tilt-Shift Blur (EFFECTS), as Resolve's: a sharp band across the picture with the rest blurred, the miniature look. BLUR, POSITION (the band's centre), FOCUS BAND (its height), SOFTNESS (how gently the blur fades in) and ANGLE. Built from MLT's mask pair: FFmpeg's blur on a copy, cut away along the band, laid back over the picture.
+
 ## 0.139.0
 
 - Glow (EFFECTS), as Resolve's: a soft halo around the brightest parts of the picture. THRESHOLD sets how bright a part must be to glow, SPREAD how far the halo reaches, GAIN how strong it is. Parts below the threshold stay exactly as they were. Built from MLT's mask pair: a bright pass, FFmpeg's blur, laid back over the picture with Screen.

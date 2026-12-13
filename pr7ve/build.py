@@ -494,6 +494,9 @@ class Timeline:
                 if service == fx.FLICKER:
                     out.append(self.flicker_filter(clip, props, head))
                     continue
+                if service == fx.TILT:
+                    out.extend(self.tilt_filters(props, scale))
+                    continue
                 out.append(eng.filter(service, **props))
             # Transform's Flip keys: the picture turned over before cropping and the transform, as in Resolve (so
             # Crop Left still cuts the left of what's shown and Position moves the flipped picture)
@@ -607,6 +610,20 @@ class Timeline:
             out.extend(changes)
             out.append(eng.filter("mask_apply", transition="affine"))
         return out
+
+    def tilt_filters(self, e: dict, scale: float) -> list:
+        """Tilt-Shift Blur: the grade windows' mask pair (mask_start with the band's inverted map, FFmpeg's gblur,
+        mask_apply through the alpha), so the focus band stays sharp and the blur fades in over Softness."""
+        eng = self.engine
+        path = nodes.map_file(fx.tilt_window(e), eng.width, eng.height)
+        sigma = max(e["blur"] / 100 * fx.TILT_SIGMA * 100 * scale, 0.5)
+        # the blur runs as mask_start's own filter (on the copy) and the band's alpha comes after it: gblur blurs the
+        # alpha plane too, which turned a hard-edged band into a bell
+        shape = {k[len("filter."):]: v for k, v in nodes.SHAPE.items()}
+        return [eng.filter("mask_start", filter="avfilter.gblur", **{"filter.av.sigma": f"{sigma:g}",
+                                                                      "filter.av.steps": 2}),
+                eng.filter("shape", resource=path, **shape),
+                eng.filter("mask_apply", transition="affine")]
 
     def spatial_filters(self, g: dict) -> list:
         """A node's Blur palette RADIUS: FFmpeg's gblur (sigma scaled to the engine's height, so the viewer and a

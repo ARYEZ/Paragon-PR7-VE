@@ -52,6 +52,12 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                       "spread": ("Spread", 1.0, 100.0, 20.0, 1.0),
                       "gain": ("Gain", 0.0, 300.0, 100.0, 1.0)},
              "A soft halo around the brightest parts of the picture"),
+    "tilt_shift": ("Tilt-Shift Blur", {"blur": ("Blur", 0.0, 100.0, 40.0, 1.0),
+                                       "position": ("Position", 0.0, 100.0, 50.0, 1.0),
+                                       "size": ("Focus band", 0.0, 100.0, 30.0, 1.0),
+                                       "softness": ("Softness", 0.0, 100.0, 30.0, 1.0),
+                                       "angle": ("Angle", -90.0, 90.0, 0.0, 1.0)},
+                   "A sharp band with the rest blurred: a miniature look"),
 }
 ORDER = list(EFFECTS)
 
@@ -280,6 +286,17 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
     return out
 
 
+TILT = "pr7ve.tilt_shift"
+TILT_SIGMA = 0.3     # Blur 100 = a Gaussian sigma of 30 project pixels (Gaussian Blur's scale)
+
+
+def tilt_window(e: dict) -> dict:
+    """The focus band as a COLOR window (nodes.py): a long soft-edged rectangle across the frame, inverted so the blur
+    lands outside it. Position is the band's centre from the top, Focus band its height, both in frame heights."""
+    return {"shape": "linear", "x": 0.5, "y": e["position"] / 100, "w": 8.0, "h": max(e["size"] / 100, 0.005),
+            "angle": float(e["angle"]), "soft": e["softness"] / 100 * 0.5, "invert": True}
+
+
 GLOW_SIGMA = 0.5     # Spread 100 = a Gaussian sigma of 50 project pixels
 
 
@@ -388,6 +405,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                     conv.update({f"av.{plane}m": EMBOSS, f"av.{plane}rdiv": f"{e['strength'] / 100:.4f}",
                                  f"av.{plane}bias": 128})
                 out.append(("avfilter.convolution", conv))
+        elif k == "tilt_shift":
+            if e["blur"] > 0:
+                out.append((TILT, dict(e)))             # build.py draws the band's map at the engine's size
         elif k == "glow":
             out.extend(glow(e, scale))
         elif k == "chroma_key":

@@ -237,6 +237,15 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             q.restore()
         q.end()
         img = out
+    elif kind == "tilt_shift":
+        # shot B with its top and bottom thirds softened: the middle band stays crisp
+        soft = img.scaled(max(1, w // 10), max(1, h // 10), Qt.AspectRatioMode.IgnoreAspectRatio,
+                          Qt.TransformationMode.SmoothTransformation).scaled(
+            w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        q = QPainter(img)
+        q.drawImage(QRectF(0, 0, w, h * 0.33), soft, QRectF(0, 0, w, h * 0.33))
+        q.drawImage(QRectF(0, h * 0.67, w, h * 0.33), soft, QRectF(0, h * 0.67, w, h * 0.33))
+        q.end()
     elif kind == "glow":
         # a night shot: a lamp and its soft halo (rings of the family's peach fading into onyx)
         img.fill(QColor("#1A1214"))
