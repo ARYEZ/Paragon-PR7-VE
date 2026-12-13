@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- PowerGrades (0.123.0): `powergrades.py` (no Qt: <data>/powergrades.json, `Store` load / save (.part) / find / add
+  (a copy, id "pg" + 12 hex) / rename / delete, `is_power`); `gallery.apply_grade(p, grade, ids)` (`apply` uses it).
+  ColorPage strip key "powergrade", `album` ("gallery" | "powergrade"), `album_stills`, `_still(sid)` (album or project),
+  `copy_to_powergrade` (still menu "powergrade"); album renames / deletes skip Undo. tests/test_powergrade.py.
 - Generate LUT (0.122.0): `lutexport.py` (no Qt: SIZES, `table` = each `nodes.active` node's `grade.colour_only`
   through `grade.run`, clamped between nodes; `text` (TITLE, LUT_3D_SIZE, DOMAIN), `write` (.part + os.replace;
   EditError when neutral) -> `left_out` (window / qualifier / blur per node)). Window Color > Generate LUT

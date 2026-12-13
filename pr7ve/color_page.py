@@ -12,6 +12,7 @@ preview only work on a stopped viewer, as the window's edits do.
 """
 from __future__ import annotations
 
+import copy
 import math
 import os
 
@@ -21,7 +22,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialG
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from . import build, gallery, grade, groups, lightbox, nodes, settings, splitscreen, theme, versions, widgets
+from . import build, gallery, grade, groups, lightbox, nodes, powergrades, settings, splitscreen, theme, versions, widgets
 from .player import to_image
 from .project import GRADE, EditError
 from .timeline_view import ORANGE, PEACH, font, timecode
@@ -813,12 +814,14 @@ class ColorPage(QWidget):
         sv.setSpacing(4)
         row = QHBoxLayout()
         self.strip_keys = {}
-        for name in ("clips", "gallery"):
+        for name in ("clips", "gallery", "powergrade"):
             b = QPushButton(name.upper())
             b.setObjectName("tab")
             b.setCheckable(True)
             b.setChecked(name == "clips")
             b.clicked.connect(lambda _c, n=name: self.show_strip(n))
+            if name == "powergrade":
+                b.setToolTip("Stills kept outside the project: their grades are there in every project")
             self.strip_keys[name] = b
             row.addWidget(b)
         row.addStretch(1)
@@ -857,6 +860,8 @@ class ColorPage(QWidget):
         self.strips.setFixedHeight(THUMB_H + 46)
         sv.addWidget(self.strips)
         self.still: str | None = None           # the chosen still (the wipe's reference)
+        self.album = "gallery"                  # the stills shown: "gallery" (the project's) or "powergrade"
+        self.powergrades = powergrades.Store()
         self._still_images: dict = {}           # still id -> QImage
         self.last_after: QImage | None = None   # the graded frame last shown (what Grab Still keeps)
         self.split_mode = "clips"               # Split Screen's mode (splitscreen.MODES); `split_on` = it's showing
@@ -1913,7 +1918,7 @@ class ColorPage(QWidget):
         ref = self.wipe_image(after.size())
         if ref is not None:                                  # Resolve's reference wipe: the still on the left
             self.win.viewer.split = 0.5
-            self.win.viewer.split_label = "STILL " + gallery.find(self.win.project, self.still)["label"].upper()
+            self.win.viewer.split_label = "STILL " + self._still(self.still)["label"].upper()
             return split_image(ref, after, 0.5)
         self.win.viewer.split_label = ""
         if not self.split_key.isChecked():
@@ -2002,14 +2007,25 @@ class ColorPage(QWidget):
         """CLIPS or GALLERY under the viewer (Resolve's Clips and Gallery buttons)."""
         for n, b in self.strip_keys.items():
             b.setChecked(n == name)
-        self.strips.setCurrentWidget(self.gallery if name == "gallery" else self.strip)
-        if name == "gallery":
+        self.strips.setCurrentWidget(self.strip if name == "clips" else self.gallery)
+        if name != "clips":
+            self.album = name
+            self.still = None
             self.fill_gallery()
+
+    def _still(self, sid: str) -> dict:
+        """A still by id: a PowerGrade's from the album's file, else the project's. EditError when it's gone."""
+        if powergrades.is_power(sid):
+            return self.powergrades.find(sid)
+        return gallery.find(self.win.project, sid)
+
+    def album_stills(self) -> list[dict]:
+        return self.powergrades.load() if self.album == "powergrade" else gallery.stills(self.win.project)
 
     def still_image(self, sid: str) -> QImage | None:
         if sid not in self._still_images:
             try:
-                s = gallery.find(self.win.project, sid)
+                s = self._still(sid)
             except EditError:
                 return None
             img = QImage.fromData(gallery.picture(s), "JPEG")
@@ -2017,11 +2033,12 @@ class ColorPage(QWidget):
         return self._still_images[sid]
 
     def fill_gallery(self):
-        stills = gallery.stills(self.win.project)
+        stills = self.album_stills()
         ids = {s["id"] for s in stills}
         if self.still not in ids:
             self.still = stills[-1]["id"] if stills else None
-        for sid in [k for k in self._still_images if k not in ids]:
+        for sid in [k for k in self._still_images if k not in ids and powergrades.is_power(k) ==
+                    (self.album == "powergrade")]:
             del self._still_images[sid]
         self.gallery.set_items([(s["id"], s["label"], self.still_image(s["id"])) for s in stills], self.still)
         self.wipe_key.setEnabled(self.still is not None)
@@ -2082,15 +2099,25 @@ class ColorPage(QWidget):
             self.win._say("warning", "Choose a video clip to apply the still's grade to.")
             return
         self.node = 0
-        self.win.edit(lambda p: gallery.apply(p, sid, ids), "Apply grade from still")
+        try:
+            grade_now = copy.deepcopy(self._still(sid)["grade"])
+        except EditError as e:
+            return self.win._say("warning", str(e))
+        self.win.edit(lambda p: gallery.apply_grade(p, grade_now, ids), "Apply grade from still")
 
     def rename_still(self, sid: str | None = None):
         sid = sid or self.still
         if sid is None:
             return
-        label = self.win._ask("still_label", gallery.find(self.win.project, sid)["label"])
+        label = self.win._ask("still_label", self._still(sid)["label"])
         if label is None:
             return
+        if powergrades.is_power(sid):                 # outside the project: no Undo step (as Power Bins)
+            try:
+                self.powergrades.rename(sid, label)
+            except EditError as e:
+                self.win._say("warning", str(e))
+            return self.fill_gallery()
         self.win.edit(lambda p: gallery.rename(p, sid, label), "Rename still")
         self.fill_gallery()
 
@@ -2098,6 +2125,11 @@ class ColorPage(QWidget):
         sid = sid or self.still
         if sid is None:
             return
+        if powergrades.is_power(sid):
+            self.powergrades.delete(sid)
+            self._still_images.pop(sid, None)
+            self.fill_gallery()
+            return self.refresh_view()
         self.win.edit(lambda p: gallery.delete(p, [sid]), "Delete still")
         self.fill_gallery()
         self.refresh_view()
@@ -2114,6 +2146,21 @@ class ColorPage(QWidget):
             self.rename_still(sid)
         elif what == "delete":
             self.delete_still(sid)
+        elif what == "powergrade":
+            self.copy_to_powergrade(sid)
+
+    def copy_to_powergrade(self, sid: str | None = None) -> str | None:
+        """Resolve's drag of a still into the PowerGrade album: a copy kept outside the project."""
+        sid = sid or self.still
+        if sid is None or powergrades.is_power(sid):
+            return None
+        try:
+            new = self.powergrades.add(gallery.find(self.win.project, sid))
+        except (EditError, OSError) as e:
+            self.win._say("warning", f"The still wasn't copied: {e}")
+            return None
+        self.win._say("info", "Copied to the PowerGrade album: its grade is there in every project.")
+        return new
 
     # ------------------------------------------------------------------ copy, paste, reset
     def copy_grade(self):

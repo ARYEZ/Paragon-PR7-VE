@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, storage, subclips, starttc, tcentry
+from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, powergrades, storage, subclips, starttc, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import RECENT_LUTS, REBUILD_MS, ColorPage
@@ -4773,6 +4773,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             menu = QMenu(self)
             acts = {menu.addAction("APPLY GRADE"): "apply", menu.addAction("SHOW REFERENCE WIPE"): "wipe",
                     menu.addAction("RENAME…"): "rename"}
+            if not powergrades.is_power(payload):
+                acts[menu.addAction("COPY TO POWERGRADE")] = "powergrade"
             menu.addSeparator()
             acts[menu.addAction("DELETE STILL")] = "delete"
             return acts.get(menu.exec(QCursor.pos()))

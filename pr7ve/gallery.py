@@ -94,7 +94,11 @@ def move(p, still_id: str, to: int) -> None:
 
 def apply(p, still_id: str, clip_ids) -> int:
     """Apply Grade: the still's whole grade on each clip (video clips only); returns how many changed."""
-    grade = find(p, still_id)["grade"]
+    return apply_grade(p, find(p, still_id)["grade"], clip_ids)
+
+
+def apply_grade(p, grade: dict, clip_ids) -> int:
+    """A still's grade (a project still's or a PowerGrade's) on each video clip; returns how many changed."""
     done = 0
     for cid in clip_ids:
         try:

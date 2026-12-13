@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.123.0
+
+- **PowerGrade album** on the COLOR page, as in Resolve: right-click a gallery still and choose COPY TO POWERGRADE,
+  and it's kept outside the project. The POWERGRADE key next to GALLERY shows the album in every project you open, so
+  a look you made once goes on clips anywhere: double-click to apply it (one Undo step), right-click to wipe, rename
+  or delete. Renaming or deleting in the album isn't part of a project's Undo, the same as Power Bins.
+
 ## 0.122.0
 
 - **Generate LUT** on the COLOR page (Color > Generate LUT > 17, 33 or 65 Point Cube), as in Resolve: the current
