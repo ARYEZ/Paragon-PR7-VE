@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.92.0
+
+- Timeline > Timeline View Options > Show Duplicate Frames, as in Resolve: where two video clips on the timeline use
+  the same frames of a file, both get a bar along the top of the picture over the repeated part, in a colour shared by
+  that file's repeats (the next file's repeats take the next colour). It follows every edit and is remembered. Clips
+  that are switched off, retimed, stills, titles or compound clips are left out.
+
 ## 0.91.0
 
 - Clip metadata, as Resolve's Metadata panel: right-click media in the pool > CLIP METADATA… to fill in Description,

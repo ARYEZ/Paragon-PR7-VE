@@ -1000,3 +1000,48 @@ def add_track_next_to(p: Project, track_id: str, above: bool = True):
     p.tracks.insert(i + 1 if later else i, t)
     _renumber(p)
     return t
+
+
+# ================================================================ Show Duplicate Frames (Resolve's View menu)
+def duplicate_frames(p: Project) -> dict:
+    """{clip id: [(first, last timeline frame, colour name), ...]}: the parts of video clips on the open timeline whose
+    source frames are also used by another video clip (the same file, overlapping In..Out). Each file with duplicates
+    gets its own colour (markers.COLORS in turn), so the two uses show as a pair. Switched-off, retimed, still, title
+    and nested clips are left out (their frames aren't a file's frames one to one)."""
+    from . import markers, speed
+    uses: dict = {}
+    for t in p.video_tracks():
+        for c in t.clips:
+            m = p.media.get(c.media)
+            if m is None or c.props.get("disabled") or speed.retimed(c):
+                continue
+            if m.kind == "subclip":
+                key, off = m.parent, m.sub_in
+            elif m.kind == "file" and not m.still:
+                key, off = m.id, 0
+            else:
+                continue
+            uses.setdefault(key, []).append((c, c.src_in + off, c.src_out + off))
+    colours, n, out = list(markers.COLORS), 0, {}
+    for key in sorted(uses, key=lambda k: min(c.start for c, _, _ in uses[k])):
+        found = False
+        lst = sorted(uses[key], key=lambda u: (u[0].start, u[0].id))
+        for i, (a, a0, a1) in enumerate(lst):
+            for b, b0, b1 in lst[i + 1:]:
+                lo, hi = max(a0, b0), min(a1, b1)
+                if lo > hi:
+                    continue
+                found = True
+                colour = colours[n % len(colours)]
+                for c, s0 in ((a, a0), (b, b0)):
+                    out.setdefault(c.id, []).append((c.start + lo - s0, c.start + hi - s0, colour))
+        n += found
+    for cid, spans in out.items():                     # a clip repeated by several others: one bar per stretch
+        merged = []
+        for first, last, colour in sorted(spans):
+            if merged and first <= merged[-1][1] + 1:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], last), colour)
+            else:
+                merged.append((first, last, colour))
+        out[cid] = merged
+    return out

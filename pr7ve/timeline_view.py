@@ -124,6 +124,8 @@ class TimelineView(QWidget):
         self.thumbs = lambda media_id: None             # media id -> QImage, or None (not yet)
         self.video_view = "filmstrip"            # Timeline View Options: "filmstrip" / "thumbnail" / "none" (names only)
         self.show_waves = True                   # Timeline View Options: audio waveforms
+        self.show_dups = False                   # View > Show Duplicate Frames
+        self.dups = {}                           # edits.duplicate_frames, kept in step by set_project
         self._hover = None                       # the clip under the pointer (its fade handles show)
         self.project: Project | None = None
         self.offline: set = set()                # media whose file is missing: "MEDIA OFFLINE" on their clips
@@ -155,7 +157,23 @@ class TimelineView(QWidget):
         self.offline = {m.id for m in project.files() if not os.path.exists(m.path)}
         ids = {c.id for t in project.tracks for c in t.clips}
         self.selected &= ids
+        self.refresh_dups()
+
+    def refresh_dups(self):
+        from . import edits
+        self.dups = edits.duplicate_frames(self.project) if self.show_dups and self.project else {}
         self.update()
+
+    def _dups(self, p, c, r):
+        """Resolve's duplicate frames: a bar in the pair's colour along the top of the picture, over the repeated part."""
+        for first, last, colour in self.dups.get(c.id, ()):
+            x0, x1 = max(r.left(), self.x_of(first)), min(r.right(), self.x_of(last + 1))
+            if x1 <= x0:
+                continue
+            bar = QRectF(x0, r.top() + NAME_H, x1 - x0, 4)
+            p.fillRect(bar, QColor(markers.COLORS[colour]))
+            p.setPen(QPen(QColor(0, 0, 0, 140), 1))
+            p.drawLine(QPointF(x0, bar.bottom()), QPointF(x1, bar.bottom()))
 
     def lanes(self) -> list[Track]:
         """Top to bottom: subtitle tracks, video tracks highest first, then audio tracks A1 first (Resolve's order)."""
@@ -1500,6 +1518,7 @@ class TimelineView(QWidget):
         p.drawText(QRectF(r.left() + 6, r.top(), r.width() - 8, NAME_H), Qt.AlignmentFlag.AlignVCenter, name)
         self._clip_markers(p, c, r)
         self._flags(p, c, r)
+        self._dups(p, c, r)
         if not ghost:
             self._fades(p, t, c, r)
             if t.kind == "audio":

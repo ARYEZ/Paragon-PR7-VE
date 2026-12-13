@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Duplicate frames (0.92.0): `edits.duplicate_frames(p)` -> {clip id: [(first, last, colour)]} (video tracks, file
+  / subclip media by the parent file's frames; switched off / retimed / stills skipped; merged per clip; a colour per
+  file in markers.COLORS order); `TimelineView.show_dups` / `dups` / `refresh_dups` (from `set_project`) / `_dups`
+  (a 4 px bar under the name bar); window action "tldups" -> `set_timeline_view(dups=)` (setting `timeline_dups`).
+  tests/test_duplicate_frames.py.
 - Clip metadata (0.91.0): `Media.meta` ({field: value}, empty fields not stored), `metadata.py` (no Qt: FIELDS, TEXT,
   `keywords`, `common` (None = mixed), `set_values(p, ids, values)` (None = leave alone; titles / captions refused;
   returns how many changed), `describe` = the pool's tooltip); smartbins FIELDS keywords (has / lacks a whole

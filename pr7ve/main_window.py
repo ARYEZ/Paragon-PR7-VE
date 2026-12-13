@@ -726,6 +726,8 @@ class MainWindow(QMainWindow):
                   "stacked", True)
         self._act(view, "Show Audio Waveforms", lambda: self.set_timeline_view(waves=self.acts["tlwaves"].isChecked()),
                   None, "tlwaves", True)
+        self._act(view, "Show Duplicate Frames", lambda: self.set_timeline_view(dups=self.acts["tldups"].isChecked()),
+                  None, "tldups", True)
         view.addSeparator()
         for kind, title in (("video", "Video Track Height"), ("audio", "Audio Track Height")):
             sizes = view.addMenu(title)
@@ -1575,7 +1577,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.snap_key.setChecked(on)
         self.acts["snap"].setChecked(on)
 
-    def set_timeline_view(self, video: str | None = None, waves: bool | None = None, **heights):
+    def set_timeline_view(self, video: str | None = None, waves: bool | None = None, dups: bool | None = None,
+                          **heights):
         """Timeline > Timeline View Options (Resolve's): how video clips show their picture (filmstrip, a thumbnail at
         each end, or names only), whether audio clips draw their waveforms (both timelines) and the EDIT timeline's
         video / audio track heights (`video=` takes a view; heights come as video_height / audio_height through the
@@ -1591,6 +1594,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             settings.set("timeline_video", video)
         if waves is not None:
             settings.set("timeline_waves", "1" if waves else "0")
+        if dups is not None:
+            settings.set("timeline_dups", "1" if dups else "0")
         sizes = {}
         for kind in ("video", "audio"):
             s = settings.get(f"track_height_{kind}", "medium")
@@ -1607,6 +1612,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         for key, _label in VIDEO_VIEWS:
             self.acts["tlview_" + key].setChecked(key == video)
         self.acts["tlwaves"].setChecked(waves)
+        dups = settings.get("timeline_dups", "0") == "1"
+        self.acts["tldups"].setChecked(dups)
+        if self.tl.show_dups != dups:
+            self.tl.show_dups = dups
+            self.tl.refresh_dups()
 
     def set_audio_scrub(self, on: bool):
         """Resolve's Audio Scrubbing (Shift+S): every seek (a click or drag on the ruler, the arrow keys) plays the
