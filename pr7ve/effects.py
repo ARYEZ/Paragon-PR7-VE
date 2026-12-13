@@ -21,7 +21,7 @@ from .timeline_view import FX_MIME, TITLE_MIME, TRANSITION_MIME, font
 TRANSITION_KINDS = list(transitions.KINDS) + list(transitions.AUDIO_KINDS)
 TABS = {"TRANSITIONS": TRANSITION_KINDS,
         "TITLES": ["text", "scroll", "lower_left", "lower_middle", "lower_right", "card"],
-        "GENERATORS": ["solid", "adjustment"],
+        "GENERATORS": ["solid", "gradient", "grey_scale", "ten_step", "adjustment"],
         "EFFECTS": ["fx." + k for k in fx.ORDER],
         "AUDIO FX": ["fx." + k for k in fx.AUDIO_ORDER]}           # Resolve's Audio FX (Fairlight FX)
 FX_KINDS = TABS["EFFECTS"] + TABS["AUDIO FX"]

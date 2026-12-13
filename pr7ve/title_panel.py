@@ -213,6 +213,20 @@ class TitlePanel(QWidget):
         cl = QVBoxLayout(self.card_row)
         cl.setContentsMargins(0, 0, 0, 0)
         cl.addLayout(row("Card", self.card))
+        # a Gradient generator: its second colour and its direction
+        self.card_end = Swatches()
+        self.card_end.chosen.connect(lambda c: self._set("card_end", c))
+        self.card_end.more.connect(lambda: self.pick.emit("card_end"))
+        self.gradient_row = QWidget()
+        gl = QVBoxLayout(self.gradient_row)
+        gl.setContentsMargins(0, 0, 0, 0)
+        gl.addLayout(row("End color", self.card_end))
+        angle = Knob("Angle", -180.0, 180.0, float(TITLE["angle"]), lambda x: f"{x:.0f}°")
+        angle.begin.connect(self.begin)
+        angle.change.connect(lambda val: self._knob("angle", val))
+        self.knobs["angle"] = angle
+        gl.addWidget(angle)
+        cl.addWidget(self.gradient_row)
         v.addWidget(self.card_row)
 
         self.shadow_switch = Switch()
@@ -245,15 +259,19 @@ class TitlePanel(QWidget):
             for key in ("title_in", "title_out"):
                 self.knobs[key].high = float(max(1, frames))
             for key, k in self.knobs.items():
-                k.set_value(float(values[key]))
+                k.set_value(float(values.get(key, TITLE[key])))
             for a, k in self.align_keys.items():
                 k.setChecked(values["align"] == a)
             self.scroll_switch.set_on(bool(values["scroll"]))
             self.bg_switch.set_on(float(values["bg"]) > 0)
             self.shadow_switch.set_on(float(values["shadow"]) > 0)
-            self.card_row.setVisible(bool(values["card"]))
+            pattern = values.get("pattern") or ""
+            self.card_row.setVisible(bool(values["card"]) and pattern in ("", "gradient"))
+            self.gradient_row.setVisible(pattern == "gradient")
             if values["card"]:
                 self.card.set_colour(str(values["card"]))
+            if pattern == "gradient":
+                self.card_end.set_colour(str(values.get("card_end") or "#DE0639"))
         finally:
             self._loading = False
 

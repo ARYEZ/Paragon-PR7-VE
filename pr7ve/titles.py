@@ -30,7 +30,7 @@ WEIGHTS = {"Light": QFont.Weight.Light, "Regular": QFont.Weight.Normal, "Medium"
            "SemiBold": QFont.Weight.DemiBold, "Bold": QFont.Weight.Bold, "Black": QFont.Weight.Black}
 STYLES = list(WEIGHTS) + [w + " Italic" for w in WEIGHTS]
 FAMILY_GRADIENT = ("#DE0639", "#CD6619")       # the family's accent (theme.family_gradient's stops)
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 
 
 def _app():
@@ -151,6 +151,35 @@ def _text(p: QPainter, lay: Layout, v: dict, dy: float = 0.0, colour: QColor | N
         y += ln.height * spacing
 
 
+STEPS = 10                # Resolve's 10 Step generator: ten bars, black to white
+
+
+def pattern(p: QPainter, v: dict, w: int, h: int):
+    """A GENERATORS pattern over the whole frame: grey_scale (a smooth ramp, black at the left), steps (STEPS flat
+    greys) or gradient (card -> card_end along `angle` degrees, 0 = left to right, 90 = bottom to top)."""
+    from PySide6.QtGui import QLinearGradient
+    kind = v.get("pattern")
+    if kind == "steps":
+        for i in range(STEPS):
+            g = round(255 * i / (STEPS - 1))
+            x0, x1 = round(w * i / STEPS), round(w * (i + 1) / STEPS)
+            p.fillRect(QRectF(x0, 0, x1 - x0, h), QColor(g, g, g))
+        return
+    if kind == "grey_scale":
+        a, b, angle = QColor(0, 0, 0), QColor(255, 255, 255), 0.0
+    else:
+        a, b, angle = QColor(str(v["card"] or "#000000")), QColor(str(v.get("card_end") or "#FFFFFF")), \
+            float(v.get("angle") or 0.0)
+    import math
+    dx, dy = math.cos(math.radians(angle)), -math.sin(math.radians(angle))
+    half = (abs(dx) * w + abs(dy) * h) / 2                  # the frame's corners land on the gradient's ends
+    cx, cy = w / 2, h / 2
+    grad = QLinearGradient(cx - dx * half, cy - dy * half, cx + dx * half, cy + dy * half)
+    grad.setColorAt(0, a)
+    grad.setColorAt(1, b)
+    p.fillRect(QRectF(0, 0, w, h), grad)
+
+
 def render(v: dict, width: int, height: int, project_w: int, project_h: int) -> QImage:
     """The title as a transparent picture: frame-sized, or for a scroll the frame's width and the text's height."""
     lay = layout(v, width, height, project_w, project_h)
@@ -166,7 +195,9 @@ def render(v: dict, width: int, height: int, project_w: int, project_h: int) -> 
     p = QPainter(img)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-    if v["card"] and not v["scroll"]:
+    if v.get("pattern") and not v["scroll"]:
+        pattern(p, v, w, h)
+    elif v["card"] and not v["scroll"]:
         p.fillRect(QRectF(0, 0, w, h), QColor(str(v["card"])))
     k = lay.scale
     if float(v["bg"]) > 0:

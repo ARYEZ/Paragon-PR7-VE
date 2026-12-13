@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.115.0
+
+- **More generators** (Resolve's): GENERATORS in the Effects library now has **Gradient**, **Grey Scale** and
+  **10 Step** next to Solid Color. Grey Scale is a smooth ramp from black at the left to white at the right; 10 Step is
+  ten flat greys from 0 to 100 %; Gradient goes from its card colour to an END COLOR along an ANGLE (0° left to right,
+  90° bottom to top), both in the TITLE tab. They work like any generator: drag them onto a track, trim, fade, grade.
+
 ## 0.114.0
 
 - Normalize Audio on the DELIVER page, as in Resolve's render settings: choose a standard (YouTube -14 LUFS,

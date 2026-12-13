@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Generators (0.115.0): TITLE keys `pattern` ("" | "grey_scale" | "steps" | "gradient"), `card_end`, `angle`;
+  TITLE_KINDS grey_scale / ten_step / gradient; `titles.pattern` paints it before anything else (STEPS bars; the
+  gradient's ends land on the frame's corners for any angle); `titles.CACHE_VERSION` 3. TitlePanel `gradient_row`
+  (END COLOR swatches, ANGLE knob) shows only for "gradient"; the card row hides for the grey patterns.
+  tests/test_generators.py.
 - Normalize Audio (0.114.0): `deliver.LOUDNESS` (key -> name, target LUFS, true-peak ceiling), `Settings.loudness`
   (in PRESET_FIELDS), `loudness_gain(measured, key)` -> (dB, note; lowered to keep max true peak under the ceiling).
   `render`: `audio.measure(project, first=, last=)` over the job's range (None = stopped), then `Job.loudness_gain`
