@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, powergrades, storage, subclips, starttc, tcentry
+from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, powergrades, storage, subclips, starttc, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import RECENT_LUTS, REBUILD_MS, ColorPage
@@ -3466,6 +3466,27 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._say("info", f"{made[0].name} is in the media pool: {len(ids)} angles, synced by "
                               f"{multicam.SYNCS[a.get('sync', 'in')].lower()}.")
 
+    def auto_sync_audio(self, ids=None, keep_camera: bool = False):
+        """Resolve's Auto Sync Audio > Based on Waveform: a camera clip and a sound recording lined up by their sound
+        into a new synced clip in the media pool (the camera's own sound kept, hidden, with `keep_camera`)."""
+        p = self.project
+        ids = [i for i in (ids if ids is not None else [m.id for m in self.pool.selected()]) if i in p.media]
+        try:
+            audiosync.pair(p, ids)
+        except EditError as e:
+            return self._say("info", str(e))
+        self.player.stop()
+        try:
+            envs = {i: self.analyser.peaks.get(i) or build.envelope(self.engine, p.media[i].path) for i in ids}
+        except OSError as e:
+            return self._say("warning", f"PR7-VE couldn't read the sound to sync by: {e}")
+        made = []
+        if self.edit(lambda q: made.append(audiosync.make(q, ids, envs, keep_camera)), "Auto sync audio"):
+            at = p.compounds[made[0].id]["synced"][2]
+            when = "started with the camera" if at == 0 else (
+                f"started {abs(at)} frames {'after' if at > 0 else 'before'} the camera")
+            self._say("info", f"{made[0].name} is in the media pool: the recording {when}.")
+
     def show_multicam(self, on: bool):
         self.mc_key.setChecked(on)
         self.angle_grid.setVisible(on)
@@ -4969,6 +4990,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             mc = menu.addAction("CREATE NEW MULTICAM CLIP USING SELECTED CLIPS…")
             mc.setEnabled(payload.get("multicam", False))
             acts[mc] = "multicam"
+            sync = menu.addMenu("AUTO SYNC AUDIO")
+            sync.setEnabled(payload.get("audiosync", False))
+            acts[sync.addAction("BASED ON WAVEFORM")] = "audiosync"
+            acts[sync.addAction("BASED ON WAVEFORM AND APPEND TRACKS")] = "audiosync_append"
             menu.addSeparator()
             for key, label, on in (("generate", "GENERATE PROXY MEDIA", payload["usable"]),
                                    ("link", "LINK PROXY MEDIA…", payload["one"]),

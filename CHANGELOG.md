@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.127.0
+
+- **Auto Sync Audio** (media pool, right-click on a camera clip and a sound recording), as in Resolve: PR7-VE lines
+  the two up by their sound (a clap, or any shared sound) and puts a new synced clip in the media pool, named after
+  the camera clip. It has the camera's picture and the recording's sound, linked, for the camera clip's length.
+  - **Based on Waveform** replaces the camera's own sound with the recording.
+  - **Based on Waveform and Append Tracks** keeps the camera's sound too, on a second, muted track inside the clip.
+  - It says how far apart the two started, and refuses (saying why) anything but one camera clip with sound and one
+    sound-only file. The synced clip is a compound clip: it opens, decomposes and renders like one. One Undo step.
+- **Fixed: Find in Media Pool chose only the first item.** Revealing several clips at once now keeps them all chosen.
+
 ## 0.126.0
 
 - **Playback > Timeline Proxy Resolution** (Full / Half / Quarter), as in Resolve: the viewer and the cinema viewer

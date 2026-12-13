@@ -221,6 +221,8 @@ class ProxyManager(QObject):
                 "busy": any(proxies.state(m, self.queue) in ("making", "waiting") for m in ms),
                 "power_bins": powerbins.Store().names() if any(m.kind == "file" for m in ms) else [],
                 "multicam": sum(1 for m in ms if m.kind == "file" and m.video) >= 2, "rename": len(ms) == 1,
+                "audiosync": len(ms) == 2 and all(m.kind == "file" for m in ms)
+                and sorted(bool(m.video) for m in ms) == [False, True],
                 "metadata": any(m.kind not in metadata.NO_META for m in ms),
                 "remove": all(m.kind != "timeline" for m in ms)}
         a = self.win._ask("pool_menu", info)
@@ -249,6 +251,8 @@ class ProxyManager(QObject):
             self.win.remove_unused()
         elif a == "multicam":
             self.win.new_multicam(ids)
+        elif a in ("audiosync", "audiosync_append"):
+            self.win.auto_sync_audio(ids, keep_camera=a == "audiosync_append")
         elif isinstance(a, tuple) and a[0] == "power":
             self.win.add_to_power_bin(a[1])
 

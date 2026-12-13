@@ -591,8 +591,8 @@ class MediaPool(QWidget):
         sel.clearSelection()
         for r in rows:
             sel.select(self.model.index(r), sel.SelectionFlag.Select)
-        if rows:
-            self.view.setCurrentIndex(self.model.index(rows[0]))
+        if rows:                                    # the view's setCurrentIndex would clear all but this one
+            sel.setCurrentIndex(self.model.index(rows[0]), sel.SelectionFlag.NoUpdate)
             self.view.scrollTo(self.model.index(rows[0]))
         return bool(rows)
 

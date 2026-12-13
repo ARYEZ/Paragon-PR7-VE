@@ -69,3 +69,16 @@ def test_a_title_has_no_pool_item(win, qapp):
     win.tl.selected = {t[0].id}
     win.find_in_pool()
     assert "no item in the media pool" in win.said[-1][1]
+
+
+def test_reveal_keeps_every_item_chosen(qapp, media):
+    from pr7ve.main_window import MainWindow
+    w = MainWindow(audio=False)
+    w.analyser.sync = True
+    try:
+        w.import_media([str(media["bands"]), str(media["red"])])
+        assert w.pool.reveal(["m1", "m2"])
+        assert sorted(m.id for m in w.pool.selected()) == ["m1", "m2"]
+    finally:
+        w.answers["unsaved"] = "discard"
+        w.close()

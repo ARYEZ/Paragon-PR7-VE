@@ -320,6 +320,14 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Auto Sync Audio (0.127.0): `audiosync.py` (no Qt, no MLT: `pair` (one file with picture + sound, one sound-only
+  file; EditError), `offset` (multicam.offsets_by_sound: recording start on the camera clip), `make(p, ids, envelopes,
+  keep_camera, name)` -> a compound.KIND media (camera's frames; inside v1 picture, a1 the recording trimmed to the
+  camera's span, linked "l1"; keep_camera adds a2 = the camera's sound, hidden; compounds[mid]["synced"] = [cam, rec,
+  offset])). Pool menu AUTO SYNC AUDIO (`audiosync` / `audiosync_append`, info "audiosync") -> window
+  `auto_sync_audio(ids, keep_camera)`. Read a producer's sound in frame order in tests (a seek back hands over the last
+  frame's). `MediaPool.reveal` sets the current row with NoUpdate (the view's setCurrentIndex cleared the rest).
+  tests/test_audio_sync.py.
 - Timeline Proxy Resolution (0.126.0): `PLAY_RES` / `PLAY_DIVISOR`, `MainWindow.play_res` (class default "full";
   setting `play_res`), `set_play_res` (actions `playres_<key>`, re-emits the viewer's / cinema's size), `_frame_size`
   (caps width at project width / divisor, shape kept) used by `_viewer_resized` and `_cinema_resized`. DELIVER builds
