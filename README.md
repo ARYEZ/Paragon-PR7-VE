@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **PRORES / DNXHR / MXF** renders (every ProRes and DNxHR profile).
 - **REMOVE CLIPS / REMOVE UNUSED CLIPS** in the media pool (the files stay on disk).
 - **DIRECTIONAL BLUR** and **CHROMATIC ABERRATION** effects.
 - **GENERATORS**: Solid Color, Gradient (two colours and an angle), Grey Scale and 10 Step, as in Resolve.

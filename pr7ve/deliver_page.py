@@ -342,7 +342,7 @@ class DeliverPage(QWidget):
         audio_only = s.video is None
         for key in ("size", "rate", "hardware"):
             c[key].setEnabled(not audio_only)
-        self.quality.setEnabled(not audio_only and s.video != "prores")
+        self.quality.setEnabled(not audio_only and s.video not in deliver.INTERMEDIATE)
         self.quality.set_value(51 - s.quality)
         (self.range_inout if s.range == "inout" else self.range_all).setChecked(True)
         (self.individual if s.individual else self.single).setChecked(True)

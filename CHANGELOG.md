@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.118.0
+
+- **More render codecs on DELIVER** (Resolve's intermediates): ProRes 422 Proxy, 422 LT, 422, 422 HQ and 4444, and
+  DNxHR LB, SQ, HQ, HQX and 444, in QuickTime and Matroska, plus a new **MXF OP1a** format for DNxHR with PCM sound
+  (what broadcasters and Avid ask for). Their quality comes from the profile, so the QUALITY knob is off for them.
+  Saved settings and presets that used "ProRes 422 HQ" open the same.
+
 ## 0.117.0
 
 - **Remove Clips** and **Remove Unused Clips** in the media pool (Resolve's). Delete with the pool focused, or

@@ -24,14 +24,32 @@ from . import build, mlt
 from .project import Project
 
 FORMATS = {"mp4": ("MP4", ".mp4", "mp4"), "mov": ("QuickTime (MOV)", ".mov", "mov"),
-           "mkv": ("Matroska (MKV)", ".mkv", "matroska"), "wav": ("WAVE (audio only)", ".wav", "wav")}
+           "mkv": ("Matroska (MKV)", ".mkv", "matroska"), "mxf": ("MXF OP1a", ".mxf", "mxf"),
+           "wav": ("WAVE (audio only)", ".wav", "wav")}
 VIDEO = {"h264": ("H.264", "libx264", "h264_nvenc"), "h265": ("H.265 (HEVC)", "libx265", "hevc_nvenc"),
-         "prores": ("ProRes 422 HQ", "prores_ks", None), "av1": ("AV1", "libsvtav1", "av1_nvenc")}
+         "av1": ("AV1", "libsvtav1", "av1_nvenc"),
+         "prores_proxy": ("ProRes 422 Proxy", "prores_ks", None), "prores_lt": ("ProRes 422 LT", "prores_ks", None),
+         "prores_422": ("ProRes 422", "prores_ks", None), "prores": ("ProRes 422 HQ", "prores_ks", None),
+         "prores_4444": ("ProRes 4444", "prores_ks", None),
+         "dnxhr_lb": ("DNxHR LB", "dnxhd", None), "dnxhr_sq": ("DNxHR SQ", "dnxhd", None),
+         "dnxhr_hq": ("DNxHR HQ", "dnxhd", None), "dnxhr_hqx": ("DNxHR HQX", "dnxhd", None),
+         "dnxhr_444": ("DNxHR 444", "dnxhd", None)}
+# Resolve's intermediate codecs: (FFmpeg profile, pixel format). They have no quality setting (the profile is it).
+# "prores" keeps its old meaning (422 HQ) so saved settings and presets still open the same.
+INTERMEDIATE = {"prores_proxy": (0, "yuv422p10le"), "prores_lt": (1, "yuv422p10le"), "prores_422": (2, "yuv422p10le"),
+                "prores": (3, "yuv422p10le"), "prores_4444": (4, "yuv444p10le"),
+                "dnxhr_lb": ("dnxhr_lb", "yuv422p"), "dnxhr_sq": ("dnxhr_sq", "yuv422p"),
+                "dnxhr_hq": ("dnxhr_hq", "yuv422p"), "dnxhr_hqx": ("dnxhr_hqx", "yuv422p10le"),
+                "dnxhr_444": ("dnxhr_444", "yuv444p10le")}
+PRORES = {k for k in INTERMEDIATE if k.startswith("prores")}
+DNXHR = {k for k in INTERMEDIATE if k.startswith("dnxhr")}
 AUDIO = {"aac": "AAC · 320 kb/s · stereo", "pcm": "PCM · 24-bit · stereo", "none": "No audio"}
 SIZES = [(0, 0), (3840, 2160), (2560, 1440), (1920, 1080), (1280, 720), (854, 480)]      # (0, 0) = the timeline's
 # which video / audio codecs each container takes (FFmpeg refuses the rest when it opens the file)
-TAKES = {"mp4": ({"h264", "h265", "av1"}, {"aac", "none"}), "mov": ({"h264", "h265", "prores"}, {"aac", "pcm", "none"}),
-         "mkv": ({"h264", "h265", "av1", "prores"}, {"aac", "pcm", "none"}), "wav": (set(), {"pcm"})}
+TAKES = {"mp4": ({"h264", "h265", "av1"}, {"aac", "none"}),
+         "mov": ({"h264", "h265"} | PRORES | DNXHR, {"aac", "pcm", "none"}),
+         "mkv": ({"h264", "h265", "av1"} | PRORES | DNXHR, {"aac", "pcm", "none"}),
+         "mxf": (set(DNXHR), {"pcm", "none"}), "wav": (set(), {"pcm"})}
 
 
 def size_text(w: int, h: int) -> str:
@@ -258,7 +276,11 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
         elif encoder and encoder.endswith("_nvenc"):
             p.update(rc="vbr", cq=s.quality, b=0, preset="p5", pix_fmt="yuv420p")
         elif encoder == "prores_ks":
-            p.update(profile=3, vendor="apl0", pix_fmt="yuv422p10le")         # 3 = 422 HQ
+            profile, pix = INTERMEDIATE.get(s.video, INTERMEDIATE["prores"])
+            p.update(profile=profile, vendor="apl0", pix_fmt=pix)              # 0 Proxy ... 3 422 HQ, 4 4444
+        elif encoder == "dnxhd":
+            profile, pix = INTERMEDIATE.get(s.video, INTERMEDIATE["dnxhr_hq"])
+            p.update(profile=profile, pix_fmt=pix)
     if s.audio == "none":
         p["an"] = 1
     elif s.audio == "aac":

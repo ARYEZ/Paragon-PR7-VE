@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Intermediate codecs (0.118.0): `deliver.INTERMEDIATE` (key -> FFmpeg profile, pix_fmt; "prores" stays 422 HQ for
+  old settings), `PRORES` / `DNXHR` sets; `consumer_props` reads the profile for prores_ks and dnxhd; FORMATS "mxf"
+  (TAKES: DNxHR + pcm / none). FFprobe reports ProRes 4444 as yuv444p12le. tests/test_deliver_codecs.py (ffprobe).
 - Remove Clips (0.117.0): `poolclean.py` (no Qt): `check` (REMOVABLE kinds; timelines refused; adds a file's
   subclips), `clips_using` (tracks, compounds, stack), `remove` (clips everywhere, lone links cleared, media and
   compounds[mid] popped), `unused` (`smartbins.used`; a file with a used subclip stays). Window `remove_media`
