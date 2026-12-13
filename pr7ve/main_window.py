@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, render_place, retime, scenecuts, storage, subclips, tcentry
+from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, storage, subclips, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -701,6 +701,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Export Timeline…", self.export_timeline, "Ctrl+Shift+O", "exporttimeline")
         self._act(m, "Relink Media…", self.relink_media, None, "relink")
         self._act(m, "Media Management…", self.media_management, None, "mediamanagement")
+        self._act(m, "Remove Unused Clips…", self.remove_unused, None, "removeunused")
         self._act(m, "Export Project Archive…", self.export_archive, None, "exportarchive")
         self._act(m, "Export Current Frame as Still…", self.export_frame, None, "exportframe")
         self._act(m, "Quick Export…", self.quick_export, None, "quickexport")
@@ -2493,6 +2494,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         return f"{what} · NUDGE , . · SHIFT ×5 · E EXTEND · U SIDE · ESC"
 
     def delete(self, ripple: bool):
+        if self.pool.view.hasFocus() and self.pool.selected():          # Delete in the media pool: Remove Clips
+            self.remove_media()
+            return
         if self.shown_tl() is self.tl and self.tl.tr_selected is not None:     # the chosen transition
             cid, self.tl.tr_selected = self.tl.tr_selected, None
             self.edit(lambda p: p.remove_transition(cid), "Delete transition")
@@ -3018,6 +3022,39 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     def duplicate_timeline(self):
         m = self._chosen_timeline()
         self.edit(lambda p: timelines.duplicate(p, m.id), "Duplicate timeline")
+
+    def remove_media(self, media_ids=None) -> bool:
+        """Resolve's Remove Clips: the chosen pool media leave the project (never the files on disk); clips that use
+        them leave the timelines too, after asking."""
+        if media_ids is None:
+            media_ids = [m.id for m in self.pool.selected() if hasattr(m, "id")]
+        media_ids = [i for i in media_ids if i in self.project.media]       # power bin / storage items aren't the project's
+        try:
+            ids = poolclean.check(self.project, media_ids)
+        except EditError as e:
+            self._say("warning", str(e))
+            return False
+        n = poolclean.clips_using(self.project, ids)
+        if n and not self._ask("remove_used", ([self.project.media[i].name for i in ids], n)):
+            return False
+        return self._remove(ids, "Remove clips")
+
+    def remove_unused(self) -> bool:
+        """Resolve's Remove Unused Clips: every pool clip no timeline uses."""
+        ids = poolclean.unused(self.project)
+        if not ids:
+            self._say("info", "Every clip in the media pool is used in a timeline.")
+            return False
+        if not self._ask("remove_unused", [self.project.media[i].name for i in ids]):
+            return False
+        return self._remove(ids, "Remove unused clips")
+
+    def _remove(self, ids, label: str) -> bool:
+        ids = poolclean.check(self.project, ids)
+        if self.source is not None and self.source.get("media") in ids:
+            self._drop_source()
+        done = self.edit(lambda p: poolclean.remove(p, ids), label)
+        return done is not False
 
     def rename_media(self, media_id: str):
         """The pool's Rename Clip: the name shown in the pool and on the timeline (the file isn't renamed)."""
@@ -4808,6 +4845,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             md = menu.addAction("CLIP METADATA…")
             md.setEnabled(payload.get("metadata", False))
             acts[md] = "metadata"
+            rm = menu.addAction("REMOVE SELECTED CLIPS")
+            rm.setEnabled(payload.get("remove", False))
+            acts[rm] = "remove"
+            acts[menu.addAction("REMOVE UNUSED CLIPS…")] = "remove_unused"
             mc = menu.addAction("CREATE NEW MULTICAM CLIP USING SELECTED CLIPS…")
             mc.setEnabled(payload.get("multicam", False))
             acts[mc] = "multicam"
@@ -4828,6 +4869,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 for name in payload["power_bins"]:
                     acts[sub.addAction(name.upper())] = ("power", name)
             return acts.get(menu.exec(payload["where"]))
+        if kind in ("remove_used", "remove_unused"):
+            names = payload[0] if kind == "remove_used" else payload
+            shown = "\n".join(names[:12]) + ("\n…" if len(names) > 12 else "")
+            text = (f"These clips are used {payload[1]} time{'s' if payload[1] != 1 else ''} in your timelines. "
+                    "Remove them from the project and the timelines? (The files stay on disk.)\n\n" + shown
+                    if kind == "remove_used" else
+                    f"Remove {len(names)} unused clip{'s' if len(names) != 1 else ''} from the media pool? "
+                    "(The files stay on disk.)\n\n" + shown)
+            box = QMessageBox(QMessageBox.Icon.Question, "PR7-VE", text,
+                              QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+            return box.exec() == QMessageBox.StandardButton.Yes
         if kind == "proxy_file":
             folder = str(proxies.beside(payload.path)) if proxies.beside(payload.path).is_dir() else \
                 str(Path(payload.path).parent)

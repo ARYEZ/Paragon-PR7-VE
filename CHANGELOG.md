@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.117.0
+
+- **Remove Clips** and **Remove Unused Clips** in the media pool (Resolve's). Delete with the pool focused, or
+  right-click > REMOVE SELECTED CLIPS, takes the chosen media out of the project; when timelines use them PR7-VE asks
+  first and removes those clips too (in every timeline and compound clip), so nothing is left pointing at a missing
+  media. A file's subclips go with it. REMOVE UNUSED CLIPS… (right-click or File menu) clears every clip no timeline
+  uses, keeping a file whose subclip is used. The files on disk are never touched, and Undo brings everything back.
+  Timelines are still removed with File > Delete Timeline.
+
 ## 0.116.0
 
 - **Directional Blur** and **Chromatic Aberration** in the Effects library (ResolveFX Blur / Stylize). Directional

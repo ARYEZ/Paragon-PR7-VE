@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Remove Clips (0.117.0): `poolclean.py` (no Qt): `check` (REMOVABLE kinds; timelines refused; adds a file's
+  subclips), `clips_using` (tracks, compounds, stack), `remove` (clips everywhere, lone links cleared, media and
+  compounds[mid] popped), `unused` (`smartbins.used`; a file with a used subclip stays). Window `remove_media`
+  (`_ask("remove_used", (names, n))` only when used), `remove_unused` (`_ask("remove_unused", names)`; File menu
+  "removeunused"), `_remove` drops the source viewer first; `delete` routes Delete to it while the pool list has focus;
+  pool menu "remove" / "remove_unused". tests/test_remove_clips.py.
 - More fx (0.116.0): "directional" = `avfilter.dblur` (radius = length x scale, angle % 360), "aberration" =
   `avfilter.rgbashift` (rh +n, bh -n, edge smear). **FFmpeg's edgedetect / sobel / prewitt give black or wrong planes
   through MLT 7.22**: don't offer Edge Detect that way. The aberration tile is drawn (a real RGB split shows cyan).
