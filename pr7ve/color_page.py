@@ -1025,7 +1025,7 @@ class ColorPage(QWidget):
         self.wheel_heading = heading("Primaries · wheels")
         row.addWidget(self.wheel_heading)
         self.wheel_tabs = {}
-        for name in ("primaries", "log", "mixer"):  # Resolve's Primaries Wheels / Log Wheels / RGB Mixer
+        for name in ("primaries", "log", "mixer", "blur"):   # Resolve's Primaries / Log Wheels, RGB Mixer, Blur
             b = QPushButton("RGB MIXER" if name == "mixer" else name.upper())
             b.setObjectName("tab")
             b.setCheckable(True)
@@ -1096,6 +1096,7 @@ class ColorPage(QWidget):
                 box.addLayout(ranges)
             self.wheel_pages.addWidget(page)
         self.wheel_pages.addWidget(self._mixer_page())
+        self.wheel_pages.addWidget(self._blur_page())
         v.addWidget(self.wheel_pages, 1)
         return f
 
@@ -1135,6 +1136,27 @@ class ColorPage(QWidget):
         box.addLayout(keys)
         return page
 
+    def _blur_page(self):
+        """Resolve's Blur palette: RADIUS 0.50 leaves the picture alone, higher blurs it, lower sharpens it. It
+        acts inside the node's window and qualifier, so a circle can soften a face or sharpen eyes."""
+        page = QWidget()
+        box = QVBoxLayout(page)
+        box.setContentsMargins(0, 10, 0, 0)
+        row = QHBoxLayout()
+        s = Scrub("blur_radius", "RADIUS", 0, 1, 0.001, lambda x: f"{x:.2f}")
+        s.setMinimumWidth(180)
+        s.begin.connect(self.win._knob_begin)
+        s.change.connect(self.set_value)
+        self.scrubs["blur_radius"] = s
+        row.addWidget(s)
+        row.addStretch(1)
+        box.addLayout(row)
+        note = QLabel("0.50 LEAVES THE PICTURE AS IT IS · HIGHER BLURS · LOWER SHARPENS · INSIDE THE NODE'S WINDOW")
+        note.setStyleSheet(f"color: {theme.TEXT_DIM}; font-size: 11px;")
+        box.addWidget(note)
+        box.addStretch(1)
+        return page
+
     def set_mix_option(self, key: str, on: bool):
         """MONOCHROME / PRESERVE LUMINANCE: one Undo step on the current node."""
         if self.current() is None:
@@ -1147,9 +1169,9 @@ class ColorPage(QWidget):
         """PRIMARIES (lift / gamma / gain / offset) or LOG (shadow / midtone / highlight with their ranges)."""
         for n, b in self.wheel_tabs.items():
             b.setChecked(n == name)
-        self.wheel_pages.setCurrentIndex({"primaries": 0, "log": 1, "mixer": 2}[name])
+        self.wheel_pages.setCurrentIndex({"primaries": 0, "log": 1, "mixer": 2, "blur": 3}[name])
         self.wheel_heading.setText({"primaries": "PRIMARIES · WHEELS", "log": "LOG · WHEELS",
-                                    "mixer": "RGB MIXER"}[name])
+                                    "mixer": "RGB MIXER", "blur": "BLUR"}[name])
 
     def _curves_panel(self):
         f = panel("curves")

@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Blur palette (0.104.0): grade key `blur_radius` (0.5 neutral) is in `grade.SPATIAL`: not in the LUT (`colour_only` for
+  `key` / `lut_file`, so a blur alone makes no LUT) but it makes the grade non-neutral. `grade.spatial` -> (sigma as a
+  fraction of the frame height, unsharp amount); build.py `spatial_filters` (avfilter.gblur / unsharp, scaled to the
+  engine's height) go before the node's lut3d inside its mask_start ... mask_apply; `nodes.preview` runs
+  `grade.apply_spatial` (numpy separable Gaussian) first. ColorPage BLUR tab (`_blur_page`). tests/test_blur_palette.py
+  (a striped PNG: the "bands" sample is one colour per frame, no edges).
 - Primaries bar (0.103.0): grade keys `color_boost`, `shadows`, `highlights` (-1..1) and `hue` (turns, -0.5..0.5;
   shown 50 + x * 100); `grade.adjustments` runs after saturation in `run`: boost = saturation gain 1 + b (1 - HSV
   sat) about luma, shadows / highlights = TONE_REACH offsets weighted by 1 - smoothstep(0, TONE_SPLIT) / smoothstep(

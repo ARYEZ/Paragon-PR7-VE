@@ -103,6 +103,8 @@ GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1
          "mix_br": 0.0, "mix_bg": 0.0, "mix_bb": 1.0, "mix_mono": 0.0, "mix_preserve": 0.0,
          # Resolve's primaries bar (grade.adjustments): Color Boost / Shadows / Highlights -1..1, Hue in turns
          "color_boost": 0.0, "shadows": 0.0, "highlights": 0.0, "hue": 0.0,
+         # Resolve's Blur palette RADIUS (grade.spatial): 0.5 = untouched, above blurs, below sharpens; not in the LUT
+         "blur_radius": 0.5,
          "lut": ""}
 
 

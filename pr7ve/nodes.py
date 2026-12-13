@@ -377,7 +377,7 @@ def preview(rgb8: np.ndarray, clip, tables: dict | None = None, upto: int | None
                 tbl = grade.table({**n["grade"], "lut": ""})
             if tables is not None:
                 tables[k] = tbl
-        done = grade.apply(out, tbl)
+        done = grade.apply(grade.apply_spatial(out, n["grade"]), tbl)
         m = node_matte(out, n)
         if m is None:
             out = done

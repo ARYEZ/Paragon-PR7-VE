@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.104.0
+
+- Blur palette (Resolve's COLOR page Blur): the wheels panel's BLUR tab has RADIUS. 0.50 leaves the picture as it is,
+  higher blurs it, lower sharpens it. It belongs to the node, so with a power window or a qualifier it acts only there:
+  a circle can soften a face, or sharpen eyes, while the rest stays crisp. It's carried by copy / paste, stills,
+  versions and groups like the rest of the grade.
+
 ## 0.103.0
 
 - Resolve's second primaries bar, under the primaries wheels: COLOR BOOST (saturates the muted colours, leaves the

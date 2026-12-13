@@ -533,7 +533,7 @@ def lut_folder() -> str:
 
 
 def key(g: dict) -> str:
-    g = normal(g)
+    g = colour_only(g)                    # a blur alone never makes a new LUT
     stamp = ""
     if g["lut"]:
         try:
@@ -544,9 +544,68 @@ def key(g: dict) -> str:
     return hashlib.sha1(json.dumps([g, stamp], sort_keys=True).encode()).hexdigest()[:20]
 
 
+SPATIAL = ("blur_radius",)        # grade keys that act on neighbouring pixels: filters of their own, not the LUT
+BLUR_MAX = 0.02                   # RADIUS 1.0: a Gaussian sigma of 2 % of the frame height
+SHARPEN_MAX = 2.0                 # RADIUS 0.0: unsharp mask amount 2
+SHARPEN_SIZE = 0.005              # the unsharp mask's matrix: 0.5 % of the frame height (odd, 3..23 pixels)
+
+
+def colour_only(g: dict) -> dict:
+    """The grade without its spatial keys: what the LUT is made from."""
+    return {**normal(g), **{k: DEFAULT[k] for k in SPATIAL}}
+
+
+def spatial(g: dict) -> tuple[float, float]:
+    """Resolve's Blur palette RADIUS -> (blur sigma as a fraction of the frame height, sharpen amount); one is 0."""
+    r = normal(g)["blur_radius"]
+    if r > 0.5:
+        return (r - 0.5) / 0.5 * BLUR_MAX, 0.0
+    return 0.0, (0.5 - r) / 0.5 * SHARPEN_MAX
+
+
+def gaussian(rgb: np.ndarray, sigma: float) -> np.ndarray:
+    """A separable Gaussian blur (sigma in pixels) of an (h, w, 3) float picture, edges repeated: the preview's
+    stand-in for FFmpeg's gblur."""
+    if sigma < 0.3:
+        return rgb
+    r = max(1, int(round(sigma * 3)))
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2).astype(np.float32)
+    k /= k.sum()
+    out = rgb.astype(np.float32)
+    for axis in (0, 1):
+        pad = [(0, 0)] * out.ndim
+        pad[axis] = (r, r)
+        p = np.pad(out, pad, mode="edge")
+        acc = np.zeros_like(out)
+        n = out.shape[axis]
+        for i, w in enumerate(k):
+            acc += w * np.take(p, np.arange(i, i + n), axis=axis)
+        out = acc
+    return out
+
+
+def apply_spatial(rgb8: np.ndarray, g: dict) -> np.ndarray:
+    """The Blur palette on an (h, w, 3) uint8 picture, as the render's filters do (gblur, or unsharp's mask)."""
+    sigma, amount = spatial(g)
+    h = rgb8.shape[0]
+    if sigma > 0:
+        return np.clip(gaussian(rgb8, sigma * h) + 0.5, 0, 255).astype(np.uint8)
+    if amount > 0:
+        size = sharpen_size(h)
+        soft = gaussian(rgb8, size / 6.0)                   # unsharp's box-ish mask, close enough for a preview
+        v = rgb8.astype(np.float32)
+        return np.clip(v + amount * (v - soft) + 0.5, 0, 255).astype(np.uint8)
+    return rgb8
+
+
+def sharpen_size(height: int) -> int:
+    return max(3, min(23, int(round(height * SHARPEN_SIZE)) | 1))
+
+
 def lut_file(g: dict) -> str | None:
-    """The .cube file for a grade (made once, kept by its content's hash), or None for a neutral grade. A LUT file
-    that can't be read raises CubeError."""
+    """The .cube file for a grade (made once, kept by its content's hash), or None for a grade that changes no
+    colour (its spatial keys are filters of their own). A LUT file that can't be read raises CubeError."""
+    g = colour_only(g)
     if neutral(g):
         return None
     folder = lut_folder()

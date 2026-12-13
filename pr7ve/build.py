@@ -528,11 +528,14 @@ class Timeline:
             except grade.CubeError as e:
                 self.problems.append(str(e))              # a LUT file gone or unreadable: that node plays ungraded
                 continue
-            if not lut:
+            changes = self.spatial_filters(n["grade"])         # the Blur palette, before the node's colour
+            if lut:
+                changes.append(eng.filter("avfilter.lut3d", **{"av.file": lut, "av.interp": "tetrahedral"}))
+            if not changes:
                 continue
             q = n.get("qualifier")
             if n["window"] is None and q is None:
-                out.append(eng.filter("avfilter.lut3d", **{"av.file": lut, "av.interp": "tetrahedral"}))
+                out.extend(changes)
                 continue
             sel = nodes.select0r_params(q) if q is not None else None
             if n["window"] is not None:
@@ -543,9 +546,23 @@ class Timeline:
             else:
                 out.append(eng.filter("mask_start", filter="frei0r.select0r",
                                       **{"filter." + k: v for k, v in sel.items()}))
-            out.append(eng.filter("avfilter.lut3d", **{"av.file": lut, "av.interp": "tetrahedral"}))
+            out.extend(changes)
             out.append(eng.filter("mask_apply", transition="affine"))
         return out
+
+    def spatial_filters(self, g: dict) -> list:
+        """A node's Blur palette RADIUS: FFmpeg's gblur (sigma scaled to the engine's height, so the viewer and a
+        render at another size match) or unsharp."""
+        eng = self.engine
+        sigma, amount = grade.spatial(g)
+        if sigma > 0:
+            return [eng.filter("avfilter.gblur", **{"av.sigma": f"{sigma * eng.height:g}", "av.steps": 2})]
+        if amount > 0:
+            size = grade.sharpen_size(eng.height)
+            return [eng.filter("avfilter.unsharp", **{"av.luma_msize_x": size, "av.luma_msize_y": size,
+                                                      "av.luma_amount": f"{amount:g}", "av.chroma_msize_x": size,
+                                                      "av.chroma_msize_y": size})]
+        return []
 
     def timeline_grade(self, tractor) -> None:
         """Resolve's Timeline node graph: the project's timeline grade on the tractor itself, so it sees every track
