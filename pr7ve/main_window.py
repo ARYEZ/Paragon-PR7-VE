@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, blanking, clipmarkers, deliver, flags, groups, metadata, shortcuts, multicam, render_place, scenecuts, storage, subclips, tcentry
+from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, render_place, scenecuts, storage, subclips, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import REBUILD_MS, ColorPage
@@ -661,6 +661,25 @@ class MainWindow(QMainWindow):
             self.show_page("COLOR")
         self.color.set_level(part)
 
+    def toggle_split_screen(self):
+        """Color > Split Screen (Ctrl+Alt+W): the COLOR viewer tiled (from another page it goes there first)."""
+        if self.page != "COLOR":
+            self.show_page("COLOR")
+            self.color.set_split_screen(self.color.split_mode)
+        else:
+            self.color.set_split_screen(None if self.color.split_on else self.color.split_mode)
+
+    def split_screen_mode(self, mode: str):
+        if self.page != "COLOR":
+            self.show_page("COLOR")
+        self.color.set_split_screen(mode)
+
+    def _sync_split_screen(self):
+        c = self.color
+        self.acts["splitscreen"].setChecked(c.split_on)
+        for mode in splitscreen.MODES:
+            self.acts["splitmode_" + mode].setChecked(mode == c.split_mode)
+
     def toggle_lightbox(self):
         """Color > Lightbox: open on the COLOR page (from another page it goes there first), else close."""
         if self.page != "COLOR":
@@ -964,6 +983,11 @@ class MainWindow(QMainWindow):
                   "applystill")
         self._act(m, "Show Reference Wipe", lambda: self.page == "COLOR" and self.color.toggle_wipe(), "Ctrl+W",
                   "wipe")
+        self._act(m, "Split Screen", self.toggle_split_screen, "Ctrl+Alt+W", "splitscreen", checkable=True)
+        sm = m.addMenu("Split Screen Mode")
+        for mode in splitscreen.MODES:
+            self._act(sm, splitscreen.MODE_NAMES[mode], lambda _=False, md=mode: self.split_screen_mode(md), None,
+                      "splitmode_" + mode, True)
         self._act(m, "Lightbox", self.toggle_lightbox, None, "lightbox",
                   checkable=True)
         self._act(m, "Timeline Grade", self.toggle_timeline_grade, None, "timelinegrade", checkable=True)

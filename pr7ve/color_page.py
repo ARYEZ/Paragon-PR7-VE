@@ -21,7 +21,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialG
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from . import build, gallery, grade, groups, lightbox, nodes, settings, theme, versions, widgets
+from . import build, gallery, grade, groups, lightbox, nodes, settings, splitscreen, theme, versions, widgets
 from .player import to_image
 from .project import GRADE, EditError
 from .timeline_view import ORANGE, PEACH, font, timecode
@@ -831,12 +831,18 @@ class ColorPage(QWidget):
         self.wipe_key.setCheckable(True)
         self.wipe_key.setToolTip("Show the chosen still on the left of the viewer (Ctrl+W)")
         self.wipe_key.toggled.connect(lambda _on: self.refresh_view())
+        self.splitscreen_key = QPushButton("SPLIT SCREEN")
+        self.splitscreen_key.setObjectName("tab")
+        self.splitscreen_key.setCheckable(True)
+        self.splitscreen_key.setToolTip("Tile the chosen clips, or this clip's versions, in the viewer (Ctrl+Alt+W)")
+        self.splitscreen_key.toggled.connect(lambda on: self.set_split_screen(self.split_mode if on else None))
         self.lightbox_key = QPushButton("LIGHTBOX")
         self.lightbox_key.setObjectName("tab")
         self.lightbox_key.setToolTip("Every clip's graded picture in one grid (Color > Lightbox)")
         self.lightbox_key.clicked.connect(lambda: self.toggle_lightbox(True))
         row.addWidget(self.grab_key)
         row.addWidget(self.wipe_key)
+        row.addWidget(self.splitscreen_key)
         row.addWidget(self.lightbox_key)
         sv.addLayout(row)
         self.strips = QStackedWidget()
@@ -853,6 +859,9 @@ class ColorPage(QWidget):
         self.still: str | None = None           # the chosen still (the wipe's reference)
         self._still_images: dict = {}           # still id -> QImage
         self.last_after: QImage | None = None   # the graded frame last shown (what Grab Still keeps)
+        self.split_mode = "clips"               # Split Screen's mode (splitscreen.MODES); `split_on` = it's showing
+        self.split_on = False
+        self.tiled: list[tuple[str, str]] = []  # what the last split screen showed: (id, label) per tile
         lay.addWidget(strip)
         bottom = QHBoxLayout()
         bottom.setSpacing(8)
@@ -1774,7 +1783,81 @@ class ColorPage(QWidget):
             self._before.close()
         self._before, self._before_for = None, None
 
+    # ---------------------------------------------------------------- Split Screen (Resolve: View > Split Screen)
+    def set_split_screen(self, mode: str | None):
+        """Split Screen on in a mode ("clips" | "versions"), or off (None)."""
+        if mode is not None:
+            self.split_mode = mode
+        self.split_on = mode is not None
+        self.splitscreen_key.blockSignals(True)
+        self.splitscreen_key.setChecked(self.split_on)
+        self.splitscreen_key.blockSignals(False)
+        self.win._sync_split_screen()
+        self.refresh_view()
+
+    def split_tiles(self) -> list[tuple[str, str, QImage]]:
+        """(id, label, picture) per tile at the viewer's size: the chosen clips graded as they play, or the current
+        clip's versions (its ungraded frame through each version's nodes)."""
+        p, w = self.win.project, self.win
+        size = w.player.size
+        if self.split_mode == "versions":
+            clip = self.current()
+            before = self.before_image() if clip is not None and self.level == "clip" else None
+            if before is None or before.isNull():
+                return []
+            out = []
+            shown = versions.current(clip)
+            for i, v in enumerate(versions.listing(clip)):
+                stand = type(clip)(clip.id, clip.media, clip.start, clip.src_in, clip.src_out,
+                                   props=dict(v.get("grade") or {}))
+                img = before if i == shown and getattr(w, "bypass_grades", False) else self.through_nodes(before, stand)
+                out.append((str(i), v["name"].upper(), img))
+            return out
+        here = self.clip_here()
+        ids = splitscreen.clip_ids(p, w._chosen_clips(), here.id if here is not None else None)
+        out = []
+        for n, cid in enumerate(ids, 1):
+            c = p.find(cid)[1]
+            pic, _ = w.timeline.producer.frame(splitscreen.frame_for(c, w.player.position), *size, sound=False)
+            out.append((cid, f"{n}  {p.media[c.media].name}", to_image(pic)))
+        return out
+
+    def split_screen_image(self, size: QSize) -> QImage | None:
+        tiles = self.split_tiles()
+        if not tiles:
+            self.tiled = []
+            return None
+        self.tiled = [(i, label) for i, label, _img in tiles]
+        here = self.clip_here()
+        lit = str(versions.current(here)) if self.split_mode == "versions" and here is not None else \
+            (here.id if here is not None else None)
+        out = QImage(size, QImage.Format.Format_RGB32)
+        out.fill(QColor("#000000"))
+        qp = QPainter(out)
+        qp.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        qp.setFont(font(max(8, size.height() // 40), True))
+        for (tid, label, img), (x, y, tw, th) in zip(tiles, splitscreen.cells(len(tiles), size.width(),
+                                                                            size.height())):
+            qp.drawImage(QRectF(x, y, tw, th), img)
+            band = max(14, th // 9)
+            qp.fillRect(QRectF(x, y + th - band, tw, band), QColor(0, 0, 0, 170))
+            qp.setPen(QColor(theme.ON_DARK))
+            qp.drawText(QRectF(x + 6, y + th - band, tw - 12, band),
+                        Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, label)
+            if tid == lit:
+                qp.setPen(QPen(QColor(theme.ACCENT), 2))
+                qp.setBrush(Qt.BrushStyle.NoBrush)
+                qp.drawRect(QRectF(x + 1, y + 1, tw - 2, th - 2))
+        qp.end()
+        return out
+
     def compose(self, after: QImage, before: QImage | None = None) -> QImage:
+        if self.split_on and not self.win.player.playing:
+            tiled = self.split_screen_image(after.size())
+            if tiled is not None:
+                self.win.viewer.split = None
+                self.win.viewer.split_label = ""
+                return tiled
         after = self.highlighted(after)
         ref = self.wipe_image(after.size())
         if ref is not None:                                  # Resolve's reference wipe: the still on the left

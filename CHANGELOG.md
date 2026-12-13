@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.109.0
+
+- Split Screen on the COLOR page (Color > Split Screen, Ctrl+Alt+W, or the SPLIT SCREEN key), as in Resolve: the
+  viewer shows several graded pictures side by side to compare them. Color > Split Screen Mode chooses what: Selected
+  Clips (the clips chosen on the timeline, else the current clip and the three after it) or Versions (the current
+  clip's local grade versions at the playhead's frame). Each tile is named; the current clip or version is outlined.
+
 ## 0.108.0
 
 - OpenTimelineIO: File > Export Timeline and Import Timeline also write and read .otio files (Resolve 18.5 and later,

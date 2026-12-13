@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **SPLIT SCREEN**: the COLOR page's viewer tiled with the chosen clips, or the current clip's grade versions, to compare them (Ctrl+Alt+W).
 - **OPENTIMELINEIO**: export and import .otio timelines, next to EDL and FCPXML.
 - **OUTPUT BLANKING**: 2.35 : 1 letterbox bars (or 1.33 ... 2.40) over the whole timeline.
 - **QUICK EXPORT**: H.264, H.265, ProRes or YouTube in two clicks, from any page.

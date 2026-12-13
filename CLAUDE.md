@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Split Screen (0.109.0): `splitscreen.py` (no Qt: `grid`, `cells` (aspect kept), `clip_ids` (two or more chosen video
+  clips, else the current + FOLLOWING on its track), `frame_for`). ColorPage `split_mode` / `split_on` / `tiled`,
+  `set_split_screen(mode | None)`, `split_tiles` (clips: `win.timeline` frames; versions: `before_image` through each
+  version's grade on a stand-in Clip), `split_screen_image`, used first in `compose` when not playing. Window Color >
+  Split Screen (Ctrl+Alt+W, "splitscreen") and Split Screen Mode (`splitmode_clips` / `splitmode_versions`),
+  `_sync_split_screen`. tests/test_split_screen.py.
 - OpenTimelineIO (0.108.0): `interchange.export_otio` / `parse_otio` (FORMATS ".otio"; `_rt`, `_range`, `_frames`
   rescales RationalTime; a dissolve = Transition.1 centred on the cut); `parse` / `export` dispatch by suffix; the
   window's file dialogs offer it. tests/test_otio.py (`test_the_official_library_agrees` runs only where the
