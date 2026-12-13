@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from . import audio, dynzoom, fx, grade, keys, mlt, nodes, retime, scaling, speed, transitions
+from . import audio, clipattrs, dynzoom, fx, grade, keys, mlt, nodes, retime, scaling, speed, transitions
 from .project import COMPOSITE_MODES, GROUP_GRADE, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
@@ -168,6 +168,8 @@ class Timeline:
         key = (media_id, kind) if path == m.path else (media_id, kind, "proxy", path)
         if stretch:
             key += ("stretch", round(stretch, 6))
+        if clipattrs.key(m):
+            key += ("attrs",) + clipattrs.key(m)
         if path != m.path:
             self.proxy_keys.add(key)
         if key not in self.sources:
@@ -178,6 +180,9 @@ class Timeline:
                 p["video_index"] = -1
             if stretch:
                 p["force_aspect_ratio"] = f"{stretch:.6f}"
+            if not m.still:
+                for k, v in clipattrs.producer_props(m).items():      # Clip Attributes: levels, orientation
+                    p[k] = v
             self.sources[key] = p
         return self.sources[key]
 
@@ -186,7 +191,8 @@ class Timeline:
         m = self.project.media.get(clip.media)
         if kind != "video" or m is None or scaling.active(clip, m, self.project) is None:
             return None
-        return scaling.stretch_factor(m.width, m.height, self.project.width or m.width, self.project.height or m.height)
+        mw, mh = clipattrs.oriented(m)
+        return scaling.stretch_factor(mw, mh, self.project.width or mw, self.project.height or mh)
 
     def compound_source(self, media_id: str, angle: int | None = None) -> mlt.Producer:
         """A compound clip's inside as a nested timeline (one per build: its inside changes with edits). Its picture
@@ -277,6 +283,8 @@ class Timeline:
         key = (media_id, kind, float(pct), pitch) + (() if path == m.path else ("proxy", path))
         if stretch:
             key += ("stretch", round(stretch, 6))
+        if clipattrs.key(m):
+            key += ("attrs",) + clipattrs.key(m)
         if path != m.path:
             self.proxy_keys.add(key)
         if key not in self.sources:
@@ -289,6 +297,9 @@ class Timeline:
                 p["warp_pitch"] = 1              # rubberband keeps the pitch (Pitch Correction)
             if stretch:
                 p["force_aspect_ratio"] = f"{stretch:.6f}"
+            if not m.still:
+                for k, v in clipattrs.producer_props(m).items():      # Clip Attributes: levels, orientation
+                    p[k] = v
             self.sources[key] = p
         return self.sources[key]
 
@@ -748,7 +759,7 @@ class Timeline:
         m = self.project.media.get(clip.media)
         sc = scaling.active(clip, m, self.project) if m is not None else None
         if sc in ("fill", "crop"):
-            _l, _t, bw, bh = scaling.box(sc, m.width, m.height, w, h, self.project.width or w,
+            _l, _t, bw, bh = scaling.box(sc, *clipattrs.oriented(m), w, h, self.project.width or w,
                                          self.project.height or h)
 
         def at(f) -> str:

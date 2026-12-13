@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.142.0
+
+- CLIP ATTRIBUTES in the media pool's right-click menu, as in Resolve: per video file, DATA LEVELS (Auto, Video 16-235, Full 0-255: a clip that looks washed out is often full range without saying so) and IMAGE ORIENTATION (turn 90, 180 or 270 degrees, for phone clips recorded without their rotation flag). Every clip of the file follows, subclips and retimed clips included, and Fill / Stretch scaling uses the turned shape. One Undo step.
+
 ## 0.141.0
 
 - DATA LEVELS on the DELIVER page, as in Resolve: Auto and Video keep video's usual 16-235 range, Full stores 0-255 and marks the file as full range, so players read it right. Saved with render presets. Greyed out for audio-only renders and image sequences, which are RGB.

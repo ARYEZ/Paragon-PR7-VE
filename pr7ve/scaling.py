@@ -25,10 +25,12 @@ def active(clip, media, project) -> str | None:
     if m == "fit" or media.kind not in ("file", "subclip") or not media.video or not media.width or not media.height:
         return None
     pw, ph = project.width or 1, project.height or 1
-    same_shape = abs(media.width * ph - media.height * pw) <= max(media.width, pw) // 200
+    from .clipattrs import oriented                      # a picture turned a quarter (Clip Attributes) swaps sides
+    mw, mh = oriented(media)
+    same_shape = abs(mw * ph - mh * pw) <= max(mw, pw) // 200
     if m in ("fill", "stretch") and same_shape:
         return None
-    if m == "crop" and same_shape and media.width == pw:
+    if m == "crop" and same_shape and mw == pw:
         return None
     return m
 

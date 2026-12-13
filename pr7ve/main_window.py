@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, blanking, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry
+from . import archive, blanking, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import RECENT_LUTS, REBUILD_MS, ColorPage
@@ -3300,6 +3300,29 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.pool.view.viewport().update()
         self._sync()
 
+    def clip_attributes(self, media_ids=None):
+        """Resolve's Clip Attributes for the pool's chosen video files: Data Levels and Image Orientation, i.e. how
+        the file's picture is read (clipattrs.py). One Undo step; every clip of those files follows."""
+        ids = media_ids or [m.id for m in self.pool.selected()]
+        ms = [self.project.media[i] for i in ids if i in self.project.media
+              and self.project.media[i].kind in clipattrs.KINDS and self.project.media[i].video
+              and not self.project.media[i].still]
+        if not ms:
+            self._say("info", "Choose video files in the media pool first.")
+            return
+        values = self._ask("clip_attributes", ([m.name for m in ms], clipattrs.common(ms)))
+        if not values:
+            return
+        ids = [m.id for m in ms]
+        test = Project.from_dict(self.project.to_dict())
+        try:
+            if not clipattrs.set_attrs(test, ids, **values):
+                return
+        except EditError as e:
+            self._say("info", str(e))
+            return
+        self.edit(lambda p: clipattrs.set_attrs(p, ids, **values), "Clip attributes")
+
     # ------------------------------------------------------------------ Keyboard Customization
     def custom_keys(self) -> dict:
         return shortcuts.load(settings.get("shortcuts", "{}"))
@@ -5116,6 +5139,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             md = menu.addAction("CLIP METADATA…")
             md.setEnabled(payload.get("metadata", False))
             acts[md] = "metadata"
+            ca = menu.addAction("CLIP ATTRIBUTES…")
+            ca.setEnabled(payload.get("attributes", False))
+            acts[ca] = "attributes"
             rm = menu.addAction("REMOVE SELECTED CLIPS")
             rm.setEnabled(payload.get("remove", False))
             acts[rm] = "remove"
@@ -5368,6 +5394,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return QMessageBox.question(self, "Keyboard Customization",
                                         f"{key} is used by “{other}”. Use it for this command instead?") \
                 == QMessageBox.StandardButton.Yes
+        if kind == "clip_attributes":
+            from .clipattrs_dialog import ClipAttributesDialog
+            from PySide6.QtWidgets import QDialog
+            names, shared = payload
+            d = ClipAttributesDialog(self, names, shared)
+            return d.values() if d.exec() == QDialog.DialogCode.Accepted else None
         if kind == "clip_metadata":
             from PySide6.QtWidgets import QDialog
             from .metadata_dialog import MetadataDialog

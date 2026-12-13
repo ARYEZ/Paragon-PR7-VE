@@ -224,6 +224,7 @@ class ProxyManager(QObject):
                 "audiosync": len(ms) == 2 and all(m.kind == "file" for m in ms)
                 and sorted(bool(m.video) for m in ms) == [False, True],
                 "metadata": any(m.kind not in metadata.NO_META for m in ms),
+                "attributes": any(m.kind in ("file", "subclip") and m.video and not m.still for m in ms),
                 "remove": all(m.kind != "timeline" for m in ms)}
         a = self.win._ask("pool_menu", info)
         if a == "generate":
@@ -245,6 +246,8 @@ class ProxyManager(QObject):
             self.win.rename_media(ids[0])
         elif a == "metadata":
             self.win.edit_metadata(ids)
+        elif a == "attributes":
+            self.win.clip_attributes(ids)
         elif a == "remove":
             self.win.remove_media(ids)
         elif a == "remove_unused":
