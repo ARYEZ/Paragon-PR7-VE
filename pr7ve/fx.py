@@ -226,6 +226,9 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
                                      "floor": ("Silence below dBFS", -80.0, -20.0, -50.0, 1.0),
                                      "smooth": ("Smoothing ms", 0.0, 2000.0, 300.0, 10.0)},
                 "Quiet words up and loud ones down towards one level"),
+    "vibrato": ("Vibrato", {"rate": ("Rate Hz", 0.5, 20.0, 5.0, 0.5),
+                            "depth": ("Depth %", 0.0, 100.0, 30.0, 1.0)},
+                "The pitch wavers up and down, as a singer's or a worn tape's"),
     "soft_clip": ("Soft Clipper", {"threshold": ("Threshold dB", -30.0, 0.0, -6.0, 0.5),
                                    "output": ("Output dB", -12.0, 12.0, 0.0, 0.5)},
                   "Rounds loud peaks off under the threshold, as tape and valves do; quiet sound passes"),
@@ -405,6 +408,9 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
         elif k == "tremolo":
             if e["depth"] > 0:
                 out.append(("sox", f"tremolo {e['speed']:g} {e['depth']:g}", {}))
+        elif k == "vibrato":                          # FFmpeg's vibrato: d is the pitch swing's depth, 0..1
+            if e["depth"] > 0:
+                out.append(("avfilter.vibrato", None, {"av.f": f"{e['rate']:g}", "av.d": f"{e['depth'] / 100:.4f}"}))
         elif k == "soft_clip":
             # asoftclip's tanh curve under the threshold (it passes low levels nearly as they are); the output gain
             # as MLT's volume, since asoftclip's own `output` also changes how hard it clips

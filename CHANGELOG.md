@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.219.0
+
+- **Vibrato** in the AUDIO FX tab, Fairlight's Modulation: the pitch wavers up and down at RATE, by DEPTH, like a
+  singer's vibrato or a worn tape. (Tremolo, which wavers the loudness instead, was already there.)
+
 ## 0.218.0
 
 - **Soft Clipper** in the AUDIO FX tab, as Fairlight's: rounds loud peaks off under THRESHOLD the way tape or a

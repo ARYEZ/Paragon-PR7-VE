@@ -197,6 +197,14 @@ def audio_picture(p: QPainter, r: QRectF, kind: str):
     elif kind == "leveler":                         # quiet then loud before (peach), one level after (orange)
         wave(lambda u: 0.25 if u < 0.5 else 0.95, "#F5A07A", width=0.7)
         wave(lambda u: 0.6, "#FF7A1A")
+    elif kind == "vibrato":                           # a steady tone whose waves bunch up and spread out
+        path = QPainterPath()
+        for i in range(steps + 1):
+            u = i / steps
+            a = 0.8 * math.sin(u * 70 + 4 * math.sin(u * math.pi * 3)) * h * 0.36
+            (path.moveTo if i == 0 else path.lineTo)(QPointF(r.left() + i, mid - a))
+        p.setPen(QPen(QColor("#FF7A1A"), 2.2))
+        p.drawPath(path)
     elif kind == "soft_clip":                         # the loud swell rounded towards the threshold, not cut flat
         wave(lambda u: 0.95 * abs(math.sin(u * math.pi * 3)) + 0.05, "#F5A07A")
         wave(lambda u: 0.55 * math.tanh(1.8 * abs(math.sin(u * math.pi * 3))) + 0.05, "#FF7A1A")
