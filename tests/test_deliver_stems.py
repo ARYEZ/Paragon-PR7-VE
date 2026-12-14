@@ -86,4 +86,5 @@ def test_the_page_queues_them(eng, tones, tmp_path, qapp):
         page._set(audio="none")
         assert not page.stems.isEnabled()
     finally:
+        w.deliver._set(stems=False)                     # the saved settings: later tests' windows mustn't add stems
         w.close()
