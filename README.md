@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+**Mirrors**: reflects one side of the picture onto the other across a line you can turn and move.
 **HSL Keyer**: keys out a hue / saturation / luminance range (or keeps only it).
 **Color Stabilizer**: evens out colour (and, if you like, brightness) drifting from frame to frame.
 **Video Collage**: each clip fills one cell of a grid, so clips on several tracks make a collage.

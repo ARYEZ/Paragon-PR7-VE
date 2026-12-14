@@ -671,6 +671,15 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             p.setBrush(col)
             p.drawEllipse(QPointF(r.left() + r.width() * (0.18 + 0.12 * i), r.center().y()), r.height() * 0.16,
                           r.height() * 0.16)
+    elif kind == "mirrors":                           # a disc reflected across a slanted line
+        p.setPen(Qt.PenStyle.NoPen)
+        rad = r.height() * 0.16
+        c = r.center()
+        p.setBrush(QColor("#F6EEEA"))
+        p.drawEllipse(QPointF(c.x() + r.width() * 0.18, c.y() - rad * 0.4), rad, rad)
+        p.drawEllipse(QPointF(c.x() - r.width() * 0.18, c.y() - rad * 0.4), rad, rad)
+        p.setPen(QPen(QColor("#1A1214"), 3))
+        p.drawLine(QPointF(c.x(), r.top() + 4), QPointF(c.x(), r.bottom() - 4))
     elif kind == "hsl_key":                           # a hue wheel's slice cut out of a pearl card
         p.setPen(Qt.PenStyle.NoPen)
         box = QRectF(r.center().x() - r.height() * 0.32, r.center().y() - r.height() * 0.32, r.height() * 0.64,

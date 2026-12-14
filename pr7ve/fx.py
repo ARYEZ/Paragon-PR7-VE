@@ -145,6 +145,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   for c, n in (("tl", "Top left"), ("tr", "Top right"), ("bl", "Bottom left"),
                                                ("br", "Bottom right")) for a in ("x", "y")},
                    "Moves each corner of the picture (percent of the frame) to fit it onto a screen or a sign"),
+    "mirrors": ("Mirrors", {"angle": ("Angle", -180.0, 180.0, 0.0, 1.0),
+                            "x": ("Position X", -50.0, 50.0, 0.0, 0.5),
+                            "y": ("Position Y", -50.0, 50.0, 0.0, 0.5)},
+                "Reflects one side of the picture onto the other across a line (Angle 0: the right side kept)"),
     "hsl_key": ("HSL Keyer", {"hue": ("Hue", 0.0, 360.0, 120.0, 1.0),
                               "width": ("Hue width", 5.0, 360.0, 60.0, 1.0),
                               "sat_low": ("Saturation low", 0.0, 100.0, 25.0, 1.0),
@@ -1337,6 +1341,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
         elif k == "collage":
             if collage(e):
                 out.append((COLLAGE, e))
+        elif k == "mirrors":
+            out.extend(mirrors(e))
         elif k == "hsl_key":
             out.extend(hsl_key(e))
         elif k == "ca_removal":
@@ -1780,6 +1786,27 @@ def hsl_key_expr(e: dict) -> str:
 def hsl_key(e: dict) -> list:
     """Resolve FX HSL Keyer: one geq in RGB mode, the colours kept and the alpha from `hsl_key_expr`."""
     return [("avfilter.geq", {"av.r": "r(X,Y)", "av.g": "g(X,Y)", "av.b": "b(X,Y)", "av.a": hsl_key_expr(e)})]
+
+
+def mirrors_point(e: dict, w: float, h: float, px: float, py: float) -> tuple[float, float]:
+    """Where Mirrors samples for the pixel (px, py) in a w x h frame (the rule `mirrors` writes as a geq): the line
+    runs through the frame's middle moved by Position (% of the frame, Y up) at right angles to the direction Angle
+    (degrees anticlockwise from pointing right); pixels behind the line take the reflection of those in front."""
+    a = math.radians(e["angle"])
+    nx, ny = math.cos(a), -math.sin(a)
+    cx, cy = w * (0.5 + e["x"] / 100), h * (0.5 - e["y"] / 100)
+    d = min(0.0, (px - cx) * nx + (py - cy) * ny)
+    return px - 2 * d * nx, py - 2 * d * ny
+
+
+def mirrors(e: dict) -> list:
+    """Resolve FX Mirrors: one geq in RGB mode; colours and alpha sampled at `mirrors_point`."""
+    a = math.radians(e["angle"])
+    nx, ny = math.cos(a), -math.sin(a)
+    cx, cy = f"W*{0.5 + e['x'] / 100:.5f}", f"H*{0.5 - e['y'] / 100:.5f}"
+    d = f"min(0,(X-{cx})*{nx:.6f}+(Y-{cy})*{ny:.6f})"
+    sx, sy = f"X-2*{d}*{nx:.6f}", f"Y-2*{d}*{ny:.6f}"
+    return [("avfilter.geq", {f"av.{c}": f"{c}({sx},{sy})" for c in "rgb"} | {"av.a": f"alpha({sx},{sy})"})]
 
 
 def ca_removal(e: dict) -> list:

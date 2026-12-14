@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.240.0
+
+Mirrors (Resolve FX): one side of the picture is reflected onto the other across a line. ANGLE turns the line (at 0 the right side is kept and mirrored onto the left; 90 keeps the top) and POSITION X / Y move it away from the middle. The older Mirror effect still flips the whole picture.
+
 ## 0.239.0
 
 HSL Keyer (Resolve FX): keys out the colours inside a hue, saturation and luminance range, so the tracks below show through there. HUE and HUE WIDTH pick the band of colours (it wraps round red), SATURATION LOW leaves greys alone, LUMINANCE LOW / HIGH leave out shades too dark or too bright, SOFTNESS fades the edges, and INVERT keeps only the chosen colours instead.
