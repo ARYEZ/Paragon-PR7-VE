@@ -146,6 +146,11 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                           "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
                           "y": ("Centre Y", -50.0, 50.0, 0.0, 1.0)},
                "Twists the picture around a point, most at the centre (Size = the circle's radius)"),
+    "kaleidoscope": ("Kaleidoscope", {"segments": ("Segments", 2.0, 16.0, 6.0, 1.0),
+                                      "angle": ("Angle", -180.0, 180.0, 0.0, 1.0),
+                                      "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
+                                      "y": ("Centre Y", -50.0, 50.0, 0.0, 1.0)},
+                     "Mirrored slices around a point, as in a kaleidoscope (Angle turns the mirrors)"),
     "dent": ("Dent", {"amount": ("Amount", -100.0, 100.0, 50.0, 1.0),
                       "size": ("Size", 5.0, 100.0, 40.0, 1.0),
                       "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
@@ -570,7 +575,7 @@ WAVE_MOVE = 0.08        # Waviness at 100: rows move up to this share of the fra
 RIPPLE_MOVE = 0.04      # Ripples at 100: pixels move up to this share of the frame's height
 
 
-WARPS = ("waviness", "ripples", "vortex", "dent", "zoom_blur", "radial_blur")
+WARPS = ("waviness", "ripples", "vortex", "dent", "zoom_blur", "radial_blur", "kaleidoscope")
 BLUR_SAMPLES = 12        # Zoom / Radial Blur average this many points along the ray / arc
 ZOOM_REACH = 0.4         # Zoom Blur at 100: samples reach this share closer to the centre
 
@@ -583,6 +588,8 @@ def warp_expr(e: dict) -> str | None:
         return _circle_warp(e)
     if e["kind"] in ("zoom_blur", "radial_blur"):
         return _spin_zoom(e)
+    if e["kind"] == "kaleidoscope":
+        return _kaleidoscope(e)
     a = float(e.get("amount", 0.0)) / 100
     if a <= 0:
         return None
@@ -704,6 +711,30 @@ def _circle_warp(e: dict) -> str | None:
         body = (f"st(3,if(ld(4)*gt(ld(2),0),pow(ld(2)/{big:.5f},{power - 1:.6f}),1));"
                 f"st(5,ld(0)*ld(3));st(6,ld(1)*ld(3));")         # r_src / r = (r / R)^(power - 1)
     return head + body + f"p(({cx:.5f}+ld(5)/({aspect}))*W,({cy:.5f}+ld(6))*H)"
+
+
+def kaleidoscope_angle(theta: float, segments: float, turn: float) -> float:
+    """Where Kaleidoscope reads a pixel at `theta` (radians about the centre) from: the angle folded into the first
+    wedge (2 pi / segments wide, starting at `turn`) and mirrored about the wedge's middle, so neighbouring wedges are
+    mirror images and the joins are seamless. The same sum `_kaleidoscope` gives geq (the tile and tests use this)."""
+    seg = 2 * math.pi / max(2, round(segments))
+    t = (theta - turn) % seg
+    return turn + (seg - t if t > seg / 2 else t)
+
+
+def _kaleidoscope(e: dict) -> str:
+    """ResolveFX Kaleidoscope: every pixel takes the colour at the same distance from (x, y) but at
+    `kaleidoscope_angle` (one wedge of the picture, mirrored round the circle); distances in frame heights so the
+    wedges are true angles whatever the frame's shape."""
+    aspect = "(W/SW)/(H/SH)"
+    seg = 2 * math.pi / max(2, round(float(e.get("segments", 6.0))))
+    turn = math.radians(float(e.get("angle", 0.0)))
+    cx, cy = 0.5 + float(e.get("x", 0.0)) / 100, 0.5 - float(e.get("y", 0.0)) / 100
+    return (f"st(0,(X/W-{cx:.5f})*{aspect});st(1,Y/H-{cy:.5f});st(2,hypot(ld(0),ld(1)));"
+            f"st(3,atan2(ld(1),ld(0))-{turn:.6f}+{64 * math.pi:.6f});"        # kept positive for floor()
+            f"st(3,ld(3)-{seg:.6f}*floor(ld(3)/{seg:.6f}));"
+            f"st(3,if(gt(ld(3),{seg / 2:.6f}),{seg:.6f}-ld(3),ld(3))+{turn:.6f});"
+            f"p(({cx:.5f}+ld(2)*cos(ld(3))/({aspect}))*W,({cy:.5f}+ld(2)*sin(ld(3)))*H)")
 
 
 def halation(e: dict, scale: float) -> list[tuple[str, dict]]:

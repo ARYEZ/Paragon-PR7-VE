@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.210.0
+
+- **Kaleidoscope** in the EFFECTS tab, as Resolve's: the picture in mirrored slices around a point. SEGMENTS sets how
+  many, ANGLE turns the mirrors and CENTRE X / Y move the point.
+- **Fixed: scrolling the Effects library could close PR7-VE.** The Waviness, Ripples, Vortex, Dent and Light Rays tiles
+  (since 0.185.0 to 0.190.0) failed while being drawn, and the half-drawn picture crashed the program. They draw
+  again, and a tile that fails to draw now shows plain instead of crashing; a test draws every tile in the library.
+
 ## 0.209.0
 
 - **Bounce Mix to Track** (Timeline menu), as Resolve's Fairlight command: the chosen audio tracks' mix (their clip

@@ -8,9 +8,11 @@ timeline; a transition tile shows its own movement partway through (or a cross f
 from __future__ import annotations
 
 import math
+import random
 
 from PySide6.QtCore import QAbstractListModel, QMimeData, QModelIndex, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import (QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient,
+                           QTransform)
 from PySide6.QtWidgets import (QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListView, QPushButton, QStyle, QStyledItemDelegate,
                                QVBoxLayout, QWidget)
 
@@ -229,7 +231,6 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
     rr = QRectF(0, 0, w, h)
     if kind == "corner_pin":
         # the shot pinned onto a tilted screen over dark: its corners pulled in unevenly
-        from PySide6.QtGui import QPolygonF, QTransform
         q.fillRect(rr, QColor("#241C20"))
         quad = QPolygonF([QPointF(w * 0.18, h * 0.12), QPointF(w * 0.86, h * 0.24), QPointF(w * 0.80, h * 0.82),
                           QPointF(w * 0.10, h * 0.90)])
@@ -333,7 +334,6 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         q.end()
     elif kind in ("zoom_blur", "radial_blur"):
         # shot B streaked towards (zoom) or around (spin) the middle: the mean of a few turned / scaled copies
-        import math
         src = img.copy()
         img = QImage(src.size(), src.format())
         n = 6
@@ -354,28 +354,39 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
                     acc[1] += c.green()
                     acc[2] += c.blue()
                 img.setPixel(x, y, QColor(acc[0] // n, acc[1] // n, acc[2] // n).rgb())
-    elif kind in ("waviness", "ripples", "vortex", "dent"):
-        # shot B bent as the effect bends it: rows shifted in a wave, rings, a twist or a bulge in the middle
-        import math
+    elif kind == "kaleidoscope":
+        # shot B in mirrored slices about the middle, as the effect reads it
+        from . import fx as _fx
         src = img.copy()
         img = QImage(src.size(), src.format())
         for y in range(h):
             for x in range(w):
                 u, v = x - w / 2, y - h / 2
-                r, big = math.hypot(u, v), h * 0.45
+                a = _fx.kaleidoscope_angle(math.atan2(v, u), 6, 0.0)
+                dist = math.hypot(u, v)              # not `r`: that's the tile's rectangle, drawn below
+                sx, sy = w / 2 + dist * math.cos(a), h / 2 + dist * math.sin(a)
+                img.setPixel(x, y, src.pixel(min(w - 1, max(0, int(sx))), min(h - 1, max(0, int(sy)))))
+    elif kind in ("waviness", "ripples", "vortex", "dent"):
+        # shot B bent as the effect bends it: rows shifted in a wave, rings, a twist or a bulge in the middle
+        src = img.copy()
+        img = QImage(src.size(), src.format())
+        for y in range(h):
+            for x in range(w):
+                u, v = x - w / 2, y - h / 2
+                dist, big = math.hypot(u, v), h * 0.45   # not `r`: the tile's rectangle
                 if kind == "waviness":
                     sx, sy = x + w * 0.06 * math.sin(2 * math.pi * y / (h * 0.3)), y
                 elif kind == "vortex":
-                    a = math.pi * max(0.0, 1 - r / big) ** 2
+                    a = math.pi * max(0.0, 1 - dist / big) ** 2
                     sx, sy = w / 2 + u * math.cos(a) - v * math.sin(a), h / 2 + u * math.sin(a) + v * math.cos(a)
                 elif kind == "dent":
-                    k = (r / big) ** 0.6 if 0 < r < big else 1.0
+                    k = (dist / big) ** 0.6 if 0 < dist < big else 1.0
                     sx, sy = w / 2 + u * k, h / 2 + v * k
                 else:
                     u, v = x - w / 2, y - h / 2
-                    r = math.hypot(u, v) + 1e-6
-                    d = h * 0.03 * math.sin(2 * math.pi * r / (h * 0.14))
-                    sx, sy = x + d * u / r, y + d * v / r
+                    dist = math.hypot(u, v) + 1e-6
+                    d = h * 0.03 * math.sin(2 * math.pi * dist / (h * 0.14))
+                    sx, sy = x + d * u / dist, y + d * v / dist
                 img.setPixel(x, y, src.pixel(min(w - 1, max(0, int(sx))), min(h - 1, max(0, int(sy)))))
     elif kind == "halation":
         # a lamp with film's red-orange fringe around it (family red to orange)
@@ -508,7 +519,6 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
     elif kind == "vignette":
-        from PySide6.QtGui import QRadialGradient
         g = QRadialGradient(r.center(), max(r.width(), r.height()) * 0.62)
         g.setColorAt(0.45, QColor(0, 0, 0, 0))
         g.setColorAt(1.0, QColor(0, 0, 0, 235))
@@ -518,14 +528,12 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             band = QRectF(r.left() + r.width() * i / 5, r.top(), r.width() / 5 + 1, r.height())
             p.fillRect(band, QColor(0, 0, 0, a) if i % 2 == 0 else QColor(255, 255, 255, 40 + a))
     elif kind == "grain":
-        import random
         rnd = random.Random(7)
         for _ in range(int(r.width() * r.height() / 18)):
             c = rnd.randint(0, 255)
             p.fillRect(QRectF(r.left() + rnd.random() * r.width(), r.top() + rnd.random() * r.height(), 2, 2),
                        QColor(c, c, c, 90))
     elif kind == "denoise":                           # speckles on the left, smooth on the right
-        import random
         rnd = random.Random(3)
         for _ in range(int(r.width() * r.height() / 36)):
             x = rnd.random() * r.width() / 2
@@ -558,7 +566,6 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
             y += 3
     elif kind == "gamut_limit":                       # a bright sweep with its top held flat under a dashed limit
-        from PySide6.QtGui import QLinearGradient
         g = QLinearGradient(r.left(), 0, r.right(), 0)
         g.setColorAt(0, QColor(42, 36, 40))
         g.setColorAt(1, QColor(255, 122, 26))
@@ -571,7 +578,6 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         for i in range(steps):
             shade = QColor(232, 100 - i * 10, 30 + i * 4, 200)
             p.fillRect(QRectF(r.left() + r.width() * i / steps, r.top(), r.width() / steps + 1, r.height() / 2), shade)
-        from PySide6.QtGui import QLinearGradient
         g = QLinearGradient(r.left(), 0, r.right(), 0)
         g.setColorAt(0, QColor(232, 100, 30, 200))
         g.setColorAt(1, QColor(232, 50, 50, 200))
@@ -591,6 +597,19 @@ def preview(kind: str, size=TILE) -> QImage:
     w, h = size
     img = QImage(w * 2, h * 2, QImage.Format.Format_ARGB32_Premultiplied)
     p = QPainter(img)
+    try:
+        _draw_preview(p, kind, w, h)
+    except Exception:                                # a tile's drawing went wrong: a plain tile, never a crash (an
+        import traceback                             # open painter on a dying image segfaulted PR7-VE before 0.210.0)
+        traceback.print_exc()
+        p.end()
+        img.fill(QColor(theme.PANEL))
+        return img
+    p.end()
+    return img
+
+
+def _draw_preview(p: QPainter, kind: str, w: int, h: int):
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     r = QRectF(0, 0, w * 2, h * 2)
     p.fillRect(r, theme.family_gradient(0, 0, r.right(), r.bottom(), brightness=theme.DIM))
@@ -612,8 +631,6 @@ def preview(kind: str, size=TILE) -> QImage:
         if kind == "scroll":
             v = dict(v, scroll=False)                # a still of the credits, centred
         p.drawImage(r, titles.render(v, w * 2, h * 2, 1920, 1080))
-    p.end()
-    return img
 
 
 class EffectsModel(QAbstractListModel):

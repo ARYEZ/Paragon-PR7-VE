@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Kaleidoscope (0.210.0): fx kind "kaleidoscope" (segments / angle / x / y) in `fx.WARPS`; `fx.kaleidoscope_angle`
+  (folded into the first wedge, mirrored about its middle) is the rule, `_kaleidoscope` the same sum as a geq
+  expression (atan2 kept positive for floor). Effects tiles: `preview` draws through `_draw_preview` and shows a
+  plain tile on any error (an open QPainter on a dropped image segfaults); never name a local `r` (the tile's rect) or
+  import inside `fx_picture` (a local import makes the name local to the whole function).
+  tests/test_fx_kaleidoscope.py, tests/test_effect_tiles.py (every tile draws).
 - Bounce Mix to Track (0.209.0): `bounce.py` (no Qt: `candidates` (audio tracks with playing clips), `job` (a copy
   with only the chosen tracks soloed, wav / pcm, In..Out when both set, as `deliver.stem_jobs`; refused with a compound
   open), `name_for` "<timeline> Bounce <n>", `place` (new audio track at the render's first frame, mutes = hidden)).
