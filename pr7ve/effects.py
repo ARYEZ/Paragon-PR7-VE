@@ -197,6 +197,9 @@ def audio_picture(p: QPainter, r: QRectF, kind: str):
     elif kind == "leveler":                         # quiet then loud before (peach), one level after (orange)
         wave(lambda u: 0.25 if u < 0.5 else 0.95, "#F5A07A", width=0.7)
         wave(lambda u: 0.6, "#FF7A1A")
+    elif kind == "soft_clip":                         # the loud swell rounded towards the threshold, not cut flat
+        wave(lambda u: 0.95 * abs(math.sin(u * math.pi * 3)) + 0.05, "#F5A07A")
+        wave(lambda u: 0.55 * math.tanh(1.8 * abs(math.sin(u * math.pi * 3))) + 0.05, "#FF7A1A")
     elif kind == "limiter":
         wave(lambda u: 0.95 * abs(math.sin(u * math.pi * 3)) + 0.05, "#F5A07A")
         wave(lambda u: min(0.55, 0.95 * abs(math.sin(u * math.pi * 3)) + 0.05), "#FF7A1A")

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.218.0
+
+- **Soft Clipper** in the AUDIO FX tab, as Fairlight's: rounds loud peaks off under THRESHOLD the way tape or a
+  valve amplifier does, instead of cutting them flat, so a loud mix gets warmer and safer without a hard edge. Sound
+  below the threshold passes nearly as it was; OUTPUT turns the result up or down. Works on clips and in Track FX.
+
 ## 0.217.0
 
 - **Deflicker** in the EFFECTS tab, as Resolve's: evens out brightness that jumps from frame to frame, from

@@ -226,6 +226,9 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
                                      "floor": ("Silence below dBFS", -80.0, -20.0, -50.0, 1.0),
                                      "smooth": ("Smoothing ms", 0.0, 2000.0, 300.0, 10.0)},
                 "Quiet words up and loud ones down towards one level"),
+    "soft_clip": ("Soft Clipper", {"threshold": ("Threshold dB", -30.0, 0.0, -6.0, 0.5),
+                                   "output": ("Output dB", -12.0, 12.0, 0.0, 0.5)},
+                  "Rounds loud peaks off under the threshold, as tape and valves do; quiet sound passes"),
     "limiter": ("Limiter", {"ceiling": ("Ceiling dB", -30.0, 0.0, -1.0, 0.5),
                             "gain": ("Input gain dB", 0.0, 24.0, 0.0, 0.5),
                             "release": ("Release ms", 1.0, 1000.0, 50.0, 1.0)},
@@ -402,6 +405,13 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
         elif k == "tremolo":
             if e["depth"] > 0:
                 out.append(("sox", f"tremolo {e['speed']:g} {e['depth']:g}", {}))
+        elif k == "soft_clip":
+            # asoftclip's tanh curve under the threshold (it passes low levels nearly as they are); the output gain
+            # as MLT's volume, since asoftclip's own `output` also changes how hard it clips
+            out.append(("avfilter.asoftclip", None, {"av.type": "tanh",
+                                                     "av.threshold": f"{10 ** (e['threshold'] / 20):.6g}"}))
+            if e["output"]:
+                out.append(("volume", None, {"level": f"{e['output']:g}"}))
         elif k == "gate":
             # agate: under the threshold the sound drops by 80 dB (ratio at FFmpeg's top), 1 ms to open
             out.append(("avfilter.agate", None, {"av.threshold": f"{10 ** (e['threshold'] / 20):.6g}",

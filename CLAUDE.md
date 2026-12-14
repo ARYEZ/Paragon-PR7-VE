@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Soft Clipper (0.218.0): audio fx kind "soft_clip" (threshold / output dB) -> `avfilter.asoftclip` type tanh,
+  threshold 10^(dB / 20) (low levels pass), then MLT `volume` level = output when not 0 (asoftclip's own `output` also
+  changes how hard it clips). tests/test_audio_soft_clip.py (peaks, the 3rd harmonic, a quiet tone).
 - Deflicker (0.217.0): fx kind "deflicker" (strength / smooth) -> (`fx.DEFLICKER`, params); `deflicker.py` (no Qt:
   `brightness` = mean Rec. 709 luma per frame read at SIZE through MLT, `cached` per path + size + mtime + fps,
   `clip_means` (retimed clips read their source frames), `gains` (running mean / own, clamped to GAIN, Strength of the
