@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.245.0
+
+Animated titles (Resolve's animated Text+ templates, the first part of a Fusion-lite): every title now has an ANIMATION section in the inspector with an In and an Out animation and their lengths. Fade, Slide left, Slide right, Rise, Drop, Grow and Shrink each name a direction of travel, and the Out animation carries on the way the In one arrived (Rise comes up from below and leaves upwards). Arrivals slow down as they land, exits speed up as they go. Three new templates in the Effects library use them: Lower third slide, Rising title and Pop title. Cutting a title with the blade keeps one arrival and one exit. The title picture is drawn once whatever the timing, so changing an animation is instant.
+
 ## 0.244.0
 
 The CUT page (Resolve's quick-edit page, Shift+3, first in the page bar): the media pool and the viewer on top, then a row of edit keys and two timelines. The upper timeline always shows the whole programme; the lower one is zoomed in and keeps the playhead in its middle, so you see the edit you are on in detail. SMART INSERT puts the source (or the pool's chosen clip) in at the edit point nearest the playhead, so you never cut a clip in half by accident; APPEND, RIPPLE OVERWRITE, CLOSE UP and PLACE ON TOP work as on the EDIT page. Both timelines share the EDIT page's selection, tracks and Undo. The media pool's import key now sits in the pool's own search row, so the five tabs above it always fit.

@@ -92,7 +92,10 @@ TITLE = {"kind": "text", "text": "Title", "font": "Inter", "style": "SemiBold", 
          "stroke": 0.0, "stroke_color": "#1A1214",
          # Resolve's Write On: the letters appear one after another over this many frames from the clip's start
          # (0 = all at once); the layout is the whole text's, so nothing moves as letters arrive
-         "write_on": 0}
+         "write_on": 0,
+         # Resolve's animated Text+ templates (titleanim.py): how the title arrives and leaves ("" = it just appears),
+         # each over its own number of frames
+         "anim_in": "", "anim_out": "", "anim_in_frames": 15, "anim_out_frames": 15}
 # the Effects library's TITLES: each kind's own values (positions as fractions of the frame: `title_preset` turns them
 # into the project's pixels)
 TITLE_KINDS = {
@@ -112,12 +115,20 @@ TITLE_KINDS = {
     "gradient": {"text": "", "pattern": "gradient", "card": "#1A1214", "card_end": "#DE0639"},
     "four_color": {"text": "", "pattern": "four_color", "card": "#1A1214", "card_end": "#DE0639",
                    "card_bl": "#CD6619", "card_br": "#F4B49A"},
+    # animated templates (titleanim.py), as Resolve's Text+ ones: a look and the way it moves
+    "slide_lower": {"text": "Name\nSecond line", "size": 58.0, "align": "left", "two_tone": True, "bg": 75.0,
+                    "rule": True, "tx": -0.43, "ty": -0.30, "anim_in": "slide_right", "anim_out": "slide_left"},
+    "rise_title": {"text": "Title", "size": 110.0, "shadow": 4.0, "anim_in": "rise", "anim_out": "rise",
+                   "anim_in_frames": 20, "anim_out_frames": 20},
+    "pop_title": {"text": "Title", "size": 120.0, "shadow": 4.0, "anim_in": "shrink", "anim_out": "grow",
+                  "anim_in_frames": 12, "anim_out_frames": 12},
     "adjustment": {"text": ""},     # Resolve's Adjustment Clip: its effects, grade, transform act on the tracks below
 }
 TITLE_NAMES = {"text": "Text", "scroll": "Scroll", "lower_left": "Lower third · left",
                "lower_middle": "Lower third · middle", "lower_right": "Lower third · right", "card": "Title card",
                "solid": "Solid color", "grey_scale": "Grey scale", "ten_step": "10 step", "gradient": "Gradient",
-               "four_color": "Four color gradient",
+               "four_color": "Four color gradient", "slide_lower": "Lower third · slide",
+               "rise_title": "Rising title", "pop_title": "Pop title",
                "adjustment": "Adjustment clip"}
 TITLE_MEDIA = "title"            # the built-in media every title clip uses (a picture with no file: any length)
 # a clip's speed (speed.py: the retime map is props["retime"]); pitch = keep the sound's pitch (Pitch Correction)
@@ -600,6 +611,8 @@ class Project:
             if self.is_title(c):                       # a title's fades stay on its outside edges, not at the cut
                 right.props.pop("title_in", None)
                 c.props.pop("title_out", None)
+                right.props.pop("anim_in", None)      # and its animations: it arrives once and leaves once
+                c.props.pop("anim_out", None)
             if c.link:
                 right.link = relink.setdefault(c.link, self.new_id("l"))
             t.clips.append(right)

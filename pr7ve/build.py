@@ -509,8 +509,18 @@ class Timeline:
 
     def title_filters(self, clip, v: dict, head: int, tail: int) -> list:
         """The title's fades (its opacity, keyframed: MLT draws straight lines between keys)."""
+        out = []
         f = self.fade_filter(clip.frames, head, int(v["title_in"]), int(v["title_out"]))
-        return [f] if f is not None else []
+        if f is not None:
+            out.append(f)
+        from . import titleanim
+        rect = titleanim.keys(v, clip.frames, head, self.engine.width, self.engine.height)
+        if rect is not None:               # the animated templates: the whole see-through picture moves ...
+            out.append(self._affine("color:#00000000", rect))
+        fade = titleanim.alpha(v, clip.frames, head)
+        if fade is not None:               # ... and fades (brightness alpha keys: the affine's opacity does nothing here)
+            out.append(self.engine.filter("brightness", level=1, alpha=fade))
+        return out
 
     def fade_filter(self, frames: int, head: int, fi: int, fo: int):
         """A fade in over `fi` frames and out over `fo` (opacity keys on `brightness`'s alpha, which multiplies the

@@ -67,7 +67,7 @@ def test_effects_library(win):
     win.effects.show_tab("GENERATORS")
     assert win.effects.shown() == ["solid", "gradient", "four_color", "grey_scale", "ten_step", "adjustment"]
     win.effects.search.setText("lower")                      # a search looks through every tab
-    assert win.effects.shown() == ["lower_left", "lower_middle", "lower_right"]
+    assert win.effects.shown() == ["lower_left", "lower_middle", "lower_right", "slide_lower"]
     win.effects.search.setText("")
     win.effects.show_tab("TITLES")
     card = win.effects.model.picture("card")                  # the tile is the title itself: its card colour

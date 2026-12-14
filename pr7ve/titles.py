@@ -312,8 +312,13 @@ def _save(img: QImage, path: Path):
     os.replace(part, path)
 
 
+TIMING = ("title_in", "title_out", "anim_in", "anim_out", "anim_in_frames", "anim_out_frames")
+
+
 def _name(v: dict, width: int, height: int, project_w: int, project_h: int) -> str:
-    key = json.dumps([CACHE_VERSION, v, width, height, project_w, project_h], sort_keys=True, default=str)
+    # fades and animations move the picture in build.py: they don't change it, so the same file serves every timing
+    look = {k: x for k, x in v.items() if k not in TIMING}
+    key = json.dumps([CACHE_VERSION, look, width, height, project_w, project_h], sort_keys=True, default=str)
     return f"title-{hashlib.sha1(key.encode()).hexdigest()[:20]}"
 
 

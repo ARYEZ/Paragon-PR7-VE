@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QPlainTextEdit, Q
                                QWidget)
 
 from . import theme, titles
+from . import titleanim
 from .inspector import Knob
 from .project import TITLE
 from .timeline_view import font
@@ -263,6 +264,18 @@ class TitlePanel(QWidget):
         knob("title_in", "Fade in", 0.0, 125.0, lambda x: f"{x:.0f} F")
         knob("title_out", "Fade out", 0.0, 125.0, lambda x: f"{x:.0f} F")
         knob("write_on", "Write on", 0.0, 250.0, lambda x: "OFF" if x < 0.5 else f"{x:.0f} F")   # Resolve's Write On
+
+        # Resolve's animated templates (titleanim.py): how it arrives and leaves
+        v.addLayout(section("Animation", None))
+        self.anim_boxes = {}
+        for side, label in (("in", "In"), ("out", "Out")):
+            box = QComboBox()
+            for k in titleanim.KINDS:
+                box.addItem(titleanim.NAMES[k], k)
+            box.currentIndexChanged.connect(lambda _=0, s=side, b=box: self._set(f"anim_{s}", b.currentData()))
+            self.anim_boxes[side] = box
+            v.addLayout(row(label, box))
+            knob(f"anim_{side}_frames", f"{label} length", 1.0, 125.0, lambda x: f"{x:.0f} F")
         v.addStretch(1)
 
     # ------------------------------------------------------------------ showing a clip
@@ -281,7 +294,11 @@ class TitlePanel(QWidget):
             self.colour.set_colour(str(values["color"]))
             self.knobs["tx"].low, self.knobs["tx"].high = -float(width), float(width)
             self.knobs["ty"].low, self.knobs["ty"].high = -float(height), float(height)
-            for key in ("title_in", "title_out", "write_on"):
+            for side, box in self.anim_boxes.items():
+                kind = str(values.get(f"anim_{side}") or "")
+                box.setCurrentIndex(max(0, box.findData(kind)))
+                self.knobs[f"anim_{side}_frames"].setVisible(bool(kind))
+            for key in ("title_in", "title_out", "write_on", "anim_in_frames", "anim_out_frames"):
                 self.knobs[key].high = float(max(1, frames))
             for key, k in self.knobs.items():
                 k.set_value(float(values.get(key, TITLE[key])))
