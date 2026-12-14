@@ -5443,6 +5443,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             values = self._ask("caption_style", (t.name, subtitles.style(t)))
             if values and values != subtitles.style(t):
                 self.edit(lambda p: subtitles.set_style(p, track_id, **values), "Caption Style")
+        elif what == "clear_automation":
+            from . import automation
+            if automation.active(t):
+                self.edit(lambda p: p.track(track_id).props.pop(automation.KEY, None), "Clear Fader Automation")
         elif what == "track_fx":
             effects = self._ask("track_fx", (t.name, fx.of(t)))
             if effects is not None and effects != fx.of(t):
@@ -6399,6 +6403,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 choices[duck] = "ducking"
                 n = len(t.props.get("fx") or ())
                 choices[menu.addAction(f"Track FX ({n})…" if n else "Track FX…")] = "track_fx"
+                from . import automation
+                if automation.active(t):
+                    choices[menu.addAction("Clear Fader Automation")] = "clear_automation"
                 from . import busses                  # Resolve's Bus Assign: MAIN or one submix bus
                 bm = menu.addMenu("Bus")
                 now_bus = busses.of(self.project, t)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.257.0
+
+- **Fader automation** on the AUDIO page, as Resolve's Fairlight Touch mode: the new AUTO key above the mixer switches between READ and TOUCH. In TOUCH, move a track's fader while the timeline plays and the moves are written as keyframes on that track; when you let go, the level goes back to what it was before, so only the stretch you touched changes. Stopped, a fader move on an automated track changes the key under the playhead. In READ the track plays its written levels and its fader moves on its own with the playhead; a drag on it is refused (with a note) so nothing is overwritten by accident. A whole touch is one Undo step, the keys are saved with the project, and the track's menu has Clear Fader Automation.
+
 ## 0.256.0
 
 - **Text on a circle** (Fusion's Text+ Circle layout): the TITLE tab's CIRCLE knob sets the letters round a circle of that radius, each letter standing upright on it, and CIRCLE ANGLE turns the line round it (90 = centred on the top, 0 = the right, -90 = the bottom). More lines go on smaller circles inside. Stroke, shadow, Write On, the letter animation and the In / Out animations all still work. The TITLES library has a ready-made Circle title.

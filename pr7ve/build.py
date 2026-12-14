@@ -21,7 +21,7 @@ import math
 import os
 from pathlib import Path
 
-from . import audio, clipattrs, dynzoom, fx, grade, gradekeys, hwdecode, keys, mlt, nodes, overlays, retime, scaling, speed, transitions
+from . import audio, automation, clipattrs, dynzoom, fx, grade, gradekeys, hwdecode, keys, mlt, nodes, overlays, retime, scaling, speed, transitions
 from .project import COMPOSITE_MODES, GROUP_GRADE, MATTE_MODES, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
@@ -1417,7 +1417,10 @@ class Timeline:
             if service == fx.LEVELER:
                 continue
             out.append(eng.filter(service, resource, **props))
-        if track.get("fader") != MIX["fader"]:
+        auto = automation.level(track)                 # Fairlight automation: the keys replace the static fader
+        if auto:
+            out.append(eng.filter("volume", level=auto))
+        elif track.get("fader") != MIX["fader"]:
             out.append(eng.filter("volume", level=f"{track.get('fader'):g}"))
         if track.get("pan") != MIX["pan"]:
             out.append(eng.filter("panner", channel=-1, start=f"{(track.get('pan') + 1) / 2:g}"))
