@@ -83,6 +83,11 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                       "high": ("White %", 50.0, 100.0, 100.0, 0.5),
                                       "saturation": ("Saturation %", 0.0, 100.0, 100.0, 1.0)},
                     "Keeps levels and colour inside limits (broadcast safe)"),
+    "watercolor": ("Watercolor", {"brush": ("Brush size", 0.0, 20.0, 5.0, 1.0),
+                                  "wash": ("Wash", 0.0, 20.0, 6.0, 0.5),
+                                  "pale": ("Paleness", 0.0, 100.0, 20.0, 1.0),
+                                  "paper": ("Paper", 0.0, 100.0, 25.0, 1.0)},
+                   "The shot painted in watercolour: soft washes of colour on grained paper"),
     "dead_pixel": ("Dead Pixel Fixer", {"threshold": ("Threshold", 1.0, 100.0, 15.0, 1.0)},
                    "Stuck or dead single pixels filled in from their neighbours; detail and edges are left alone"),
     "deband": ("Deband", {"strength": ("Strength", 0.0, 100.0, 30.0, 1.0)}, "Smooths steps in skies and gradients"),
@@ -649,6 +654,9 @@ def compressor_lut(e: dict) -> str:
 
 
 MEDIAN_MAX = 127             # FFmpeg median's largest radius
+WATER_PALE = 0.5             # Watercolor's Paleness 100: blacks lifted half way to white (colorlevels' output floor)
+WATER_PAPER = 0.4            # Watercolor's Paper 100: FFmpeg noise strength 40 (of 100)
+WATER_RANGE = 0.1            # Watercolor's wash: bilateral's range sigma (colours further apart than this stay apart)
 VOCAL_WARMTH_HZ, VOCAL_PRESENCE_HZ = 200, 4000   # Vocal Channel's two bells (one octave wide)
 VOCAL_THRESHOLD, VOCAL_RATIO = -30.0, 8.0        # Compression 100: 8 : 1 above -30 dBFS (attack 1 ms: slower attacks barely act through MLT)
 LEVELER = "pr7ve.leveler"      # Dialogue Leveler: volume keys from leveler.py (a clip's effect only, not a track's)
@@ -1263,6 +1271,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(light_rays(e))
         elif k == "lens_reflections":
             out.extend(lens_reflections(e, scale))
+        elif k == "watercolor":
+            out.extend(watercolor(e, scale))
         elif k == "dead_pixel":
             expr = dead_pixel_expr(e)
             out.append(("avfilter.geq", {"av.lum_expr": expr, "av.a": alpha_of(expr)}))
@@ -1577,4 +1587,24 @@ def matte_alpha(e: dict) -> str:
     for ox, oy in pts:
         tap = f"alpha(X+({ox:.5f})*H,Y+({oy:.5f})*H)"
         out = tap if out is None else f"{fn}({out},{tap})"
+    return out
+
+
+def watercolor(e: dict, scale: float) -> list:
+    """Resolve FX Watercolor as FFmpeg filters: median (the brush: detail inside shapes smoothed away, edges kept),
+    bilateral (the wash: colours flatten into soft areas, a hard edge between two colours stays), colorlevels (the
+    paleness: every channel's output starts above black, as pigment on white paper) and noise without its temporal
+    flag (the paper's grain: the same pattern on every frame, so it doesn't crawl). Each is left out at 0."""
+    out = []
+    radius = int(round(e["brush"] * scale))
+    if radius >= 1:
+        out.append(("avfilter.median", {"av.radius": min(radius, MEDIAN_MAX)}))
+    if e["wash"] > 0:
+        out.append(("avfilter.bilateral", {"av.sigmaS": f"{max(0.1, e['wash'] * scale):.3f}",
+                                           "av.sigmaR": f"{WATER_RANGE:.3f}", "av.planes": 7}))
+    if e["pale"] > 0:
+        floor = f"{e['pale'] / 100 * WATER_PALE:.4f}"
+        out.append(("avfilter.colorlevels", {"av.romin": floor, "av.gomin": floor, "av.bomin": floor}))
+    if e["paper"] > 0:
+        out.append(("avfilter.noise", {"av.alls": max(1, round(e["paper"] * WATER_PAPER)), "av.allf": "u"}))
     return out

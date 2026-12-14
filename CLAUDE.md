@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Watercolor (0.231.0): fx kind "watercolor" (brush / wash / pale / paper) -> `fx.watercolor`: `avfilter.median`
+  (radius brush x scale), `avfilter.bilateral` (sigmaS wash x scale, sigmaR WATER_RANGE), `avfilter.colorlevels`
+  (r / g / b omin = pale x WATER_PALE), `avfilter.noise` alls paper x WATER_PAPER with allf "u" only (no "t": one
+  pattern on every frame); each left out at 0. tests/test_fx_watercolor.py.
 - Four Color Gradient (0.230.0): TITLE_KINDS "four_color" (pattern "four_color"; corners card = top left, card_end =
   top right, card_bl / card_br below); `titles.four_color` = a numpy bilinear mix per pixel (corner pixels exact; not
   a scaled 2 x 2 picture, which pins the colours a quarter in), `pattern` draws it; CACHE_VERSION 6. TitlePanel

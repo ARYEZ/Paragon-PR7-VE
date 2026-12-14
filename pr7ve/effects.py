@@ -663,6 +663,24 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         p.fillRect(QRectF(r.center().x(), r.top(), r.width() / 2, r.height()), QColor(246, 238, 234, 50))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
+    elif kind == "watercolor":                        # soft washes running into each other on grained paper
+        p.fillRect(r, QColor("#F6EEEA"))
+        p.setPen(Qt.PenStyle.NoPen)
+        for cx, cy, rad, c in ((0.30, 0.45, 0.32, "#DE0639"), (0.58, 0.55, 0.30, "#CD6619"),
+                               (0.75, 0.35, 0.22, "#F4B49A")):
+            g = QRadialGradient(QPointF(r.left() + r.width() * cx, r.top() + r.height() * cy), r.height() * rad * 1.3)
+            col = QColor(c)
+            col.setAlpha(150)
+            g.setColorAt(0.0, col)
+            col.setAlpha(0)
+            g.setColorAt(1.0, col)
+            p.setBrush(g)
+            p.drawEllipse(QPointF(r.left() + r.width() * cx, r.top() + r.height() * cy), r.height() * rad * 1.3,
+                          r.height() * rad * 1.3)
+        rnd = random.Random(5)
+        for _ in range(int(r.width() * r.height() / 25)):
+            p.fillRect(QRectF(r.left() + rnd.random() * r.width(), r.top() + rnd.random() * r.height(), 1.5, 1.5),
+                       QColor(26, 18, 20, 18))
     elif kind == "dead_pixel":                        # stuck white and dead black pixels on the left, clean right
         rnd = random.Random(7)
         dot = max(2.0, r.height() / 40)

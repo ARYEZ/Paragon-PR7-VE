@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.231.0
+
+- **Watercolor** in the EFFECTS tab, as Resolve FX's: the shot painted in watercolour. BRUSH SIZE smooths away the
+  detail inside shapes while keeping their edges, WASH flattens the colours into soft areas, PALENESS lifts the darks
+  towards white paper, and PAPER adds a grain that stays still from frame to frame instead of crawling.
+
 ## 0.230.0
 
 - **Four Color Gradient** in the GENERATORS tab, as Resolve's: a full-frame picture blended between four colours,
