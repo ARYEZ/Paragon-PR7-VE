@@ -213,6 +213,7 @@ class TitlePanel(QWidget):
         cl = QVBoxLayout(self.card_row)
         cl.setContentsMargins(0, 0, 0, 0)
         cl.addLayout(row("Card", self.card))
+        self.card_label = cl.itemAt(0).layout().itemAt(0).widget()
         # a Gradient generator: its second colour and its direction
         self.card_end = Swatches()
         self.card_end.chosen.connect(lambda c: self._set("card_end", c))
@@ -221,12 +222,26 @@ class TitlePanel(QWidget):
         gl = QVBoxLayout(self.gradient_row)
         gl.setContentsMargins(0, 0, 0, 0)
         gl.addLayout(row("End color", self.card_end))
+        self.end_label = gl.itemAt(0).layout().itemAt(0).widget()
         angle = Knob("Angle", -180.0, 180.0, float(TITLE["angle"]), lambda x: f"{x:.0f}°")
         angle.begin.connect(self.begin)
         angle.change.connect(lambda val: self._knob("angle", val))
         self.knobs["angle"] = angle
         gl.addWidget(angle)
         cl.addWidget(self.gradient_row)
+        # a Four Color Gradient: the two bottom corners (the card row is top left, END COLOR top right)
+        self.card_bl = Swatches()
+        self.card_bl.chosen.connect(lambda c: self._set("card_bl", c))
+        self.card_bl.more.connect(lambda: self.pick.emit("card_bl"))
+        self.card_br = Swatches()
+        self.card_br.chosen.connect(lambda c: self._set("card_br", c))
+        self.card_br.more.connect(lambda: self.pick.emit("card_br"))
+        self.corners_row = QWidget()
+        kl = QVBoxLayout(self.corners_row)
+        kl.setContentsMargins(0, 0, 0, 0)
+        kl.addLayout(row("Bottom left", self.card_bl))
+        kl.addLayout(row("Bottom right", self.card_br))
+        cl.addWidget(self.corners_row)
         v.addWidget(self.card_row)
 
         self.stroke_switch = Switch()
@@ -278,12 +293,20 @@ class TitlePanel(QWidget):
             self.stroke_switch.set_on(float(values.get("stroke") or 0) > 0)
             self.stroke_colour.set_colour(str(values.get("stroke_color") or TITLE["stroke_color"]))
             pattern = values.get("pattern") or ""
-            self.card_row.setVisible(bool(values["card"]) and pattern in ("", "gradient"))
-            self.gradient_row.setVisible(pattern == "gradient")
+            self.card_row.setVisible(bool(values["card"]) and pattern in ("", "gradient", "four_color"))
+            self.gradient_row.setVisible(pattern in ("gradient", "four_color"))
+            self.knobs["angle"].setVisible(pattern == "gradient")
+            self.corners_row.setVisible(pattern == "four_color")
+            four = pattern == "four_color"           # the same two rows name the top corners there
+            self.card_label.setText("TOP LEFT" if four else "CARD")
+            self.end_label.setText("TOP RIGHT" if four else "END COLOR")
             if values["card"]:
                 self.card.set_colour(str(values["card"]))
-            if pattern == "gradient":
+            if pattern in ("gradient", "four_color"):
                 self.card_end.set_colour(str(values.get("card_end") or "#DE0639"))
+            if pattern == "four_color":
+                self.card_bl.set_colour(str(values.get("card_bl") or TITLE["card_bl"]))
+                self.card_br.set_colour(str(values.get("card_br") or TITLE["card_br"]))
         finally:
             self._loading = False
 

@@ -78,3 +78,56 @@ def test_pictures_differ_by_pattern(qapp):
     a = titles.image_file({**TITLE, "text": "", "pattern": "grey_scale"}, W, H, W, H)
     b = titles.image_file({**TITLE, "text": "", "pattern": "steps"}, W, H, W, H)
     assert a != b
+
+
+def test_four_color_gradient_has_its_colours_in_the_corners(eng, proj):
+    c = proj.add_title("four_color", proj.top, 0, 25)
+    c.props.update(card="#1A1214", card_end="#DE0639", card_bl="#CD6619", card_br="#F6EEEA")
+    f = frame(eng, proj)
+    corners = {(1, 1): (0x1A, 0x12, 0x14), (W - 2, 1): (0xDE, 0x06, 0x39),
+               (1, H - 2): (0xCD, 0x66, 0x19), (W - 2, H - 2): (0xF6, 0xEE, 0xEA)}
+    for (x, y), want in corners.items():
+        got = f.pixel(x, y)[:3]
+        assert all(abs(a - b) < 14 for a, b in zip(got, want)), ((x, y), got, want)
+    middle = f.pixel(W // 2, H // 2)[:3]                     # the four averaged
+    avg = [sum(w[i] for w in corners.values()) / 4 for i in range(3)]
+    assert all(abs(a - b) < 14 for a, b in zip(middle, avg)), (middle, avg)
+    top_mid = f.pixel(W // 2, 1)[:3]                         # half way along the top edge: the top two only
+    assert all(abs(a - (x + y) / 2) < 14 for a, x, y in zip(top_mid, (0x1A, 0x12, 0x14), (0xDE, 0x06, 0x39)))
+
+
+def test_four_color_picture_is_exact_and_keyed_by_its_corners(qapp):
+    from pr7ve.project import TITLE
+    v = {**TITLE, "text": "", "pattern": "four_color", "card": "#000000", "card_end": "#FF0000",
+         "card_bl": "#0000FF", "card_br": "#FFFFFF"}
+    img = titles.four_color(v, 9, 5)
+    assert QColor_rgb(img, 0, 0) == (0, 0, 0) and QColor_rgb(img, 8, 0) == (255, 0, 0)
+    assert QColor_rgb(img, 0, 4) == (0, 0, 255) and QColor_rgb(img, 8, 4) == (255, 255, 255)
+    assert QColor_rgb(img, 4, 2) == (128, 64, 128)            # (0+255+0+255)/4, (0+0+0+255)/4, (0+0+255+255)/4
+    a = titles.image_file(v, W, H, W, H)
+    b = titles.image_file({**v, "card_br": "#CD6619"}, W, H, W, H)
+    assert a != b
+
+
+def QColor_rgb(img, x, y):
+    from PySide6.QtGui import QColor
+    return QColor(img.pixel(x, y)).getRgb()[:3]
+
+
+def test_four_color_panel_shows_four_corners(qapp):
+    from pr7ve import title_panel
+    from pr7ve.project import TITLE
+    assert "four_color" in effects.TABS["GENERATORS"]
+    panel = title_panel.TitlePanel()
+    v = {**TITLE, **Project(W, H).title_preset("four_color")}
+    panel.set_clip(v, 125, W, H)
+    assert not panel.corners_row.isHidden() and not panel.gradient_row.isHidden()
+    assert panel.knobs["angle"].isHidden()                    # corners, no direction
+    assert panel.card_label.text() == "TOP LEFT" and panel.end_label.text() == "TOP RIGHT"
+    seen = []
+    panel.pick.connect(seen.append)
+    panel.card_br.more.emit()
+    assert seen == ["card_br"]
+    panel.set_clip({**TITLE, **Project(W, H).title_preset("gradient")}, 125, W, H)
+    assert panel.corners_row.isHidden() and not panel.knobs["angle"].isHidden()
+    assert panel.card_label.text() == "CARD" and panel.end_label.text() == "END COLOR"

@@ -86,7 +86,8 @@ TITLE = {"kind": "text", "text": "Title", "font": "Inter", "style": "SemiBold", 
          "sub_color": "#F4B49A", "sub_size": 0.55, "bg": 0.0, "bg_color": "#0C0A0C", "corner": 4.0, "rule": False,
          "shadow": 0.0, "softness": 8.0, "card": "", "scroll": False, "title_in": 0, "title_out": 0,
          # GENERATORS' patterns (titles.render): "" | "grey_scale" | "steps" | "gradient" (card -> card_end at angle)
-         "pattern": "", "card_end": "#DE0639", "angle": 0.0,
+         # | "four_color" (Resolve's Four Color Gradient: card top left, card_end top right, card_bl / card_br below)
+         "pattern": "", "card_end": "#DE0639", "angle": 0.0, "card_bl": "#CD6619", "card_br": "#F4B49A",
          # Resolve's Text: Stroke (an outline round every letter, its width in the project's pixels; 0 = none)
          "stroke": 0.0, "stroke_color": "#1A1214",
          # Resolve's Write On: the letters appear one after another over this many frames from the clip's start
@@ -109,11 +110,14 @@ TITLE_KINDS = {
     "grey_scale": {"text": "", "pattern": "grey_scale"},   # Resolve's Grey Scale: black to white, left to right
     "ten_step": {"text": "", "pattern": "steps"},           # Resolve's 10 Step: ten flat greys, 0 to 100 %
     "gradient": {"text": "", "pattern": "gradient", "card": "#1A1214", "card_end": "#DE0639"},
+    "four_color": {"text": "", "pattern": "four_color", "card": "#1A1214", "card_end": "#DE0639",
+                   "card_bl": "#CD6619", "card_br": "#F4B49A"},
     "adjustment": {"text": ""},     # Resolve's Adjustment Clip: its effects, grade, transform act on the tracks below
 }
 TITLE_NAMES = {"text": "Text", "scroll": "Scroll", "lower_left": "Lower third · left",
                "lower_middle": "Lower third · middle", "lower_right": "Lower third · right", "card": "Title card",
                "solid": "Solid color", "grey_scale": "Grey scale", "ten_step": "10 step", "gradient": "Gradient",
+               "four_color": "Four color gradient",
                "adjustment": "Adjustment clip"}
 TITLE_MEDIA = "title"            # the built-in media every title clip uses (a picture with no file: any length)
 # a clip's speed (speed.py: the retime map is props["retime"]); pitch = keep the sound's pitch (Pitch Correction)

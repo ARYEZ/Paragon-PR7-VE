@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Four Color Gradient (0.230.0): TITLE_KINDS "four_color" (pattern "four_color"; corners card = top left, card_end =
+  top right, card_bl / card_br below); `titles.four_color` = a numpy bilinear mix per pixel (corner pixels exact; not
+  a scaled 2 x 2 picture, which pins the colours a quarter in), `pattern` draws it; CACHE_VERSION 6. TitlePanel
+  `corners_row` (card_bl / card_br Swatches, pick keys), `card_label` / `end_label` renamed TOP LEFT / TOP RIGHT, the
+  Angle knob hidden. tests/test_generators.py.
 - Dead Pixel Fixer (0.229.0): fx kind "dead_pixel" (threshold % of full scale) -> one `avfilter.geq`
   (`fx.dead_pixel_expr`: outside the 8 neighbours' max / min by the threshold -> their mean, else p(X,Y); the same on
   every plane; `av.a` via alpha_of). tests/test_fx_dead_pixel.py (a gradient, an edge and a 1 px line kept).

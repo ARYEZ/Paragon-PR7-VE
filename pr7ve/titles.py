@@ -30,7 +30,7 @@ WEIGHTS = {"Light": QFont.Weight.Light, "Regular": QFont.Weight.Normal, "Medium"
            "SemiBold": QFont.Weight.DemiBold, "Bold": QFont.Weight.Bold, "Black": QFont.Weight.Black}
 STYLES = list(WEIGHTS) + [w + " Italic" for w in WEIGHTS]
 FAMILY_GRADIENT = ("#DE0639", "#CD6619")       # the family's accent (theme.family_gradient's stops)
-CACHE_VERSION = 5
+CACHE_VERSION = 6
 
 
 def _app():
@@ -174,6 +174,9 @@ def pattern(p: QPainter, v: dict, w: int, h: int):
     greys) or gradient (card -> card_end along `angle` degrees, 0 = left to right, 90 = bottom to top)."""
     from PySide6.QtGui import QLinearGradient
     kind = v.get("pattern")
+    if kind == "four_color":
+        p.drawImage(QRectF(0, 0, w, h), four_color(v, w, h))
+        return
     if kind == "steps":
         for i in range(STEPS):
             g = round(255 * i / (STEPS - 1))
@@ -193,6 +196,30 @@ def pattern(p: QPainter, v: dict, w: int, h: int):
     grad.setColorAt(0, a)
     grad.setColorAt(1, b)
     p.fillRect(QRectF(0, 0, w, h), grad)
+
+
+def four_corners(v: dict) -> list:
+    """A Four Color Gradient's corners as RGB: top left, top right, bottom left, bottom right."""
+    keys = ("card", "card_end", "card_bl", "card_br")
+    return [QColor(str(v.get(k) or TITLE[k] or "#000000")).getRgb()[:3] for k in keys]
+
+
+def four_color(v: dict, w: int, h: int) -> QImage:
+    """Resolve's Four Color Gradient: each pixel a bilinear mix of the four corner colours (the corner pixels are
+    the corner colours, the middle their average). Worked out per pixel with numpy, not by scaling a 2 x 2 picture up:
+    a smooth scale pins the colours to that picture's pixel centres, a quarter of the frame in from each edge."""
+    import numpy as np
+    tl, tr, bl, br = (np.array(c, dtype=np.float32) for c in four_corners(v))
+    u = (np.linspace(0.0, 1.0, w, dtype=np.float32) if w > 1 else np.zeros(1, np.float32))[None, :, None]
+    t = (np.linspace(0.0, 1.0, h, dtype=np.float32) if h > 1 else np.zeros(1, np.float32))[:, None, None]
+    top = tl + (tr - tl) * u
+    bottom = bl + (br - bl) * u
+    rgb = np.clip(np.rint(top + (bottom - top) * t), 0, 255).astype(np.uint8)
+    rgba = np.empty((h, w, 4), np.uint8)
+    rgba[..., :3] = rgb
+    rgba[..., 3] = 255
+    img = QImage(rgba.data, w, h, w * 4, QImage.Format.Format_RGBA8888)
+    return img.copy()                     # its own pixels: `rgba` goes away when this returns
 
 
 def render(v: dict, width: int, height: int, project_w: int, project_h: int) -> QImage:

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.230.0
+
+- **Four Color Gradient** in the GENERATORS tab, as Resolve's: a full-frame picture blended between four colours,
+  one in each corner. The inspector's TITLE section shows TOP LEFT, TOP RIGHT, BOTTOM LEFT and BOTTOM RIGHT swatches
+  (any colour through the picker). The corner pixels are exactly those colours and the middle is the four averaged.
+
 ## 0.229.0
 
 - **Dead Pixel Fixer** in the EFFECTS tab, as Resolve FX's: stuck (always bright) and dead (always dark) single
