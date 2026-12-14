@@ -178,6 +178,8 @@ class TitlePanel(QWidget):
 
         knob("size", "Size", 6.0, 400.0, lambda x: f"{x:.0f}")
         knob("tracking", "Tracking", -20.0, 100.0, lambda x: f"{x:.1f}")
+        knob("circle", "Circle", 0.0, 2000.0, lambda x: "OFF" if x < 0.5 else f"{x:.0f}")    # Text+ Circle layout
+        knob("circle_angle", "Circle angle", -180.0, 360.0, lambda x: f"{x:.0f}°")
         knob("line_spacing", "Line spacing", 0.6, 3.0, lambda x: f"{x:.2f}")
         self.align_keys = {}
         h = QHBoxLayout()
@@ -316,6 +318,7 @@ class TitlePanel(QWidget):
                 kind = str(values.get(f"anim_{side}") or "")
                 box.setCurrentIndex(max(0, box.findData(kind)))
                 self.knobs[f"anim_{side}_frames"].setVisible(bool(kind))
+            self.knobs["circle_angle"].setVisible(float(values.get("circle") or 0) > 0)
             follow = str(values.get("follow") or "")
             self.follow_box.setCurrentIndex(max(0, self.follow_box.findData(follow)))
             for key in ("follow_frames", "follow_delay"):

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.256.0
+
+- **Text on a circle** (Fusion's Text+ Circle layout): the TITLE tab's CIRCLE knob sets the letters round a circle of that radius, each letter standing upright on it, and CIRCLE ANGLE turns the line round it (90 = centred on the top, 0 = the right, -90 = the bottom). More lines go on smaller circles inside. Stroke, shadow, Write On, the letter animation and the In / Out animations all still work. The TITLES library has a ready-made Circle title.
+
 ## 0.255.0
 
 - **Grade keyframes** on the COLOR page, as Resolve's: Color > Keyframes > Add Static Keyframe (Ctrl+[) or Add Dynamic Keyframe (Ctrl+]) keys the clip's grade at the playhead. The wheels, curves, nodes and every other control then change the keyframe in force at the playhead (the label beside VERSION says which, e.g. KEY 2/3 · STATIC). A static keyframe changes the grade at once; a dynamic one dissolves its grade into the next keyframe's over the frames between them, so a shot can warm up slowly or follow a light coming on. Previous / Next Keyframe jump between them; Delete Keyframe and Delete All Keyframes remove them, and the clip keeps the grade in force. Keyframes stay on their frames when the clip is trimmed, are saved with the project and undo like any edit.

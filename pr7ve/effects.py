@@ -23,7 +23,7 @@ from .timeline_view import FX_MIME, TITLE_MIME, TRANSITION_MIME, font
 TRANSITION_KINDS = list(transitions.KINDS) + list(transitions.AUDIO_KINDS)
 TABS = {"TRANSITIONS": TRANSITION_KINDS,
         "TITLES": ["text", "scroll", "lower_left", "lower_middle", "lower_right", "card", "slide_lower",
-                   "rise_title", "pop_title"],
+                   "rise_title", "pop_title", "circle_title"],
         "GENERATORS": ["solid", "gradient", "four_color", "grey_scale", "ten_step", "rectangle", "ellipse",
                        "adjustment"],
         "EFFECTS": ["fx." + k for k in fx.ORDER],

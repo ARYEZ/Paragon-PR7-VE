@@ -15,6 +15,7 @@ over the clip's length.
 from __future__ import annotations
 
 import hashlib
+import math
 import json
 import os
 import tempfile
@@ -107,6 +108,9 @@ def layout(v: dict, width: int, height: int, project_w: int, project_h: int) -> 
         elif align == "right" and v["rule"]:
             left -= 0.06 * (bh + 2 * pad_y) + pad_x
         block = QRectF(left, ay - bh / 2, bw, bh)
+        if circled(v):                              # Text+ Circle: the square round the circle and its letters
+            reach = float(v["circle"]) * k + size
+            block = QRectF(ax - reach, ay - reach, 2 * reach, 2 * reach)
     box = block.adjusted(-pad_x, -pad_y, pad_x, pad_y)
     if v["rule"] and align != "center":
         rule = 0.06 * box.height()
@@ -152,6 +156,9 @@ def _text(p: QPainter, lay: Layout, v: dict, dy: float = 0.0, colour: QColor | N
     spacing = float(v["line_spacing"])
     left = v.get("chars")                         # Write On: only the first `chars` letters (None = all)
     at = v.get("follow_at")                       # the Follower: this frame of the letters' arrival (None = all in)
+    if circled(v):
+        _circle(p, lay, v, dy, spacing, pen, colour)
+        return
     if at is not None and follow_kind(v):
         _follow(p, lay, v, y, spacing, pen, colour, float(at))
         return
@@ -237,6 +244,60 @@ def _follow(p: QPainter, lay, v: dict, y: float, spacing: float, pen, colour, at
             p.fillPath(path, colour or QColor(ln.colour))
             p.restore()
         y += ln.height * spacing
+
+
+def circled(v: dict) -> bool:
+    """Fusion's Text+ Circle layout is on (never for a scroll)."""
+    return float(v.get("circle") or 0.0) > 0 and not v.get("scroll")
+
+
+def circle_place(radius: float, angle_deg: float, offset: float) -> tuple[float, float, float]:
+    """Where a letter whose middle is `offset` drawing px along the line from the line's middle goes on a circle of
+    `radius` (centre 0, 0; y down): (x, y, the turn in degrees, clockwise, that keeps it upright on the circle).
+    Reading left to right runs clockwise round the top."""
+    th = math.radians(angle_deg) - offset / max(radius, 1e-6)
+    return radius * math.cos(th), -radius * math.sin(th), 90.0 - math.degrees(th)
+
+
+def _circle(p: QPainter, lay, v: dict, dy: float, spacing: float, pen, colour):
+    """Text+ Circle: each letter turned to stand on the circle, its baseline on it, the line centred on
+    `circle_angle`; later lines on circles a line's height further in. Write On and the Follower still work."""
+    centre = lay.block.center()
+    radius = float(v["circle"]) * lay.scale
+    chars = v.get("chars")
+    at = v.get("follow_at")
+    kind = follow_kind(v) if at is not None else ""
+    index = 0
+    for ln in lay.lines:
+        fm = QFontMetricsF(ln.font)
+        for i, ch in enumerate(ln.text):
+            n = index
+            index += 1
+            e = follow_progress(v, n, float(at)) if kind else 1.0
+            if ch.isspace() or e <= 0 or (chars is not None and n >= chars) or radius <= 1:
+                continue
+            w = fm.horizontalAdvance(ch)
+            x, y, turn = circle_place(radius, float(v.get("circle_angle", 90.0)),
+                                      fm.horizontalAdvance(ln.text[:i]) + w / 2 - ln.width / 2)
+            path = QPainterPath()
+            path.addText(QPointF(-w / 2, 0), ln.font, ch)
+            p.save()
+            p.translate(centre.x() + x, centre.y() + y + dy)
+            p.rotate(turn)
+            if kind:
+                p.setOpacity(e)
+                if kind in ("rise", "drop"):
+                    p.translate(0, (1 - e) * FOLLOW_TRAVEL * ln.height * (1 if kind == "rise" else -1))
+                elif kind == "grow":
+                    c = path.boundingRect().center()
+                    p.translate(c)
+                    p.scale(max(0.01, e), max(0.01, e))
+                    p.translate(-c)
+            if pen is not None:
+                p.strokePath(path, pen)
+            p.fillPath(path, colour or QColor(ln.colour))
+            p.restore()
+        radius -= ln.height * spacing
 
 
 STEPS = 10                # Resolve's 10 Step generator: ten bars, black to white

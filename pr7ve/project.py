@@ -104,7 +104,11 @@ TITLE = {"kind": "text", "text": "Title", "font": "Inter", "style": "SemiBold", 
          "anim_in": "", "anim_out": "", "anim_in_frames": 15, "anim_out_frames": 15,
          # Fusion's Rectangle / Ellipse (titles.shape): "" = none, else a shape filled with `color`, outlined by
          # `stroke` / `stroke_color`, `corner` rounding a rectangle; its size in the project's pixels, placed at tx / ty
-         "shape": "", "shape_w": 640.0, "shape_h": 360.0}
+         "shape": "", "shape_w": 640.0, "shape_h": 360.0,
+         # Fusion's Text+ Circle layout (titles.circle_*): the lines set round a circle of `circle` project px (0 = a
+         # straight line), the first line's middle at `circle_angle` degrees (anticlockwise from pointing right: 90 =
+         # the top), each further line on a smaller circle inside it
+         "circle": 0.0, "circle_angle": 90.0}
 # the Effects library's TITLES: each kind's own values (positions as fractions of the frame: `title_preset` turns them
 # into the project's pixels)
 TITLE_KINDS = {
@@ -133,13 +137,15 @@ TITLE_KINDS = {
                   "anim_in_frames": 12, "anim_out_frames": 12},
     "rectangle": {"text": "", "shape": "rect", "color": "#DE0639", "shape_w": 640.0, "shape_h": 360.0, "corner": 0.0},
     "ellipse": {"text": "", "shape": "ellipse", "color": "#CD6619", "shape_w": 400.0, "shape_h": 400.0},
+    "circle_title": {"text": "PARAGON · PR7-VE · PARAGON · PR7-VE ·", "size": 60.0, "shadow": 4.0,
+                     "circle": 300.0, "circle_angle": 90.0, "tracking": 4.0},
     "adjustment": {"text": ""},     # Resolve's Adjustment Clip: its effects, grade, transform act on the tracks below
 }
 TITLE_NAMES = {"text": "Text", "scroll": "Scroll", "lower_left": "Lower third · left",
                "lower_middle": "Lower third · middle", "lower_right": "Lower third · right", "card": "Title card",
                "solid": "Solid color", "grey_scale": "Grey scale", "ten_step": "10 step", "gradient": "Gradient",
                "four_color": "Four color gradient", "slide_lower": "Lower third · slide",
-               "rise_title": "Rising title", "pop_title": "Pop title", "rectangle": "Rectangle",
+               "rise_title": "Rising title", "pop_title": "Pop title", "circle_title": "Circle title", "rectangle": "Rectangle",
                "ellipse": "Ellipse",
                "adjustment": "Adjustment clip"}
 TITLE_MEDIA = "title"            # the built-in media every title clip uses (a picture with no file: any length)
