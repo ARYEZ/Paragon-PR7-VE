@@ -505,6 +505,22 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         q.setBrush(QColor("#F6EEEA"))
         q.drawEllipse(c, h * 0.07, h * 0.07)
         q.end()
+    elif kind == "lens_reflections":
+        # a lamp at the top left and its ghosts mirrored through the middle, growing towards the bottom right
+        img.fill(QColor("#1A1214"))
+        q = QPainter(img)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        q.setPen(Qt.PenStyle.NoPen)
+        lamp = QPointF(w * 0.22, h * 0.25)
+        for t, size, alpha in ((-0.35, 0.07, 120), (-0.7, 0.11, 90), (-1.25, 0.17, 70)):
+            g = QPointF(w / 2 + (lamp.x() - w / 2) * t, h / 2 + (lamp.y() - h / 2) * t)
+            q.setBrush(QColor(255, 196, 160, alpha))
+            q.drawEllipse(g, h * size, h * size)
+        q.setBrush(QColor(255, 196, 160, 90))
+        q.drawEllipse(lamp, h * 0.12, h * 0.12)
+        q.setBrush(QColor("#F6EEEA"))
+        q.drawEllipse(lamp, h * 0.06, h * 0.06)
+        q.end()
     elif kind == "glow":
         # a night shot: a lamp and its soft halo (rings of the family's peach fading into onyx)
         img.fill(QColor("#1A1214"))

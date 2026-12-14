@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.227.0
+
+- **Lens Reflections** in the EFFECTS tab, as Resolve FX's: the brightest lights in the shot leave ghosts mirrored
+  through the middle of the frame, as a lens' inner reflections do: a lamp at the top left lights soft spots towards
+  the bottom right. THRESHOLD picks how bright a light must be, BRIGHTNESS how strong the ghosts are, SOFTNESS how
+  blurred.
+
 ## 0.226.0
 
 - **Beauty** in the EFFECTS tab, as Resolve FX's: skin and fine texture are evened out while clear edges (eyes, lips,

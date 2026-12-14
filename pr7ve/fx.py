@@ -148,6 +148,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                     "angle": ("Angle", -180.0, 180.0, -45.0, 1.0),
                                     "softness": ("Softness", 0.0, 100.0, 30.0, 1.0)},
                     "A soft shadow behind a resized, moved or cropped picture, on what's under it"),
+    "lens_reflections": ("Lens Reflections", {"threshold": ("Threshold", 0.0, 100.0, 70.0, 1.0),
+                                              "brightness": ("Brightness", 0.0, 200.0, 60.0, 1.0),
+                                              "softness": ("Softness", 0.0, 100.0, 40.0, 1.0)},
+                         "Ghosts of the brightest lights mirrored across the frame, as a lens' inner reflections"),
     "glow": ("Glow", {"threshold": ("Threshold", 0.0, 99.0, 70.0, 1.0),
                       "spread": ("Spread", 1.0, 100.0, 20.0, 1.0),
                       "gain": ("Gain", 0.0, 300.0, 100.0, 1.0)},
@@ -857,6 +861,37 @@ PRISM_SIGMA = 20.0
 RAYS_REACH = 0.8         # Light Rays at length 100: a ray reaches back this share of the way to the centre
 
 
+REFLECT_GHOSTS = (0.35, 0.7, 1.25)   # Lens Reflections: each ghost is the bright pass mirrored through the middle, x s
+REFLECT_SIGMA = 6.0                  # Softness 100: a Gaussian sigma of 6 project px
+
+
+def lens_reflections(e: dict, scale: float) -> list[tuple[str, dict]]:
+    """Resolve's Lens Reflections as one of Glow's mask pairs: the bright pass (Glow's levels) on a copy, one geq that
+    mirrors it through the frame's middle at each REFLECT_GHOSTS scale and keeps the brightest (max(), not a sum: geq
+    may get Y / U / V planes; a point mirrored off the frame gives 0, not geq's repeated edge), gblur softens it,
+    colorlevels sets Brightness, and mask_apply lays it on with cairoblend's Screen (only ever lighter). Every ghost
+    comes from one geq, so the effect is one mask pair whatever comes before or after it."""
+    gain = float(e["brightness"]) / 100
+    if gain <= 0:
+        return []
+    level = {f"av.{c}imax": f"{min(1 / gain, 1.0):.4f}" for c in "rgb"}
+    level.update({f"av.{c}omax": f"{min(gain, 1.0):.4f}" for c in "rgb"})
+    sigma = float(e["softness"]) / 100 * REFLECT_SIGMA * scale
+    ghosts = []
+    for s in REFLECT_GHOSTS:
+        sx, sy = f"(W/2-(X-W/2)/{s})", f"(H/2-(Y-H/2)/{s})"
+        ghosts.append(f"if(lt(abs(X-W/2),W/2*{s})*lt(abs(Y-H/2),H/2*{s}),p({sx},{sy}),0)")
+    expr = ghosts[0]
+    for g in ghosts[1:]:
+        expr = f"max({expr},{g})"
+    out = [("mask_start", {"filter": "avfilter.colorlevels", **glow_levels(e["threshold"], 100.0)}),
+           ("avfilter.geq", {"av.lum_expr": expr, "av.a": "255"})]
+    if sigma >= 0.5:
+        out.append(("avfilter.gblur", {"av.sigma": f"{sigma:g}", "av.steps": 2}))
+    return out + [("avfilter.colorlevels", level),
+                  ("mask_apply", {"transition": "frei0r.cairoblend", "transition.1": "screen"})]
+
+
 def light_rays(e: dict) -> list[tuple[str, dict]]:
     """Resolve's Light Rays as Glow's mask pair: mask_start keeps the picture and runs the bright pass (Glow's levels,
     so below Threshold is black) on a copy, geq smears that copy outwards from the centre (each pixel averages the bright
@@ -1147,6 +1182,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(glow(e, scale))
         elif k == "light_rays":
             out.extend(light_rays(e))
+        elif k == "lens_reflections":
+            out.extend(lens_reflections(e, scale))
         elif k == "halation":
             out.extend(halation(e, scale))
         elif k == "drop_shadow":

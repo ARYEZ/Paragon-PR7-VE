@@ -14,6 +14,7 @@ GLOW = ("glow", dict(threshold=70.0, spread=30.0, gain=150.0))
 HALATION = ("halation", dict(threshold=70.0, spread=30.0, amount=150.0))
 TILT = ("tilt_shift", {})
 EDGES = ("sharpen_edges", {})
+REFLECTIONS = ("lens_reflections", dict(threshold=70.0, brightness=150.0, softness=20.0))
 RAYS = ("light_rays", dict(threshold=70.0, length=80.0, brightness=150.0))
 BG = 20
 
@@ -73,6 +74,16 @@ def test_light_rays_after_glow_still_draws_its_rays(eng, light):
     assert gain[y, x] > 10
     assert both[y, x].mean() > glow[y, x].mean() + 0.5 * gain[y, x]   # was only the plain picture screened over itself
     assert abs(both[150, 300] - BG).max() <= 2
+
+
+def test_lens_reflections_after_glow_draws_its_ghosts(eng, light):
+    alone = render(eng, light, [REFLECTIONS])
+    both = render(eng, light, [GLOW, REFLECTIONS])
+    ghost = np.unravel_index(np.argmax(alone[90:, 160:].mean(axis=2)), alone[90:, 160:, 0].shape)
+    y, x = ghost[0] + 90, ghost[1] + 160
+    assert alone[y, x].mean() > BG + 40
+    assert both[y, x].mean() > BG + 40
+    assert abs(both[150, 40] - BG).max() <= 2
 
 
 def test_one_mask_effect_is_left_exactly_as_it_was(eng, light, monkeypatch):
