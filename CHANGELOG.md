@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.238.0
+
+Color Stabilizer (Resolve FX): evens out colour and brightness that drift from frame to frame, for example when a camera's white balance or exposure hunts, or the light changes as clouds pass. PR7-VE measures each frame's average colour once (kept for the file) and pulls every frame towards the average of the frames around it. SMOOTHING sets how many frames that average spans, and STRENGTH how far frames are pulled. Turn BRIGHTNESS TOO off to even out the colour only and keep the exposure changes.
+
 ## 0.237.0
 
 Video Collage (Resolve FX): the clip shrinks into one cell of a grid. COLUMNS and ROWS set the grid (up to 8 x 8), COLUMN and ROW pick the cell counted from the top left, and GAP leaves space between the cells and round the edge. The picture fills its cell without being squashed (its sides are trimmed when the cell is narrower), and the tracks below show round it, so clips on several tracks with different cells make a collage.

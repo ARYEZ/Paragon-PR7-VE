@@ -671,6 +671,18 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             p.setBrush(col)
             p.drawEllipse(QPointF(r.left() + r.width() * (0.18 + 0.12 * i), r.center().y()), r.height() * 0.16,
                           r.height() * 0.16)
+    elif kind == "color_stab":                        # swatches drifting above, steady below
+        p.setPen(Qt.PenStyle.NoPen)
+        sw, sh = r.width() * 0.14, r.height() * 0.22
+        x0 = r.left() + r.width() * 0.12
+        drift = ("#DE0639", "#F6EEEA", "#E86A1E", "#8C7F84", "#F4B49A")
+        p.setBrush(QColor("#1A1214"))
+        p.drawRoundedRect(QRectF(x0 - 8, r.top() + r.height() * 0.12, sw * 5.4 + 16, r.height() * 0.73), 6, 6)
+        for i, c in enumerate(drift):
+            p.setBrush(QColor(c))
+            p.drawRect(QRectF(x0 + i * sw * 1.1, r.top() + r.height() * 0.2, sw, sh))
+            p.setBrush(QColor("#E86A1E"))
+            p.drawRect(QRectF(x0 + i * sw * 1.1, r.top() + r.height() * 0.55, sw, sh))
     elif kind == "collage":                           # a 3 x 2 grid, every other cell filled
         p.setPen(Qt.PenStyle.NoPen)
         cw, ch, g = r.width() * 0.26, r.height() * 0.36, r.width() * 0.04

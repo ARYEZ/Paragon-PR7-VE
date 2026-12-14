@@ -610,6 +610,11 @@ class Timeline:
                 if service == fx.FLICKER:
                     out.append(self.flicker_filter(clip, props, head))
                     continue
+                if service == fx.COLOR_STAB:
+                    f = self.color_stab_filter(clip, props, head)
+                    if f is not None:
+                        out.append(f)
+                    continue
                 if service == fx.DEFLICKER:
                     f = self.deflicker_filter(clip, props, head)
                     if f is not None:
@@ -1043,6 +1048,22 @@ class Timeline:
         n = head + clip.frames + int(4 * rate)
         levels = fx.flicker_levels(e, fx.shake_seed(clip), [(g - head) / rate for g in range(n)])
         return eng.filter("brightness", level=";".join(f"{g}={v:.4f}" for g, v in enumerate(levels)))
+
+    def color_stab_filter(self, clip, e: dict, head: int = 0):
+        """Color Stabilizer (colorstab.py): `lift_gamma_gain` with gain_r / _g / _b keyed per frame from the file's
+        measured mean colours; files and subclips only (None for anything else, or when nothing changes)."""
+        from . import colorstab, deflicker
+        m = self.project.media.get(clip.media)
+        if m is None or m.kind not in ("file", "subclip") or not m.video or m.still:
+            return None
+        try:
+            means = colorstab.cached(self.engine, self.path(clip.media, "video"))
+        except OSError:
+            return None
+        frames = [means[i] if 0 <= i < len(means) else (0.0, 0.0, 0.0)
+                  for i in deflicker.source_frames(clip)]
+        keys = colorstab.keys(colorstab.gains(frames, e), head)
+        return None if keys is None else self.engine.filter("lift_gamma_gain", **keys)
 
     def deflicker_filter(self, clip, e: dict, head: int = 0):
         """Deflicker (deflicker.py): `brightness` keyed per frame from the file's measured brightness; files and

@@ -37,14 +37,15 @@ def cached(engine, path: str) -> list[float]:
     return MEANS[key]
 
 
+def source_frames(clip) -> list[int]:
+    """The source frame each clip frame shows (retimed clips read their source frames)."""
+    return [int(round(speed.source_at(clip, clip.src_in + rel) if speed.retimed(clip) else clip.src_in + rel))
+            for rel in range(clip.frames)]
+
+
 def clip_means(clip, means: list[float]) -> list[float]:
     """The clip's brightness per clip frame (retimed clips read their source frames)."""
-    out = []
-    for rel in range(clip.frames):
-        src = speed.source_at(clip, clip.src_in + rel) if speed.retimed(clip) else clip.src_in + rel
-        i = int(round(src))
-        out.append(means[i] if 0 <= i < len(means) else 0.0)
-    return out
+    return [means[i] if 0 <= i < len(means) else 0.0 for i in source_frames(clip)]
 
 
 def gains(values: list[float], e: dict) -> list[float]:
