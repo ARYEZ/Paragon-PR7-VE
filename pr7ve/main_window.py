@@ -828,6 +828,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Toggle Edit Side", self.toggle_edit_side, "U", "edit_side")
         m.addSeparator()
         self._act(m, "Split Clip", self.split, ["Ctrl+B", "Ctrl+\\"], "split")
+        self._act(m, "Join Clip", self.join_clip, "Alt+\\", "joinclip")
         self._act(m, "Add Transition", self.add_transition, "Ctrl+T", "transition")
         self._act(m, "Add Video Only Transition", lambda: self.add_transition("video"), "Alt+T", "transition_video")
         self._act(m, "Add Audio Only Transition", lambda: self.add_transition("audio"), "Shift+T", "transition_audio")
@@ -3046,6 +3047,16 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             ids = self.project.linked(self.tl.selected) if self.tl.linked else self.tl.selected
             tracks = {self.project.find(i)[0].id for i in ids}
         self.edit(lambda p: p.blade(at, tracks), "Split")
+
+    def join_clip(self):
+        """Resolve's Join Clip (Alt+\\): put back the through edits at the playhead, on the chosen clips' tracks
+        (with their linked ones), else on every unlocked track."""
+        at = self._tl_frame()
+        tracks = None
+        if self.tl.selected:
+            ids = self.project.linked(self.tl.selected) if self.tl.linked else self.tl.selected
+            tracks = {self.project.find(i)[0].id for i in ids}
+        self.edit(lambda p: edits.join_at(p, at, tracks), "Join clip")
 
     # ================================================================ transitions
     def _cut_clips(self, ids, kinds) -> list[str]:

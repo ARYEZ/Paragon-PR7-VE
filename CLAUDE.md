@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Join Clip (0.177.0): `edits.join_at(p, frame, track_ids)` = `Project.glue(linked=False)` on each track's clip ending
+  at the frame when `_glue_partner` allows (EditError when none); window `join_clip` (Alt+\\, "joinclip", the chosen
+  clips' tracks like `split`). tests/test_join_clip.py.
 - HDR palette (0.176.0): GRADE `hdr_<zone>_<exp|sat>` (zones global + `grade.HDR_ZONES` centres 0 .. 1 by HDR_STEP);
   `grade.hdr_weights(y)` raised cosines adding up to 1, `hdr_zones` (exposure 2^(global + sum w exp), saturation about
   luma) runs in `run` right after `log_wheels`. ColorPage wheel tab "hdr" (`_hdr_page`, `hdr_keys` / `hdr_pages`,

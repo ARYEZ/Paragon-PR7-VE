@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.177.0
+
+- Timeline > Join Clip (Alt+\\), as in Resolve: puts back a through edit at the playhead (a cut where both sides come
+  from the same recording carrying straight on, with the same settings), on the chosen clips' tracks and their linked
+  sound, else on every unlocked track. A real cut between two recordings is left alone and PR7-VE says why.
+
 ## 0.176.0
 
 - COLOR page: Resolve's HDR palette. A new HDR wheel tab with GLOBAL, BLACK, DARK, SHADOW, LIGHT, HIGHLIGHT and

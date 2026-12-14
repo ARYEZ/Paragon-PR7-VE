@@ -1147,3 +1147,21 @@ def set_poster(p, media_ids, frame: int | None) -> int:
         raise EditError("Choose a video clip to set its poster frame." if frame is not None
                         else "None of the chosen clips has a poster frame.")
     return n
+
+
+# ================================================================ Join Clip (Alt+\)
+def join_at(p, frame: int, track_ids=None) -> int:
+    """Resolve's Join Clip: on each track (the given ones, else every unlocked one) the cut at `frame` is put back
+    when it is a through edit: the clip ending there and the one starting there come from the same recording carrying
+    straight on, with the same settings (Project.glue's rule). Returns how many cuts were joined."""
+    joins = 0
+    for t in p.tracks:
+        if t.locked or (track_ids is not None and t.id not in track_ids):
+            continue
+        c = next((x for x in t.clips if x.end == frame), None)
+        if c is not None and p._glue_partner(t, c) is not None:
+            joins += p.glue(c.id, linked=False)
+    if not joins:
+        raise EditError("there's no through edit at the playhead to join (only a cut put back: the same recording "
+                        "carrying straight on, with the same settings)")
+    return joins
