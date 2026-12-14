@@ -145,6 +145,14 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   for c, n in (("tl", "Top left"), ("tr", "Top right"), ("bl", "Bottom left"),
                                                ("br", "Bottom right")) for a in ("x", "y")},
                    "Moves each corner of the picture (percent of the frame) to fit it onto a screen or a sign"),
+    "hsl_key": ("HSL Keyer", {"hue": ("Hue", 0.0, 360.0, 120.0, 1.0),
+                              "width": ("Hue width", 5.0, 360.0, 60.0, 1.0),
+                              "sat_low": ("Saturation low", 0.0, 100.0, 25.0, 1.0),
+                              "lum_low": ("Luminance low", 0.0, 100.0, 5.0, 1.0),
+                              "lum_high": ("Luminance high", 0.0, 100.0, 95.0, 1.0),
+                              "softness": ("Softness", 0.0, 100.0, 10.0, 1.0),
+                              "invert": ("Invert", 0.0, 1.0, 0.0, 1.0)},
+                "Keys out the colours inside a hue, saturation and luminance range (Invert keeps only them)"),
     "luma_key": ("Luma Keyer", {"level": ("Luma", 0.0, 100.0, 0.0, 1.0),
                                 "range": ("Range", 1.0, 100.0, 15.0, 1.0),
                                 "softness": ("Softness", 0.0, 100.0, 5.0, 1.0)},
@@ -1329,6 +1337,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
         elif k == "collage":
             if collage(e):
                 out.append((COLLAGE, e))
+        elif k == "hsl_key":
+            out.extend(hsl_key(e))
         elif k == "ca_removal":
             out.extend(ca_removal(e))
         elif k == "dehaze":
@@ -1741,6 +1751,35 @@ def collage(e: dict) -> list:
         return []
     return [("affine", {"background": "color:#00000000", "transition.rect": f"{x:.4f}% {y:.4f}% {w:.4f}% {h:.4f}% 1",
                         "transition.distort": 0, "transition.fill": 1})]
+
+
+HSL_SOFT = 0.3             # Softness 100: each range's edge fades over 30 % of its scale (hue: of half a turn)
+
+
+def hsl_key_expr(e: dict) -> str:
+    """The HSL Keyer's alpha as a geq (RGB mode) expression: how far the pixel lies inside the hue band (HSV hue from
+    atan2(sqrt 3 (g - b), 2r - g - b), in degrees), above Saturation low (HSV saturation) and between the Luminance
+    limits (Rec. 709 luma), each edge faded over Softness; inside = keyed out (alpha 0), Invert the other way."""
+    s = max(1e-3, e["softness"] / 100 * HSL_SOFT)
+    r, g, b = "r(X,Y)", "g(X,Y)", "b(X,Y)"
+    mx, mn = f"max({r},max({g},{b}))", f"min({r},min({g},{b}))"
+    hue = f"mod(atan2(1.7320508*({g}-{b}),2*{r}-{g}-{b})*57.29578+360,360)"
+    dist = f"abs(mod({hue}-{e['hue']:.2f}+540,360)-180)/180"
+    half = min(1.0, e["width"] / 360)
+    in_hue = f"clip(({half:.5f}-{dist})/{s:.5f}+0.5,0,1)"
+    sat = f"({mx}-{mn})/max({mx},1)"
+    in_sat = f"clip(({sat}-{e['sat_low'] / 100:.5f})/{s:.5f}+0.5,0,1)"
+    lum = f"(0.2126*{r}+0.7152*{g}+0.0722*{b})/255"
+    in_lum = (f"clip(({lum}-{e['lum_low'] / 100:.5f})/{s:.5f}+0.5,0,1)"
+              f"*clip(({e['lum_high'] / 100:.5f}-{lum})/{s:.5f}+0.5,0,1)")
+    inside = f"({in_hue}*{in_sat}*{in_lum})"
+    keep = inside if e["invert"] >= 0.5 else f"(1-{inside})"
+    return f"alpha(X,Y)*{keep}"
+
+
+def hsl_key(e: dict) -> list:
+    """Resolve FX HSL Keyer: one geq in RGB mode, the colours kept and the alpha from `hsl_key_expr`."""
+    return [("avfilter.geq", {"av.r": "r(X,Y)", "av.g": "g(X,Y)", "av.b": "b(X,Y)", "av.a": hsl_key_expr(e)})]
 
 
 def ca_removal(e: dict) -> list:

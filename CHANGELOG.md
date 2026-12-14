@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.239.0
+
+HSL Keyer (Resolve FX): keys out the colours inside a hue, saturation and luminance range, so the tracks below show through there. HUE and HUE WIDTH pick the band of colours (it wraps round red), SATURATION LOW leaves greys alone, LUMINANCE LOW / HIGH leave out shades too dark or too bright, SOFTNESS fades the edges, and INVERT keeps only the chosen colours instead.
+
 ## 0.238.0
 
 Color Stabilizer (Resolve FX): evens out colour and brightness that drift from frame to frame, for example when a camera's white balance or exposure hunts, or the light changes as clouds pass. PR7-VE measures each frame's average colour once (kept for the file) and pulls every frame towards the average of the frames around it. SMOOTHING sets how many frames that average spans, and STRENGTH how far frames are pulled. Turn BRIGHTNESS TOO off to even out the colour only and keep the exposure changes.
