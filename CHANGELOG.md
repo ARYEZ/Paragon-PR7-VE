@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.251.0
+
+Matte composite modes (Resolve's Alpha, Inverted Alpha, Lum and Inverted Lum): the inspector's Composite Mode list now ends with four modes that turn a clip on an upper track into a matte for the picture below it. The matte clip itself isn't seen: with Lum the picture below shows where the matte is bright and goes black where it is dark (grey shows it part way), with Alpha it shows wherever the matte has a picture and not where it is see-through, and the Inverted modes do the opposite. Put a title over footage and set it to Alpha to fill the letters with the video, or use a shape, a gradient or a black-and-white clip as a moving cut-out. Like the other modes it is done by frei0r's cairoblend (the matte is laid on with Multiply), so it renders the same in the viewer and in DELIVER.
+
 ## 0.250.0
 
 Keyframes on effect settings (Resolve's keyframes on Resolve FX): settings of the inspector's EFFECTS that can change smoothly over time now have the same ◀ ◆ ▶ keys as Transform. Press ◆ to key a setting at the playhead; once it has a key, changing it at another frame makes another key, so a blur can grow, a glow can swell or a key can open up over a shot. ◀ and ▶ jump between its keys, [ and ] include them, and the timeline's KEYFRAMES lane shows each keyed setting as its own row named after the effect, with the easing menu as for any key. The keys follow their effect when you reorder or remove effects, and Paste / Remove Attributes carry them. Settings that are switches, colours or effects that draw their own pictures can't be keyed; every setting that can was rendered with keys and checked against the same value set by hand.

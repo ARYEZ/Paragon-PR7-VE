@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 
 from . import audio, clipattrs, dynzoom, fx, grade, hwdecode, keys, mlt, nodes, overlays, retime, scaling, speed, transitions
-from .project import COMPOSITE_MODES, GROUP_GRADE, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
+from .project import COMPOSITE_MODES, GROUP_GRADE, MATTE_MODES, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
 TRACK_TAIL = 150                  # frames of map past a tracked clip's end (a transition's tail plays there)
@@ -593,7 +593,10 @@ class Timeline:
                 tr = eng.transition("affine", distort=0, fill=1, **{"in": at, "out": a - 1})
                 tractor.plant(tr, 0, index)
                 self.made.append(tr)
-            tr = eng.transition("frei0r.cairoblend", **{"1": mode, "in": a, "out": b})
+            # a matte mode's clip has become a grey matte (`matte_filter`): multiplying keeps the picture below where
+            # it is white and makes it black where it is black, Resolve's Alpha / Lum modes
+            tr = eng.transition("frei0r.cairoblend", **{"1": "multiply" if mode in MATTE_MODES else mode,
+                                                        "in": a, "out": b})
             tractor.plant(tr, 0, index)
             self.made.append(tr)
             at = b + 1
@@ -738,6 +741,8 @@ class Timeline:
                 out += self.grade_filters(clip, (head, head + clip.frames + TRACK_TAIL))
             if group is not None and f"{GROUP_GRADE}post:{clip.props['group']}" not in self.ungraded:
                 out += self.grade_filters(self.project.group_clip(clip.props["group"], "post"))    # Post-Clip
+            if not adjust and clip.get("composite") in MATTE_MODES and not clip.props.get("disabled"):
+                out.append(self.matte_filter(str(clip.get("composite"))))
         else:
             # Clip Attributes > Audio channels first (MLT's own channelcopy / mono: FFmpeg's sound filters don't run
             # in MLT 7.22), so volume and pan act on what the clip now plays
@@ -897,6 +902,14 @@ class Timeline:
         expr = fx.lens_expr(e)
         out.append(eng.filter("avfilter.geq", **{"av.lum_expr": expr, "av.a": fx.alpha_of(expr)}))
         return out
+
+    def matte_filter(self, mode: str):
+        """A matte mode's clip as an opaque grey matte, last of its filters: Lum = its Rec. 709 luma, Alpha = its alpha
+        (white where it shows), Inverted = the other way; see-through parts count as no picture (black) before
+        inverting, so a fade or a smaller picture cuts more of the picture below."""
+        luma = "(0.2126*r(X,Y)+0.7152*g(X,Y)+0.0722*b(X,Y))*alpha(X,Y)/255"
+        v = {"lum": luma, "inv_lum": f"255-{luma}", "alpha": "alpha(X,Y)", "inv_alpha": "255-alpha(X,Y)"}[mode]
+        return self.engine.filter("avfilter.geq", **{"av.r": v, "av.g": v, "av.b": v, "av.a": "255"})
 
     def shadow_filters(self, e: dict) -> list:
         """Drop Shadow: mask_start keeps the picture; geq turns the frame into the shadow (black, alpha = the

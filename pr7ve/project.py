@@ -44,7 +44,10 @@ COMPOSITE_MODES = {"normal": "Normal", "add": "Add", "multiply": "Multiply", "sc
                    "darken": "Darken", "lighten": "Lighten", "colordodge": "Color Dodge", "colorburn": "Color Burn",
                    "hardlight": "Hardlight", "softlight": "Softlight", "difference": "Difference",
                    "exclusion": "Exclusion", "hslhue": "Hue", "hslsaturation": "Saturation", "hslcolor": "Color",
-                   "hslluminosity": "Luminosity"}
+                   "hslluminosity": "Luminosity",
+                   # Resolve's matte modes: the clip isn't shown, it cuts the picture below (white keeps, black hides)
+                   "alpha": "Alpha", "inv_alpha": "Inverted Alpha", "lum": "Lum", "inv_lum": "Inverted Lum"}
+MATTE_MODES = ("alpha", "inv_alpha", "lum", "inv_lum")
 # a clip's sound: level in dB, pan -1 left .. 1 right, fades in frames, volume points ((frame from the clip's start,
 # dB), ...): with points the level follows them (straight lines in dB between, held before the first / after the last)
 SOUND = {"volume": 0.0, "pan": 0.0, "fade_in": 0, "fade_out": 0, "points": (), "channels": "",
