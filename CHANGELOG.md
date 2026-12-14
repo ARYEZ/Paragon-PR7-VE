@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.180.0
+
+- **Append Node Graph** (the COLOR page's Gallery, right-click a still, as Resolve's): the still's nodes are added
+  after the clip's own grade instead of replacing it, so a look can go on top of a clip that's already balanced.
+  Windows, qualifiers and labels come along; it works on several chosen clips at once and is one Undo step. It says
+  so when the clip would pass the 16-node limit.
+
 ## 0.179.0
 
 - **Export Alpha** (DELIVER, as Resolve's): ProRes 4444 in MOV or MKV, and PNG or TIFF picture sequences, can keep a

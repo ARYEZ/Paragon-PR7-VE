@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Append Node Graph (0.180.0): `nodes.graph_nodes(graph)` (a `grade_props` dict -> node dicts, node 01 first),
+  `append_graph(clip, graph)` -> {"nodes": own + the still's} (the first appended node loses "parallel"; EditError past
+  MAX_NODES); `gallery.append_grade(p, grade, ids)`; ColorPage `apply_still(sid, append=True)`, still menu "append".
+  tests/test_append_node_graph.py.
 - Export Alpha (0.179.0): `Settings.alpha` (in PRESET_FIELDS); `deliver.ALPHA_VIDEO` (prores_4444 -> yuva444p10le, MOV /
   MKV) / `ALPHA_SEQUENCES` (png / tiff -> rgba), `can_alpha`, `alpha_on`; `consumer_props` adds `mlt_image_format`
   rgba (MLT's default 4:2:2 has no alpha plane) and the alpha pix_fmt; `build.Timeline(alpha=)` makes the base

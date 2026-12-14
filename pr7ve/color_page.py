@@ -2288,9 +2288,10 @@ class ColorPage(QWidget):
             self.still = made[0]["id"] if made else self.still
             self.show_strip("gallery")
 
-    def apply_still(self, sid: str | None = None):
+    def apply_still(self, sid: str | None = None, append: bool = False):
         """Apply Grade (double- / middle-click): the still's every node, window and qualifier on the current clip, or
-        on the clips chosen on the timeline when there are several."""
+        on the clips chosen on the timeline when there are several. `append`: Append Node Graph (the clip's own
+        nodes stay, the still's follow them)."""
         sid = sid or self.still
         clip = self.current()
         if sid is None:
@@ -2306,6 +2307,9 @@ class ColorPage(QWidget):
             grade_now = copy.deepcopy(self._still(sid)["grade"])
         except EditError as e:
             return self.win._say("warning", str(e))
+        if append:
+            self.win.edit(lambda p: gallery.append_grade(p, grade_now, ids), "Append node graph")
+            return
         self.win.edit(lambda p: gallery.apply_grade(p, grade_now, ids), "Apply grade from still")
 
     def rename_still(self, sid: str | None = None):
@@ -2341,6 +2345,8 @@ class ColorPage(QWidget):
         what = self.win._ask("still_menu", sid)
         if what == "apply":
             self.apply_still(sid)
+        elif what == "append":
+            self.apply_still(sid, append=True)
         elif what == "wipe":
             self.choose_still(sid)
             if not self.wipe_key.isChecked():

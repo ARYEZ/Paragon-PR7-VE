@@ -5282,7 +5282,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from PySide6.QtGui import QCursor
             from PySide6.QtWidgets import QMenu
             menu = QMenu(self)
-            acts = {menu.addAction("APPLY GRADE"): "apply", menu.addAction("SHOW REFERENCE WIPE"): "wipe",
+            acts = {menu.addAction("APPLY GRADE"): "apply", menu.addAction("APPEND NODE GRAPH"): "append",
+                    menu.addAction("SHOW REFERENCE WIPE"): "wipe",
                     menu.addAction("RENAME…"): "rename"}
             if not powergrades.is_power(payload):
                 acts[menu.addAction("COPY TO POWERGRADE")] = "powergrade"

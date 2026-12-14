@@ -114,6 +114,24 @@ def apply_grade(p, grade: dict, clip_ids) -> int:
     return done
 
 
+def append_grade(p, grade: dict, clip_ids) -> int:
+    """Append Node Graph: the still's nodes after each video clip's own; returns how many changed."""
+    from . import nodes
+    done = 0
+    for cid in clip_ids:
+        try:
+            track, clip = p.find(cid)
+        except KeyError:
+            continue
+        if track.kind != "video":
+            continue
+        clip.props.update(nodes.append_graph(clip, grade))
+        done += 1
+    if not done:
+        raise EditError("Choose a video clip to append the still's nodes to.")
+    return done
+
+
 # ------------------------------------------------------------------------- export / import (Resolve's .drx beside a still)
 GRADE_SUFFIX = ".pr7grade"
 GRADE_FORMAT = "pr7ve-grade"

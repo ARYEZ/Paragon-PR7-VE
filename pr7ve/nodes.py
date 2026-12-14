@@ -335,6 +335,26 @@ def grade_props(clip) -> dict:
     return out
 
 
+def graph_nodes(graph: dict) -> list[dict]:
+    """A whole grade (`grade_props`' shape: node 01's GRADE keys, window, qualifier, then "nodes") as a list of node
+    dicts, node 01 first."""
+    first = new_node()
+    first["grade"] = {k: copy.deepcopy(graph[k]) for k in GRADE if k in graph}
+    first["window"] = window_of(graph.get("window"))
+    first["qualifier"] = qualifier_of(graph.get("qualifier"))
+    return [first] + [copy.deepcopy(dict(n)) for n in (graph.get("nodes") or ())]
+
+
+def append_graph(clip, graph: dict) -> dict:
+    """Resolve's Append Node Graph (the Gallery's right-click): the still's nodes after the clip's own, which stay as
+    they are; the first appended node is serial (it takes the clip's graded picture)."""
+    extra = _extra(clip) + graph_nodes(graph)
+    if len(extra) + 1 > MAX_NODES:
+        raise EditError(f"A clip can have up to {MAX_NODES} nodes: this would make {len(extra) + 1}.")
+    extra[len(_extra(clip))].pop("parallel", None)
+    return {"nodes": extra}
+
+
 def reset_props() -> dict:
     return {**dict(GRADE), "window": None, "qualifier": None, "nodes": []}
 
