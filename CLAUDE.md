@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Printer Lights (0.167.0): `grade.PRINTER_POINT` (0.005 = 0.5 on the Offset's 25.00 scale), `PRINTER_CHANNELS`,
+  `printer_light(offset, channel, points)` (clamped to WHEELS["offset"]); `ColorPage.printer_light` (current node,
+  `_clip_edit`); Color > Printer Lights actions `printer_<red|green|blue|master>_<up|down>` on Ctrl+Num 7/4, 8/5, 9/6,
+  +/- (COLOR page only). tests/test_printer_lights.py.
 - Iris shapes (0.166.0): transitions.KINDS / WIPES arrow, cross, eye, hexagon, oval, pentagon, square, triangle;
   `_shape`: oval / square in picture units (the frame's shape), `POLYGONS` (n sides, a corner up: r cos(off) /
   apothem, no halving), cross = the nearer of two bars, eye / arrow through `_inside` + `_grow` (arrow turned by the

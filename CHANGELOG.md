@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.167.0
+
+- **Printer Lights** (COLOR page), as in Resolve: Ctrl + the numeric keypad nudge the current node's Offset one
+  printer point at a time, like a film lab's printer lights. Ctrl+Num 7 / 4 = red up / down, 8 / 5 = green, 9 / 6 =
+  blue, Ctrl+Num + / - = all three. A point is half a unit on the Offset's 25.00 scale; each press is one Undo step.
+  They're also in Color > Printer Lights, and can be changed in Keyboard Customization.
+
 ## 0.166.0
 
 - **Iris transitions**, Resolve's full set: Arrow, Cross, Eye, Hexagon, Oval, Pentagon, Square and Triangle Iris join

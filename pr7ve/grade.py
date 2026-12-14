@@ -774,6 +774,22 @@ _E_PERP = (_E_MG - 0.5 * _E_R) / (np.sqrt(3.0) / 2)
 HUES = {"R": 0, "MG": 60, "B": 120, "CY": 180, "G": 240, "YL": 300}       # degrees anticlockwise from R
 
 
+# Resolve's Printer Lights: Ctrl + the numeric keypad move the Offset a "point" at a time, one channel or all three
+# (as a film lab's printer lights do). A point is half a unit on the Offset's 25.00 scale.
+PRINTER_POINT = 0.005
+PRINTER_CHANNELS = {"red": (0,), "green": (1,), "blue": (2,), "master": (0, 1, 2)}
+
+
+def printer_light(offset, channel: str, points: int) -> tuple[float, float, float]:
+    """The Offset after `points` printer points on `channel` (red / green / blue / master), held in the wheel's
+    range."""
+    lo, hi = WHEELS["offset"][2]
+    out = [float(v) for v in offset]
+    for i in PRINTER_CHANNELS[channel]:
+        out[i] = round(min(hi, max(lo, out[i] + points * PRINTER_POINT)), 4)
+    return tuple(out)
+
+
 def from_wheel(key: str, master: float, x: float, y: float) -> tuple[float, float, float]:
     """The triple for a dot at (x, y) (the disc's radius is 1, y up) and a master value."""
     _neutral, rim, _range = WHEELS[key]

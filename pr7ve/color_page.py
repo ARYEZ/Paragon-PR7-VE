@@ -2334,6 +2334,18 @@ class ColorPage(QWidget):
             return
         self._clip_edit(lambda c: nodes.node_props(c, index, **change), "Auto color")
 
+    def printer_light(self, channel: str, points: int):
+        """Resolve's Printer Lights: the current node's Offset moved `points` printer points on one channel (red /
+        green / blue) or all three (master); each press is one Undo step."""
+        clip = self.current()
+        if clip is None:
+            self.win._say("warning", "There's no clip under the playhead to grade.")
+            return False
+        index = self.node
+        offset = grade.printer_light(nodes.node_grade(clip, index)["offset"], channel, points)
+        name = "Printer light " + channel + (" +" if points > 0 else " -")
+        return self._clip_edit(lambda c: nodes.node_props(c, index, offset=offset), name)
+
     MATCH_WIDTH = 384        # Shot Match compares pictures this wide (black / white points don't need more)
 
     def shot_match(self):

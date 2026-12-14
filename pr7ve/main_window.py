@@ -1016,6 +1016,13 @@ class MainWindow(QMainWindow):
                   "resetnode")
         self._act(m, "Auto Color", lambda: self.page == "COLOR" and self.color.auto_color(), "Alt+Shift+C",
                   "autocolor")
+        pl = m.addMenu("Printer Lights")
+        for channel, up, down in (("red", "Ctrl+Num+7", "Ctrl+Num+4"), ("green", "Ctrl+Num+8", "Ctrl+Num+5"),
+                                  ("blue", "Ctrl+Num+9", "Ctrl+Num+6"), ("master", "Ctrl+Num++", "Ctrl+Num+-")):
+            for sign, key in ((1, up), (-1, down)):
+                self._act(pl, f"{channel.title()} {'Up' if sign > 0 else 'Down'}",
+                          lambda c=channel, s=sign: self.page == "COLOR" and self.color.printer_light(c, s), key,
+                          f"printer_{channel}_{'up' if sign > 0 else 'down'}")
         self._act(m, "Shot Match to This Clip", lambda: self.page == "COLOR" and self.color.shot_match(), None,
                   "shotmatch")
         gen = m.addMenu("Generate LUT")
