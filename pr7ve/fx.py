@@ -38,6 +38,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                               "range": ("Range", 5.0, 90.0, 30.0, 1.0),
                                               "strength": ("Compress", 0.0, 100.0, 50.0, 1.0)},
                          "Hues near one hue pulled towards it: even skin tones, one sky colour"),
+    "beauty": ("Beauty", {"amount": ("Amount", 0.0, 100.0, 60.0, 1.0),
+                          "smoothing": ("Smoothing", 1.0, 20.0, 8.0, 0.5),
+                          "threshold": ("Edge Threshold", 1.0, 50.0, 12.0, 0.5)},
+               "Evens out skin and fine texture while clear edges (eyes, lips, outlines) stay sharp"),
     "soften_sharpen": ("Soften & Sharpen", {"small": ("Small Texture", -100.0, 100.0, 0.0, 1.0),
                                             "medium": ("Medium Texture", -100.0, 100.0, 0.0, 1.0),
                                             "large": ("Large Texture", -100.0, 100.0, 0.0, 1.0)},
@@ -683,6 +687,7 @@ DAMAGE_RATE = 12             # the marks jump this many times a second (film's d
 DAMAGE_SCRATCHES = 3         # Scratches 100: up to this many lines, each on a share of the frames
 DAMAGE_DUST = 0.004          # Dust 100: this share of the grid's squares hold a speck
 SEPIA = ((0.393, 0.769, 0.189), (0.349, 0.686, 0.168), (0.272, 0.534, 0.131))   # the classic sepia print
+MIX = "pr7ve.mix"            # build.py: a mask pair, {"filters": [(service, props)], "amount": 0..1} over the original
 EDGES = "pr7ve.sharpen_edges"  # build.py: a mask pair, the sharpened picture kept only on edges (fx.edge_alpha)
 EDGE_STEP = 2               # pixels each side the edge measure looks (at 540 lines; scaled with the picture)
 EDGE_LEVELS = 2             # Threshold 100 = a 200-level slope: above what Sharpen leaves even on a hard edge
@@ -1018,6 +1023,13 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
         elif k == "color_compressor":
             if e["strength"] > 0:
                 out.append(("avfilter.lut3d", {"av.file": compressor_lut(e), "av.interp": "tetrahedral"}))
+        elif k == "beauty":
+            if e["amount"] > 0:
+                # an edge-keeping bilateral blur (luma steps above Edge Threshold survive), mixed over the original
+                # by Amount (build.py's mask pair with a constant alpha)
+                inner = [("avfilter.bilateral", {"av.sigmaS": f"{max(0.1, e['smoothing'] * scale):.3f}",
+                                                  "av.sigmaR": f"{e['threshold'] / 100:.3f}", "av.planes": 7})]
+                out.append((MIX, {"filters": inner, "amount": e["amount"] / 100}))
         elif k == "soften_sharpen":
             out.extend(soften_sharpen(e, scale))
         elif k == "contrast_pop":

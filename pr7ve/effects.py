@@ -618,6 +618,15 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         p.drawPath(ridge.translated(0, 3))
         p.setPen(QPen(QColor("#FFFFFF"), 2.5))
         p.drawPath(ridge)
+    elif kind == "beauty":                            # speckled texture on the left, smoothed on the right
+        rnd = random.Random(4)
+        for _ in range(int(r.width() * r.height() / 30)):
+            x = r.left() + rnd.random() * r.width() / 2
+            c = rnd.randint(90, 200)
+            p.fillRect(QRectF(x, r.top() + rnd.random() * r.height(), 2, 2), QColor(c, c, c, 70))
+        p.fillRect(QRectF(r.center().x(), r.top(), r.width() / 2, r.height()), QColor(246, 238, 234, 50))
+        p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
+        p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
     elif kind == "soften_sharpen":                    # soft on the left, crisp ridges on the right
         p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(128, 128, 128, 90))
         p.setPen(QPen(QColor("#FFFFFF"), 1.6))

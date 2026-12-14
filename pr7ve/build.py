@@ -564,6 +564,9 @@ class Timeline:
                 if service == fx.DAMAGE:
                     out.extend(self.damage_filters(props, clip))
                     continue
+                if service == fx.MIX:
+                    out.extend(self.mix_filters(props, clip))
+                    continue
                 if service == fx.EDGES:
                     out.extend(self.edge_filters(props, clip))
                     continue
@@ -759,6 +762,16 @@ class Timeline:
                                                   "av.a": fx.damage_alpha(e, part, eng.height)}),
                     eng.filter("mask_apply", transition="affine", **self.mask_apply(clip))]
         return out
+
+    def mix_filters(self, props: dict, clip) -> list:
+        """An effect mixed over the original (fx.MIX): mask_start keeps the picture, the effect's filters change the
+        frame, geq leaves its picture and sets alpha to Amount everywhere, and mask_apply lays it over the kept one."""
+        eng = self.engine
+        return ([eng.filter("mask_start", filter="brightness", **{"filter.level": 1})]
+                + [eng.filter(service, **p) for service, p in props["filters"]]
+                + [eng.filter("avfilter.geq", **{"av.lum_expr": "p(X,Y)",
+                                                 "av.a": f"{round(255 * min(1.0, max(0.0, props['amount'])))}"}),
+                   eng.filter("mask_apply", transition="affine", **self.mask_apply(clip))])
 
     def edge_filters(self, e: dict, clip) -> list:
         """Sharpen Edges: mask_start keeps the picture as it is; unsharp sharpens the frame; geq leaves its picture and

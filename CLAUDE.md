@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Beauty (0.226.0): fx kind "beauty" (amount / smoothing / threshold) -> (`fx.MIX`, {filters, amount}); build.py
+  `mix_filters` = a mask pair whose inner filters (`avfilter.bilateral` sigmaS smoothing x scale, sigmaR threshold /
+  100, planes 7) are then given alpha = Amount by a geq (lum p(X,Y)), mask_apply affine: the filtered picture laid over
+  the kept one at Amount. `fx.MIX` is the general "filters mixed in at an amount" wrapper. tests/test_fx_beauty.py.
 - Stacked mask pairs (0.225.0): MLT's mask_apply returns its picture through `mlt_frame_set_image` without the frame's
   format and defaults `mlt_image_format` to "rgba", so a second pair on one producer read the first's result wrongly (a
   cairoblend Screen laid the plain picture over itself). `mlt.Producer.attach` counts mask_apply filters (`masks`) and

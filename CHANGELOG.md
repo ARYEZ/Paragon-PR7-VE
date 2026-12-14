@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.226.0
+
+- **Beauty** in the EFFECTS tab, as Resolve FX's: skin and fine texture are evened out while clear edges (eyes, lips,
+  outlines) stay sharp. SMOOTHING sets how far it reaches, EDGE THRESHOLD how strong an edge must be to be kept, and
+  AMOUNT mixes the result with the shot.
+
 ## 0.225.0
 
 - **Fixed: light effects stacked on one clip.** A Glow, Halation, Light Rays or Lens Reflections placed after another
