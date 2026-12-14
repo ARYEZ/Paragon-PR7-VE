@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.211.0
+
+- **Blanking Fill** in the EFFECTS tab, as Resolve's: a picture of another shape (a phone's upright video in a wide
+  timeline) gets its black bars filled with its own picture, blown up to cover the frame, blurred and dimmed. BLUR and
+  BRIGHTNESS set how soft and how dark the fill is; the picture itself stays sharp. It works on Fit clips; a clip
+  that already fills the frame is left alone.
+- **Fixed: Tilt-Shift Blur and power windows did nothing on clips set to Stretch or Crop scaling.** Their frames carry
+  a squeezed pixel shape, and the effect's masked copy was fitted back into the picture's box. A test now blurs a
+  picture under every scaling mode.
+
 ## 0.210.0
 
 - **Kaleidoscope** in the EFFECTS tab, as Resolve's: the picture in mirrored slices around a point. SEGMENTS sets how

@@ -74,3 +74,29 @@ def test_the_band_window():
     w = fx.tilt_window({**fx.new("tilt_shift"), "position": 25.0, "size": 40.0, "softness": 20.0, "angle": 10.0})
     assert w["shape"] == "linear" and w["invert"] and w["y"] == 0.25 and w["h"] == 0.4 and w["angle"] == 10.0
     assert w["soft"] == pytest.approx(0.1)
+
+
+@pytest.mark.parametrize("mode", ["", "stretch", "fill", "crop"])
+def test_blurs_in_every_scaling_mode(eng, tmp_path, mode):
+    """A picture of another shape (tall, flat stripes) under every Scaling mode: Stretch and Crop play from a stretched
+    producer whose frames carry a forced pixel aspect, and before 0.211.0 their mask pair fitted the blurred copy into
+    the picture's box, so the blur never showed. Fill must still blur (distort there breaks it)."""
+    from tests.test_fx import one, px
+    img = QImage(90, 180, QImage.Format.Format_RGB32)
+    img.fill(QColor(0, 0, 0))
+    q = QPainter(img)
+    for y in range(0, 180, 2):
+        q.fillRect(0, y, 90, 1, QColor(255, 255, 255))
+    q.end()
+    path = str(tmp_path / "tall.png")
+    img.save(path)
+
+    def contrast(kind):
+        p, c = one(eng, path, kind)
+        if mode:
+            p.set_props([c.id], scaling=mode)
+        col = [sum(px(eng, p, 160, y)) / 3 for y in range(10, 20)]
+        return max(col) - min(col)
+
+    assert contrast(None) > 200                 # the stripes are there
+    assert contrast("tilt_shift") < 20          # the top of the frame is blurred to grey

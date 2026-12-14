@@ -354,6 +354,18 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
                     acc[1] += c.green()
                     acc[2] += c.blue()
                 img.setPixel(x, y, QColor(acc[0] // n, acc[1] // n, acc[2] // n).rgb())
+    elif kind == "blanking_fill":
+        # a tall shot in the middle, the bars beside it filled with its own picture blown up, blurred and dimmed
+        tall = img.scaled(max(1, w * 2 // 5), h, Qt.AspectRatioMode.IgnoreAspectRatio,
+                          Qt.TransformationMode.SmoothTransformation)
+        soft = img.scaled(max(1, w // 12), max(1, h // 12), Qt.AspectRatioMode.IgnoreAspectRatio,
+                          Qt.TransformationMode.SmoothTransformation).scaled(
+            w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        q = QPainter(img)
+        q.drawImage(0, 0, soft)
+        q.fillRect(QRectF(0, 0, w, h), QColor(0, 0, 0, 90))
+        q.drawImage(QPointF((w - tall.width()) / 2, 0), tall)
+        q.end()
     elif kind == "kaleidoscope":
         # shot B in mirrored slices about the middle, as the effect reads it
         from . import fx as _fx

@@ -146,6 +146,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                           "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
                           "y": ("Centre Y", -50.0, 50.0, 0.0, 1.0)},
                "Twists the picture around a point, most at the centre (Size = the circle's radius)"),
+    "blanking_fill": ("Blanking Fill", {"blur": ("Blur", 0.0, 100.0, 60.0, 1.0),
+                                        "brightness": ("Brightness", 0.0, 100.0, 70.0, 1.0)},
+                      "Fills the black bars beside a picture of another shape (a phone's tall video) with a blurred, "
+                      "enlarged copy of it; Fit clips only"),
     "kaleidoscope": ("Kaleidoscope", {"segments": ("Segments", 2.0, 16.0, 6.0, 1.0),
                                       "angle": ("Angle", -180.0, 180.0, 0.0, 1.0),
                                       "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
@@ -518,6 +522,21 @@ def pin_window(e: dict) -> dict:
 
 
 TILT = "pr7ve.tilt_shift"
+BLANK_FILL = "pr7ve.blanking_fill"
+BLANK_SIGMA = 0.12   # Blanking Fill's Blur 100 = a Gaussian sigma of this share of the frame's height
+
+
+def fill_bars(mw: int, mh: int, pw: int, ph: int) -> tuple[tuple[float, float, float, float], float] | None:
+    """Where a Fit picture of mw x mh leaves bars in a pw x ph frame: ((left, right, top, bottom) as fractions of the
+    frame, the zoom that makes the picture cover the frame), or None when it fills the frame already."""
+    if min(mw, mh, pw, ph) <= 0:
+        return None
+    s = min(pw / mw, ph / mh)
+    bw, bh = mw * s / pw, mh * s / ph                 # the picture's share of the frame
+    if bw > 0.995 and bh > 0.995:
+        return None
+    side, top = (1 - bw) / 2, (1 - bh) / 2
+    return (side, side, top, top), max(1 / bw, 1 / bh)
 OVERLAY = "pr7ve.overlay"   # a picture drawn by overlays.py, laid over the clip by MLT's watermark (Grid, Lens Flare)
 TILT_SIGMA = 0.3     # Blur 100 = a Gaussian sigma of 30 project pixels (Gaussian Blur's scale)
 
@@ -906,6 +925,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(light_rays(e))
         elif k == "halation":
             out.extend(halation(e, scale))
+        elif k == "blanking_fill":
+            out.append((BLANK_FILL, dict(e)))           # build.py: it needs the clip's picture shape
         elif k in WARPS:
             expr = warp_expr(e)
             if expr:

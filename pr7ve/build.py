@@ -122,6 +122,13 @@ def anchor_shift(ax: float, ay: float, zoom: float, rotation: float, zoom_y: flo
     return ax - rx, ay - ry
 
 
+# The mask pairs' mask_apply: `distort` so the affine lays the copy over the whole frame. Without it a clip with a
+# stretched producer (Scaling's Stretch / Crop, Blanking Fill: frames carrying a forced pixel aspect) got its copy
+# fitted into the picture's box, so a power window, Tilt-Shift or the bars' fill did nothing (0.211.0). Fill's frames
+# go wrong WITH distort, so it's only for those clips: `mask_apply`.
+MASK_APPLY = {"transition.distort": 1}
+
+
 class Timeline:
     """One build of a project: `producer` plays or renders it. Rebuilt after every edit (it's quick: no file is
     read twice, the media producers are kept in `sources` between builds)."""
@@ -200,10 +207,21 @@ class Timeline:
             self.sources[key] = p
         return self.sources[key]
 
+    def mask_apply(self, clip) -> dict:
+        """mask_apply's props for a mask pair on this clip: distort on a stretched producer (not Fill)."""
+        m = self.project.media.get(clip.media) if clip is not None else None
+        if m is None or self.stretch_for(clip, "video") is None:
+            return {}
+        if scaling.active(clip, m, self.project) == "fill":
+            return {}
+        return MASK_APPLY
+
     def stretch_for(self, clip, kind: str) -> float | None:
         """The forced pixel aspect a scaled clip's picture needs (scaling.py), None when it needs none."""
         m = self.project.media.get(clip.media)
-        if kind != "video" or m is None or scaling.active(clip, m, self.project) is None:
+        if kind != "video" or m is None:
+            return None
+        if scaling.active(clip, m, self.project) is None and self.blank_fill(clip) is None:
             return None
         mw, mh = clipattrs.oriented(m)
         return scaling.stretch_factor(mw, mh, self.project.width or mw, self.project.height or mh)
@@ -538,7 +556,10 @@ class Timeline:
                     out.append(self.flicker_filter(clip, props, head))
                     continue
                 if service == fx.TILT:
-                    out.extend(self.tilt_filters(props, scale))
+                    out.extend(self.tilt_filters(props, scale, clip))
+                    continue
+                if service == fx.BLANK_FILL:
+                    out.extend(self.blank_fill_filters(clip, props))
                     continue
                 if service == fx.PIN:
                     out.extend(self.pin_filters(props))
@@ -681,7 +702,7 @@ class Timeline:
                 out.append(eng.filter("mask_start", filter="frei0r.select0r",
                                       **{"filter." + k: v for k, v in sel.items()}))
             out.extend(changes)
-            out.append(eng.filter("mask_apply", transition="affine"))
+            out.append(eng.filter("mask_apply", transition="affine", **self.mask_apply(clip)))
         return out
 
     def pin_filters(self, e: dict) -> list:
@@ -701,7 +722,7 @@ class Timeline:
         return [eng.filter("avfilter.perspective", **props),
                 eng.filter("shape", resource=path, **{k.split(".", 1)[1]: v for k, v in nodes.SHAPE.items()})]
 
-    def tilt_filters(self, e: dict, scale: float) -> list:
+    def tilt_filters(self, e: dict, scale: float, clip=None) -> list:
         """Tilt-Shift Blur: the grade windows' mask pair (mask_start with the band's inverted map, FFmpeg's gblur,
         mask_apply through the alpha), so the focus band stays sharp and the blur fades in over Softness."""
         eng = self.engine
@@ -713,7 +734,61 @@ class Timeline:
         return [eng.filter("mask_start", filter="avfilter.gblur", **{"filter.av.sigma": f"{sigma:g}",
                                                                       "filter.av.steps": 2}),
                 eng.filter("shape", resource=path, **shape),
-                eng.filter("mask_apply", transition="affine")]
+                eng.filter("mask_apply", transition="affine", **self.mask_apply(clip))]
+
+    def blank_fill(self, clip):
+        """A Fit clip's Blanking Fill: (its settings, the bars (left, right, top, bottom) as frame fractions, the zoom
+        that covers the frame), or None (no effect on, not a picture file, scaled another way, or no bars)."""
+        on = [e for e in fx.of(clip) if e["on"] and e["kind"] == "blanking_fill"]
+        m = self.project.media.get(clip.media)
+        if (not on or m is None or m.kind not in ("file", "subclip") or not m.video
+                or scaling.active(clip, m, self.project) is not None):
+            return None
+        mw, mh = clipattrs.oriented(m)
+        got = fx.fill_bars(mw, mh, self.project.width, self.project.height)
+        return None if got is None else (on[0], got[0], got[1])
+
+    def blank_fill_filters(self, clip, e: dict) -> list:
+        """ResolveFX Blanking Fill. MLT puts the bars round a picture of another shape only when the track places it
+        (our filters see the picture alone), so the clip gets Stretch's producer (`stretch_for`: the picture arrives
+        filling the frame) and one FFmpeg geq draws both parts: inside the Fit box the picture at its own shape,
+        outside it the picture enlarged to cover the frame. Then the bars alone are blurred and dimmed (mask_start's
+        copy, `shape` with the kept box inverted, one engine pixel inside so no seam shows); the picture stays sharp."""
+        got = self.blank_fill(clip)
+        if got is None:
+            return []
+        eng = self.engine
+        _e, (fl, fr, ft, fb), zoom = got
+        bw, bh = 1 - fl - fr, 1 - ft - fb
+        cw, ch = bw * zoom, bh * zoom                     # the covering picture's share of the frame (one is 1)
+        inside = f"between(X/W,{fl:.6f},{1 - fr:.6f})*between(Y/H,{ft:.6f},{1 - fb:.6f})"
+        u = f"if(ld(0),(X/W-{fl:.6f})/{bw:.6f},(X/W-{(1 - cw) / 2:.6f})/{cw:.6f})"
+        v = f"if(ld(0),(Y/H-{ft:.6f})/{bh:.6f},(Y/H-{(1 - ch) / 2:.6f})/{ch:.6f})"
+        head = f"st(0,{inside});"
+        out = [eng.filter("avfilter.geq", **{"av.lum_expr": f"{head}p({u}*W,{v}*H)",
+                                             "av.a": f"{head}alpha({u}*W,{v}*H)"})]
+        sigma = e["blur"] / 100 * fx.BLANK_SIGMA * eng.height
+        level = max(0.0, min(1.0, e["brightness"] / 100))
+        steps = []
+        if sigma >= 0.5:
+            steps.append(("avfilter.gblur", {"av.sigma": f"{sigma:g}", "av.steps": 2}))
+        if level < 1:
+            steps.append(("avfilter.colorlevels", {f"av.{c}omax": f"{level:.4f}" for c in "rgb"}))
+        if not steps:
+            return out
+        px, py = 1 / eng.width, 1 / eng.height
+        win = nodes.crop_window(fl + px if fl else 0.0, fr + px if fr else 0.0, ft + py if ft else 0.0,
+                                fb + py if fb else 0.0)
+        win["invert"] = True
+        path = nodes.map_file(win, eng.width, eng.height, long=0)
+        first, props = steps[0]                           # mask_start runs one filter on its copy, the rest follow
+        out.append(eng.filter("mask_start", filter=first, **{"filter." + k: v for k, v in props.items()}))
+        out += [eng.filter(name, **props) for name, props in steps[1:]]
+        shape = {k[len("filter."):]: v for k, v in nodes.SHAPE.items()}
+        # distort: the stretched producer's frames carry its pixel aspect and a plain affine would fit the copy into
+        # the picture's box only (the bars kept their unblurred fill)
+        return out + [eng.filter("shape", resource=path, **shape),
+                      eng.filter("mask_apply", transition="affine", **{"transition.distort": 1})]
 
     def spatial_filters(self, g: dict) -> list:
         """A node's Blur palette RADIUS: FFmpeg's gblur (sigma scaled to the engine's height, so the viewer and a

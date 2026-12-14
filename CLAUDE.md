@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Blanking Fill (0.211.0): fx kind "blanking_fill" (blur / brightness) -> (`fx.BLANK_FILL`, params) on a Fit file /
+  subclip with bars (`fx.fill_bars`, `Timeline.blank_fill`); `stretch_for` then gives it the stretched producer and
+  `blank_fill_filters` = one geq (inside the box: the fit sample; outside: the cover sample) + a mask pair (gblur,
+  colorlevels, a 1 px-inset inverted `shape`). Mask pairs on a stretched producer need `transition.distort` 1 on
+  mask_apply (`Timeline.mask_apply(clip)`; not for Fill: wrong there). tests/test_fx_blanking_fill.py,
+  test_fx_tilt_shift.py::test_blurs_in_every_scaling_mode.
 - Kaleidoscope (0.210.0): fx kind "kaleidoscope" (segments / angle / x / y) in `fx.WARPS`; `fx.kaleidoscope_angle`
   (folded into the first wedge, mirrored about its middle) is the rule, `_kaleidoscope` the same sum as a geq
   expression (atan2 kept positive for floor). Effects tiles: `preview` draws through `_draw_preview` and shows a
