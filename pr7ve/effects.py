@@ -663,6 +663,10 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         p.fillRect(QRectF(r.center().x(), r.top(), r.width() / 2, r.height()), QColor(246, 238, 234, 50))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
+    elif kind == "dehaze":                            # a pale haze over the left half, clear on the right
+        p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(246, 238, 234, 150))
+        p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
+        p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
     elif kind == "edge_detect":                       # the stand-in shots' outlines, light on black
         p.fillRect(r, QColor("#0B0809"))
         p.setBrush(Qt.BrushStyle.NoBrush)

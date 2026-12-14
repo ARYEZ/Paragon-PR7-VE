@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Dehaze (0.234.0): fx kind "dehaze" (strength / haze) -> `fx.dehaze`: one geq in RGB mode (`av.r` / `av.g` /
+  `av.b` read r() / g() / b()): the dark channel prior per pixel, A = haze x 255, t = max(DEHAZE_T, 1 - strength x
+  DEHAZE_MAX x min(r, g, b) / A), out = (I - A (1 - t)) / t; alpha kept. A dull dark grey also darkens (its dark
+  channel isn't 0): the method's nature. tests/test_fx_dehaze.py.
 - Edge Detect (0.233.0): fx kind "edge_detect" (strength / threshold / blend) -> `fx.edge_detect`: one geq with
   `edge_expr` (3 x 3 Sobel of the luma / 4, minus threshold x EDGE_FLOOR, x strength x EDGE_GAIN, video range),
   cb / cr "128" (lum_expr alone runs on the chroma planes too), `av.a` alpha(X,Y); Blend = (`fx.MIX`, amount 1 -

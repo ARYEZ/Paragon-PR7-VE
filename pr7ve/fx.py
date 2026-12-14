@@ -88,6 +88,9 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "pale": ("Paleness", 0.0, 100.0, 20.0, 1.0),
                                   "paper": ("Paper", 0.0, 100.0, 25.0, 1.0)},
                    "The shot painted in watercolour: soft washes of colour on grained paper"),
+    "dehaze": ("Dehaze", {"strength": ("Strength", 0.0, 100.0, 60.0, 1.0),
+                           "haze": ("Haze level", 50.0, 100.0, 92.0, 1.0)},
+               "Haze, fog and smog lifted: contrast and colour come back to distant parts of the shot"),
     "edge_detect": ("Edge Detect", {"strength": ("Strength", 0.0, 100.0, 50.0, 1.0),
                                     "threshold": ("Threshold", 0.0, 100.0, 15.0, 1.0),
                                     "blend": ("Blend", 0.0, 100.0, 0.0, 1.0)},
@@ -661,6 +664,8 @@ def compressor_lut(e: dict) -> str:
 
 
 MEDIAN_MAX = 127             # FFmpeg median's largest radius
+DEHAZE_MAX = 0.95            # Dehaze at Strength 100 takes 95 % of the haze it finds (all of it looks fake)
+DEHAZE_T = 0.1               # Dehaze never divides by less: in white areas the haze can't be told from the scene
 EDGE_GAIN = 4.0              # Edge Detect's Strength 100: the Sobel gradient (/ 4) times 4
 EDGE_FLOOR = 64.0            # Edge Detect's Threshold 100: gradients under 64 (of 255) draw nothing
 JPEG_STEPS = 24             # JPEG Damage at Quality 0: levels quantised in steps of 1 + 24 (of 255)
@@ -1283,6 +1288,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(lens_reflections(e, scale))
         elif k == "watercolor":
             out.extend(watercolor(e, scale))
+        elif k == "dehaze":
+            out.extend(dehaze(e))
         elif k == "edge_detect":
             out.extend(edge_detect(e))
         elif k == "jpeg_damage":
@@ -1664,3 +1671,20 @@ def edge_detect(e: dict) -> list:
     if e["blend"] >= 100:
         return []
     return [(MIX, {"filters": [edges], "amount": 1 - e["blend"] / 100})]
+
+
+def dehaze(e: dict) -> list:
+    """Resolve FX Dehaze with the dark channel prior (He et al.), per pixel: a clear scene's pixels nearly always have
+    one dark channel, so a pixel's darkest channel says how much haze (the airlight A = Haze level of white) lies over
+    it. Transmission t = 1 - w x dark / A (w = Strength x DEHAZE_MAX, never under DEHAZE_T); the scene comes back as
+    (I - A (1 - t)) / t in each channel. One geq in RGB mode (r / g / b read all three channels), alpha kept."""
+    w = e["strength"] / 100 * DEHAZE_MAX
+    if w <= 0:
+        return []
+    a = e["haze"] / 100 * 255
+    dark = "min(r(X,Y),min(g(X,Y),b(X,Y)))"
+    t = f"max({DEHAZE_T},1-{w:.4f}*{dark}/{a:.2f})"
+    def channel(c):
+        return f"clip(({c}(X,Y)-{a:.2f}*(1-{t}))/{t},0,255)"
+    return [("avfilter.geq", {"av.r": channel("r"), "av.g": channel("g"), "av.b": channel("b"),
+                              "av.a": "alpha(X,Y)"})]

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.234.0
+
+- **Dehaze** in the EFFECTS tab, as Resolve FX's: haze, fog and smog are lifted, so contrast and colour come back to
+  the distant parts of a shot. STRENGTH sets how much of the haze is taken away, HAZE LEVEL how bright the haze is
+  (lower it for a grey, dull haze). Parts of a clear picture with a deep colour are left as they were.
+
 ## 0.233.0
 
 - **Edge Detect** in the EFFECTS tab, as Resolve FX's: the outlines of shapes drawn light on black. STRENGTH
