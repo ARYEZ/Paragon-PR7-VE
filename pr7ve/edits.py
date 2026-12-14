@@ -20,6 +20,7 @@ import copy
 from dataclasses import dataclass, field
 
 from .project import GRADE, TITLE, TITLE_MEDIA, Clip, EditError, Project, Track
+from . import markers
 
 STILL_SECONDS = 5                  # a picture's length when nothing says otherwise (Resolve's standard still duration)
 
@@ -98,6 +99,7 @@ def make_room(p: Project, at: int, length: int, also=()) -> None:
         return
     keep = set(p.ripple_ids(*also))
     tracks = [t for t in p.tracks if t.id in keep]
+    markers.note_ripple(p, at, length)
     p.blade(at, {t.id for t in tracks})
     for t in tracks:
         for c in t.clips:

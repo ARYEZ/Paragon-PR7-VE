@@ -82,6 +82,8 @@ def ripple_trim(p, clip_id: str, edge: str, delta: int) -> int:
             p.fit_sound(c)
         c.dissolve = min(c.dissolve, c.frames)
     own = {t.id for t, _c in group}
+    from . import markers
+    markers.note_ripple(p, point, shift)
     for t in p.tracks:
         if not (p.ripples(t) or t.id in own):
             continue

@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Ripple Timeline Markers (0.172.0): `markers.note_ripple(p, at, shift, floor)` from `edits.make_room`,
+  `Project.delete_range` (floor = a) and `trims.ripple_trim` (the old end) appends to `p.ripple_log` only while it's a
+  list; `MainWindow.edit` sets it ([] when `ripple_markers`, setting `ripple_markers`, action "ripplemarkers") and
+  runs `markers.ripple` (never onto another marker). A new ripple-like edit must call `note_ripple`.
+  tests/test_ripple_markers.py.
 - Viewer modes (0.171.0): `VIEWER_MODES`, `MainWindow.viewer_mode` (class default "normal"), `toggle_viewer_mode` /
   `set_viewer_mode` hide `pool_frame` + `insp_frame` (enhanced) and `tl_frame` too (full); actions "enhancedviewer"
   (no key: Alt+F is Find in Media Pool) / "fullviewer" (Shift+F), checkable. tests/test_viewer_modes.py.

@@ -625,6 +625,8 @@ class Project:
         tracks = [t for t in self.tracks if t.id in set(track_ids)]
         for t in tracks:
             self._writable(t)
+        from . import markers
+        markers.note_ripple(self, a, a - b, a)
         for t in tracks:
             self.clear(t, a, b)
             for c in t.clips:

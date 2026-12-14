@@ -69,6 +69,31 @@ def move(project, frame: int, to: int) -> int:
     return to
 
 
+def note_ripple(project, at: int, shift: int, floor: int = 0) -> None:
+    """Called by the ripple edits (insert's make_room, delete_range, ripple_trim): what at or after `at` moved
+    `shift` frames, landing no earlier than `floor` (a removed stretch's start). Kept only while the window asks
+    (`project.ripple_log` is a list during an edit)."""
+    log = getattr(project, "ripple_log", None)
+    if log is not None and shift:
+        log.append((at, shift, floor))
+
+
+def ripple(project, log) -> int:
+    """Resolve's Ripple Timeline Markers: move the timeline markers at or after each ripple's point by its shift, in
+    the order the edits happened. A marker in removed time goes to where the time was removed; one that would land
+    on another marker stays where it was. Returns how many moved."""
+    moved = 0
+    for at, shift, floor in log:
+        frames = sorted((f for f in project.markers if f >= at), reverse=shift > 0)
+        for f in frames:
+            to = max(floor, f + shift)
+            if to == f or to in project.markers:
+                continue
+            project.markers[to] = normal(project.markers.pop(f))
+            moved += 1
+    return moved
+
+
 def delete(project, frame: int) -> None:
     if project.markers.pop(frame, None) is None:
         raise EditError("there's no marker there")

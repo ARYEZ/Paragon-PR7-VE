@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.172.0
+
+- Timeline > **Ripple Timeline Markers**, as in DaVinci Resolve: with it on, timeline markers after an insert, a
+  ripple delete, Delete Gaps or a ripple trim move with the clips, so they stay on the moment they mark. A marker in
+  removed time goes to where the time was taken out. Undo puts them back; the choice is remembered.
+
 ## 0.171.0
 
 - Workspace > Viewer Mode > **Enhanced Viewer** hides the media pool and the inspector so the viewer grows across the

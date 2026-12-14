@@ -139,6 +139,7 @@ VIDEO_VIEWS = (("filmstrip", "Video: Filmstrip"), ("thumbnail", "Video: Thumbnai
 
 class MainWindow(QMainWindow):
     position_lock = False   # Timeline > Position Lock (Resolve's): see `edit`
+    ripple_markers = False  # Timeline > Ripple Timeline Markers (Resolve's): see `edit` and markers.ripple
     stacked = False          # Timeline View Options > Stacked Timelines (Resolve's): the tabs over the timeline
     transform_overlay = False  # View > On-Screen Transform (Resolve's Transform overlay): see `_xform_box`
     crop_overlay = False       # View > On-Screen Crop (Resolve's Crop overlay); one of the two at a time
@@ -193,6 +194,8 @@ class MainWindow(QMainWindow):
         self.set_transform_overlay(settings.get("onscreen_transform", "0") == "1", save=False)
         if settings.get("onscreen_crop", "0") == "1":
             self.set_crop_overlay(True, save=False)
+        if settings.get_bool("ripple_markers", False):     # Ripple Timeline Markers was left on
+            self.set_ripple_markers(True)
         if settings.get_bool("follow_playhead", False):    # Selection Follows Playhead was left on
             self.set_follow_playhead(True)
         if settings.get("render_cache", "none") == "user":    # Render Cache as it was left
@@ -850,6 +853,9 @@ class MainWindow(QMainWindow):
                   "link", True)
         self._act(m, "Position Lock", lambda: self.set_position_lock(self.acts["poslock"].isChecked()), None,
                   "poslock", True)
+        self._act(m, "Ripple Timeline Markers",
+                  lambda: self.set_ripple_markers(self.acts["ripplemarkers"].isChecked()), None, "ripplemarkers",
+                  True)
         self._act(m, "Selection Follows Playhead",
                   lambda: self.set_follow_playhead(self.acts["followsel"].isChecked()), None, "followsel", True)
         self._act(m, "Link Clips", self.link_clips, "Ctrl+Alt+L", "linkclips")
@@ -1390,18 +1396,23 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.player.stop()
         self.history.before(label)
         before = self._placements() if self.position_lock else None
+        self.project.ripple_log = [] if self.ripple_markers else None
         try:
             fn(self.project)
+            if self.project.ripple_log:
+                markers.ripple(self.project, self.project.ripple_log)
             if before is not None:
                 after = self._placements()
                 if any(after.get(i) != where for i, where in before.items()):
                     raise EditError("Position Lock is on: clips can't be moved, trimmed or removed. Turn it off in "
                                     "the Timeline menu.")
         except EditError as e:
+            self.project.ripple_log = None
             self.history.project = type(self.project).from_dict(self.history.undo_stack.pop())
             self._say("warning", str(e))
             self.tl.set_project(self.project)
             return False
+        self.project.ripple_log = None
         self._rebuild()
         self._selection_changed()
         return True
@@ -2208,6 +2219,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.position_lock = bool(on)
         self.acts["poslock"].setChecked(self.position_lock)
         self.tl.update()
+
+    def set_ripple_markers(self, on: bool):
+        """Resolve's Timeline > Ripple Timeline Markers: markers after an insert, ripple delete or ripple trim move
+        with the clips, so they stay on the moment they mark (remembered as the `ripple_markers` setting)."""
+        self.ripple_markers = bool(on)
+        settings.set("ripple_markers", "1" if on else "0")
+        self.acts["ripplemarkers"].setChecked(self.ripple_markers)
 
     def set_linked(self, on: bool):
         self.tl.linked = on
