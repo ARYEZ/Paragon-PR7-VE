@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Highlight modes (0.203.0): `color_page.HIGHLIGHT_MODES` (color / bw / difference, setting `highlight_mode`),
+  `highlight_mode()`, `set_highlight_mode` (switches Highlight on), `highlighted(img, before)` (difference = |after -
+  before| x DIFF_GAIN, needs no key; before from `compose` or `before_image()`); Color > Highlight Mode actions
+  `highlightmode_<key>` checked in `_sync`. tests/test_highlight_modes.py.
 - Outside Node (0.202.0): an extra node's `"outside": True`; `nodes.chain` gives it `outside_key(the node before)`
   (window or qualifier with invert flipped; a source with both keeps its window only); `add_outside` (refused with no
   key, with both, on parallel nodes), `is_outside` (set_window / set_qualifier refuse it), `delete_node(0)` keeps the

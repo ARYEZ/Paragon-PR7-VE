@@ -30,6 +30,9 @@ from .project import GRADE, EditError, Project
 from .timeline_view import ORANGE, PEACH, font, timecode
 
 REBUILD_MS = 250
+# Resolve's Highlight modes: the chosen part in colour over grey, the matte in black and white, or what the grade changes
+HIGHLIGHT_MODES = {"color": "Highlight", "bw": "Highlight B/W", "difference": "Highlight Difference"}
+DIFF_GAIN = 4                    # Difference: how much a change is brightened so small ones show
 THUMB_W, THUMB_H = 150, 84
 RECENT_LUTS = 8
 
@@ -2135,11 +2138,38 @@ class ColorPage(QWidget):
         if not self.win.player.playing:
             self.win.player.show_current()
 
-    def highlighted(self, img: QImage) -> QImage:
-        """Resolve's Highlight: the current node's selection as it shows, everything else mid grey."""
+    def highlight_mode(self) -> str:
+        mode = str(settings.get("highlight_mode", "color"))
+        return mode if mode in HIGHLIGHT_MODES else "color"
+
+    def set_highlight_mode(self, mode: str):
+        """Color > Highlight Mode: remembered, and the viewer shows it at once (Highlight is switched on)."""
+        if mode not in HIGHLIGHT_MODES:
+            return
+        settings.set("highlight_mode", mode)
+        if not self.qual_keys["highlight"].isChecked():
+            self.qual_keys["highlight"].setChecked(True)          # refreshes the view
+        else:
+            self.refresh_view()
+        self.win._sync()
+
+    def highlighted(self, img: QImage, before: QImage | None = None) -> QImage:
+        """Resolve's Highlight (Shift+H) in its three modes: the current node's selection as it shows with the rest mid
+        grey, that selection as a black and white matte, or Difference: what the clip's grade changes, brightened
+        DIFF_GAIN times on black (no window or qualifier needed)."""
         clip = self.current()
         if not self.qual_keys["highlight"].isChecked() or clip is None:
             return img
+        mode = self.highlight_mode()
+        if mode == "difference":
+            if before is None and not self.win.player.playing:
+                before = self.before_image()
+            if before is None or before.isNull() or before.size() != img.size():
+                return img
+            a, b = as_array(img), as_array(before)
+            d = np.abs(a[..., :3].astype(np.int16) - b[..., :3].astype(np.int16)) * DIFF_GAIN
+            a[..., :3] = np.clip(d, 0, 255).astype(np.uint8)
+            return as_image(a)
         n = nodes.chain(clip)[self.node]
         rgb = self.node_input()
         if rgb is None or (n["window"] is None and n.get("qualifier") is None):
@@ -2151,7 +2181,10 @@ class ColorPage(QWidget):
         if a.shape[:2] != rgb.shape[:2]:
             return img
         m = m[..., None]
-        a[..., :3] = np.clip(a[..., :3] * m + 128 * (1 - m) + 0.5, 0, 255).astype(np.uint8)
+        if mode == "bw":
+            a[..., :3] = np.clip(255 * m + 0.5, 0, 255).astype(np.uint8)
+        else:
+            a[..., :3] = np.clip(a[..., :3] * m + 128 * (1 - m) + 0.5, 0, 255).astype(np.uint8)
         return as_image(a)
 
     def show_outline(self):
@@ -2338,7 +2371,7 @@ class ColorPage(QWidget):
                 self.win.viewer.split = None
                 self.win.viewer.split_label = ""
                 return tiled
-        after = self.highlighted(after)
+        after = self.highlighted(after, before)
         ref = self.wipe_image(after.size())
         if ref is not None:                                  # Resolve's reference wipe: the still on the left
             self.win.viewer.split = 0.5

@@ -26,7 +26,7 @@ from . import keys as keyframes
 from . import archive, blanking, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
-from .color_page import RECENT_LUTS, REBUILD_MS, ColorPage
+from .color_page import HIGHLIGHT_MODES, RECENT_LUTS, REBUILD_MS, ColorPage
 from .deliver_page import DeliverPage, folder_dialog
 from .effects import EffectsLibrary
 from .index_panel import IndexPanel
@@ -1061,6 +1061,9 @@ class MainWindow(QMainWindow):
         self._act(m, "Next Node", lambda: self.page == "COLOR" and self.color.step_node(1), "Alt+'", "nextnode")
         self._act(m, "Highlight", lambda: self.page == "COLOR" and self.color.toggle_highlight(), "Shift+H",
                   "highlight")
+        hm = m.addMenu("Highlight Mode")
+        for key, name in HIGHLIGHT_MODES.items():
+            self._act(hm, name, lambda k=key: self.color.set_highlight_mode(k), None, f"highlightmode_{key}", True)
         self._act(m, "Bypass Color Grades", self.toggle_bypass, "Shift+D", "bypassgrades", True)
         m.addSeparator()
         self._act(m, "Split Before / After", lambda: self.page == "COLOR" and self.color.split_key.toggle(),
@@ -5290,6 +5293,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.tl_info.setText(f"  {p.width} × {p.height} · {p.rate:g} FPS · {timecode(p.length, p.rate)}")
         self.tl_name.setText(self.breadcrumb())
         self._sync_tabs()
+        for key in HIGHLIGHT_MODES:
+            self.acts["highlightmode_" + key].setChecked(key == self.color.highlight_mode())
         for key in ["blanking_off"] + ["blanking_" + blanking.name(r) for r in blanking.RATIOS]:
             self.acts[key].setChecked(key == "blanking_" + (blanking.name(p.blanking) if p.blanking else "off"))
         a, b = self._side_marks()

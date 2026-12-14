@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.203.0
+
+- **Highlight modes** (Color > Highlight Mode), as in Resolve: **Highlight** shows the current node's chosen part in
+  colour and the rest grey (as Shift+H did), **Highlight B/W** shows that choice as a black and white matte, and
+  **Highlight Difference** shows what the clip's grade changes, brightened so small changes show (black = unchanged).
+  The choice is remembered and turns Highlight on.
+
 ## 0.202.0
 
 - **Add Outside Node** (Alt+O on the COLOR page, also in the Color menu and the node's right-click menu), as in
