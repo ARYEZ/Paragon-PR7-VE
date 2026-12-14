@@ -465,6 +465,7 @@ class MainWindow(QMainWindow):
         self.inspector.scaling.connect(self.set_scaling)
         self.inspector.channels.connect(self.set_channels)
         self.inspector.flip.connect(self.set_flip)
+        self.inspector.zoom_link.connect(self.set_zoom_link)
         self.inspector.title.begin.connect(self._knob_begin)
         self.inspector.title.change.connect(self._title_change)
         self.inspector.title.pick.connect(self._pick_colour)
@@ -2139,6 +2140,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         f = max(0, min(clip.frames - 1, self._tl_frame() - clip.start))
         p = self.project
         start = {k: keyframes.value_at(clip, k, f) for k in ("zoom", "x", "y", "rotation")}
+        if clip.get("zoom_unlinked"):
+            start["zoom_y"] = keyframes.value_at(clip, "zoom_y", f)
         start.update({k: float(clip.get(k)) for k in onscreen.CROP_KEYS.values()})
         self._xform_from = {"id": clip.id, "part": part, "press": (x, y),
                             "centre": onscreen.box(clip, self._tl_frame(), p.width, p.height)[1], "start": start}
@@ -4216,6 +4219,16 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not ids:
             return
         self.edit(lambda p: p.set_props(ids, scaling=mode), f"Scaling {scaling.MODES.get(mode, mode)}")
+
+    def set_zoom_link(self, linked: bool):
+        """Resolve's chain between Zoom X and Zoom Y, on every chosen video clip (one Undo step)."""
+        ids = [c.id for t in self.project.video_tracks() for c in t.clips if c.id in self.tl.selected]
+        video, _audio = self._selected_pair()
+        if not ids and video is not None:
+            ids = [video.id]
+        if not ids:
+            return
+        self.edit(lambda p: edits.set_zoom_link(p, set(ids), linked), "Link Zoom" if linked else "Unlink Zoom")
 
     def set_flip(self, key: str, on: bool):
         """Resolve's Transform > Flip Horizontal / Vertical on every chosen video clip (one Undo step)."""

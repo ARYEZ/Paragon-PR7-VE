@@ -110,12 +110,12 @@ def prune(sources: dict, timeline: "Timeline") -> None:
         sources.pop(key).close()
 
 
-def anchor_shift(ax: float, ay: float, zoom: float, rotation: float) -> tuple[float, float]:
+def anchor_shift(ax: float, ay: float, zoom: float, rotation: float, zoom_y: float | None = None) -> tuple[float, float]:
     """How far a picture's middle moves (screen pixels, Y down) so the anchor point (ax, ay) from it stays where it
     was while the picture is zoomed by `zoom` and turned `rotation` degrees about its middle (Resolve's positive =
     anticlockwise, as MLT shows it with fix_rotate_x = -rotation): A - turn(zoom x A)."""
     t = math.radians(rotation)
-    zx, zy = ax * zoom, ay * zoom
+    zx, zy = ax * zoom, ay * (zoom if zoom_y is None else zoom_y)
     rx = zx * math.cos(t) + zy * math.sin(t)
     ry = -zx * math.sin(t) + zy * math.cos(t)
     return ax - rx, ay - ry
@@ -551,6 +551,9 @@ class Timeline:
             if not adjust:
                 out += self.crop_filters(t)
             moving = [k for k in ("zoom", "x", "y") if keys.animated(clip, k)]
+            stretched = bool(clip.get("zoom_unlinked"))      # Zoom X / Y apart: the box decides the shape
+            if stretched and (keys.animated(clip, "zoom_y") or t["zoom_y"] != t["zoom"]):
+                moving.append("zoom_y")
             turning = keys.animated(clip, "rotation")
             m = self.project.media.get(clip.media)
             boxed = m is not None and kind == "video" and scaling.active(clip, m, self.project) in ("fill", "crop")
@@ -562,7 +565,7 @@ class Timeline:
                                                 else f"{-t['rotation']:g}")     # Resolve's angle turns anticlockwise
                 # a Fill / Crop clip arrives stretched to the frame (scaling.py): its box has the picture's real shape,
                 # so distorting into it puts the proportions back
-                f["transition.distort"] = 1 if boxed else 0
+                f["transition.distort"] = 1 if boxed or stretched else 0
                 f["transition.fill"] = 1
                 f["transition.repeat_off"] = 1        # after the last key: stay (MLT's default plays the keys back)
                 out.append(f)
@@ -814,16 +817,18 @@ class Timeline:
         ax, ay = clip.get("anchor_x") * sx, -clip.get("anchor_y") * sy      # on screen, from the middle, Y down
 
         def at(f) -> str:
-            z = keys.value_at(clip, "zoom", f)
-            zw, zh = bw * z, bh * z
+            z, z_y = keys.zoom_xy(clip, f)
+            zw, zh = bw * z, bh * z_y
             left = (w - zw) / 2 + keys.value_at(clip, "x", f) * sx
             top = (h - zh) / 2 - keys.value_at(clip, "y", f) * sy          # Resolve's Y goes up
             if ax or ay:                          # the anchor stays put: the middle moves by A - turn(z A)
-                dx, dy = anchor_shift(ax, ay, z, keys.value_at(clip, "rotation", f))
+                dx, dy = anchor_shift(ax, ay, z, keys.value_at(clip, "rotation", f), z_y)
                 left, top = left + dx, top + dy
             return f"{left:g} {top:g} {zw:g} {zh:g} 1"
 
         moving = [k for k in ("zoom", "x", "y") if keys.animated(clip, k)]
+        if clip.get("zoom_unlinked") and keys.animated(clip, "zoom_y"):
+            moving.append("zoom_y")
         if (ax or ay) and keys.animated(clip, "rotation"):
             moving.append("rotation")             # the turn moves the middle round the anchor: keyed with it
         d = dynzoom.of(clip)

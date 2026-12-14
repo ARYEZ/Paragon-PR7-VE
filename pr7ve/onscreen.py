@@ -23,11 +23,11 @@ def box(clip, frame: int, width: int, height: int) -> tuple[list[tuple[float, fl
     """(corners top-left, top-right, bottom-right, bottom-left; centre) of the clip's box at timeline `frame`, in
     project pixels. Rotation turns it about its middle (positive = anticlockwise, as the picture turns)."""
     f = max(0, min(clip.frames - 1, frame - clip.start))
-    z = keys.value_at(clip, "zoom", f)
+    z, z_y = keys.zoom_xy(clip, f)
     cx = width / 2 + keys.value_at(clip, "x", f)
     cy = height / 2 - keys.value_at(clip, "y", f)
     a = math.radians(keys.value_at(clip, "rotation", f))
-    hw, hh = width * z / 2, height * z / 2
+    hw, hh = width * z / 2, height * z_y / 2
     corners = []
     for ux, uy in ((-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)):
         # anticlockwise on screen (Y down): x' = x cos + y sin, y' = -x sin + y cos
@@ -61,7 +61,12 @@ def dragged(start: dict, part: str, press, delta, centre) -> dict:
         d1 = math.hypot(press[0] + dx - centre[0], press[1] + dy - centre[1])
         if d0 < 1e-6:
             return {}
-        z = max(ZOOM_MIN, min(ZOOM_MAX, start["zoom"] * d1 / d0))
+        k = d1 / d0
+        if "zoom_y" in start:                    # Zoom X / Y unlinked: both grow alike, their ratio kept
+            k = min(k, ZOOM_MAX / max(start["zoom"], start["zoom_y"]))
+            k = max(k, ZOOM_MIN / min(start["zoom"], start["zoom_y"]))
+            return {"zoom": round(start["zoom"] * k, 3), "zoom_y": round(start["zoom_y"] * k, 3)}
+        z = max(ZOOM_MIN, min(ZOOM_MAX, start["zoom"] * k))
         return {"zoom": round(z, 3)}
     return {}
 

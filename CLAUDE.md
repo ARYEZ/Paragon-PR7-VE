@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Zoom X / Y (0.165.0): TRANSFORM `zoom_y` + `zoom_unlinked`; `keys.zoom_xy(clip, f)` (Y = zoom while linked: a stored
+  zoom_y is ignored) and `zoom_key` (a Zoom Y control writes `zoom` while linked); build.py `rect.at` / `anchor_shift`
+  use both, `distort` 1 when unlinked; `onscreen.box` / `dragged` (both grow alike). `edits.set_zoom_link` (unlink
+  copies zoom + its keys into zoom_y; link pops them; GROUPS["zoom"] carries all three). Inspector `link_key` ->
+  `zoom_link` -> `MainWindow.set_zoom_link`. tests/test_zoom_xy.py.
 - Additive / Non-Additive Dissolve (0.164.0): transitions.KINDS additive / nonadditive, `BLENDS` (kind -> cairoblend
   mode add / lighten), `blend_levels(t)`; build.py `mix_transition` = frei0r.cairoblend in that mode (luma + a problem
   without it), `out_filters` A full then to black from n // 2, `in_filters` B up from black to n // 2 (affine over

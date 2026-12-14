@@ -25,7 +25,7 @@ STILL_SECONDS = 5                  # a picture's length when nothing says otherw
 
 # Paste Attributes: (group, its name, the track kind it belongs to, the props it carries, the keyframed params in it)
 GROUPS = {
-    "zoom": ("Zoom", "video", ("zoom",), ("zoom",)),
+    "zoom": ("Zoom", "video", ("zoom", "zoom_y", "zoom_unlinked"), ("zoom", "zoom_y")),
     "position": ("Position", "video", ("x", "y"), ("x", "y")),
     "rotation": ("Rotation", "video", ("rotation",), ("rotation",)),
     "pitch_yaw": ("Pitch / Yaw", "video", ("pitch_3d", "yaw_3d"), ()),
@@ -1092,3 +1092,31 @@ def change_level(p, clip_ids, db: float) -> int:
     if not changed:
         raise EditError("Choose clips with sound to change their level.")
     return changed
+
+
+def set_zoom_link(p, ids, linked: bool) -> int:
+    """Resolve's chain between Zoom X and Zoom Y on video clips. Unlinking starts Zoom Y where Zoom X is (its keys
+    copied), so nothing moves; linking again drops Zoom Y and the clip is `zoom` both ways. Returns clips changed."""
+    n = 0
+    for t in p.video_tracks():
+        for c in t.clips:
+            if c.id not in ids or bool(c.get("zoom_unlinked")) == (not linked):
+                continue
+            ks = dict(c.props.get("keys") or {})
+            if linked:
+                c.props.pop("zoom_unlinked", None)
+                c.props.pop("zoom_y", None)
+                ks.pop("zoom_y", None)
+            else:
+                c.props["zoom_unlinked"] = True
+                c.props["zoom_y"] = float(c.get("zoom"))
+                if "zoom" in ks:
+                    ks["zoom_y"] = ks["zoom"]
+            if ks:
+                c.props["keys"] = ks
+            else:
+                c.props.pop("keys", None)
+            n += 1
+    if not n:
+        raise EditError("Choose a video clip to link or unlink its zoom.")
+    return n

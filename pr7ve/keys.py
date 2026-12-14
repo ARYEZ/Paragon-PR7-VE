@@ -198,3 +198,14 @@ def join(first, second) -> None:
 def mlt(ks, head: int = 0, scale=lambda v: v) -> str:
     """Keys as an MLT keyframe string (frames from the clip's playlist start, `head` = a dissolve's handle)."""
     return ";".join(f"{f + head}{MLT_OP[e]}={scale(v):g}" for f, v, e in ks)
+
+
+def zoom_xy(clip, frame: int) -> tuple[float, float]:
+    """(Zoom X, Zoom Y) at a frame in the clip: both `zoom` while linked (Resolve's chain), else `zoom_y` for Y."""
+    zx = value_at(clip, "zoom", frame)
+    return zx, (value_at(clip, "zoom_y", frame) if clip.get("zoom_unlinked") else zx)
+
+
+def zoom_key(clip, key: str) -> str:
+    """The prop a Zoom Y control really changes: `zoom` while the two are linked."""
+    return "zoom" if key == "zoom_y" and not clip.get("zoom_unlinked") else key

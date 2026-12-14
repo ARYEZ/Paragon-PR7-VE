@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.165.0
+
+- **Zoom X / Zoom Y** (Inspector > Transform), as in Resolve: the zoom is now two values with a link key between them.
+  Linked (the default) they move together, as before. Press ZOOM X / Y LINKED to unlink them and stretch the picture
+  wider or taller; Zoom Y starts where Zoom X was (keyframes included), so nothing jumps. Linking again goes back to
+  one zoom. Each press is one Undo step; Paste Attributes' Zoom carries both; the viewer's on-screen box shows the
+  stretched shape and a corner drag grows both, keeping their ratio.
+
 ## 0.164.0
 
 - **Additive Dissolve** and **Non-Additive Dissolve** (Effects library, TRANSITIONS), as in Resolve. The clip going

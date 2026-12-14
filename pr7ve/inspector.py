@@ -31,7 +31,8 @@ def pan_text(v: float) -> str:
 
 
 # key, label, low, high, how it's written
-VIDEO = [("Transform", [("zoom", "Zoom", 0.1, 4.0, lambda v: f"{v:.3f}"),
+VIDEO = [("Transform", [("zoom", "Zoom X", 0.1, 4.0, lambda v: f"{v:.3f}"),
+                        ("zoom_y", "Zoom Y", 0.1, 4.0, lambda v: f"{v:.3f}"),
                         ("x", "Position X", -1920.0, 1920.0, lambda v: f"{v:.1f}"),
                         ("y", "Position Y", -1080.0, 1080.0, lambda v: f"{v:.1f}"),
                         ("rotation", "Rotation", -180.0, 180.0, lambda v: f"{v:.1f}°"),
@@ -278,6 +279,7 @@ class Inspector(QWidget):
     composite = Signal(str)                   # the Composite Mode chosen (COMPOSITE_MODES' key)
     scaling = Signal(str)                     # Retime and Scaling > Scaling (scaling.MODES' key)
     channels = Signal(str)
+    zoom_link = Signal(bool)                  # Transform's chain between Zoom X and Zoom Y (True = linked)
     flip = Signal(str, bool)                  # Transform > Flip: ("flip_h" | "flip_v", on)                    # Clip Attributes > Audio (project.CHANNELS' key)
 
     def __init__(self):
@@ -347,13 +349,24 @@ class Inspector(QWidget):
                 for key, label, low, high, fmt in rows:
                     k = Knob(label, low, high, DEFAULTS[key], fmt, keys=key not in NO_KEYS)
                     k.begin.connect(self.begin)
-                    k.change.connect(lambda val, kind=kind, key=key: self.change.emit(kind, key, val))
-                    k.key.connect(lambda kind=kind, key=key: self.key_toggle.emit(kind, key))
-                    k.step.connect(lambda d, kind=kind, key=key: self.key_step.emit(kind, key, d))
-                    k.key_menu.connect(lambda pt, kind=kind, key=key: self.key_menu.emit(kind, key, pt))
+                    k.change.connect(lambda val, kind=kind, key=key: self.change.emit(kind, self._real(kind, key), val))
+                    k.key.connect(lambda kind=kind, key=key: self.key_toggle.emit(kind, self._real(kind, key)))
+                    k.step.connect(lambda d, kind=kind, key=key: self.key_step.emit(kind, self._real(kind, key), d))
+                    k.key_menu.connect(lambda pt, kind=kind, key=key:
+                                       self.key_menu.emit(kind, self._real(kind, key), pt))
                     sec.addWidget(k)
                     self.knobs[(kind, key)] = k
                 bl.addLayout(sec)
+                if title == "Transform":            # Resolve's chain between Zoom X and Zoom Y
+                    self.link_key = QPushButton("ZOOM X / Y LINKED")
+                    self.link_key.setObjectName("bin")
+                    self.link_key.setCheckable(True)
+                    self.link_key.setChecked(True)
+                    self.link_key.setToolTip("Linked: Zoom X and Zoom Y change together. Unlink to stretch the "
+                                             "picture one way")
+                    self.link_key.setCursor(Qt.CursorShape.PointingHandCursor)
+                    self.link_key.clicked.connect(lambda on: self.zoom_link.emit(bool(on)))
+                    sec.insertWidget(3, self.link_key)  # under the two zooms (the heading is item 0)
                 if title == "Transform":            # Resolve's Flip keys, under Rotation
                     row = QHBoxLayout()
                     lab = QLabel("FLIP")
@@ -496,15 +509,21 @@ class Inspector(QWidget):
         self.transition.show_info(info)
         self._shown()
 
+    def _real(self, kind: str, key: str) -> str:
+        """The prop a control changes for the clip shown (Zoom Y is Zoom X while they're linked)."""
+        clip = dict(zip(("video", "audio"), self._clips)).get(kind)
+        return key if clip is None else keyframes.zoom_key(clip, key)
+
     def update_values(self, at=None):
         """The values playing at `at` (a timeline frame) and the ◀ ◆ ▶ states: called as the playhead moves."""
         for kind, clip in zip(("video", "audio"), self._clips):
             if clip is None:
                 continue
             rel = None if at is None else at - clip.start
-            for (k, key), knob in self.knobs.items():
+            for (k, shown), knob in self.knobs.items():
                 if k != kind:
                     continue
+                key = keyframes.zoom_key(clip, shown)          # linked, Zoom Y shows Zoom X
                 if rel is None or not keyframes.animated(clip, key):
                     knob.set_value(float(clip.get(key)) if not keyframes.animated(clip, key)
                                    else keyframes.value_at(clip, key, 0))
@@ -522,6 +541,10 @@ class Inspector(QWidget):
                 self.scale_mode.blockSignals(True)
                 self.scale_mode.setCurrentIndex(max(0, i))
                 self.scale_mode.blockSignals(False)
+                self.link_key.blockSignals(True)
+                self.link_key.setChecked(not clip.get("zoom_unlinked"))
+                self.link_key.setText("ZOOM X / Y LINKED" if self.link_key.isChecked() else "ZOOM X / Y UNLINKED")
+                self.link_key.blockSignals(False)
                 for key, b in self.flip_keys.items():
                     b.blockSignals(True)
                     b.setChecked(bool(clip.get(key)))
