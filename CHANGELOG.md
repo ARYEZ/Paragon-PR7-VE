@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.195.0
+
+- **Prism Blur**, as in Resolve: an effect that softens the picture and splits its colours apart, red one way and
+  blue the other, like light through a prism. BLUR sets how soft, COLOUR SPREAD how far apart the colours go, and
+  ANGLE which way.
+
 ## 0.194.0
 
 - **False Color**, as in Resolve, in View > False Color: the viewer shows the picture's brightness as bands instead

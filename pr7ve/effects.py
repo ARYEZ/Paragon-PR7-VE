@@ -436,7 +436,11 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         q.drawEllipse(QPointF(img.width() * 0.6, img.height() * 0.38), img.height() * 0.15, img.height() * 0.15)
         q.end()
     p.drawImage(r, img)
-    if kind == "grid":                                # pearl lines in square cells over the shot
+    if kind == "prism_blur":                          # pink and orange ghosts either side of a soft middle
+        for dx, colour in ((-7, QColor(240, 56, 140, 90)), (7, QColor(255, 122, 26, 90))):
+            p.fillRect(r.translated(dx, 0), colour)
+        p.fillRect(r, QColor(246, 238, 234, 40))
+    elif kind == "grid":                                # pearl lines in square cells over the shot
         p.setPen(QPen(QColor(246, 238, 234, 170), 1.5))
         cell = r.width() / 6
         x = r.left() + cell

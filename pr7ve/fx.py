@@ -51,6 +51,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                   "Dark lines across the picture, an old screen's look"),
     "aberration": ("Chromatic Aberration", {"amount": ("Amount", 0.0, 40.0, 6.0, 1.0)},
                    "A cheap lens' colour fringes: red and blue pulled apart sideways"),
+    "prism_blur": ("Prism Blur", {"blur": ("Blur", 0.0, 100.0, 20.0, 1.0),
+                                  "spread": ("Colour spread", 0.0, 40.0, 8.0, 0.5),
+                                  "angle": ("Angle", -180.0, 180.0, 0.0, 1.0)},
+                   "A soft blur with the colours split apart along an angle, as light through a prism"),
     "mirror": ("Mirror", {"axis": ("Axis", 0.0, 1.0, 0.0, 1.0)}, "Flip left-right (axis 0) or upside down (1)"),
     "invert": ("Invert", {}, "A negative"),
     "stabilize": ("Stabilizer", {"range": ("Search range", 4.0, 64.0, 16.0, 1.0)}, "Steadies shaky footage"),
@@ -505,6 +509,22 @@ def pop_size(size: float, scale: float) -> int:
     return max(3, min(grade.UNSHARP_MAX, int(round(px)) | 1))
 
 
+def prism_blur(e: dict, scale: float) -> list[tuple[str, dict]]:
+    """Resolve's Prism Blur: red moved one way along Angle and blue the other (FFmpeg's rgbashift, by Colour spread
+    project px, edges smeared), green left where it is, then a Gaussian blur (Blur 100 = sigma 20 project px)."""
+    out = []
+    a = math.radians(float(e["angle"]))
+    n = float(e["spread"]) * scale
+    dx, dy = round(n * math.cos(a)), round(-n * math.sin(a))     # angle anticlockwise from the right, Y down
+    if dx or dy:
+        out.append(("avfilter.rgbashift", {"av.rh": dx, "av.rv": dy, "av.bh": -dx, "av.bv": -dy, "av.edge": "smear"}))
+    sigma = float(e["blur"]) / 100 * PRISM_SIGMA * scale
+    if sigma >= 0.3:
+        out.append(("avfilter.gblur", {"av.sigma": f"{sigma:g}", "av.steps": 2}))
+    return out
+
+
+PRISM_SIGMA = 20.0
 RAYS_REACH = 0.8         # Light Rays at length 100: a ray reaches back this share of the way to the centre
 
 
@@ -687,6 +707,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             n = round(e["amount"] * scale)
             if n:
                 out.append(("avfilter.rgbashift", {"av.rh": n, "av.bh": -n, "av.edge": "smear"}))
+        elif k == "prism_blur":
+            out.extend(prism_blur(e, scale))
         elif k == "mirror":
             out.append(("avfilter.vflip" if e["axis"] >= 0.5 else "avfilter.hflip", {}))
         elif k == "invert":

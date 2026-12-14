@@ -320,6 +320,8 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Prism Blur (0.195.0): fx kind "prism_blur" (blur / spread / angle) -> `fx.prism_blur` = `avfilter.rgbashift` (red
+  +(dx, dy), blue -(dx, dy) along the angle, Y down) then `avfilter.gblur` (PRISM_SIGMA). tests/test_fx_prism_blur.py.
 - False Color (0.194.0): `falsecolor.py` (no Qt: BANDS of Rec. 709 luma in family colours, `apply`, `band_of`);
   window `false_color` (class default False; View "falsecolor"), `set_false_color` (re-shows the frame),
   `_viewer_picture` in both `_shown` branches **after** `_scopes_follow` (the scopes see the picture). tests/test_false_color.py.
