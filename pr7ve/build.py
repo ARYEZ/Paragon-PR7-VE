@@ -21,7 +21,7 @@ import math
 import os
 from pathlib import Path
 
-from . import audio, clipattrs, dynzoom, fx, grade, keys, mlt, nodes, overlays, retime, scaling, speed, transitions
+from . import audio, clipattrs, dynzoom, fx, grade, hwdecode, keys, mlt, nodes, overlays, retime, scaling, speed, transitions
 from .project import COMPOSITE_MODES, GROUP_GRADE, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
@@ -191,10 +191,13 @@ class Timeline:
             key += ("stretch", round(stretch, 6))
         if clipattrs.key(m):
             key += ("attrs",) + clipattrs.key(m)
+        hw = self.hw_for(m, kind)
+        if hw:
+            key += ("hw", hw)
         if path != m.path:
             self.proxy_keys.add(key)
         if key not in self.sources:
-            p = still(self.engine, m.path) if m.still else self.engine.media(path)
+            p = still(self.engine, m.path) if m.still else self.engine.media(hwdecode.resource(path, hw))
             if kind == "video" and m.audio:
                 p["audio_index"] = -1
             if kind == "audio" and m.video:
@@ -206,6 +209,11 @@ class Timeline:
                     p[k] = v
             self.sources[key] = p
         return self.sources[key]
+
+    def hw_for(self, m, kind: str) -> str | None:
+        """The hardware decoder for this media's picture producer (hwdecode.py), or None: video files only."""
+        hw = self.engine.hwaccel
+        return hw if hw and kind == "video" and m.video and not m.still else None
 
     def mask_apply(self, clip) -> dict:
         """mask_apply's props for a mask pair on this clip: distort on a stretched producer (not Fill)."""
@@ -336,10 +344,13 @@ class Timeline:
             key += ("stretch", round(stretch, 6))
         if clipattrs.key(m):
             key += ("attrs",) + clipattrs.key(m)
+        hw = self.hw_for(m, kind)
+        if hw:
+            key += ("hw", hw)
         if path != m.path:
             self.proxy_keys.add(key)
         if key not in self.sources:
-            p = self.engine.media(f"timewarp:{pct / 100:g}:{path}")
+            p = self.engine.media(f"timewarp:{pct / 100:g}:{hwdecode.resource(path, hw)}")
             if kind == "video" and m.audio:
                 p["audio_index"] = -1
             if kind == "audio" and m.video:

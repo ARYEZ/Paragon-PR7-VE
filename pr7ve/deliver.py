@@ -500,6 +500,7 @@ class Job:
     note: str = ""                    # "software encoder: no NVENC here", an error
     loudness_gain: float = 0.0        # dB Normalize Audio added after MAIN's fader (measured when the render starts)
     quick: bool = False               # a Quick Export: the window says when it's ready
+    hwaccel: str = ""                 # the hardware decoder (hwdecode.py) the render reads with, "" = software
     id: int = field(default_factory=lambda: next(_ids))
 
     @property
@@ -701,6 +702,7 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
         shutil.rmtree(part, ignore_errors=True)
         part.mkdir(parents=True)
     eng = mlt.Engine(w, h, project.fps)
+    eng.hwaccel = job.hwaccel or None
     tl = None
     job.state, job.started, job.done = "rendering", time.monotonic(), 0
     try:
@@ -781,11 +783,13 @@ class Queue:
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self.current: Job | None = None
+        self.hwaccel = ""                 # the window's hardware decoder: given to each job added
 
     def changed(self, job: Job):          # the window points this at its repaint
         pass
 
     def add(self, job: Job):
+        job.hwaccel = job.hwaccel or self.hwaccel
         self.jobs.append(job)
         self.changed(job)
 

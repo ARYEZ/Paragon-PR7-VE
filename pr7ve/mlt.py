@@ -188,6 +188,8 @@ class Sound:
 class Engine:
     """One project's frame size and rate (an MLT profile) and the things made with it."""
 
+    hwaccel = None      # hardware decoding for build.py's video producers (hwdecode.py: "cuda" | "d3d11va" | None)
+
     def __init__(self, width=1920, height=1080, fps=(25, 1), aspect=(16, 9)):
         lib = _load()
         # a description is required: MLT copies the profile (the loader, blanks) with strdup(description)

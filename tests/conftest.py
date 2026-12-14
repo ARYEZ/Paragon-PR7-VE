@@ -15,6 +15,7 @@ os.environ["PR7VE_LUTS"] = tempfile.mkdtemp(prefix="pr7ve-luts-")               
 os.environ["PR7VE_TITLES"] = tempfile.mkdtemp(prefix="pr7ve-titles-")             # title pictures too
 os.environ["PR7VE_LUMAS"] = tempfile.mkdtemp(prefix="pr7ve-lumas-")             # and wipe maps
 os.environ["PR7VE_PROXIES"] = tempfile.mkdtemp(prefix="pr7ve-proxies-")         # and proxies that can't go beside
+os.environ["PR7VE_NO_HW_PROBE"] = "1"                                              # no hardware decoding probe processes (test_hw_decode asks itself)
 os.environ["PR7VE_DATA"] = tempfile.mkdtemp(prefix="pr7ve-data-")               # power bins (each test gets its own below)
 
 from pr7ve import mlt  # noqa: E402

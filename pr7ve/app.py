@@ -187,6 +187,9 @@ def main(argv: list[str] | None = None) -> int:
             from . import __version__
             print(__version__)
             return 0
+        if argv[:1] == ["--probe-decoder"] and len(argv) == 2:
+            from . import hwdecode
+            return 0 if hwdecode.try_decoder(argv[1]) else 1
         if argv[:1] == ["--probe-encoder"] and len(argv) == 2:
             from . import deliver
             return 0 if deliver.try_encoder(argv[1]) else 1

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.241.0
+
+Hardware decoding (Resolve's Decode Options): Playback > Hardware Decoding chooses which decoder reads your video files for the viewer and for DELIVER's renders. AUTOMATIC (the default) uses the NVIDIA card when it can (NVDEC: H.264, H.265, AV1 ...), then on Windows Direct3D 11 (any graphics card), else the processor; NVIDIA uses only the NVIDIA card; OFF always uses the processor. Each decoder is tried once in a separate process when PR7-VE starts, so a driver problem can never take the window down, and if the card can't decode a file, the processor does: a frame is never lost.
+
 ## 0.240.0
 
 Mirrors (Resolve FX): one side of the picture is reflected onto the other across a line. ANGLE turns the line (at 0 the right side is kept and mirrored onto the left; 90 keeps the top) and POSITION X / Y move it away from the middle. The older Mirror effect still flips the whole picture.

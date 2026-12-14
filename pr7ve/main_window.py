@@ -20,7 +20,7 @@ from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
+from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, hwdecode, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry
@@ -138,6 +138,7 @@ PLAY_DIVISOR = {"full": 1, "half": 2, "quarter": 4}
 VIDEO_VIEWS = (("filmstrip", "Video: Filmstrip"), ("thumbnail", "Video: Thumbnail"), ("none", "Video: Name Only"))
 
 class MainWindow(QMainWindow):
+    _hw_news = Signal(str, object)       # Hardware Decoding's probe answered (mode asked, method or None)
     position_lock = False   # Timeline > Position Lock (Resolve's): see `edit`
     ripple_markers = False  # Timeline > Ripple Timeline Markers (Resolve's): see `edit` and markers.ripple
     annotating = False      # View > Annotations (Resolve's viewer annotations): see `set_annotating`
@@ -146,6 +147,8 @@ class MainWindow(QMainWindow):
     crop_overlay = False       # View > On-Screen Crop (Resolve's Crop overlay); one of the two at a time
     follow_playhead = False  # Timeline > Selection Follows Playhead (Resolve's): see `_follow_selection`
     play_res = "full"        # Playback > Timeline Proxy Resolution (Resolve's): see `_frame_size`
+    hw_mode = "auto"         # Playback > Hardware Decoding (hwdecode.MODES; setting `hw_decode`)
+    hw_method = None         # what it uses on this PC: "cuda" | "d3d11va" | None (the processor)
     render_cache = "none"    # Playback > Render Cache (Resolve's): "none" | "user" (rendercache.py)
     _cache_job = None        # (thread, stop event, clip id) while a cache file is being written
     sync = False        # tests set True: long jobs (media management, scene cuts) run inline, without progress boxes
@@ -203,6 +206,8 @@ class MainWindow(QMainWindow):
             self.render_cache = "user"
             if "rendercache_user" in self.acts:
                 self.acts["rendercache_user"].setChecked(True)
+        self._hw_news.connect(self._hw_found)
+        self.set_hw_decode(settings.get("hw_decode", hwdecode.DEFAULT))    # tried on a thread: the window opens now
         if settings.get("play_res", "full") != "full":      # Timeline Proxy Resolution as it was left
             self.set_play_res(settings.get("play_res"))
         self._autosave = QTimer(self, interval=5000)    # Live Save and Project Backups look every 5 s
@@ -1001,6 +1006,12 @@ class MainWindow(QMainWindow):
         for key, name in PLAY_RES.items():
             a = self._act(rm, name, lambda k=key: self.set_play_res(k), None, "playres_" + key, True)
             a.setChecked(key == self.play_res)
+            group.addAction(a)
+        hm = m.addMenu("Hardware Decoding")           # Resolve's Decode Options: H.264 / H.265 on the NVIDIA card
+        group = QActionGroup(self)
+        for key, name in hwdecode.MODES.items():
+            a = self._act(hm, name, lambda k=key: self.set_hw_decode(k), None, "hwdecode_" + key, True)
+            a.setChecked(key == self.hw_mode)
             group.addAction(a)
         pm = m.addMenu("Proxy Handling")              # Resolve's Playback > Proxy Handling
         group = QActionGroup(self)
@@ -4783,6 +4794,41 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.tl_frame.setVisible(mode != "full")
         self.acts["enhancedviewer"].setChecked(mode == "enhanced")
         self.acts["fullviewer"].setChecked(mode == "full")
+
+    def set_hw_decode(self, mode: str, wait: bool = False):
+        """Playback > Hardware Decoding: which decoder reads video files for the viewer and DELIVER's renders.
+        Each method is tried once in a separate process (hwdecode.works); a slow first answer runs on a thread
+        (inline when `sync` or `wait`) and the viewer switches when it comes."""
+        self.hw_mode = hwdecode.normal(mode)
+        settings.set("hw_decode", self.hw_mode)
+        if "hwdecode_" + self.hw_mode in self.acts:
+            self.acts["hwdecode_" + self.hw_mode].setChecked(True)
+        asked = self.hw_mode
+
+        def find():
+            chosen = hwdecode.method(asked)
+            if self.sync or wait:
+                self._hw_found(asked, chosen)
+            else:
+                try:
+                    self._hw_news.emit(asked, chosen)
+                except RuntimeError:          # the window closed meanwhile
+                    pass
+        if self.sync or wait:
+            find()
+        else:
+            threading.Thread(target=find, daemon=True).start()
+
+    def _hw_found(self, mode: str, chosen):
+        if mode != self.hw_mode:          # asked again meanwhile
+            return
+        self.deliver.queue.hwaccel = chosen or ""
+        if chosen == self.hw_method:
+            return
+        self.hw_method = chosen
+        self.engine.hwaccel = chosen
+        self._release_files()             # producers opened with the old decoder
+        self._rebuild()
 
     def set_play_res(self, key: str):
         """Resolve's Timeline Proxy Resolution: frames read for the viewer (and the cinema viewer) at most this
