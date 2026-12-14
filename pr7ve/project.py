@@ -142,6 +142,9 @@ GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1
          # Resolve's Color Slice (grade.color_slice): per colour range HUE / SAT / DENSITY (-1..1), all neutral at 0
          **{f"slice_{name}_{part}": 0.0 for name in ("red", "skin", "yellow", "green", "cyan", "blue", "magenta")
             for part in ("hue", "sat", "den")},
+         # Resolve's HDR palette (grade.hdr_zones): per brightness zone EXPOSURE (stops) and SAT (-1..1), and GLOBAL
+         **{f"hdr_{zone}_{part}": 0.0 for zone in ("global", "black", "dark", "shadow", "light", "highlight",
+                                                   "specular") for part in ("exp", "sat")},
          "lut": ""}
 
 

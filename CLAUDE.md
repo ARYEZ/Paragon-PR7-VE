@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- HDR palette (0.176.0): GRADE `hdr_<zone>_<exp|sat>` (zones global + `grade.HDR_ZONES` centres 0 .. 1 by HDR_STEP);
+  `grade.hdr_weights(y)` raised cosines adding up to 1, `hdr_zones` (exposure 2^(global + sum w exp), saturation about
+  luma) runs in `run` right after `log_wheels`. ColorPage wheel tab "hdr" (`_hdr_page`, `hdr_keys` / `hdr_pages`,
+  `show_hdr`, `_mark_hdr` dots in `fill`). tests/test_hdr_palette.py.
 - Annotations (0.175.0): a marker's `strokes` = [{pts [[x, y] frame fractions], color}] (`markers.normal` keeps
   them only when there are some; `strokes_of`, `add_stroke` (onto `at_or_over`, else a new marker), `clear_strokes`).
   `Viewer.annotating` (a left drag on the picture, checked before every other drag) -> `stroke_done` ->

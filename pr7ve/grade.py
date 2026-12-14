@@ -397,6 +397,38 @@ def color_slice(g: dict, v: np.ndarray) -> np.ndarray:
     return out
 
 
+HDR_ZONES = (("black", 0.0), ("dark", 0.2), ("shadow", 0.4), ("light", 0.6), ("highlight", 0.8), ("specular", 1.0))
+HDR_STEP = 0.2                 # the zones' spacing in luma: each fades out where its neighbour is centred
+HDR_PARTS = ("exp", "sat")
+HDR_KEYS = tuple(f"hdr_{z}_{p}" for z in ("global",) + tuple(n for n, _c in HDR_ZONES) for p in HDR_PARTS)
+HDR_STOPS = 4.0                # EXPOSURE's range either way, in stops
+
+
+def hdr_weights(y: np.ndarray) -> np.ndarray:
+    """Each zone's share of a luma (..., zones): raised cosines one HDR_STEP wide either side of the centre, adding
+    up to 1 everywhere in 0..1."""
+    y = np.clip(y, 0.0, 1.0)[..., None]
+    c = np.array([c for _n, c in HDR_ZONES], np.float32)
+    d = np.abs(y - c) / HDR_STEP
+    return np.where(d < 1, 0.5 * (1 + np.cos(np.pi * np.minimum(d, 1))), 0.0).astype(np.float32)
+
+
+def hdr_zones(g: dict, v: np.ndarray) -> np.ndarray:
+    """Resolve's HDR palette (in the LUT): EXPOSURE scales a pixel by 2 ^ stops, SAT its colourfulness by 1 + sat
+    about its luma, each the GLOBAL value plus the zones' values weighted by where the pixel's luma falls."""
+    if not any(abs(float(g.get(k, 0.0))) > 1e-9 for k in HDR_KEYS):
+        return v
+    y = (v * LUMA).sum(axis=-1)
+    w = hdr_weights(y)
+    exp = np.array([float(g[f"hdr_{n}_exp"]) for n, _c in HDR_ZONES], np.float32)
+    sat = np.array([float(g[f"hdr_{n}_sat"]) for n, _c in HDR_ZONES], np.float32)
+    stops = float(g["hdr_global_exp"]) + (w * exp).sum(axis=-1)
+    out = v * (2.0 ** np.clip(stops, -HDR_STOPS * 2, HDR_STOPS * 2))[..., None]
+    gain = 1.0 + float(g["hdr_global_sat"]) + (w * sat).sum(axis=-1)
+    y2 = (out * LUMA).sum(axis=-1, keepdims=True)
+    return np.maximum(y2 + (out - y2) * np.maximum(0.0, gain)[..., None], 0.0)
+
+
 def run(g: dict, rgb: np.ndarray) -> np.ndarray:
     """The grade on float RGB values (..., 3) in 0..1."""
     g = normal(g)
@@ -409,6 +441,7 @@ def run(g: dict, rgb: np.ndarray) -> np.ndarray:
     v = y + (v - y) * g["saturation"]
     v = adjustments(g, v)
     v = log_wheels(g, v)
+    v = hdr_zones(g, v)
     if not is_straight(g["curve_y"]):
         v = _lookup(curve_table(g["curve_y"]), v)
     for c, key in enumerate(("curve_r", "curve_g", "curve_b")):

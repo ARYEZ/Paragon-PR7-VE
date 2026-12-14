@@ -1046,7 +1046,8 @@ class ColorPage(QWidget):
         self.wheel_heading = heading("Primaries · wheels")
         row.addWidget(self.wheel_heading)
         self.wheel_tabs = {}
-        for name in ("primaries", "log", "mixer", "slice", "blur"):   # Resolve's Primaries / Log, RGB Mixer, Color Slice, Blur
+        for name in ("primaries", "log", "hdr", "mixer", "slice", "blur"):   # Resolve's Primaries / Log / HDR, RGB
+            #                                                                      Mixer, Color Slice, Blur
             b = QPushButton("RGB MIXER" if name == "mixer" else name.upper())
             b.setObjectName("tab")
             b.setCheckable(True)
@@ -1120,6 +1121,7 @@ class ColorPage(QWidget):
         self.wheel_pages.addWidget(self._mixer_page())
         self.wheel_pages.addWidget(self._blur_page())
         self.wheel_pages.addWidget(self._slice_page())
+        self.wheel_pages.addWidget(self._hdr_page())
         v.addWidget(self.wheel_pages, 1)
         return f
 
@@ -1197,6 +1199,58 @@ class ColorPage(QWidget):
         box.addStretch(1)
         return page
 
+    HDR_NAMES = ("global",) + tuple(n for n, _c in grade.HDR_ZONES)
+
+    def _hdr_page(self):
+        """Resolve's HDR palette: GLOBAL and six brightness zones (BLACK ... SPECULAR), each with EXPOSURE in stops
+        and SAT; a key shows which zones are changed. It goes into the node's LUT, like Color Slice."""
+        page = QWidget()
+        box = QVBoxLayout(page)
+        box.setContentsMargins(0, 6, 0, 0)
+        keys = QHBoxLayout()
+        keys.setSpacing(4)
+        self.hdr_keys = {}
+        self.hdr_pages = QStackedWidget()
+        for i, name in enumerate(self.HDR_NAMES):
+            b = QPushButton(name.upper())
+            b.setObjectName("tab")
+            b.setCheckable(True)
+            b.setChecked(i == 0)
+            b.setToolTip("Every brightness" if name == "global" else f"The {name} zone (a dot: this zone is changed)")
+            b.clicked.connect(lambda _c, k=i: self.show_hdr(k))
+            self.hdr_keys[name] = b
+            keys.addWidget(b)
+            sub_page = QWidget()
+            row = QHBoxLayout(sub_page)
+            row.setContentsMargins(0, 8, 0, 0)
+            for part, label, lo, hi, text in (("exp", "EXPOSURE", -grade.HDR_STOPS, grade.HDR_STOPS,
+                                               lambda x: f"{x:+.2f}"),
+                                              ("sat", "SAT", -1, 1, lambda x: f"{(1 + x):.2f}")):
+                key = f"hdr_{name}_{part}"
+                s = Scrub(key, label, lo, hi, 0.005 if part == "exp" else 0.002, text)
+                s.begin.connect(self.win._knob_begin)
+                s.change.connect(self.set_value)
+                self.scrubs[key] = s
+                row.addWidget(s)
+                row.addSpacing(12)
+            row.addStretch(1)
+            self.hdr_pages.addWidget(sub_page)
+        keys.addStretch(1)
+        box.addLayout(keys)
+        box.addWidget(self.hdr_pages)
+        box.addStretch(1)
+        return page
+
+    def show_hdr(self, index: int):
+        for k, name in enumerate(self.HDR_NAMES):
+            self.hdr_keys[name].setChecked(k == index)
+        self.hdr_pages.setCurrentIndex(index)
+
+    def _mark_hdr(self, g: dict):
+        for name in self.HDR_NAMES:
+            on = any(abs(float(g.get(f"hdr_{name}_{p}", 0.0))) > 1e-6 for p in grade.HDR_PARTS)
+            self.hdr_keys[name].setText(name.upper() + (" •" if on else ""))
+
     def show_slice(self, index: int):
         for k, (name, _c) in enumerate(grade.SLICES):
             self.slice_keys[name].setChecked(k == index)
@@ -1241,9 +1295,10 @@ class ColorPage(QWidget):
         """PRIMARIES (lift / gamma / gain / offset) or LOG (shadow / midtone / highlight with their ranges)."""
         for n, b in self.wheel_tabs.items():
             b.setChecked(n == name)
-        self.wheel_pages.setCurrentIndex({"primaries": 0, "log": 1, "mixer": 2, "blur": 3, "slice": 4}[name])
+        self.wheel_pages.setCurrentIndex({"primaries": 0, "log": 1, "mixer": 2, "blur": 3, "slice": 4, "hdr": 5}[name])
         self.wheel_heading.setText({"primaries": "PRIMARIES · WHEELS", "log": "LOG · WHEELS",
-                                    "mixer": "RGB MIXER", "blur": "BLUR", "slice": "COLOR SLICE"}[name])
+                                    "mixer": "RGB MIXER", "blur": "BLUR", "slice": "COLOR SLICE",
+                                    "hdr": "HDR · ZONES"}[name])
 
     def _curves_panel(self):
         f = panel("curves")
@@ -1466,6 +1521,7 @@ class ColorPage(QWidget):
         for k, s in self.scrubs.items():
             s.set_value(g[k])
         self._mark_slices(g)
+        self._mark_hdr(g)
         for k, b in self.mix_keys.items():
             b.setChecked(bool(g[k]))
         self.curves.set_points(g)

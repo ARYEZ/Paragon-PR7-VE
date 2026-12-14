@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.176.0
+
+- COLOR page: Resolve's HDR palette. A new HDR wheel tab with GLOBAL, BLACK, DARK, SHADOW, LIGHT, HIGHLIGHT and
+  SPECULAR zones, each with its own EXPOSURE (stops) and SATURATION. Each zone works on its own brightness band and the
+  bands blend smoothly into each other, so lifting the shadows leaves the highlights alone. Part of the clip's grade
+  (LUT, nodes, versions, copy / paste, Undo). Changed zones get a dot.
+
 ## 0.175.0
 
 - **Annotations** on the viewer, as in DaVinci Resolve: turn on View > Annotations and drag on the timeline's picture
