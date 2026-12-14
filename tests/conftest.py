@@ -53,6 +53,28 @@ def media(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def free_windows():
+    """After each test, closed windows are deleted for real: a closed MainWindow is only hidden, and each holds its
+    MLT engines, builds and frames (~60 MB), so a long run (CI runs every test in one process) kept growing past 15 GB."""
+    yield
+    import gc
+    import sys
+    mw = sys.modules.get("pr7ve.main_window")
+    if mw is None:
+        return
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance()
+    if app is None:
+        return
+    for w in app.topLevelWidgets():
+        if isinstance(w, mw.MainWindow) and not w.isVisible():
+            w.deleteLater()
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    gc.collect()
+
+
+@pytest.fixture(autouse=True)
 def own_data(tmp_path_factory, monkeypatch):
     """Power bins live outside projects (<data>/powerbins.json): each test starts with none of its own, never the
     real ones (a folder of its own: some tests count what's in tmp_path)."""

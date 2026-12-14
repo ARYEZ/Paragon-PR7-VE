@@ -26,6 +26,7 @@ from .project import Project
 
 FORMATS = {"mp4": ("MP4", ".mp4", "mp4"), "mov": ("QuickTime (MOV)", ".mov", "mov"),
            "mkv": ("Matroska (MKV)", ".mkv", "matroska"), "mxf": ("MXF OP1a", ".mxf", "mxf"),
+           "webm": ("WebM", ".webm", "webm"),
            "wav": ("WAVE (audio only)", ".wav", "wav"),
            "tiff": ("TIFF sequence", ".tif", "image2"), "png": ("PNG sequence", ".png", "image2"),
            "dpx": ("DPX sequence", ".dpx", "image2")}
@@ -34,7 +35,7 @@ FORMATS = {"mp4": ("MP4", ".mp4", "mp4"), "mov": ("QuickTime (MOV)", ".mov", "mo
 SEQUENCES = {"tiff": "tiff", "png": "png", "dpx": "dpx"}
 DIGITS = 5
 VIDEO = {"h264": ("H.264", "libx264", "h264_nvenc"), "h265": ("H.265 (HEVC)", "libx265", "hevc_nvenc"),
-         "av1": ("AV1", "libsvtav1", "av1_nvenc"),
+         "av1": ("AV1", "libsvtav1", "av1_nvenc"), "vp9": ("VP9", "libvpx-vp9", None),
          "prores_proxy": ("ProRes 422 Proxy", "prores_ks", None), "prores_lt": ("ProRes 422 LT", "prores_ks", None),
          "prores_422": ("ProRes 422", "prores_ks", None), "prores": ("ProRes 422 HQ", "prores_ks", None),
          "prores_4444": ("ProRes 4444", "prores_ks", None),
@@ -50,12 +51,14 @@ INTERMEDIATE = {"prores_proxy": (0, "yuv422p10le"), "prores_lt": (1, "yuv422p10l
                 "dnxhr_444": ("dnxhr_444", "yuv444p10le")}
 PRORES = {k for k in INTERMEDIATE if k.startswith("prores")}
 DNXHR = {k for k in INTERMEDIATE if k.startswith("dnxhr")}
-AUDIO = {"aac": "AAC · 320 kb/s · stereo", "pcm": "PCM · 24-bit · stereo", "none": "No audio"}
+AUDIO = {"aac": "AAC · 320 kb/s · stereo", "pcm": "PCM · 24-bit · stereo", "opus": "Opus · 192 kb/s · stereo",
+         "none": "No audio"}
 SIZES = [(0, 0), (3840, 2160), (2560, 1440), (1920, 1080), (1280, 720), (854, 480)]      # (0, 0) = the timeline's
 # which video / audio codecs each container takes (FFmpeg refuses the rest when it opens the file)
 TAKES = {"mp4": ({"h264", "h265", "av1"}, {"aac", "none"}),
          "mov": ({"h264", "h265"} | PRORES | DNXHR, {"aac", "pcm", "none"}),
-         "mkv": ({"h264", "h265", "av1"} | PRORES | DNXHR, {"aac", "pcm", "none"}),
+         "mkv": ({"h264", "h265", "av1", "vp9"} | PRORES | DNXHR, {"aac", "pcm", "opus", "none"}),
+         "webm": ({"vp9", "av1"}, {"opus", "none"}),
          "mxf": (set(DNXHR), {"pcm", "none"}), "wav": (set(), {"pcm"}),
          **{k: (set(VIDEO), set(AUDIO)) for k in SEQUENCES}}
 
@@ -208,7 +211,7 @@ PROFILES = {"auto": "Auto", "baseline": "Baseline", "main": "Main", "high": "Hig
 GOP_ENCODERS = ("libx264", "libx265", "h264_nvenc", "hevc_nvenc")                       # what Key Frames / reordering touch
 KEYFRAMES_MAX = 1000
 LEVELS = {"auto": "Auto", "video": "Video", "full": "Full"}
-RATE_ENCODERS = ("libx264", "libx265", "libsvtav1", "h264_nvenc", "hevc_nvenc", "av1_nvenc")
+RATE_ENCODERS = ("libx264", "libx265", "libsvtav1", "libvpx-vp9", "h264_nvenc", "hevc_nvenc", "av1_nvenc")
 BITRATE_MAX = 400_000                 # kb/s (400 Mb/s: past any delivery format)
 
 
@@ -388,6 +391,12 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
             p.update(preset=8, pix_fmt="yuv420p")
             if not rate:
                 p["crf"] = min(63, s.quality + 10)
+        elif encoder == "libvpx-vp9":
+            # constant quality needs the bit rate 0 (else VP9 caps it at its 256 kb/s default); "good" + cpu-used 4
+            # is libvpx's usual speed / quality balance, row-mt spreads one frame over every core
+            p.update(deadline="good", **{"cpu-used": 4, "row-mt": 1}, pix_fmt="yuv420p")
+            if not rate:
+                p.update(crf=min(63, s.quality + 13), b=0)
         elif encoder and encoder.endswith("_nvenc"):
             p.update(rc="vbr", preset="p5", pix_fmt="yuv420p")
             if not rate:
@@ -405,6 +414,9 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
         p["an"] = 1
     elif s.audio == "aac":
         p.update(acodec="aac", ab="320k")
+    elif s.audio == "opus":
+        # MLT sets libopus' frame_duration itself (40000: out of range, so libopus warns and keeps its own 20 ms)
+        p.update(acodec="libopus", ab="192k")
     else:
         p["acodec"] = "pcm_s24le"
     if s.network and s.format in NETWORK_FORMATS:

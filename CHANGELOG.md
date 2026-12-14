@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.200.0
+
+- **WebM** on the DELIVER page, as Resolve offers it: VP9 picture (AV1 also fits) with Opus sound, for the web.
+  VP9 and Opus also go in MKV. The quality setting and RESTRICT TO work for VP9 as for H.264.
+- Tests: closed windows are now freed after each test (they stayed in memory, about 60 MB each, and the whole
+  suite in one process ran out of memory).
+
 ## 0.199.0
 
 - **Analog Damage** in the EFFECTS tab, as Resolve's: an old videotape look. NOISE adds moving noise, COLOUR BLEED lets
