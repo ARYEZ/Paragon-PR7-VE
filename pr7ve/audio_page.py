@@ -487,10 +487,12 @@ class Strip(QWidget):
         pan = QPointF(r.center().x(), r.top() + 106)
         top, bottom = pan.y() + 36 + 6, r.bottom() - 84
         slot = QRectF(x0 + 36, top, 4, bottom - top)
-        m = QRectF(x0, r.bottom() - 54, w / 2 - 2, 22)
-        s = QRectF(x0 + w / 2 + 2, r.bottom() - 54, w / 2 - 2, 22)
+        third = (w - 4) / 3
+        m = QRectF(x0, r.bottom() - 54, third, 22)
+        s = QRectF(x0 + third + 2, r.bottom() - 54, third, 22)
+        inv = QRectF(x0 + 2 * third + 4, r.bottom() - 54, third, 22)
         name = QRectF(r.left() + 4, r.bottom() - 26, r.width() - 8, 22)
-        return {"r": r, "x0": x0, "w": w, "eq": eq, "dyn": dyn, "pan": pan, "slot": slot, "m": m, "s": s,
+        return {"r": r, "x0": x0, "w": w, "eq": eq, "dyn": dyn, "pan": pan, "slot": slot, "m": m, "s": s, "inv": inv,
                 "name": name, "meters": QRectF(x0 + 58, top, 16, bottom - top)}
 
     def fader_hit(self, pos: QPointF) -> bool:
@@ -513,6 +515,8 @@ class Strip(QWidget):
             self.page.toggle(self.target, "mute")
         elif not self.main and k["s"].contains(pos):
             self.page.toggle(self.target, "solo")
+        elif not self.main and k["inv"].contains(pos):
+            self.page.toggle(self.target, "invert")
         elif self.fader_hit(pos):
             if self.page.fader_begin(self.target):
                 self._drag = ("fader", pos.y(), float(self.get("fader")))
@@ -639,8 +643,8 @@ class Strip(QWidget):
         p.setFont(font(11, True))
         p.drawText(QRectF(r.left(), slot.bottom() + 6, r.width(), 18), Qt.AlignmentFlag.AlignCenter, db_text(fader))
         if not self.main:
-            states = {"m": track.hidden, "s": bool(track.get("solo"))}
-            for key, letter in (("m", "M"), ("s", "S")):
+            states = {"m": track.hidden, "s": bool(track.get("solo")), "inv": bool(track.get("invert"))}
+            for key, letter in (("m", "M"), ("s", "S"), ("inv", "Ø")):
                 b, on = k[key], states[key]
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(theme.family_gradient(b.left(), 0, b.right(), 0) if on else QColor(theme.BUTTON))
@@ -1435,6 +1439,8 @@ class AudioPage(QWidget):
     def toggle(self, track_id: str, what: str):
         if what == "mute":
             self.live(lambda p: setattr(p.track(track_id), "hidden", not p.track(track_id).hidden))
+        elif what == "invert":
+            self.live(lambda p: p.set_track_props(track_id, invert=not p.track(track_id).get("invert")))
         else:
             self.live(lambda p: p.set_track_props(track_id, solo=not p.track(track_id).get("solo")))
 

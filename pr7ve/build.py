@@ -24,7 +24,8 @@ from pathlib import Path
 from . import audio, automation, clipattrs, dynzoom, fx, grade, gradekeys, hwdecode, keys, mlt, nodes, overlays, retime, scaling, speed, transitions
 from .project import COMPOSITE_MODES, GROUP_GRADE, MATTE_MODES, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
-PAN_END = 10 ** 7                  # pan automation's last panner runs to here (any timeline is shorter)
+PAN_END = 10 ** 7
+INVERT = "vol -1"                                  # SoX: a gain of -1 turns the wave over                  # pan automation's last panner runs to here (any timeline is shorter)
 
 STILL_SERVICES = {"qimage", "pixbuf"}
 TRACK_TAIL = 150                  # frames of map past a tracked clip's end (a transition's tail plays there)
@@ -1407,6 +1408,8 @@ class Timeline:
     def mixer(self, track) -> list:
         """An audio track's strip: EQ (SoX), compressor, fader, pan, then its meter."""
         eng, out = self.engine, []
+        if track.get("invert"):                         # Fairlight's input Ø: polarity first, before everything
+            out.append(eng.filter("sox", INVERT))
         for effect in audio.eq_effects(track):
             out.append(eng.filter("sox", effect))
         comp = audio.compressor(track)

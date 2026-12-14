@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.264.0
+
+- **Invert Polarity** (Fairlight's input Ø): each AUDIO page strip has a Ø key beside M and S, and the track menu has Invert Polarity (Ø). It turns the track's wave over before EQ and everything else, so two microphones that cancel each other add up again, and an inverted twin of a sound cancels it. Each switch is one Undo step. Fairlight's track delay is not offered: neither SoX's delay nor FFmpeg's adelay runs through this MLT.
+
 ## 0.263.0
 
 - **Sound Library** (Fairlight's): MEDIA STORAGE has FOLDERS and SOUNDS. In SOUNDS, ADD FOLDER… indexes a folder of sound effects or music (sub folders too) once, and every project sees the same library. Type words to search by name, pick ALL LIBRARIES or one, double-click a sound to hear it in the source viewer, and edit it in or press ADD TO MEDIA POOL: only then is it imported. RESCAN finds files added since; REMOVE forgets a library and never touches its files.

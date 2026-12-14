@@ -5446,6 +5446,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from . import automation
             if automation.active(t):
                 self.edit(lambda p: p.track(track_id).props.pop(automation.KEY, None), "Clear Fader Automation")
+        elif what == "invert":
+            self.edit(lambda p: p.set_track_props(track_id, invert=not p.track(track_id).get("invert")),
+                      "Invert Polarity")
         elif what == "clear_pan_automation":
             from . import automation
             if automation.active(t, "pan"):
@@ -6421,6 +6424,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 choices[duck] = "ducking"
                 n = len(t.props.get("fx") or ())
                 choices[menu.addAction(f"Track FX ({n})…" if n else "Track FX…")] = "track_fx"
+                inv = menu.addAction("Invert Polarity (Ø)")
+                inv.setCheckable(True)
+                inv.setChecked(bool(t.get("invert")))
+                choices[inv] = "invert"
                 from . import automation
                 if automation.active(t):
                     choices[menu.addAction("Clear Fader Automation")] = "clear_automation"
