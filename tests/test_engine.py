@@ -101,10 +101,26 @@ def test_render_and_read_back(eng, tmp_path):
 
 def test_scaling_keeps_full_range_rgb(media):
     """A 320 x 180 clip shown at another size keeps its colours. Windows' MLT 7.42 scaled our frames into video-range
-    RGB (red 253 -> 231, and a cache read back at the viewer's size lost it twice) until frames said full range."""
+    RGB (red 253 -> 231, and a cache read back at the viewer's size lost it twice) until the engine had our scaler."""
     for size in ((320, 180), (1920, 1080)):
         e = mlt.Engine(*size, (25, 1))
         red = e.media(str(media["red"]))
         got = [red.picture(5, w, h).pixel(w // 2, h // 2)[:3] for w, h in ((320, 180), (1920, 1080), (640, 360))]
         assert all(abs(a - b) <= 6 for g in got for a, b in zip(g, got[0])), (size, got)
         assert got[0][0] > 240, got
+
+
+def test_scaled_clips_in_a_timeline_keep_their_colours(media):
+    """Inside a timeline MLT scales each clip to the frame asked for: a 320 x 180 clip in a 1920 x 1080 project, seen
+    at three sizes, keeps the colour it has at its own size (Windows' MLT 7.42 squeezed it until 0.131.0)."""
+    from pr7ve import build
+    from pr7ve.project import Project
+    e = mlt.Engine(1920, 1080, (25, 1))
+    p = Project(1920, 1080)
+    m = p.add_media(media["red"], build.probe(e, media["red"]))
+    p.place(m.id, p.video_tracks()[0].id, None, 0)
+    native = e.media(str(media["red"])).picture(5, 320, 180).pixel(160, 90)[:3]
+    tl = build.Timeline(e, p).producer
+    for w, h in ((1920, 1080), (640, 360), (400, 300)):
+        got = tl.picture(5, w, h).pixel(w // 2, h // 2)[:3]
+        assert all(abs(a - b) <= 6 for a, b in zip(got, native)), ((w, h), got, native)

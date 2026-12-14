@@ -332,9 +332,6 @@ class Producer(Service):
         pic = snd = None
         try:
             if picture:
-                # RGB is full range. A consumer says so on every frame it asks for; we ask without one, and MLT
-                # 7.42's scaler (Windows) then made video-range RGB whenever the size changed (253 -> 231)
-                _lib.mlt_properties_set(_lib.mlt_frame_properties(frame), b"consumer.color_range", b"full")
                 buf, fmt = _P(), ctypes.c_int(IMAGE_RGBA)
                 w, h = ctypes.c_int(width or self.engine.width), ctypes.c_int(height or self.engine.height)
                 if _lib.mlt_frame_get_image(frame, ctypes.byref(buf), ctypes.byref(fmt), ctypes.byref(w),

@@ -26,6 +26,8 @@ for f in $FREI0R; do
   cp "$src" "$OUT/lib/frei0r-1/"
 done
 cp "$P/bin/ffprobe.exe" "$OUT/bin/" 2>/dev/null || true
+# PR7-VE's one change to MLT: its swscale filter with the RGB fix (engine_patch/pr7ve_scale.c), first among the rescalers
+"$(dirname "$0")/build_scaler.sh" "$OUT"
 # every DLL from /ucrt64/bin they load, recursively (ntldd -R lists the whole tree)
 for f in "$OUT"/bin/*.dll "$OUT"/bin/*.exe "$OUT"/lib/mlt-7/*.dll "$OUT"/lib/frei0r-1/*.dll; do
   ntldd -R "$f" | grep -io "[a-z]:[^ ]*ucrt64[\\/]bin[\\/][^ ]*\.dll" || true
@@ -52,7 +54,9 @@ for f in "$OUT"/bin/* "$OUT"/lib/mlt-7/* "$OUT"/lib/frei0r-1/*; do
   pacman -Qqo "$P/bin/$(basename "$f")" 2>/dev/null || pacman -Qqo "$(dirname "$CORE")/$(basename "$f")" 2>/dev/null \
     || pacman -Qqo "$P/lib/frei0r-1/$(basename "$f")" 2>/dev/null || true
 done | sort -u > "$OUT/packages.lst"
-{ echo "The engine folder: unmodified MSYS2 (UCRT64) builds. Package, version (source: https://packages.msys2.org):"
+{ echo "The engine folder: unmodified MSYS2 (UCRT64) builds, plus lib/mlt-7/libmltpr7ve.dll (MLT's swscale filter with"
+  echo "PR7-VE's RGB fix, LGPL 2.1: engine_patch/pr7ve_scale.c in PR7-VE's source) listed first in share/mlt-7's"
+  echo "rescalers. Package, version (source: https://packages.msys2.org):"
   xargs -a "$OUT/packages.lst" pacman -Q; } > "$OUT/PACKAGES.txt"
 while read -r pkg; do
   short=${pkg#mingw-w64-ucrt-x86_64-}

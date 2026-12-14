@@ -320,11 +320,14 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
-- **RGB is full range** (0.131.0): `mlt.Producer.frame` sets `consumer.color_range = full` on each frame before
-  `mlt_frame_get_image` (a consumer does this for its frames; without it MLT 7.42's swscale filter (Windows) makes
-  video-range RGB whenever it scales: red 253 -> 231). Renders writing RGB (render cache, image sequences) pass
-  `color_range` "pc". Linux's 7.22 passes either way: tests/test_engine.py::test_scaling_keeps_full_range_rgb only
-  catches it on Windows CI.
+- **The scaler fix** (0.131.0): MLT 7.42's swscale filter (Windows) calls `mlt_set_luma_transfer` for RGB pictures
+  too (range 1 from avcolour_space), and swscale, which scales RGB through its own YUV, returns video-range RGB: red
+  253 -> 231 whenever a clip or a frame is resized (frame properties can't help: clips inside a tractor are scaled
+  too). `engine_patch/pr7ve_scale.c` = that filter with RGB skipping it, registered as "pr7ve_swscale";
+  `tools/build_scaler.sh ENGINE [so]` compiles it into lib/mlt-7 and puts it first in loader.ini /
+  chain_normalizers.ini's `rescaler=` (stage_engine.sh calls it; MSYS2 gcc + pkgconf). Linux's 7.22 is unaffected;
+  tests/test_engine.py's scaling tests catch it on Windows CI. To test here: build MLT 7.42 (avformat + core + plus +
+  normalize), run build_scaler.sh on a copy with `so`, PR7VE_MLT at it.
 - Render Cache (0.131.0): `rendercache.py` (no Qt: clip prop `cache_output` (`PROP`), `marked`, `set_marked`, `key`
   (the clip without start / id / dissolve / LEFT_LIVE props, its media (all media + compounds when nested) with file
   size + mtime, its colour group, size, fps; VERSION), `folder()` = PR7VE_CACHE else <data>/RenderCache, `cached` /

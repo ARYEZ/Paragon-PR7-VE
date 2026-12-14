@@ -286,9 +286,7 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
     picture's height."""
     if s.sequence:
         # one picture per frame, numbered from 0. DPX needs its pixel format said: left to MLT it writes grey
-        # pictures are RGB, i.e. full range: said to MLT, else its scaler squeezes them (Windows' 7.42)
         return {"f": "image2", "vcodec": SEQUENCES[s.format], "an": 1, "start_number": 0, "threads": 0,
-                "color_range": "pc",
                 "pix_fmt": "rgb24" if s.format == "dpx" else None,
                 "acodec": None, "crf": None, "preset": None, "frequency": None, "channels": None}
     p = {"f": FORMATS[s.format][2], "threads": 0, "frequency": 48000, "channels": 2}

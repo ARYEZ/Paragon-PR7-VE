@@ -34,7 +34,7 @@ DEFAULT_FORMAT = "dnxhr"
 # The Render Cache's own format, not offered for Render in Place: lossless RGB (QuickTime Animation) with MLT asked for
 # RGB frames, so no YUV matrix or range is involved anywhere (a DNxHR cache read back 43 levels off on Windows' MLT).
 CACHE = {"cache": ("QuickTime Animation", ".mov", {"f": "mov", "vcodec": "qtrle", "pix_fmt": "rgb24",
-                                                   "mlt_image_format": "rgb", "color_range": "pc"})}
+                                                   "mlt_image_format": "rgb"})}
 MINIMUM = {"dnxhr": (256, 120)}        # FFmpeg's dnxhd refuses less, and MLT then crashes (proxies.py's lesson)
 KEPT = ("clip_color", "composite", "opacity", "disabled")    # props the new clip keeps (not baked into the file)
 

@@ -13,10 +13,10 @@
 - Cache files are lossless RGB (QuickTime Animation), so a cached clip shows exactly the colours it had live. A DNxHR
   cache came back noticeably off on Windows. Render in Place files now say which colour standard they use (BT.601 below
   HD, BT.709 from 720 lines), as DELIVER's renders do.
-- Fixed on Windows: a clip whose size differs from the project's (or from the viewer's) played darker and flatter,
-  because Windows' MLT 7.42 squeezed the picture into video range whenever it scaled it (a red of 253 showed as 231).
-  PR7-VE now tells MLT its pictures are full-range RGB, in the viewer, thumbnails, the render cache and PNG / TIFF /
-  DPX sequences. Ordinary renders (H.264, ProRes, DNxHR...) were never affected.
+- Fixed on Windows: a clip whose size differs from the project's, or any picture shown at the viewer's size, looked
+  darker and flatter (a red of 253 showed as 231). MLT 7.42, the version Windows uses, gives its picture scaler YUV
+  colour settings even for RGB pictures, and the scaler then squeezes them into video range. PR7-VE's engine now
+  includes that scaler with this one line fixed (`engine_patch/pr7ve_scale.c`, built by CI) and MLT uses it first.
 
 ## 0.130.0
 
