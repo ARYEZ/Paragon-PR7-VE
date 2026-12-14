@@ -67,7 +67,7 @@ def test_what_can_animate():
     assert fx.animatable("blur", "strength")
     assert not fx.animatable("hsl_key", "invert")               # a switch
     assert not fx.animatable("waviness", "amount")              # numbers inside an FFmpeg expression
-    assert not fx.animatable("shape_mask", "width")             # drawn by our own code
+    assert not fx.animatable("shape_mask", "invert")            # a switch on a mask build.py animates itself
 
 
 def test_keyed_blur_plays_each_frames_value(eng, tmp_path):

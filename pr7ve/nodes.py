@@ -576,6 +576,22 @@ def track_maps(window, width: int, height: int, head: int, count: int, long: int
     return os.path.join(folder, "m%05d.pgm")
 
 
+def frame_maps(windows: list, width: int, height: int, long: int = TRACK_LONG) -> str:
+    """A window per frame as a numbered map sequence (as `track_maps`): map i = windows[i] (an animated Shape Mask).
+    Returns FFmpeg's pattern path."""
+    ws = [window_of(w) for w in windows]
+    mw, mh = map_size(width, height, long)
+    key = json.dumps([MAP_VERSION, ws, mw, mh], sort_keys=True)
+    folder = os.path.join(_cache_dir(), "anim-" + hashlib.sha1(key.encode()).hexdigest()[:16])
+    done = os.path.join(folder, "done")
+    if not os.path.exists(done):
+        os.makedirs(folder, exist_ok=True)
+        for i, w in enumerate(ws):
+            _write_map(os.path.join(folder, f"m{i:05d}.pgm"), w, mw, mh)
+        open(done, "w").close()
+    return os.path.join(folder, "m%05d.pgm")
+
+
 # ------------------------------------------------------------------------------------------------------ previewing
 def node_matte(rgb8: np.ndarray, node: dict) -> np.ndarray | None:
     """Where a node's correction goes on this picture (the one the node gets), 0..1 (h, w), None = everywhere: its

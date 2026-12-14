@@ -645,6 +645,16 @@ def mask_track(e: dict) -> tuple:
     return tuple((f, *out[f]) for f in sorted(out))
 
 
+def mask_at(e: dict, rel: int) -> dict:
+    """A Shape Mask's settings at clip frame `rel`: its keyed ones (`e["keys"]`, from `filters`) at their values there."""
+    from . import keys
+    out = dict(e)
+    for s, ks in (e.get("keys") or {}).items():
+        if ks:
+            out[s] = keys._interp([tuple(k) for k in ks], rel)
+    return out
+
+
 def first_mask(clip) -> int:
     """The index of the clip's first Shape Mask in its effects list, else -1 (Track Shape Mask works on it)."""
     return next((i for i, e in enumerate(of(clip)) if e["kind"] == "shape_mask"), -1)
@@ -1284,6 +1294,9 @@ _ANIMATABLE: dict = {}
 # measured with keys against the value set by hand (tests/test_fx_keys.py): FFmpeg's vignette angle is an expression
 # string MLT doesn't animate; Pencil Sketch's edges magnify the keyed blur's small differences
 NOT_ANIMATED = {("vignette", "amount"), ("pencil", "smooth")}
+# drawn by build.py's own code, which animates them itself (a mask picture per frame): the setting's keys travel to
+# it as the effect's "keys" ({setting: keys}) instead of MLT keyframe strings
+OWN_ANIMATION = {("shape_mask", s) for s in ("x", "y", "width", "height", "angle", "softness")}
 
 
 def _shape(fl) -> tuple:
@@ -1303,6 +1316,8 @@ def animatable(kind: str, setting: str) -> bool:
     """Whether a setting can hold keyframes: it changes only numbers on real MLT / FFmpeg filters, the same filters at
     every value (MLT animates such numbers; an FFmpeg expression or a list of filters that changes can't be), so
     switches (0 / 1), colours and effects drawn by build.py's own code (pr7ve.*) can't."""
+    if (kind, setting) in OWN_ANIMATION:
+        return True
     if (kind, setting) in _ANIMATABLE:
         return _ANIMATABLE[(kind, setting)]
     ok = False
@@ -1451,7 +1466,12 @@ def filters(clip, scale: float = 1.0, head: int = 0) -> list[tuple[str, dict]]:
     out = []
     for i, e in enumerate(of(clip)):
         settings = [s for s in keyed.get(i, ()) if s in e and animatable(e["kind"], s)]
-        if not settings or not e["on"] or is_audio(e["kind"]):
+        own = [s for s in settings if (e["kind"], s) in OWN_ANIMATION]
+        if own and e["on"]:
+            ks = {s: [list(k) for k in keys.of(clip, keys.effect_name(i, s))] for s in own}
+            out.extend((svc, {**props, "keys": ks}) if svc == MASK else (svc, props)
+                       for svc, props in _static_filters(_One(clip, e), scale))
+        elif not settings or not e["on"] or is_audio(e["kind"]):
             out.extend(_static_filters(_One(clip, e), scale))
         else:
             out.extend(_animated(clip, i, e, settings, scale, head))

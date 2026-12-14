@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.252.0
+
+Shape Mask keyframes (Fusion's animated masks): a Shape Mask's Center X / Y, Width, Height, Angle and Softness now have ◀ ◆ ▶ keys in the inspector, so a mask can move across the picture, grow from nothing, turn or soften over a shot, with the same easing and KEYFRAMES lane rows as any key. The mask is drawn for every frame of the clip and held at the first and last keys outside them; a tracked mask moves by its tracking on top of the keys.
+
 ## 0.251.0
 
 Matte composite modes (Resolve's Alpha, Inverted Alpha, Lum and Inverted Lum): the inspector's Composite Mode list now ends with four modes that turn a clip on an upper track into a matte for the picture below it. The matte clip itself isn't seen: with Lum the picture below shows where the matte is bright and goes black where it is dark (grey shows it part way), with Alpha it shows wherever the matte has a picture and not where it is see-through, and the Inverted modes do the opposite. Put a title over footage and set it to Alpha to fill the letters with the video, or use a shape, a gradient or a black-and-white clip as a moving cut-out. Like the other modes it is done by frei0r's cairoblend (the matte is laid on with Multiply), so it renders the same in the viewer and in DELIVER.

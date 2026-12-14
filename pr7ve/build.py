@@ -831,7 +831,12 @@ class Timeline:
         eng = self.engine
         pw, ph = float(self.project.width or eng.width), float(self.project.height or eng.height)
         w = fx.mask_window(e, pw / ph)
-        if w["track"] and clip is not None:
+        if e.get("keys") and clip is not None:
+            # keyed settings: a window per wrapper frame (held before the first key and after the last), tracking too
+            frames = [nodes.at_frame(fx.mask_window(fx.mask_at(e, i - head), pw / ph), i - head)
+                      for i in range(head + clip.frames + TRACK_TAIL)]
+            path = nodes.frame_maps(frames, int(pw), int(ph))
+        elif w["track"] and clip is not None:
             path = nodes.track_maps(w, int(pw), int(ph), head, head + clip.frames + TRACK_TAIL)
         else:
             path = nodes.map_file(w, int(pw), int(ph))
