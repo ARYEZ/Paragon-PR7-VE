@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Stop Motion (0.174.0): fx kind "stop_motion" (frames 2..24) is no filter: `fx.stop_motion(clip)` (1 = off) and
+  `fx.stop_runs(first, last, hold, anchor = src_in)` -> build.py `_clip` appends each held source frame once and
+  `repeat`s it (video files / subclips, not retimed or still). tests/test_fx_stop_motion.py (the colour bands).
 - Clip Pitch (0.173.0): SOUND `pitch_semi` / `pitch_cents` (not "pitch": SPEED's Pitch Correction);
   `audio.pitch_scale(clip)` (whole semitones, PITCH_SEMI clamp, 1.0 = no filter) -> build.py MLT `rbpitch`
   `pitchscale` first in the audio branch (the rubberband module; Windows stages it for timewarp). Inspector AUDIO

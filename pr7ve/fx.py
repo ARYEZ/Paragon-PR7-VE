@@ -64,6 +64,8 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "flicker": ("Flicker Addition", {"amount": ("Amount", 0.0, 100.0, 30.0, 1.0),
                                      "speed": ("Speed", 1.0, 100.0, 60.0, 1.0)},
                 "Brightness that wavers like old film or a failing lamp"),
+    "stop_motion": ("Stop Motion", {"frames": ("Hold Frames", 2.0, 24.0, 4.0, 1.0)},
+                    "Every frame held for a few: the jerky look of animation shot on twos and fours"),
     "emboss": ("Emboss", {"strength": ("Strength", 0.0, 100.0, 50.0, 1.0)},
                "Grey relief: edges raised and lit from the top left"),
     "glow": ("Glow", {"threshold": ("Threshold", 0.0, 99.0, 70.0, 1.0),
@@ -387,6 +389,28 @@ def glow(e: dict, scale: float) -> list[tuple[str, dict]]:
     return [("mask_start", {"filter": "avfilter.colorlevels", **glow_levels(e["threshold"], e["gain"])}),
             ("avfilter.gblur", {"av.sigma": f"{sigma:g}", "av.steps": 2}),
             ("mask_apply", {"transition": "frei0r.cairoblend", "transition.1": "screen"})]
+
+
+def stop_motion(clip) -> int:
+    """ResolveFX Stop Motion: how many frames each shown frame is held (the first such effect that's on), 1 = off.
+    Played by build.py as held single frames, not a filter."""
+    for e in of(clip):
+        if e["on"] and e["kind"] == "stop_motion":
+            return max(1, int(round(e["frames"])))
+    return 1
+
+
+def stop_runs(first: int, last: int, hold: int, anchor: int) -> list[tuple[int, int]]:
+    """Source frames first..last as (frame shown, frames held): steps of `hold` counted from `anchor` (the clip's
+    In, so trims and transition handles keep the steps where they were); the first and last runs are cut short."""
+    out = []
+    i = first
+    while i <= last:
+        start = anchor + (i - anchor) // hold * hold
+        end = min(last, start + hold - 1)
+        out.append((max(first, start) if start < first else start, end - i + 1))
+        i = end + 1
+    return out
 
 
 def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.174.0
+
+- New video effect **Stop Motion** (ResolveFX Stylize): every shown frame is held for 2 to 24 frames, the jerky look
+  of animation shot on twos and fours. The steps are counted from the clip's In, so trims keep them in place, and the
+  clip keeps its length.
+
 ## 0.173.0
 
 - The inspector's AUDIO section has **Pitch**, as in DaVinci Resolve: Semitones (-24 to +24) and Cents (-100 to

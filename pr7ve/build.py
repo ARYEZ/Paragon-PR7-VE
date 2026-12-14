@@ -289,6 +289,11 @@ class Timeline:
             self.blended(wrap, clip, first, last)
         elif speed.retimed(clip) and not m.still:
             self.retimed(wrap, track.kind, clip, first, last)
+        elif track.kind == "video" and not m.still and m.kind in ("file", "subclip") and fx.stop_motion(clip) > 1:
+            for frame, run in fx.stop_runs(first, last, fx.stop_motion(clip), clip.src_in):     # Stop Motion
+                wrap.append(src, frame, frame)
+                if run > 1:
+                    wrap.repeat(wrap.count - 1, run)
         else:
             wrap.append(src, first, last)
         self.made.append(wrap)
