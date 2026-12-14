@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Edge Detect (0.233.0): fx kind "edge_detect" (strength / threshold / blend) -> `fx.edge_detect`: one geq with
+  `edge_expr` (3 x 3 Sobel of the luma / 4, minus threshold x EDGE_FLOOR, x strength x EDGE_GAIN, video range),
+  cb / cr "128" (lum_expr alone runs on the chroma planes too), `av.a` alpha(X,Y); Blend = (`fx.MIX`, amount 1 -
+  blend). FFmpeg's edgedetect / sobel stay unused (wrong planes through MLT 7.22). tests/test_fx_edge_detect.py.
 - JPEG Damage (0.232.0): fx kind "jpeg_damage" (quality / block) -> `fx.jpeg_damage`: damage = 1 - quality / 100;
   (`fx.MIX`, {pixelize block x scale}, amount damage) then `avfilter.lutyuv` y / u / v quantised in steps of
   1 + damage x JPEG_STEPS (lutyuv forces YUV, so the planes are known; pixelize's `planes` acts on whatever MLT hands

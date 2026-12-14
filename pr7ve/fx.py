@@ -88,6 +88,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "pale": ("Paleness", 0.0, 100.0, 20.0, 1.0),
                                   "paper": ("Paper", 0.0, 100.0, 25.0, 1.0)},
                    "The shot painted in watercolour: soft washes of colour on grained paper"),
+    "edge_detect": ("Edge Detect", {"strength": ("Strength", 0.0, 100.0, 50.0, 1.0),
+                                    "threshold": ("Threshold", 0.0, 100.0, 15.0, 1.0),
+                                    "blend": ("Blend", 0.0, 100.0, 0.0, 1.0)},
+                    "The outlines of shapes drawn light on black"),
     "jpeg_damage": ("JPEG Damage", {"quality": ("Quality", 0.0, 100.0, 30.0, 1.0),
                                     "block": ("Block size", 4.0, 32.0, 8.0, 1.0)},
                     "Heavy compression: square blocks and banded colours, like a picture saved at a low quality"),
@@ -657,6 +661,8 @@ def compressor_lut(e: dict) -> str:
 
 
 MEDIAN_MAX = 127             # FFmpeg median's largest radius
+EDGE_GAIN = 4.0              # Edge Detect's Strength 100: the Sobel gradient (/ 4) times 4
+EDGE_FLOOR = 64.0            # Edge Detect's Threshold 100: gradients under 64 (of 255) draw nothing
 JPEG_STEPS = 24             # JPEG Damage at Quality 0: levels quantised in steps of 1 + 24 (of 255)
 WATER_PALE = 0.5             # Watercolor's Paleness 100: blacks lifted half way to white (colorlevels' output floor)
 WATER_PAPER = 0.4            # Watercolor's Paper 100: FFmpeg noise strength 40 (of 100)
@@ -1277,6 +1283,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(lens_reflections(e, scale))
         elif k == "watercolor":
             out.extend(watercolor(e, scale))
+        elif k == "edge_detect":
+            out.extend(edge_detect(e))
         elif k == "jpeg_damage":
             out.extend(jpeg_damage(e, scale))
         elif k == "dead_pixel":
@@ -1631,3 +1639,28 @@ def jpeg_damage(e: dict, scale: float) -> list:
         q = f"clip(floor(val/{step})*{step}+{step // 2},minval,maxval)"
         out.append(("avfilter.lutyuv", {"av.y": q, "av.u": q, "av.v": q}))
     return out
+
+
+def edge_expr(e: dict) -> str:
+    """Edge Detect's luma: the Sobel gradient of the luma plane (3 x 3, its size / 4 = a full step from black to white
+    reads 255), less Threshold, times Strength, on black (video range 16..235)."""
+    def p(x, y):
+        return f"p(X+{x},Y+{y})"
+    gx = f"({p(1, -1)}+2*{p(1, 0)}+{p(1, 1)}-{p(-1, -1)}-2*{p(-1, 0)}-{p(-1, 1)})"
+    gy = f"({p(-1, 1)}+2*{p(0, 1)}+{p(1, 1)}-{p(-1, -1)}-2*{p(0, -1)}-{p(1, -1)})"
+    floor = e["threshold"] / 100 * EDGE_FLOOR
+    gain = e["strength"] / 100 * EDGE_GAIN
+    return f"clip(16+(hypot({gx},{gy})/4-{floor:.3f})*{gain:.4f},16,235)"
+
+
+def edge_detect(e: dict) -> list:
+    """Resolve FX Edge Detect as one geq (FFmpeg's edgedetect / sobel give black or wrong planes through MLT 7.22):
+    the luma's Sobel edges, chroma set to 128 (grey lines; giving only lum_expr would run it on the chroma planes too
+    and tint them), alpha kept. Blend lays it over the original at 1 - Blend (fx.MIX)."""
+    edges = ("avfilter.geq", {"av.lum_expr": edge_expr(e), "av.cb_expr": "128", "av.cr_expr": "128",
+                               "av.a": "alpha(X,Y)"})
+    if e["blend"] <= 0:
+        return [edges]
+    if e["blend"] >= 100:
+        return []
+    return [(MIX, {"filters": [edges], "amount": 1 - e["blend"] / 100})]

@@ -663,6 +663,15 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         p.fillRect(QRectF(r.center().x(), r.top(), r.width() / 2, r.height()), QColor(246, 238, 234, 50))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
+    elif kind == "edge_detect":                       # the stand-in shots' outlines, light on black
+        p.fillRect(r, QColor("#0B0809"))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor("#F6EEEA"), 1.6))
+        p.drawEllipse(QPointF(r.left() + r.width() * 0.3, r.top() + r.height() * 0.42), r.height() * 0.18,
+                      r.height() * 0.18)
+        hill = QPainterPath(QPointF(r.left(), r.bottom() - r.height() * 0.2))
+        hill.quadTo(QPointF(r.center().x(), r.top() + r.height() * 0.35), QPointF(r.right(), r.bottom() - r.height() * 0.15))
+        p.drawPath(hill)
     elif kind == "jpeg_damage":                       # a smooth shot on the right, blocky and banded on the left
         n = max(4.0, r.height() / 8)
         y = r.top()

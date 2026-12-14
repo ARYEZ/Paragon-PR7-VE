@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.233.0
+
+- **Edge Detect** in the EFFECTS tab, as Resolve FX's: the outlines of shapes drawn light on black. STRENGTH
+  brightens the lines, THRESHOLD drops faint edges (texture, noise) and keeps the strong ones, and BLEND keeps the
+  original picture under the lines.
+
 ## 0.232.0
 
 - **JPEG Damage** in the EFFECTS tab, as Resolve FX's: the look of a picture saved at a very low quality. Lowering
