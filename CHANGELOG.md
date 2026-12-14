@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.269.0
+
+- **Grade memories** on the COLOR page (Resolve's Memories A to H): Alt+1 to Alt+8 saves the current clip's whole grade (every node, window and qualifier) as memory A to H, and Ctrl+1 to Ctrl+8 loads it onto the current clip, or onto every chosen clip. They're also in Color > Memories. Memories are saved with the project, and each save and load is one Undo step. Off the COLOR page those keys still cut multicam angles, as before.
+
 ## 0.268.0
 
 - **Remove Silence** (Timeline menu; Resolve 20's silence detection, for the timeline): cuts the pauses out of the chosen clips' sound and closes the gaps in one Undo step. A pause is a stretch quieter than the THRESHOLD (-40 dB to start) for at least the SHORTEST PAUSE (half a second), and KEEP EACH SIDE leaves a little of it either side of the cut (a tenth of a second) so words aren't clipped. Picture and sound are cut on every rippling track together, so nothing goes out of sync. With several clips chosen (two microphones, say) a stretch counts only where all of them are quiet. Clips with a speed change are refused. The three settings are remembered.

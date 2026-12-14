@@ -983,10 +983,10 @@ class MainWindow(QMainWindow):
         self._act(m, "Flatten Multicam Clip", self.flatten_multicam, None, "flattenmulticam")
         sw = m.addMenu("Switch Multicam Clip Angle")
         for n in range(1, 10):                            # cut at the playhead: picture and sound / picture only
-            self._act(sw, f"Angle {n}", lambda _=False, a=n - 1: self.cut_angle(a, "both"), f"Ctrl+{n}", f"angle{n}")
+            self._act(sw, f"Angle {n}", lambda _=False, k=n: self.number_key(k, "ctrl"), f"Ctrl+{n}", f"angle{n}")
         sw.addSeparator()
         for n in range(1, 10):
-            self._act(sw, f"Angle {n} · Video Only", lambda _=False, a=n - 1: self.cut_angle(a, "video"), f"Alt+{n}",
+            self._act(sw, f"Angle {n} · Video Only", lambda _=False, k=n: self.number_key(k, "alt"), f"Alt+{n}",
                       f"angle{n}v")
         self._act(m, "Add Marker", lambda: self.audio_key("mute") if self.page == "AUDIO" else self.add_marker(), "M",
                   "marker")
@@ -1095,6 +1095,16 @@ class MainWindow(QMainWindow):
                   "resetnode")
         self._act(m, "Auto Color", lambda: self.page == "COLOR" and self.color.auto_color(), "Alt+Shift+C",
                   "autocolor")
+        mem = m.addMenu("Memories")                   # Resolve's Memories: the keys are Ctrl / Alt + 1..8 (number_key)
+        for n, letter in enumerate("ABCDEFGH", 1):
+            self._act(mem, f"Load Memory {letter}\tCtrl+{n}",
+                      lambda _=False, x=letter: self.page == "COLOR" and self.color.load_memory(x), None,
+                      f"loadmemory{letter.lower()}")
+        mem.addSeparator()
+        for n, letter in enumerate("ABCDEFGH", 1):
+            self._act(mem, f"Save Memory {letter}\tAlt+{n}",
+                      lambda _=False, x=letter: self.page == "COLOR" and self.color.save_memory(x), None,
+                      f"savememory{letter.lower()}")
         pl = m.addMenu("Printer Lights")
         for channel, up, down in (("red", "Ctrl+Num+7", "Ctrl+Num+4"), ("green", "Ctrl+Num+8", "Ctrl+Num+5"),
                                   ("blue", "Ctrl+Num+9", "Ctrl+Num+6"), ("master", "Ctrl+Num++", "Ctrl+Num+-")):
@@ -2958,6 +2968,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.color.add_outside()
         else:
             self.clear_mark(1)
+
+    def number_key(self, n: int, mod: str):
+        """Ctrl / Alt + 1..9 (one QAction each, as Ctrl+D): on the COLOR page Resolve's Load / Save Memory A..H,
+        elsewhere the multicam cut to angle n (picture and sound / picture only)."""
+        from . import memories
+        if self.page == "COLOR":
+            if n <= len(memories.LETTERS):
+                letter = memories.letter_of(n)
+                (self.color.load_memory if mod == "ctrl" else self.color.save_memory)(letter)
+            return
+        self.cut_angle(n - 1, "both" if mod == "ctrl" else "video")
 
     def ctrl_d(self):
         """Resolve's Ctrl+D: Change Clip Duration on the EDIT page, Enable / Disable Current Node on COLOR (one QAction:

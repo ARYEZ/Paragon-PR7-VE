@@ -2608,6 +2608,30 @@ class ColorPage(QWidget):
             self.still = made[0]["id"] if made else self.still
             self.show_strip("gallery")
 
+    def save_memory(self, letter: str):
+        """Resolve's Save Memory (Alt+1..8): the current clip's whole grade kept under the letter."""
+        from . import memories
+        clip = self.current()
+        if clip is None:
+            return self.win._say("info", "Put the playhead over a graded clip to save its grade as a memory.")
+        cid = clip.id
+        self.win.edit(lambda p: memories.save(p, letter, p.find(cid)[1]), f"Save memory {letter}")
+
+    def load_memory(self, letter: str):
+        """Resolve's Load Memory (Ctrl+1..8): the memory's grade on the current clip, or on the chosen clips."""
+        from . import memories
+        clip = self.current()
+        video = {c.id for c in self.video_clips()}
+        chosen = [cid for cid in self.win._chosen_clips() if cid in video]
+        ids = chosen if len(chosen) > 1 else ([clip.id] if clip else [])
+        if not ids:
+            return self.win._say("info", "Choose a video clip to load the memory onto.")
+        if letter not in self.win.project.memories:
+            return self.win._say("info", f"Memory {letter} is empty: save a grade there first "
+                                 f"(Alt+{memories.LETTERS.index(letter) + 1} on the COLOR page).")
+        self.node = 0
+        self.win.edit(lambda p: memories.load(p, letter, ids), f"Load memory {letter}")
+
     def apply_still(self, sid: str | None = None, append: bool = False):
         """Apply Grade (double- / middle-click): the still's every node, window and qualifier on the current clip, or
         on the clips chosen on the timeline when there are several. `append`: Append Node Graph (the clip's own
