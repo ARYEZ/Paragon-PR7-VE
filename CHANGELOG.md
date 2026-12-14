@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.268.0
+
+- **Remove Silence** (Timeline menu; Resolve 20's silence detection, for the timeline): cuts the pauses out of the chosen clips' sound and closes the gaps in one Undo step. A pause is a stretch quieter than the THRESHOLD (-40 dB to start) for at least the SHORTEST PAUSE (half a second), and KEEP EACH SIDE leaves a little of it either side of the cut (a tenth of a second) so words aren't clipped. Picture and sound are cut on every rippling track together, so nothing goes out of sync. With several clips chosen (two microphones, say) a stretch counts only where all of them are quiet. Clips with a speed change are refused. The three settings are remembered.
+
 ## 0.267.0
 
 - **Dual viewer** (Resolve's): Workspace > Single Viewer Mode, when unticked, shows two viewers side by side, the source viewer on the left and the timeline's on the right. Click a viewer (or press Q) to make it the live one: it plays, scrubs and takes the transport keys and marks, while the other keeps showing the last frame it had, so you can compare the shot you're about to cut in with the timeline at the playhead. An edit from the source (F9 to F12, Shift+F12, a drag) refreshes the timeline's picture at its new playhead. Drags out of the source start from the left viewer. PR7-VE remembers which mode you used; Single Viewer Mode stays on until you untick it.

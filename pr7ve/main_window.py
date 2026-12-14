@@ -916,6 +916,7 @@ class MainWindow(QMainWindow):
                   lambda: self.set_follow_playhead(self.acts["followsel"].isChecked()), None, "followsel", True)
         self._act(m, "Link Clips", self.link_clips, "Ctrl+Alt+L", "linkclips")
         self._act(m, "Auto Align Clips (Based on Waveform)", self.auto_align, None, "autoalign")
+        self._act(m, "Remove Silence…", self.remove_silence, None, "removesilence")
         self._act(m, "Match Move", self.match_move, None, "matchmove")     # Fusion's Tracker, onto Position
         self._act(m, "Track Shape Mask", self.track_mask, None, "trackmask")
         self._act(m, "Clear Shape Mask Tracking", self.clear_mask_track, None, "clearmasktrack")
@@ -3175,6 +3176,48 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             n = sum(1 for d in moved.values() if d)
             self._say("info", "The clips already line up." if not n else
                       f"Aligned {n} clip{'s' if n > 1 else ''} to the reference's sound.")
+
+    def remove_silence(self, values=None):
+        """Resolve 20's silence detection on the timeline: pauses in the chosen clips' sound (below the threshold for at
+        least the shortest pause, less a little kept at each side) are cut out of every rippling track and the gaps
+        closed, in one Undo step."""
+        from . import silence
+        ids = self._chosen_clips()
+        p = self.project
+        try:
+            clips = silence.check(p, ids)
+        except EditError as e:
+            return self._say("info", str(e))
+        if values is None:
+            values = self._ask("remove_silence", {
+                "threshold": settings.get_float("silence_threshold", silence.THRESHOLD_DB),
+                "min": settings.get_float("silence_min", silence.MIN_SECONDS),
+                "pad": settings.get_float("silence_pad", silence.PAD_SECONDS)})
+            if not values:
+                return None
+        for k in ("threshold", "min", "pad"):
+            settings.set("silence_" + k, str(values[k]))
+        self.player.stop()
+        envs = {}
+        try:
+            for c in clips:
+                m = p.media[c.media]
+                mid = m.parent if m.kind == "subclip" else m.id
+                if mid not in envs:
+                    path = p.media[mid].path
+                    envs[mid] = self.analyser.peaks.get(mid) or build.envelope(self.engine, path)
+        except OSError as e:
+            return self._say("warning", f"PR7-VE couldn't read the sound: {e}")
+        rate = p.rate
+        cut = silence.spans(p, ids, envs, float(values["threshold"]),
+                            max(1, int(round(float(values["min"]) * rate))), max(0, int(round(float(values["pad"]) * rate))))
+        if not cut:
+            return self._say("info", "There's no pause long enough to remove in the chosen clips.")
+        removed = [0]
+        if self.edit(lambda q: removed.__setitem__(0, silence.remove(q, ids, cut)), "Remove silence"):
+            n = len(cut)
+            self._say("info", f"Removed {n} pause{'s' if n > 1 else ''}, {removed[0] / rate:.1f} s in all.")
+        return cut
 
     def clip_color(self, color):
         ids = self._chosen_clips()
@@ -6837,6 +6880,32 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                     return {"frames": n, "ripple": ripple.isChecked()}
                 self._say("warning", "Type the duration as HH:MM:SS:FF, for example 00:00:05:00.")
             return None
+        if kind == "remove_silence":                # Remove Silence's three settings
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
+            d = QDialog(self)
+            d.setWindowTitle("Remove Silence")
+            form = QFormLayout(d)
+            boxes = {}
+            for key, label, lo, hi, step, suffix, tip in (
+                    ("threshold", "THRESHOLD", -80.0, -10.0, 1.0, " dB", "Quieter than this counts as silence"),
+                    ("min", "SHORTEST PAUSE", 0.1, 10.0, 0.1, " s", "Pauses shorter than this stay"),
+                    ("pad", "KEEP EACH SIDE", 0.0, 2.0, 0.05, " s", "Silence left before and after each cut")):
+                b = QDoubleSpinBox()
+                b.setRange(lo, hi)
+                b.setSingleStep(step)
+                b.setDecimals(2)
+                b.setSuffix(suffix)
+                b.setValue(float(payload[key]))
+                b.setToolTip(tip)
+                boxes[key] = b
+                form.addRow(label, b)
+            keys = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            keys.accepted.connect(d.accept)
+            keys.rejected.connect(d.reject)
+            form.addRow(keys)
+            if not d.exec():
+                return None
+            return {k: b.value() for k, b in boxes.items()}
         if kind == "gap_duration":                  # Resolve's Insert Gap box
             from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout
             from .speed_dialog import parse_timecode
