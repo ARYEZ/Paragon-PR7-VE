@@ -671,6 +671,20 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             p.setBrush(col)
             p.drawEllipse(QPointF(r.left() + r.width() * (0.18 + 0.12 * i), r.center().y()), r.height() * 0.16,
                           r.height() * 0.16)
+    elif kind == "ca_removal":                        # a white bar: fringed above, clean below
+        p.setPen(Qt.PenStyle.NoPen)
+        top, low = r.top() + r.height() * 0.2, r.top() + r.height() * 0.58
+        bh, bw = r.height() * 0.2, r.width() * 0.6
+        x0 = r.left() + r.width() * 0.2
+        p.setBrush(QColor("#1A1214"))
+        p.drawRoundedRect(QRectF(x0 - 14, top - 10, bw + 28, low + bh + 10 - top + 10), 6, 6)
+        p.setBrush(QColor("#DE0639"))
+        p.drawRect(QRectF(x0 - 4, top, bw, bh))
+        p.setBrush(QColor("#F4B49A"))
+        p.drawRect(QRectF(x0 + 4, top, bw, bh))
+        p.setBrush(QColor("#F6EEEA"))
+        p.drawRect(QRectF(x0, top, bw, bh))
+        p.drawRect(QRectF(x0, low, bw, bh))
     elif kind == "dehaze":                            # a pale haze over the left half, clear on the right
         p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(246, 238, 234, 150))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.236.0
+
+Chromatic Aberration Removal (Resolve FX): when a lens draws red or blue slightly larger or smaller than green, coloured fringes grow towards the edges of the picture. RED / CYAN and BLUE / YELLOW scale those two colours back about the middle of the frame (up to 5 % each way) so they sit on green again; green and the middle of the picture are untouched.
+
 ## 0.235.0
 
 Motion Trails (Resolve FX): moving things leave fading copies of themselves behind. TRAIL FRAMES sets how far back the trail reaches (2 to 48 frames), STRENGTH how bright it is. The trail is made from the clip's own earlier frames, so it is the same after a seek or a jump, and before the clip's first frame the first frame is held.

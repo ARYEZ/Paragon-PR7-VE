@@ -320,6 +320,7 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Chromatic Aberration Removal (0.236.0): fx kind "ca_removal" (red / blue, -5..5 %) -> `fx.ca_removal`: one geq in RGB mode, r / b sampled at W/2 + (X - W/2) k (k = 1 + value / 100: positive pulls a too-large channel in), g and alpha kept; [] when both are 0. tests/test_fx_ca_removal.py (a picture drawn with the fault).
 - Motion Trails (0.235.0): fx kind "motion_trails" (length / strength) is no filter: `fx.trails(clip)` -> [(frames back, opacity)] (up to TRAIL_COPIES, oldest first; [] = off) and build.py `trailed` = black + one lane per copy (the source shifted back, frame 0 held before its start) + the clip, each laid with frei0r.cairoblend lighten at its opacity (EngineMissing -> plain + a problem). FFmpeg's lagfun keeps its last frames, so a seek showed a wrong trail. Files / subclips, not stills. tests/test_fx_motion_trails.py.
 - Dehaze (0.234.0): fx kind "dehaze" (strength / haze) -> `fx.dehaze`: one geq in RGB mode (`av.r` / `av.g` /
   `av.b` read r() / g() / b()): the dark channel prior per pixel, A = haze x 255, t = max(DEHAZE_T, 1 - strength x

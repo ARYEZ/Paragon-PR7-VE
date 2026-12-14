@@ -91,6 +91,9 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "motion_trails": ("Motion Trails", {"length": ("Trail frames", 2.0, 48.0, 12.0, 1.0),
                                         "strength": ("Strength", 0.0, 100.0, 70.0, 1.0)},
                       "Moving things leave fading copies of themselves behind"),
+    "ca_removal": ("Chromatic Aberration Removal", {"red": ("Red / cyan", -5.0, 5.0, 0.0, 0.1),
+                                                    "blue": ("Blue / yellow", -5.0, 5.0, 0.0, 0.1)},
+                   "Puts red and blue back on green where a lens drew them larger or smaller"),
     "dehaze": ("Dehaze", {"strength": ("Strength", 0.0, 100.0, 60.0, 1.0),
                            "haze": ("Haze level", 50.0, 100.0, 92.0, 1.0)},
                "Haze, fog and smog lifted: contrast and colour come back to distant parts of the shot"),
@@ -1309,6 +1312,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(lens_reflections(e, scale))
         elif k == "watercolor":
             out.extend(watercolor(e, scale))
+        elif k == "ca_removal":
+            out.extend(ca_removal(e))
         elif k == "dehaze":
             out.extend(dehaze(e))
         elif k == "edge_detect":
@@ -1692,6 +1697,20 @@ def edge_detect(e: dict) -> list:
     if e["blend"] >= 100:
         return []
     return [(MIX, {"filters": [edges], "amount": 1 - e["blend"] / 100})]
+
+
+def ca_removal(e: dict) -> list:
+    """Resolve FX Chromatic Aberration Removal: a lens's lateral fault draws red and blue a little larger or smaller
+    than green, so fringes grow towards the corners. Each of them is scaled about the middle by 1 + value / 100 (a
+    positive value pulls a too-large channel in), green kept: one geq in RGB mode, alpha kept; [] when both are 0."""
+    red, blue = e["red"], e["blue"]
+    if not red and not blue:
+        return []
+    def channel(c, v):
+        k = 1 + v / 100
+        return f"{c}(W/2+(X-W/2)*{k:.5f},H/2+(Y-H/2)*{k:.5f})" if v else f"{c}(X,Y)"
+    return [("avfilter.geq", {"av.r": channel("r", red), "av.g": "g(X,Y)", "av.b": channel("b", blue),
+                              "av.a": "alpha(X,Y)"})]
 
 
 def dehaze(e: dict) -> list:
