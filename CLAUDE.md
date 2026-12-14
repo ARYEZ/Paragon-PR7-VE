@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Zoom / Radial Blur (0.189.0): fx kinds "zoom_blur" (amount / x / y) and "radial_blur" (angle / x / y) in `fx.WARPS`;
+  `_spin_zoom` = the mean of BLUR_SAMPLES p() points scaled towards the centre (up to ZOOM_REACH x amount) or turned
+  +-angle about it; the geq pair averages alpha alike. tests/test_fx_warp.py (`soft` counts part-grey pixels).
 - Insert Gap (0.188.0): `edits.insert_gap(p, at, length)` = `make_room` on `ripple_ids()` (EditError: length < 1, no
   track ripples); window `insert_gap` (Timeline menu "insertgap", no key; `_ask("gap_duration", {frames, fps})` ->
   frames; setting `gap_frames`). tests/test_insert_gap.py.

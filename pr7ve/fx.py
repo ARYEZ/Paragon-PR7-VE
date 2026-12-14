@@ -88,6 +88,14 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                             "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
                             "y": ("Centre Y", -50.0, 50.0, 0.0, 1.0)},
                 "Rings spreading out from a point, as on water"),
+    "zoom_blur": ("Zoom Blur", {"amount": ("Amount", 0.0, 100.0, 30.0, 1.0),
+                                "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
+                                "y": ("Centre Y", -50.0, 50.0, 0.0, 1.0)},
+                  "Streaks the picture towards a point, as a fast zoom during the exposure"),
+    "radial_blur": ("Radial Blur", {"angle": ("Angle", 0.0, 45.0, 10.0, 0.5),
+                                    "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
+                                    "y": ("Centre Y", -50.0, 50.0, 0.0, 1.0)},
+                    "Blurs the picture around a point, as a fast spin during the exposure"),
     "vortex": ("Vortex", {"angle": ("Angle", -720.0, 720.0, 180.0, 1.0),
                           "size": ("Size", 5.0, 100.0, 40.0, 1.0),
                           "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
@@ -435,7 +443,9 @@ WAVE_MOVE = 0.08        # Waviness at 100: rows move up to this share of the fra
 RIPPLE_MOVE = 0.04      # Ripples at 100: pixels move up to this share of the frame's height
 
 
-WARPS = ("waviness", "ripples", "vortex", "dent")
+WARPS = ("waviness", "ripples", "vortex", "dent", "zoom_blur", "radial_blur")
+BLUR_SAMPLES = 12        # Zoom / Radial Blur average this many points along the ray / arc
+ZOOM_REACH = 0.4         # Zoom Blur at 100: samples reach this share closer to the centre
 
 
 def warp_expr(e: dict) -> str | None:
@@ -444,6 +454,8 @@ def warp_expr(e: dict) -> str | None:
     into the picture's, T is the time in seconds (Speed = waves a second; 0 = still) and p() clamps at the edges."""
     if e["kind"] in ("vortex", "dent"):
         return _circle_warp(e)
+    if e["kind"] in ("zoom_blur", "radial_blur"):
+        return _spin_zoom(e)
     a = float(e.get("amount", 0.0)) / 100
     if a <= 0:
         return None
@@ -462,6 +474,33 @@ def warp_expr(e: dict) -> str | None:
     return (f"st(0,(X/W-{cx:.5f})*{aspect});st(1,Y/H-{cy:.5f});st(2,hypot(ld(0),ld(1))+0.000001);"
             f"st(3,{a * RIPPLE_MOVE:.6f}*sin(2*PI*(ld(2)/{wl:.5f}-{sp:.4f}*T)));"
             f"p(X+ld(3)*ld(0)/ld(2)/({aspect})*W,Y+ld(3)*ld(1)/ld(2)*H)")
+
+
+def _spin_zoom(e: dict) -> str | None:
+    """Zoom / Radial Blur: the mean of BLUR_SAMPLES points between the pixel and a scaled (towards the centre by up to
+    ZOOM_REACH x Amount) or turned (by up to Angle, both ways) copy of it. geq's p() clamps at the edges; alpha() is
+    averaged alike (the caller swaps p( for alpha()."""
+    aspect = "(W/SW)/(H/SH)"
+    cx, cy = 0.5 + float(e.get("x", 0.0)) / 100, 0.5 - float(e.get("y", 0.0)) / 100
+    n = BLUR_SAMPLES
+    head = f"st(0,(X/W-{cx:.5f})*{aspect});st(1,Y/H-{cy:.5f});"   # the offset from the centre, in heights
+    if e["kind"] == "zoom_blur":
+        reach = float(e.get("amount", 0.0)) / 100 * ZOOM_REACH
+        if reach <= 0:
+            return None
+        parts = [f"p(({cx:.5f}+ld(0)*{1 - reach * k / (n - 1):.6f}/({aspect}))*W,"
+                 f"({cy:.5f}+ld(1)*{1 - reach * k / (n - 1):.6f})*H)" for k in range(n)]
+    else:
+        spread = math.radians(float(e.get("angle", 0.0)))
+        if spread <= 0:
+            return None
+        parts = []
+        for k in range(n):
+            a = spread * (2 * k / (n - 1) - 1)
+            c, s = math.cos(a), math.sin(a)
+            parts.append(f"p(({cx:.5f}+(ld(0)*{c:.6f}-ld(1)*{s:.6f})/({aspect}))*W,"
+                         f"({cy:.5f}+ld(0)*{s:.6f}+ld(1)*{c:.6f})*H)")
+    return head + "(" + "+".join(parts) + f")/{n}"
 
 
 def _circle_warp(e: dict) -> str | None:

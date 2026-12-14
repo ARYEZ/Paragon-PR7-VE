@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.189.0
+
+- Zoom Blur and Radial Blur, from Resolve's Blur effects: Zoom Blur streaks the picture towards a point, as a fast zoom
+  during the exposure (Amount, Centre X / Y); Radial Blur blurs it around a point, as a fast spin (Angle, Centre X /
+  Y), so the blur grows with the distance from the centre. Both average twelve samples per pixel in FFmpeg's geq.
+
 ## 0.188.0
 
 - Insert Gap (Timeline menu), as in Resolve: asks for a duration (a second the first time, then the last one used)

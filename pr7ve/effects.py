@@ -319,6 +319,29 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         q.drawImage(QRectF(0, 0, w, h * 0.33), soft, QRectF(0, 0, w, h * 0.33))
         q.drawImage(QRectF(0, h * 0.67, w, h * 0.33), soft, QRectF(0, h * 0.67, w, h * 0.33))
         q.end()
+    elif kind in ("zoom_blur", "radial_blur"):
+        # shot B streaked towards (zoom) or around (spin) the middle: the mean of a few turned / scaled copies
+        import math
+        src = img.copy()
+        img = QImage(src.size(), src.format())
+        n = 6
+        for y in range(h):
+            for x in range(w):
+                u, v = x - w / 2, y - h / 2
+                acc = [0, 0, 0]
+                for k in range(n):
+                    if kind == "zoom_blur":
+                        f = 1 - 0.25 * k / (n - 1)
+                        sx, sy = w / 2 + u * f, h / 2 + v * f
+                    else:
+                        a = math.radians(12) * (2 * k / (n - 1) - 1)
+                        sx = w / 2 + u * math.cos(a) - v * math.sin(a)
+                        sy = h / 2 + u * math.sin(a) + v * math.cos(a)
+                    c = QColor(src.pixel(min(w - 1, max(0, int(sx))), min(h - 1, max(0, int(sy)))))
+                    acc[0] += c.red()
+                    acc[1] += c.green()
+                    acc[2] += c.blue()
+                img.setPixel(x, y, QColor(acc[0] // n, acc[1] // n, acc[2] // n).rgb())
     elif kind in ("waviness", "ripples", "vortex", "dent"):
         # shot B bent as the effect bends it: rows shifted in a wave, rings, a twist or a bulge in the middle
         import math

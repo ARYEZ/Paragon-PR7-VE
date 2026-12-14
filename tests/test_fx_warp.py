@@ -66,3 +66,24 @@ def test_dent_bulges_and_pinches(eng, pics):
     p, _c = one(eng, pics["half"], "dent", amount=-100, size=40, x=-10)
     assert edge(eng, p, H // 2) < base - 4                             # pinched: pulled towards it
     assert fx.warp_expr(dict(fx.new("dent"), amount=0)) is None
+
+
+def soft(eng, p, y, n=5):
+    """How many pixels on row y are part way between black and white (0 or 1 for a sharp edge)."""
+    pic = build.Timeline(eng, p).producer.picture(n)
+    return sum(1 for x in range(W) if 40 < lum(pic.pixel(x, y)[:3]) < 215)
+
+
+def test_zoom_blur_streaks_along_rays(eng, pics):
+    p, _c = one(eng, pics["half"])
+    assert soft(eng, p, H // 2) <= 1
+    p, _c = one(eng, pics["half"], "zoom_blur", amount=80, x=-25)     # centre at x = 80: row 90 is a ray across the edge
+    assert soft(eng, p, H // 2) > 12
+    assert fx.warp_expr(dict(fx.new("zoom_blur"), amount=0)) is None
+
+
+def test_radial_blur_grows_away_from_its_centre(eng, pics):
+    p, _c = one(eng, pics["half"], "radial_blur", angle=15)          # centred on the edge
+    assert soft(eng, p, H // 2) <= 2                                  # at the centre nothing turns
+    assert soft(eng, p, 5) > 8                                        # 85 px out, the arcs cross the edge
+    assert fx.warp_expr(dict(fx.new("radial_blur"), angle=0)) is None
