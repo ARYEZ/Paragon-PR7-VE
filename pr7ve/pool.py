@@ -370,7 +370,7 @@ class MediaPool(QWidget):
         self.mode = self.mode if self.mode in ("thumbs", "list") else "thumbs"
         self.sort_by: tuple | None = None        # (column, descending) or None = the pool's own order
         self.search_text = ""
-        tools = QHBoxLayout()
+        tools = self.tools = QHBoxLayout()     # the window puts its import key first
         tools.setSpacing(6)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search clips, keywords, scene ...")

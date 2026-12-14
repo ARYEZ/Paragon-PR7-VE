@@ -1175,3 +1175,16 @@ def join_at(p, frame: int, track_ids=None) -> int:
         raise EditError("there's no through edit at the playhead to join (only a cut put back: the same recording "
                         "carrying straight on, with the same settings)")
     return joins
+
+
+# ================================================================ the CUT page's Smart Insert
+def nearest_edit(p, frame: int) -> int:
+    """The edit point nearest a frame (Resolve's Smart Insert lands there, never mid-clip): the timeline's start and
+    every clip's start and end on unlocked video and audio tracks; a tie goes to the earlier one."""
+    cuts = {0}
+    for t in p.tracks:
+        if t.kind in ("video", "audio") and not t.locked:
+            for c in t.clips:
+                cuts.add(c.start)
+                cuts.add(c.end)
+    return min(sorted(cuts), key=lambda f: (abs(f - frame), f))

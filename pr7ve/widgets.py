@@ -507,6 +507,9 @@ def _icon_path(name: str) -> QPainterPath:
         p.moveTo(18.5, 9); p.lineTo(21.5, 12); p.lineTo(18.5, 15)
     elif name == "wheels":         # COLOR page: a wheel with its puck
         p.addEllipse(QRectF(3.5, 3.5, 17, 17)); p.addEllipse(QRectF(10, 7, 4, 4))
+    elif name == "cut":            # CUT page: scissors
+        p.addEllipse(QRectF(3.5, 14, 6, 6)); p.addEllipse(QRectF(14.5, 14, 6, 6))
+        p.moveTo(8.5, 15); p.lineTo(17, 3.5); p.moveTo(15.5, 15); p.lineTo(7, 3.5)
     elif name == "timeline":       # EDIT page: stacked clips
         p.addRoundedRect(QRectF(3, 6, 10, 4), 1, 1); p.addRoundedRect(QRectF(9, 14, 12, 4), 1, 1)
         p.moveTo(15, 3); p.lineTo(15, 21)

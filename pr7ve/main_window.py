@@ -32,6 +32,7 @@ from .deliver_page import DeliverPage, folder_dialog
 from .effects import EffectsLibrary
 from .index_panel import IndexPanel
 from .transcript_panel import TranscriptPanel
+from .cut_page import CutPage
 from .storage_panel import StoragePanel
 from .inspector import Inspector
 from .player import DragKey, Player, Scrubber, Viewer, to_image
@@ -45,7 +46,7 @@ MEDIA_FILTER = ("Media (*.mp4 *.mov *.mkv *.avi *.mts *.m2ts *.mxf *.webm *.wmv 
                 "*.wav *.mp3 *.m4a *.aac *.flac *.ogg *.opus *.wma *.aif *.aiff "
                 "*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp);;All files (*)")
 # icon, name, Resolve's key, built yet
-PAGES = [("timeline", "EDIT", "Shift+4", True), ("wheels", "COLOR", "Shift+6", True),
+PAGES = [("cut", "CUT", "Shift+3", True), ("timeline", "EDIT", "Shift+4", True), ("wheels", "COLOR", "Shift+6", True),
          ("volume", "AUDIO", "Shift+7", True), ("render", "DELIVER", "Shift+8", True)]
 # the timeline's tools on PR7-S's keys: 1 SELECT, 2 RANGE, 3 BLADE (SPLIT there), 4 GLUE; A and B are Resolve's
 TOOLS = [("select", "Selection mode (1, A)", "select"), ("range", "Range selection mode (2)", "range"),
@@ -246,6 +247,7 @@ class MainWindow(QMainWindow):
         top.addLayout(self.edit_viewer_slot, 1)
         self.insp_frame = self._inspector_panel()
         top.addWidget(self.insp_frame)
+        self.edit_top = top                           # the media pool goes back here from the CUT page
         v.addLayout(top, 11)
         self.tl_frame = self._timeline_panel()
         v.addWidget(self.tl_frame, 9)
@@ -269,6 +271,12 @@ class MainWindow(QMainWindow):
         hv.addWidget(self.audio)
         self.pages.addWidget(holder)
         self.player.metered.connect(self.audio.metered)
+        holder = QWidget()
+        hv = QVBoxLayout(holder)
+        hv.setContentsMargins(10, 10, 10, 8)
+        self.cut_page = CutPage(self)                      # Resolve's Cut page (index 4 in the stack)
+        hv.addWidget(self.cut_page)
+        self.pages.addWidget(holder)
         self.viewer_head.insertWidget(self.viewer_head.count() - 1, self.color.split_key)
         self.color.split_key.hide()
         self.viewer.window_begin.connect(self.color.window_begin)
@@ -302,12 +310,14 @@ class MainWindow(QMainWindow):
             row.addWidget(k)
             self.left_tabs[name] = k
         row.addStretch(1)
-        self.import_key = widgets.SmallKey("open", "Import media (Ctrl+I)")
-        self.import_key.clicked.connect(self.import_media)
-        row.addWidget(self.import_key)
         v.addLayout(row)
         self.left = QStackedWidget()
         self.pool = MediaPool()
+        # the import key lives in the pool's own search row: the five tabs above keep the panel's whole width
+        # (on the CUT page the pool panel is narrower and the tabs were clipped beside it)
+        self.import_key = widgets.SmallKey("open", "Import media (Ctrl+I)")
+        self.import_key.clicked.connect(self.import_media)
+        self.pool.tools.insertWidget(0, self.import_key)
         self.pool.analyser = self.analyser
         self.pool.proxy_state = self.proxy.pool_state
         self.pool.append.connect(self.pool_open)
@@ -358,7 +368,6 @@ class MainWindow(QMainWindow):
             self.index.set_project(self.project)
         if name == "TRANSCRIPT":
             self.transcript.show_media(self.project, self._transcript_media())
-        self.import_key.setVisible(name == "MEDIA POOL")
 
     def _viewer_panel(self):
         f = panel("viewer")
@@ -1340,6 +1349,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.pool.follow(self.project)                # compound clips and timelines come and go with edits, Undo
         if self.left.currentWidget() is self.index:
             self.index.set_project(self.project)
+        if hasattr(self, "cut") and self.page == "CUT":
+            self.cut_page.rebuilt()
         if self.left.currentWidget() is self.transcript:        # Undo / a new transcript
             self.transcript.show_media(self.project, self.transcript.media_id or self._transcript_media())
         if hasattr(self, "audio"):
@@ -2169,7 +2180,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         video = settings.get("timeline_video", "filmstrip")
         video = video if video in dict(VIDEO_VIEWS) else "filmstrip"
         waves = settings.get("timeline_waves", "1") != "0"
-        for tl in (self.tl, self.audio.tl):
+        for tl in (self.tl, self.audio.tl) + (self.cut_page.timelines() if hasattr(self, "cut_page") else ()):
             tl.video_view, tl.show_waves = video, waves
             tl.update()
         for key, _label in VIDEO_VIEWS:
@@ -2751,7 +2762,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         two actions with one key and Qt fires neither)."""
         if self.page == "COLOR":
             self.color.toggle_node()
-        elif self.page == "EDIT":
+        elif self.page in ("EDIT", "CUT"):
             self.change_duration()
 
     def change_duration(self):
@@ -5103,6 +5114,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         else:
             self.tl.playhead = position
             self.tl.update()
+        if self.page == "CUT":
+            self.cut_page.shown(position)
         self._multicam_refresh(position)
 
     def _probe(self, producer):
@@ -5452,6 +5465,23 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     def toggle_viewer(self):
         self.show_viewer("timeline" if self.viewing == "source" else "source")
 
+    def cut_edit(self, how: str):
+        """The CUT page's keys: SMART INSERT (an insert at the edit nearest the timeline's playhead, which moves there
+        first), APPEND, RIPPLE OVERWRITE, CLOSE UP, PLACE ON TOP: the source viewer's clip and marks, else the media
+        pool's chosen clip, as the EDIT page's keys."""
+        if how == "append":
+            self.append_selected()
+            return
+        if how == "smart":
+            to = edits.nearest_edit(self.project, self._tl_frame())
+            if self.viewing == "source":
+                self._tl_pos = to
+                self.tl.playhead = to
+            else:
+                self.seek(to)
+            how = "insert"
+        self.edit_key(how)
+
     def _timeline_seek(self, frame: int):
         """A click on the timeline: the viewer shows the timeline again (Resolve's single viewer does)."""
         if self.viewing == "source":
@@ -5549,13 +5579,18 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         built = {n for _i, n, _k, b in PAGES if b}
         if name not in built:
             return
-        if name != "EDIT" and self.viewing == "source":
+        if name not in ("EDIT", "CUT") and self.viewing == "source":
             self.show_viewer("timeline")              # COLOR, AUDIO, DELIVER work on the timeline
         self.page = name
         slots = {"EDIT": self.edit_viewer_slot, "DELIVER": self.deliver.viewer_slot, "COLOR": self.color.viewer_slot,
-                 "AUDIO": self.audio.viewer_slot}
+                 "AUDIO": self.audio.viewer_slot, "CUT": self.cut_page.viewer_slot}
         slots[name].addWidget(self.viewer_panel)      # adding it elsewhere takes it out of the old slot
-        self.pages.setCurrentIndex({"EDIT": 0, "DELIVER": 1, "COLOR": 2, "AUDIO": 3}[name])
+        if name == "CUT":                             # the media pool too (the Cut page's is the same one)
+            self.cut_page.pool_slot.addWidget(self.pool_frame)
+            self.cut_page.rebuilt()
+        elif name == "EDIT":
+            self.edit_top.insertWidget(0, self.pool_frame)
+        self.pages.setCurrentIndex({"EDIT": 0, "DELIVER": 1, "COLOR": 2, "AUDIO": 3, "CUT": 4}[name])
         self.color.split_key.setVisible(name == "COLOR")
         self._xform_box()
         if name != "COLOR":

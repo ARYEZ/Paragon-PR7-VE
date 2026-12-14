@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.244.0
+
+The CUT page (Resolve's quick-edit page, Shift+3, first in the page bar): the media pool and the viewer on top, then a row of edit keys and two timelines. The upper timeline always shows the whole programme; the lower one is zoomed in and keeps the playhead in its middle, so you see the edit you are on in detail. SMART INSERT puts the source (or the pool's chosen clip) in at the edit point nearest the playhead, so you never cut a clip in half by accident; APPEND, RIPPLE OVERWRITE, CLOSE UP and PLACE ON TOP work as on the EDIT page. Both timelines share the EDIT page's selection, tracks and Undo. The media pool's import key now sits in the pool's own search row, so the five tabs above it always fit.
+
 ## 0.243.0
 
 Text-based editing (Resolve 19's Audio Transcription): right-click a clip in the media pool and choose Audio Transcription, then Transcribe. Whisper reads its words (on the NVIDIA card when it can) and they are kept in the project, so it is done once per clip. The new TEXT tab beside the media pool shows them as paragraphs. Click a word and the source viewer jumps there; drag over words and they become the source's In and Out, so INSERT, APPEND or F9 to F12 edit exactly that sentence into the timeline. The search finds words (Enter goes to the next one), and while the clip plays the word being spoken is underlined. Show Transcript and Clear Transcription are in the same menu; Undo takes a transcription back.
