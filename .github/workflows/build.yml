@@ -23,7 +23,7 @@ jobs:
       - name: MLT and FFmpeg (Ubuntu's)
         run: sudo apt-get update && sudo apt-get install -y libmlt7 melt ffmpeg frei0r-plugins libegl1 libxkbcommon0 libpulse0
       - run: python -m pip install -r requirements.txt -r requirements-dev.txt
-      - run: python -m pytest -v --timeout=600
+      - run: python tools/run_tests.py --chunks 6 -v --timeout=600   # fresh processes: one for the whole suite ran out of memory
       - name: The self-test (what CI runs on the installed exe, here from source)
         run: python -m pr7ve.app --selftest selftest.json; status=$?; cat selftest.json; exit $status
 
@@ -83,7 +83,7 @@ jobs:
           PYTHONFAULTHANDLER: "1"
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'msys' }) -join ';'
-          python -m pytest -v -rs --timeout=600
+          python tools/run_tests.py --chunks 6 -v -rs --timeout=600
       - name: Engine check (why, when the tests fail)
         if: failure()
         shell: pwsh
