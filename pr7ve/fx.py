@@ -72,6 +72,11 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                       "spread": ("Spread", 1.0, 100.0, 20.0, 1.0),
                       "gain": ("Gain", 0.0, 300.0, 100.0, 1.0)},
              "A soft halo around the brightest parts of the picture"),
+    "halation": ("Halation", {"threshold": ("Threshold", 0.0, 99.0, 75.0, 1.0),
+                              "spread": ("Spread", 1.0, 100.0, 30.0, 1.0),
+                              "amount": ("Amount", 0.0, 200.0, 60.0, 1.0),
+                              "hue": ("Hue", 0.0, 60.0, 12.0, 1.0)},
+                 "Film's red-orange fringe bleeding around the brightest parts of the picture"),
     "tilt_shift": ("Tilt-Shift Blur", {"blur": ("Blur", 0.0, 100.0, 40.0, 1.0),
                                        "position": ("Position", 0.0, 100.0, 50.0, 1.0),
                                        "size": ("Focus band", 0.0, 100.0, 30.0, 1.0),
@@ -391,6 +396,32 @@ def glow(e: dict, scale: float) -> list[tuple[str, dict]]:
             ("mask_apply", {"transition": "frei0r.cairoblend", "transition.1": "screen"})]
 
 
+def halation_levels(threshold: float, amount: float, hue: float) -> dict:
+    """FFmpeg colorlevels for Halation's bright pass: below Threshold black, the rest stretched to full and tinted the
+    film fringe's colour: red full, green hue / 60 of it (0 = red, 30 = orange), no blue; Amount scales it."""
+    t = min(max(threshold / 100, 0.0), 0.99)
+    a = max(amount / 100, 0.0)
+    share = {"r": 1.0, "g": min(max(hue, 0.0), 60.0) / 60, "b": 0.0}
+    imax = t + (1 - t) / a if a > 1 else 1.0
+    out = {}
+    for c in "rgb":
+        out.update({f"filter.av.{c}imin": f"{t:.4f}", f"filter.av.{c}imax": f"{imax:.4f}",
+                    f"filter.av.{c}omax": f"{min(a, 1.0) * share[c]:.4f}"})
+    return out
+
+
+def halation(e: dict, scale: float) -> list[tuple[str, dict]]:
+    """Resolve's Halation: Glow's mask pair with a tinted bright pass, so the halo is red-orange whatever the light's
+    colour (as light scattered back through film's red layer), laid over with Screen (only ever lighter)."""
+    if e["amount"] <= 0:
+        return []
+    sigma = max(e["spread"] * GLOW_SIGMA * scale, 0.5)
+    return [("mask_start", {"filter": "avfilter.colorlevels",
+                            **halation_levels(e["threshold"], e["amount"], e["hue"])}),
+            ("avfilter.gblur", {"av.sigma": f"{sigma:g}", "av.steps": 2}),
+            ("mask_apply", {"transition": "frei0r.cairoblend", "transition.1": "screen"})]
+
+
 def stop_motion(clip) -> int:
     """ResolveFX Stop Motion: how many frames each shown frame is held (the first such effect that's on), 1 = off.
     Played by build.py as held single frames, not a filter."""
@@ -505,6 +536,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 out.append((TILT, dict(e)))             # build.py draws the band's map at the engine's size
         elif k == "glow":
             out.extend(glow(e, scale))
+        elif k == "halation":
+            out.extend(halation(e, scale))
         elif k == "corner_pin":
             if any(e[key] for key in EFFECTS["corner_pin"][1]):
                 out.append((PIN, dict(e)))              # build.py: perspective, then the outline's alpha

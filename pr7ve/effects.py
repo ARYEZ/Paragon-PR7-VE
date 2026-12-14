@@ -319,6 +319,19 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         q.drawImage(QRectF(0, 0, w, h * 0.33), soft, QRectF(0, 0, w, h * 0.33))
         q.drawImage(QRectF(0, h * 0.67, w, h * 0.33), soft, QRectF(0, h * 0.67, w, h * 0.33))
         q.end()
+    elif kind == "halation":
+        # a lamp with film's red-orange fringe around it (family red to orange)
+        img.fill(QColor("#1A1214"))
+        q = QPainter(img)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        q.setPen(Qt.PenStyle.NoPen)
+        c = QPointF(w * 0.5, h * 0.45)
+        for i in range(12, 0, -1):
+            q.setBrush(QColor(255, 60 + i * 4, 30, int(170 / i)))
+            q.drawEllipse(c, h * 0.08 + i * h * 0.03, h * 0.08 + i * h * 0.03)
+        q.setBrush(QColor("#F6EEEA"))
+        q.drawEllipse(c, h * 0.08, h * 0.08)
+        q.end()
     elif kind == "glow":
         # a night shot: a lamp and its soft halo (rings of the family's peach fading into onyx)
         img.fill(QColor("#1A1214"))

@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Halation (0.183.0): fx kind "halation" (threshold / spread / amount / hue 0..60); `fx.halation_levels` = Glow's bright
+  pass with per-channel omax (red 1, green hue / 60, blue 0), `fx.halation` = the same mask_start / gblur / cairoblend
+  Screen pair as Glow. tests/test_fx_halation.py (white light, red fringe).
 - Zoom transition (0.182.0): transitions.KINDS "zoom", `ZOOMS`, `zoom_scales(reverse)` (A 1 -> ZOOM_OUT, B ZOOM_IN -> 1;
   reversed A -> ZOOM_IN, B from ZOOM_OUT); build.py `_scaled(s)`, `mix_transition` = a dissolve (eased like "dissolve"),
   `out_filters` / `in_filters` affines over black keyed between the scales; the panel's REVERSE shows for ZOOMS.

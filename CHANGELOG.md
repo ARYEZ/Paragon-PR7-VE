@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.183.0
+
+- Halation (Effects library > EFFECTS): film's red-orange fringe around the brightest parts of the picture, as
+  Resolve's ResolveFX Halation. Threshold picks what counts as bright, Spread widens the fringe, Amount sets its
+  strength and Hue moves it from red towards orange. The fringe has that colour even around white light, and the
+  rest of the picture is left as it was.
+
 ## 0.182.0
 
 - Zoom transition (Resolve's Motion group): the outgoing shot grows about the middle as it fades while the
