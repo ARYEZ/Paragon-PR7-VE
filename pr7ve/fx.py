@@ -38,6 +38,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                               "range": ("Range", 5.0, 90.0, 30.0, 1.0),
                                               "strength": ("Compress", 0.0, 100.0, 50.0, 1.0)},
                          "Hues near one hue pulled towards it: even skin tones, one sky colour"),
+    "soften_sharpen": ("Soften & Sharpen", {"small": ("Small Texture", -100.0, 100.0, 0.0, 1.0),
+                                            "medium": ("Medium Texture", -100.0, 100.0, 0.0, 1.0),
+                                            "large": ("Large Texture", -100.0, 100.0, 0.0, 1.0)},
+                       "Fine, middle and coarse detail sharpened (above 0) or softened (below 0) each on its own"),
     "contrast_pop": ("Contrast Pop", {"amount": ("Amount", 0.0, 100.0, 50.0, 1.0),
                                       "size": ("Size", 0.0, 100.0, 50.0, 1.0)},
                      "More local contrast and texture, flat areas kept"),
@@ -803,6 +807,25 @@ POP_AMOUNT = 1.5         # Contrast Pop at 100 = unsharp's luma amount
 POP_MIN, POP_MAX = 5, 25    # the mask's size in project pixels, capped at FFmpeg's grade.UNSHARP_MAX
 
 
+SS_SIZES = {"small": 3, "medium": 7, "large": 13}   # unsharp's matrix per texture size, project px
+SS_AMOUNT = 1.5                                     # 100 = unsharp amount 1.5 (-100 = -1.5: a blur)
+
+
+def soften_sharpen(e: dict, scale: float) -> list[tuple[str, dict]]:
+    """Soften & Sharpen: one FFmpeg unsharp per texture size that isn't 0, largest first; its matrix is the size's
+    project pixels scaled to the engine (odd, 3..grade.UNSHARP_MAX; a size can't go below 3) and its amount
+    SS_AMOUNT x the slider / 100 (negative softens)."""
+    out = []
+    for name in ("large", "medium", "small"):
+        v = float(e[name])
+        if v:
+            px = SS_SIZES[name] * scale
+            n = max(3, min(grade.UNSHARP_MAX, int(round(px)) | 1))
+            out.append(("avfilter.unsharp", {"av.luma_msize_x": n, "av.luma_msize_y": n,
+                                             "av.luma_amount": f"{v / 100 * SS_AMOUNT:.3f}"}))
+    return out
+
+
 def pop_size(size: float, scale: float) -> int:
     """Contrast Pop's Size 0..100 -> unsharp's odd matrix size: 5..25 project pixels, scaled to the engine, never
     past grade.UNSHARP_MAX."""
@@ -995,6 +1018,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
         elif k == "color_compressor":
             if e["strength"] > 0:
                 out.append(("avfilter.lut3d", {"av.file": compressor_lut(e), "av.interp": "tetrahedral"}))
+        elif k == "soften_sharpen":
+            out.extend(soften_sharpen(e, scale))
         elif k == "contrast_pop":
             if e["amount"] > 0:
                 # a wide unsharp mask on the light only: each pixel pushed away from its surroundings' average, so

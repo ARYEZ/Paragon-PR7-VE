@@ -618,6 +618,14 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         p.drawPath(ridge.translated(0, 3))
         p.setPen(QPen(QColor("#FFFFFF"), 2.5))
         p.drawPath(ridge)
+    elif kind == "soften_sharpen":                    # soft on the left, crisp ridges on the right
+        p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(128, 128, 128, 90))
+        p.setPen(QPen(QColor("#FFFFFF"), 1.6))
+        for i in range(5):
+            x = r.left() + r.width() * (0.58 + 0.08 * i)
+            p.drawLine(QPointF(x, r.top() + r.height() * 0.2), QPointF(x - r.width() * 0.04, r.bottom() - r.height() * 0.2))
+        p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
+        p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
     elif kind == "contrast_pop":                        # flat and grey on the left, crisp on the right
         p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(128, 128, 128, 110))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))

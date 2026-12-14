@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Soften & Sharpen (0.224.0): fx kind "soften_sharpen" (small / medium / large, -100..100) -> `fx.soften_sharpen`:
+  one `avfilter.unsharp` per non-zero size, largest first, matrix SS_SIZES project px x scale (odd, 3..UNSHARP_MAX),
+  amount SS_AMOUNT x v / 100 (negative = unsharp's blur). tests/test_fx_soften_sharpen.py.
 - Chromatic Adaptation (0.223.0): fx kind "chromatic" (source / target K, strength %) -> `avfilter.lut3d` on
   `fx.adaptation_lut` (a 33^3 .cube in `grade.lut_folder`, "ca1" in the key): `kelvin_xy` (Kim et al.'s Planckian fit),
   `adaptation` (Rec. 709 -> XYZ, Bradford between the two whites (Y = 1), back; mixed with the identity by Strength),

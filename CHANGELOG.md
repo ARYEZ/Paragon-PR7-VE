@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.224.0
+
+- **Soften & Sharpen** in the EFFECTS tab, as Resolve FX's: SMALL, MEDIUM and LARGE TEXTURE each sharpen (above 0)
+  or soften (below 0) detail of their own size, so fine skin texture can be eased while larger shapes get crisper.
+
 ## 0.223.0
 
 - **Chromatic Adaptation** in the EFFECTS tab, as Resolve FX's: white balance the way the eye adapts. Light shot at
