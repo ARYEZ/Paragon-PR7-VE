@@ -97,3 +97,14 @@ def test_render_and_read_back(eng, tmp_path):
     assert max(abs(s) for s in array.array("h", back.sound(30).s16)) > 1000
     # progress is the render's position as a number (0.57.0: reading it as text raced with the render thread)
     assert seen and all(isinstance(s, int) and 0 <= s <= 90 for s in seen) and seen == sorted(seen)
+
+
+def test_scaling_keeps_full_range_rgb(media):
+    """A 320 x 180 clip shown at another size keeps its colours. Windows' MLT 7.42 scaled our frames into video-range
+    RGB (red 253 -> 231, and a cache read back at the viewer's size lost it twice) until frames said full range."""
+    for size in ((320, 180), (1920, 1080)):
+        e = mlt.Engine(*size, (25, 1))
+        red = e.media(str(media["red"]))
+        got = [red.picture(5, w, h).pixel(w // 2, h // 2)[:3] for w, h in ((320, 180), (1920, 1080), (640, 360))]
+        assert all(abs(a - b) <= 6 for g in got for a, b in zip(g, got[0])), (size, got)
+        assert got[0][0] > 240, got

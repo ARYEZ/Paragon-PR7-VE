@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- **RGB is full range** (0.131.0): `mlt.Producer.frame` sets `consumer.color_range = full` on each frame before
+  `mlt_frame_get_image` (a consumer does this for its frames; without it MLT 7.42's swscale filter (Windows) makes
+  video-range RGB whenever it scales: red 253 -> 231). Renders writing RGB (render cache, image sequences) pass
+  `color_range` "pc". Linux's 7.22 passes either way: tests/test_engine.py::test_scaling_keeps_full_range_rgb only
+  catches it on Windows CI.
 - Render Cache (0.131.0): `rendercache.py` (no Qt: clip prop `cache_output` (`PROP`), `marked`, `set_marked`, `key`
   (the clip without start / id / dissolve / LEFT_LIVE props, its media (all media + compounds when nested) with file
   size + mtime, its colour group, size, fps; VERSION), `folder()` = PR7VE_CACHE else <data>/RenderCache, `cached` /
