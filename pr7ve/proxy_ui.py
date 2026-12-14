@@ -221,6 +221,8 @@ class ProxyManager(QObject):
                 "busy": any(proxies.state(m, self.queue) in ("making", "waiting") for m in ms),
                 "power_bins": powerbins.Store().names() if any(m.kind == "file" for m in ms) else [],
                 "multicam": sum(1 for m in ms if m.kind == "file" and m.video) >= 2, "rename": len(ms) == 1,
+                "replace": len(ms) == 1 and ms[0].kind == "file",
+                "reveal": len(ms) == 1 and bool(ms[0].path) and ms[0].kind in ("file", "subclip"),
                 "audiosync": len(ms) == 2 and all(m.kind == "file" for m in ms)
                 and sorted(bool(m.video) for m in ms) == [False, True],
                 "metadata": any(m.kind not in metadata.NO_META for m in ms),
@@ -248,6 +250,10 @@ class ProxyManager(QObject):
             self.settings_dialog()
         elif a == "rename":
             self.win.rename_media(ids[0])
+        elif a == "replace":
+            self.win.replace_clip(ids[0])
+        elif a == "reveal":
+            self.win.reveal_media(ids[0])
         elif a == "metadata":
             self.win.edit_metadata(ids)
         elif a == "attributes":

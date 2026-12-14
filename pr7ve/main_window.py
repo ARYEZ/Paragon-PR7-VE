@@ -25,7 +25,7 @@ from . import (__version__, audio, build, transcribe, backups, compound, dynzoom
 from . import keys as keyframes
 from . import transcripts
 from . import matchmove, tracker
-from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape
+from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import HIGHLIGHT_MODES, RECENT_LUTS, REBUILD_MS, ColorPage
@@ -4020,10 +4020,52 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.edit(lambda p: edits.set_poster(p, media_ids, None), "Clear poster frame")
 
     def _posters_follow(self):
-        """Thumbnails read again where a poster frame changed (an edit, Undo or Redo)."""
+        """Thumbnails read again where a poster frame changed (an edit, Undo or Redo), or a replaced clip's file did."""
+        replaced = getattr(self, "_analysed_paths", {})
         for m in self.project.media.values():
-            if m.id in self.analyser.posters and self.analyser.posters[m.id] != m.poster:
+            if m.id in replaced and replaced[m.id] != m.path:
+                replaced[m.id] = m.path
                 self.analyser.add(m)
+            elif m.id in self.analyser.posters and self.analyser.posters[m.id] != m.poster:
+                self.analyser.add(m)
+
+    def replace_clip(self, media_id: str, path: str | None = None) -> bool:
+        """The pool's Replace Selected Clip… (Resolve's): another file for this clip; every edit made with it stays.
+        Refused (and said why) when the new file can't play what the timelines use."""
+        m = self.project.media.get(media_id)
+        if m is None:
+            return False
+        path = path or self._ask("replace_clip", m.name)
+        if not path:
+            return False
+        try:
+            info = build.probe(self.engine, path)
+        except OSError:
+            self._say("warning", f"PR7-VE can't read {Path(path).name}.")
+            return False
+        old = m.path
+        if self.source is not None and (self.source.get("media") == media_id or any(
+                e[0] == media_id for e in self.source.get("tape") or ())):
+            self._drop_source()
+        done = self.edit(lambda p: replaceclip.replace(p, media_id, path, info), "Replace clip")
+        if done is False or self.project.media[media_id].path == old:
+            return False
+        if not hasattr(self, "_analysed_paths"):
+            self._analysed_paths = {}
+        self._analysed_paths[media_id] = path
+        self.analyser.add(self.project.media[media_id])
+        self.pool.view.viewport().update()
+        return True
+
+    def reveal_media(self, media_id: str) -> bool:
+        """Reveal in File Explorer: the clip's file chosen in Explorer (another system: its folder opened)."""
+        m = self.project.media.get(media_id)
+        if m is None or not m.path:
+            return False
+        if not os.path.exists(m.path):
+            self._say("warning", f"PR7-VE can't find {m.name}:\n{m.path}")
+            return False
+        return bool(self._ask("reveal", m.path))
 
     def rename_media(self, media_id: str):
         """The pool's Rename Clip: the name shown in the pool and on the timeline (the file isn't renamed)."""
@@ -6139,6 +6181,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             rn = menu.addAction("RENAME CLIP…")
             rn.setEnabled(payload.get("rename", False))
             acts[rn] = "rename"
+            rp = menu.addAction("REPLACE SELECTED CLIP…")
+            rp.setEnabled(payload.get("replace", False))
+            acts[rp] = "replace"
+            rv = menu.addAction("REVEAL IN FILE EXPLORER")
+            rv.setEnabled(payload.get("reveal", False))
+            acts[rv] = "reveal"
             md = menu.addAction("CLIP METADATA…")
             md.setEnabled(payload.get("metadata", False))
             acts[md] = "metadata"
@@ -6264,6 +6312,15 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return QFileDialog.getExistingDirectory(self, "Choose a project archive folder", folder)
         if kind == "relink_folder":
             return QFileDialog.getExistingDirectory(self, "Find the offline files in", folder)
+        if kind == "replace_clip":
+            return QFileDialog.getOpenFileName(self, f"Replace {payload} with", settings.get("media_folder", folder),
+                                               MEDIA_FILTER)[0]
+        if kind == "reveal":
+            if replaceclip.reveal(payload):
+                return True
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+            return QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(payload)))
         if kind == "sound_folder":
             return QFileDialog.getExistingDirectory(self, "Add a folder of sounds to the Sound Library", folder)
         if kind == "clone":                          # the card, then one destination after another

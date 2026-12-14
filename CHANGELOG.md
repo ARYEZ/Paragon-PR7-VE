@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.266.0
+
+- **Replace Selected Clip** and **Reveal in File Explorer** in the media pool's right-click menu (Resolve's). Replace points a clip at another file and keeps every edit made with it: positions, trims, effects, grades and keyframes stay, and the timeline plays the new file at the same source frames. It refuses a file that is too short for the frames the timelines use (and says how many), one with no picture where the clip has one, or no sound where its sound is used. The clip's subclips follow it; a name that was the old file's name becomes the new one's. Reveal opens File Explorer with the file chosen.
+
 ## 0.265.0
 
 - **Source Tape** on the CUT page (Resolve's): the SOURCE TAPE key lays every clip in the media pool's bin end to end in the viewer, so you scrub the whole shoot as one long tape instead of opening clips one by one. Mark In and Out anywhere on it: an edit (SMART INSERT, APPEND, the F keys, a drag onto the timeline) takes the one clip under the In mark, or under the playhead, with its own frames; an Out on a different clip is ignored. F on the tape finds that frame on the timeline. Removing a clip that is on the tape closes it.
