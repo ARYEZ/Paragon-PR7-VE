@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Keyframe curve editor (0.186.0): `keys.CURVE_LIMITS` (the inspector's ranges), `dragged_value(param, start, dy,
+  fine)` (1/CURVE_STEPS of the range a px, up = more), `set_key_value`; `Project.set_key_value` (EditError). Timeline key
+  drag dict has `axis` (None until KEY_AXIS_PX, then "value" for one-value rows else "frame"), `start` / `value` /
+  `pointer`; release "value" -> edit "Keyframe value"; `_key_lane` draws the held key at the pointer with `key_text`.
+  tests/test_keys_window.py::test_curve_editor_drags_a_key_up_and_down.
 - Waviness / Ripples (0.185.0): fx kinds "waviness" (amount / wavelength / speed / angle) and "ripples" (amount /
   wavelength / speed / x / y); `fx.warp_expr(e)` = an FFmpeg `geq` expression in frame shares (SW / SH give the picture's
   size from any plane, T = seconds, WAVE_MOVE / RIPPLE_MOVE); filters `avfilter.geq` with `av.lum_expr` and **`av.a`

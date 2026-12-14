@@ -7,7 +7,8 @@ edges, the playhead and markers within SNAP_PX.
 
 Keyframes (Resolve's): a clip with keys shows a ◆ key at the right of its name bar; clicking it opens the KEYFRAMES
 lane under the clip's track (`keys_open`): a row per animated value with its curve and keys. Click a key to go to it,
-drag it to move it, right-click it for its easing (`key_menu`).
+drag it sideways to move it, up / down to change its value (the curve editor: rows of one value; the drag keeps to
+the way it first goes, Shift = finer), right-click it for its easing (`key_menu`).
 
 Speed (Resolve's retime controls, Ctrl+R): the clips in `retime_ids` show a speed bar under their name: a segment per
 speed (its speed and ▾: a click opens the segment's menu, `speed_menu`), white handles at the speed points (drag one to
@@ -58,9 +59,23 @@ FADE_HANDLE = 8                                # a fade handle's square (Resolve
 FADE_INSET = EDGE + 5                          # at no fade the handle sits this far in, clear of the trim edge
 VOL_TOP, VOL_BOTTOM = 12.0, -48.0              # a sound clip's volume overlay: +12 dB at the body's top, -48 at its foot
 VOL_GRAB = 4                                   # how near the line (px) a press takes it
+KEY_AXIS_PX = 4         # a key drag picks sideways (its frame) or up / down (its value) after this many px
 KEY_ROWS = {"video": [("ZOOM", ("zoom",)), ("POSITION", ("x", "y")), ("ROTATION", ("rotation",)),
                       ("OPACITY", ("opacity",))],
             "audio": [("VOLUME", ("volume",)), ("PAN", ("pan",))], "subtitle": []}
+
+
+def key_text(param: str, v: float) -> str:
+    """A dragged key's value as the inspector writes it."""
+    if param == "volume":
+        return f"{v:+.1f} dB" if v else "0.0 dB"
+    if param == "rotation":
+        return f"{v:.1f}°"
+    if param == "zoom":
+        return f"{v:.3f}"
+    if param == "pan":
+        return f"{v:+.2f}"
+    return f"{v:.1f}"
 
 
 def font(px, bold=False):
@@ -670,10 +685,21 @@ class TimelineView(QWidget):
             return
         if d["kind"] == "key":
             c = self.project.find(d["clip"])[1]
-            to = max(0, min(c.frames - 1, d["frame"] + int(round((pos.x() - d["x"]) / self.ppf))))
-            if to != d["to"]:
-                d["to"], d["moved"] = to, True
-                self.seek.emit(c.start + to)
+            dx, dy = pos.x() - d["x"], pos.y() - d["y"]
+            if d["axis"] is None and max(abs(dx), abs(dy)) >= KEY_AXIS_PX:
+                # the curve editor: the drag keeps to the way it first went (a one-value row can go up and down)
+                d["axis"] = "value" if abs(dy) > abs(dx) and d["start"] is not None else "frame"
+            d["pointer"] = pos.y()
+            if d["axis"] == "value":
+                fine = bool(e.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+                v = keyframes.dragged_value(d["params"][0], d["start"], dy, fine)
+                if v != d["value"]:
+                    d["value"], d["moved"] = v, True
+            elif d["axis"] == "frame":
+                to = max(0, min(c.frames - 1, d["frame"] + int(round(dx / self.ppf))))
+                if to != d["to"]:
+                    d["to"], d["moved"] = to, True
+                    self.seek.emit(c.start + to)
             self.update()
             return
         if d["kind"] == "range":
@@ -754,7 +780,10 @@ class TimelineView(QWidget):
             self.update()
             return
         if d["kind"] == "key":
-            if d["to"] != d["frame"]:
+            if d["axis"] == "value" and d["value"] != d["start"]:
+                clip, param, f, v = d["clip"], d["params"][0], d["frame"], d["value"]
+                self.edit(lambda p: p.set_key_value(clip, param, f, v), "Keyframe value")
+            elif d["axis"] == "frame" and d["to"] != d["frame"]:
                 clip, ps, a, b = d["clip"], d["params"], d["frame"], d["to"]
 
                 def move(p):
@@ -865,8 +894,10 @@ class TimelineView(QWidget):
             self.update()
             self.key_menu.emit(c.id, ps, f, self.mapToGlobal(pos.toPoint()))
             return
+        one = len(ps) == 1 and ps[0] in keyframes.CURVE_LIMITS
+        start = keyframes.key_at(c, ps[0], f)[1] if one else None
         self._drag = {"kind": "key", "clip": c.id, "label": label, "params": ps, "frame": f, "to": f, "x": pos.x(),
-                      "moved": False}
+                      "y": pos.y(), "pointer": pos.y(), "axis": None, "start": start, "value": start, "moved": False}
         self.update()
 
     def clear_range(self) -> bool:
@@ -1194,6 +1225,13 @@ class TimelineView(QWidget):
                     at = drag["to"]
                 chosen = self.key_sel == (c.id, label, f)
                 pt = QPointF(self.x_of(c.start + at), self.key_y(c, ps, f, row))
+                held = drag and drag["label"] == label and drag["frame"] == f and drag["axis"] == "value"
+                if held:                               # a value drag: the key follows the pointer, its value beside it
+                    pt.setY(max(row.top() + 4, min(row.bottom() - 4, drag["pointer"])))
+                    p.setFont(font(9, True))
+                    p.setPen(QColor("#FFFFFF"))
+                    p.drawText(QRectF(pt.x() + 9, row.top(), 90, row.height()), Qt.AlignmentFlag.AlignVCenter,
+                               key_text(ps[0], drag["value"]))
                 d = 5.5 if chosen else 4.5
                 p.setPen(QPen(QColor(ORANGE), 1.6) if chosen else Qt.PenStyle.NoPen)
                 p.setBrush(QColor("#FFFFFF") if chosen else QColor(ORANGE))

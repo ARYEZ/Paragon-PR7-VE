@@ -802,6 +802,13 @@ class Project:
     def move_key(self, clip_id: str, param: str, rel: int, to: int) -> int:
         return keyframes.move(self._key_clip(clip_id), param, rel, to)
 
+    def set_key_value(self, clip_id: str, param: str, rel: int, value: float) -> None:
+        """The curve editor's vertical drag: the key at the clip's frame `rel` takes `value`."""
+        try:
+            keyframes.set_key_value(self._key_clip(clip_id), param, rel, value)
+        except ValueError as e:
+            raise EditError(str(e)) from None
+
     # ------------------------------------------------------------------ speed (speed.py)
     RETIME_OPS = {"segment": retiming.set_segment, "reverse": retiming.reverse_segment,
                   "freeze": retiming.freeze_segment, "add_point": retiming.add_point,

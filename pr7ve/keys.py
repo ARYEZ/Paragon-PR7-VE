@@ -209,3 +209,27 @@ def zoom_xy(clip, frame: int) -> tuple[float, float]:
 def zoom_key(clip, key: str) -> str:
     """The prop a Zoom Y control really changes: `zoom` while the two are linked."""
     return "zoom" if key == "zoom_y" and not clip.get("zoom_unlinked") else key
+
+
+# ================================================================ the curve editor (Resolve's Keyframe Curve Editor)
+# Each value a curve row can drag: its limits (the inspector's) and how far 1 px moves it (1/200 of that range).
+CURVE_LIMITS = {"zoom": (0.1, 4.0), "rotation": (-180.0, 180.0), "opacity": (0.0, 100.0), "volume": (-40.0, 12.0),
+                "pan": (-1.0, 1.0)}
+CURVE_STEPS = 200
+
+
+def dragged_value(param: str, start: float, dy: float, fine: bool = False) -> float:
+    """A key's value after dragging it `dy` px down the curve row (up = more; Shift = ten times finer), held within
+    the value's limits and rounded to what the inspector shows."""
+    lo, hi = CURVE_LIMITS[param]
+    step = (hi - lo) / CURVE_STEPS / (10 if fine else 1)
+    v = max(lo, min(hi, start - dy * step))
+    return round(v, 4)
+
+
+def set_key_value(clip, param: str, frame: int, value: float) -> None:
+    """The key at the clip's `frame` takes `value` (its ease kept). ValueError when there's no key there."""
+    if key_at(clip, param, frame) is None:
+        raise ValueError(f"No key at frame {frame}")
+    lo, hi = CURVE_LIMITS.get(param, (-math.inf, math.inf))
+    put(clip, param, frame, max(lo, min(hi, float(value))))

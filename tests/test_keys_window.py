@@ -205,3 +205,42 @@ def test_motion_path(win):
     win.tl.selected.clear()
     win._selection_changed()
     assert win.viewer.path is None
+
+
+def test_curve_editor_drags_a_key_up_and_down(win, qapp):
+    """Resolve's Keyframe Curve Editor (0.186.0): a key in a one-value row dragged up changes its value; sideways it
+    moves in time; POSITION (two values) only sideways."""
+    assert keys.dragged_value("opacity", 50.0, -10) == 55.0           # 100 / 200 per px, up = more
+    assert keys.dragged_value("opacity", 50.0, -10, fine=True) == 50.5
+    assert keys.dragged_value("opacity", 99.0, -40) == 100.0          # held within its limits
+    assert keys.dragged_value("volume", 0.0, 20) == -5.2
+    slide(win)
+    win.seek(0)
+    click_knob(knob(win, "opacity"), "key")
+    win.seek(30)
+    drag_knob(win, "opacity", 40.0)                                    # opacity keys: 100 at 0, 40 at 30
+    tl = win.tl
+    i = tl.lanes().index(win.project.find(win.red.id)[0])
+    QTest.mouseClick(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                     tl.key_toggle_rect(tl.clip_rect(i, red(win))).center().toPoint())
+    pt = next(p for p, label, _ps, f in tl.key_points() if label == "OPACITY" and f == 30)
+    depth = len(win.history.undo_stack)
+    QTest.mousePress(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pt.toPoint())
+    for dy in (-3, -8, -20):                                            # up 20 px: +10
+        QTest.mouseMove(tl, QPoint(int(pt.x()) + 1, int(pt.y()) + dy))
+    assert tl._drag["axis"] == "value" and tl._drag["value"] == 50.0
+    QTest.mouseRelease(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                       QPoint(int(pt.x()) + 1, int(pt.y()) - 20))
+    assert keys.of(red(win), "opacity") == ((0, 100.0, "linear"), (30, 50.0, "linear"))   # the frame unchanged
+    assert len(win.history.undo_stack) == depth + 1 and win.history.steps()[-1][0] == "Keyframe value"
+    win.undo()
+    assert keys.of(red(win), "opacity")[-1][1] == 40.0
+    # POSITION holds two values: an upward drag doesn't change them (nor the frame)
+    pt = next(p for p, label, _ps, f in tl.key_points() if label == "POSITION" and f == 40)
+    before = keys.of(red(win), "x")
+    QTest.mousePress(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pt.toPoint())
+    for dy in (-3, -8, -20):
+        QTest.mouseMove(tl, QPoint(int(pt.x()), int(pt.y()) + dy))
+    QTest.mouseRelease(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                       QPoint(int(pt.x()), int(pt.y()) - 20))
+    assert keys.of(red(win), "x") == before

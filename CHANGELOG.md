@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.186.0
+
+- **Keyframe curve editor** (Resolve's): in a clip's KEYFRAMES lane, drag a key up or down to change its value (ZOOM,
+  ROTATION, OPACITY, VOLUME, PAN); the key follows the pointer with its value beside it. Hold Shift for ten times finer
+  steps. A drag keeps to the way it first moves, so moving a key in time can't nudge its value. POSITION holds two
+  values in one row, so it still moves only in time. One Undo step per drag.
+
 ## 0.185.0
 
 - **Waviness** and **Ripples** effects (Resolve's Warp group). Waviness bends the picture in waves running across it
