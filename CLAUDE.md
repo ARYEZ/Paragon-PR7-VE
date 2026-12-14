@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Shared Nodes (0.196.0): `shared.py` (no Qt): an extra node's `"shared": sid` ("sn<n>"); `make` (not node 01),
+  `add` (a copy after a node; once per clip), `unshare`, `listing` / `users` (open timeline, compounds, stack);
+  `Project.set_props` with "nodes" calls `propagate` (SYNC_KEYS grade / window / qualifier / label; "on" and
+  "parallel" stay per clip). `nodes.chain` carries "shared"; NodeStrip items[4] -> SHARED. ColorPage `share_node` /
+  `unshare_node` / `add_shared_node` (`_ask("shared_node", [(sid, label)])`); actions addshared / sharenode, node
+  menu share / unshare. tests/test_shared_nodes.py.
 - Prism Blur (0.195.0): fx kind "prism_blur" (blur / spread / angle) -> `fx.prism_blur` = `avfilter.rgbashift` (red
   +(dx, dy), blue -(dx, dy) along the angle, Y down) then `avfilter.gblur` (PRISM_SIGMA). tests/test_fx_prism_blur.py.
 - False Color (0.194.0): `falsecolor.py` (no Qt: BANDS of Rec. 709 luma in family colours, `apply`, `band_of`);

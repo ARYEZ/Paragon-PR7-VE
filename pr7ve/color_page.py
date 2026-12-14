@@ -23,8 +23,8 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialG
 from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from . import (build, gallery, grade, groups, lightbox, mlt, nodes, powergrades, settings, splitscreen, theme, tracker,
-               versions, widgets)
+from . import (build, gallery, grade, groups, lightbox, mlt, nodes, powergrades, settings, shared, splitscreen, theme,
+               tracker, versions, widgets)
 from .player import to_image
 from .project import GRADE, EditError, Project
 from .timeline_view import ORANGE, PEACH, font, timecode
@@ -753,6 +753,10 @@ class NodeStrip(QWidget):
                 p.setFont(font(9, True))
                 p.drawText(r.adjusted(0, 0, 0, -2), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom,
                            "PARALLEL")
+            if len(rest) > 1 and rest[1]:          # a shared node: SHARED along the top
+                p.setPen(QColor(ORANGE))
+                p.setFont(font(9, True))
+                p.drawText(r.adjusted(0, 2, 0, 0), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, "SHARED")
             if windowed:
                 p.setPen(QPen(QColor(PEACH), 1.4))
                 p.setBrush(Qt.BrushStyle.NoBrush)
@@ -1689,7 +1693,7 @@ class ColorPage(QWidget):
         else:
             self.version_key.setText("VERSION 1")
         self.node_strip.set_items([(n["on"], not grade.neutral(n["grade"]), n["window"] is not None,
-                                    bool(n.get("parallel"))) for n in chain],
+                                    bool(n.get("parallel")), bool(n.get("shared"))) for n in chain],
                                   self.node)
         g = chain[self.node]["grade"]
         self._fill_window(chain[self.node]["window"])
@@ -1861,6 +1865,44 @@ class ColorPage(QWidget):
             self.add_parallel(index)
         elif what == "serial":
             self.make_serial(index)
+        elif what == "share":
+            self.share_node(index)
+        elif what == "unshare":
+            self.unshare_node(index)
+
+    # ------------------------------------------------------------------ Shared nodes (shared.py)
+    def share_node(self, index: int | None = None):
+        """Save as Shared Node: the node can then be added to other clips, and they all follow its changes."""
+        index = self.node if index is None else index
+        if self.level != "clip":
+            return self.win._say("info", "Shared nodes belong to clips: switch the node graph to CLIP first.")
+        self._clip_edit(lambda c: shared.make(self.win.project, c, index), "Save as shared node")
+
+    def unshare_node(self, index: int | None = None):
+        index = self.node if index is None else index
+        self._clip_edit(lambda c: shared.unshare(c, index), "Unlock shared node")
+
+    def add_shared_node(self, sid: str | None = None):
+        """Add Shared Node: one of the project's shared nodes after the current node."""
+        if self.level != "clip" or self.current() is None:
+            return self.win._say("info", "Choose a clip on the COLOR page first.")
+        have = shared.listing(self.win.project)
+        if not have:
+            return self.win._say("info", "There are no shared nodes yet: right-click a node and choose "
+                                         "SAVE AS SHARED NODE.")
+        if sid is None:
+            sid = self.win._ask("shared_node", [(s, str(n.get("label") or s)) for s, n in have.items()])
+            if not sid:
+                return
+        made = {}
+
+        def fn(clip):
+            props, made["index"] = shared.add(self.win.project, clip, sid, self.node, nodes.MAX_NODES)
+            return props
+        if self._clip_edit(fn, "Add shared node"):
+            self.node = made["index"]
+            self.fill()
+            self.win._sync()
 
     # ------------------------------------------------------------------ the current node's window
     def clip_frame(self) -> int | None:

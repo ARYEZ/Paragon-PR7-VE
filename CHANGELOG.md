@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.196.0
+
+- **Shared Nodes** (COLOR page), as in Resolve: right-click a node (02 or later) and choose SAVE AS SHARED NODE,
+  or Color > Save Current Node as Shared Node. Color > Add Shared Node… puts it into another clip after the current
+  node. Change the node in any clip and every clip holding it follows: its grade, window, qualifier and name. Each
+  clip keeps its own on / off switch. UNLOCK NODE in the node's menu lets one clip go its own way. The strip marks
+  shared nodes SHARED. Saved in the project, and every change is one Undo step for all the clips together.
+
 ## 0.195.0
 
 - **Prism Blur**, as in Resolve: an effect that softens the picture and splits its colours apart, red one way and

@@ -764,6 +764,9 @@ class Project:
             t, c = self.find(i)
             self._writable(t)
             c.props.update(props)
+            if props.get("nodes"):                   # a shared node changed here: the other clips follow
+                from . import shared
+                shared.propagate(self, c.props["nodes"])
 
     # ------------------------------------------------------------------ keyframes (keys.py)
     def _key_clip(self, clip_id: str):

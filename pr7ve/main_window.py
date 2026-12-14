@@ -1047,6 +1047,10 @@ class MainWindow(QMainWindow):
         self._act(m, "Add Serial Node", lambda: self.page == "COLOR" and self.color.add_node(), "Alt+S", "addnode")
         self._act(m, "Add Parallel Node", lambda: self.page == "COLOR" and self.color.add_parallel(), "Alt+P",
                   "addparallel")
+        self._act(m, "Add Shared Node…", lambda: self.page == "COLOR" and self.color.add_shared_node(), None,
+                  "addshared")
+        self._act(m, "Save Current Node as Shared Node", lambda: self.page == "COLOR" and self.color.share_node(),
+                  None, "sharenode")
         self._act(m, "Enable / Disable Current Node", self.ctrl_d, "Ctrl+D", "togglenode")
         self._act(m, "Delete Current Node", lambda: self.page == "COLOR" and self.color.delete_node(), None,
                   "deletenode")
@@ -5389,6 +5393,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Still", "STILL LABEL", text=payload)
             return value if ok else None
+        if kind == "shared_node":                    # Add Shared Node (payload: [(sid, label)]) -> sid
+            from PySide6.QtWidgets import QInputDialog
+            names = [label for _, label in payload]
+            value, ok = QInputDialog.getItem(self, "Add Shared Node", "SHARED NODE", names, 0, False)
+            return payload[names.index(value)][0] if ok and value in names else None
         if kind == "node_menu":                      # the node graph's right-click (payload: the node's index)
             from PySide6.QtGui import QCursor
             from PySide6.QtWidgets import QMenu
@@ -5402,6 +5411,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             t.setEnabled(payload != 0)
             acts[t] = "toggle"
             acts[menu.addAction("RESET NODE GRADE")] = "reset"
+            menu.addSeparator()
+            is_shared = bool(clip is not None and payload and payload < len(nodes.chain(clip))
+                             and (clip.get("nodes") or [{}])[payload - 1].get("shared"))
+            sh = menu.addAction("UNLOCK NODE" if is_shared else "SAVE AS SHARED NODE")
+            sh.setEnabled(payload != 0)
+            acts[sh] = "unshare" if is_shared else "share"
             menu.addSeparator()
             acts[menu.addAction("DELETE NODE")] = "delete"
             return acts.get(menu.exec(QCursor.pos()))

@@ -174,7 +174,7 @@ def chain(clip) -> list[dict]:
     for n in clip.get("nodes") or ():
         out.append({"grade": grade.normal(n.get("grade") or {}), "window": window_of(n.get("window")),
                     "on": bool(n.get("on", True)), "label": str(n.get("label") or ""),
-                    "parallel": bool(n.get("parallel")),
+                    "parallel": bool(n.get("parallel")), "shared": str(n.get("shared") or ""),
                     "qualifier": qualifier_of(n.get("qualifier"))})
     return out
 
