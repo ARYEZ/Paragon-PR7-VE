@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Pencil Sketch (0.207.0): fx kind "pencil" (lines / smooth) -> `avfilter.colorchannelmixer` to grey, `avfilter.gblur`
+  (smooth / 100 x PENCIL_SIGMA x scale), `avfilter.kirsch` (scale from PENCIL_SCALE, planes 7), `avfilter.negate`.
+  Grey first, as Emboss: Kirsch on MLT's colour planes gives tinted lines. tests/test_fx_pencil.py.
 - Abstraction (0.206.0): fx kind "abstraction" (smooth / colors) -> `avfilter.median` (radius = smooth x scale,
   MEDIAN_MAX; left out under 1) then `avfilter.elbg` (codebook_length, **seed 1**: elbg's random start made a still
   shot shimmer otherwise; pal8 0). tests/test_fx_abstraction.py.

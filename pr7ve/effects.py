@@ -468,6 +468,21 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         while y < r.bottom() - 1:
             p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
             y += cell
+    elif kind == "pencil":                              # dark strokes on white paper
+        img.fill(QColor(246, 242, 240))
+        q = QPainter(img)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        q.setBrush(Qt.BrushStyle.NoBrush)
+        q.setPen(QPen(QColor(40, 34, 36), 1.6))
+        q.drawEllipse(QPointF(w * 0.32, h * 0.32), h * 0.13, h * 0.13)
+        path = QPainterPath(QPointF(0, h * 0.75))
+        path.quadTo(QPointF(w / 2, h * 0.45), QPointF(w, h * 0.7))
+        q.drawPath(path)
+        q.setPen(QPen(QColor(120, 110, 112), 0.8))
+        for i in range(8):
+            q.drawLine(QPointF(w * (0.1 + i * 0.05), h * 0.95), QPointF(w * (0.18 + i * 0.05), h * 0.8))
+        q.end()
+        p.drawImage(r, img)
     elif kind == "abstraction":                         # the shot in a few flat colours: each light band's mean
         import numpy as np
         flat = QImage(w, h, QImage.Format.Format_RGB32)

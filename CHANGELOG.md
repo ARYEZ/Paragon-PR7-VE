@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.207.0
+
+- **Pencil Sketch** in the EFFECTS tab, as Resolve's: the shot's edges drawn as dark pencil strokes on white paper.
+  LINE STRENGTH sets how dark the strokes are, and IGNORE TEXTURE softens the picture first so fine texture (grain,
+  specks, leaves) draws no lines and only the shapes do.
+
 ## 0.206.0
 
 - **Abstraction** in the EFFECTS tab, as Resolve's: detail is smoothed away and the picture is drawn in a few flat

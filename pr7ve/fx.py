@@ -22,6 +22,9 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "abstraction": ("Abstraction", {"smooth": ("Smoothing", 0.0, 20.0, 4.0, 1.0),
                                     "colors": ("Colours", 2.0, 32.0, 8.0, 1.0)},
                     "Detail smoothed away and the colours reduced: a painted, poster look"),
+    "pencil": ("Pencil Sketch", {"lines": ("Line strength", 0.0, 100.0, 40.0, 1.0),
+                                 "smooth": ("Ignore texture", 0.0, 100.0, 20.0, 1.0)},
+               "The shot's edges drawn in pencil on white paper"),
     "contrast_pop": ("Contrast Pop", {"amount": ("Amount", 0.0, 100.0, 50.0, 1.0),
                                       "size": ("Size", 0.0, 100.0, 50.0, 1.0)},
                      "More local contrast and texture, flat areas kept"),
@@ -421,6 +424,8 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
 
 
 PIN = "pr7ve.corner_pin"
+PENCIL_SIGMA = 4.0           # Ignore texture 100: a Gaussian sigma of 4 project pixels before the edges
+PENCIL_SCALE = (0.1, 3.0)    # Line strength 0 .. 100 = Kirsch's scale (how dark an edge draws)
 MEDIAN_MAX = 127             # FFmpeg median's largest radius
 VOCAL_WARMTH_HZ, VOCAL_PRESENCE_HZ = 200, 4000   # Vocal Channel's two bells (one octave wide)
 VOCAL_THRESHOLD, VOCAL_RATIO = -30.0, 8.0        # Compression 100: 8 : 1 above -30 dBFS (attack 1 ms: slower attacks barely act through MLT)
@@ -714,6 +719,16 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 out.append(("avfilter.median", {"av.radius": min(radius, MEDIAN_MAX)}))
             # elbg = k-means colours of each frame; a fixed seed so a still shot doesn't shimmer
             out.append(("avfilter.elbg", {"av.codebook_length": int(e["colors"]), "av.seed": 1, "av.pal8": 0}))
+        elif k == "pencil":
+            # grey, softened (texture smaller than the blur draws no line), Kirsch's eight-way edges, then negated:
+            # white paper, dark strokes; grey planes give the same result in any plane order MLT hands FFmpeg
+            grey = {f"av.{o}{i}": c for o in "rgb" for i, c in zip("rgb", ("0.2126", "0.7152", "0.0722"))}
+            out.append(("avfilter.colorchannelmixer", grey))
+            if e["smooth"] > 0:
+                out.append(("avfilter.gblur", {"av.sigma": f"{e['smooth'] / 100 * PENCIL_SIGMA * scale:.3f}"}))
+            out.append(("avfilter.kirsch", {"av.scale": f"{PENCIL_SCALE[0] + e['lines'] / 100 * (PENCIL_SCALE[1] - PENCIL_SCALE[0]):.3f}",
+                                            "av.planes": 7}))
+            out.append(("avfilter.negate", {}))
         elif k == "contrast_pop":
             if e["amount"] > 0:
                 # a wide unsharp mask on the light only: each pixel pushed away from its surroundings' average, so
