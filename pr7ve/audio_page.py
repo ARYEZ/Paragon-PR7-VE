@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLab
 
 from . import audio, automation, theme
 from .project import MAIN, MIX, EditError
-from .timeline_view import ORANGE, PEACH, RULER, TimelineView, font, timecode
+from .timeline_view import ORANGE, PEACH, PINK, RULER, TimelineView, font, timecode
 
 LO, HI = -60.0, 10.0                       # the fader and meter scale (dB)
 DB_MARKS = (10, 6, 0, -6, -12, -18, -24, -36, -48)
@@ -735,9 +735,39 @@ class AudioTimeline(TimelineView):
             return "line", t, c, frame
         return None
 
+    def auto_hit(self, pos: QPointF, alt: bool):
+        """A press on a shown automation curve: ("point", track, key index) or, with Alt on the line, ("add",
+        track, frame); else None."""
+        if not self.page.show_curves or self.project is None or pos.x() < self.HEAD:
+            return None
+        t = self.lane_at(pos.y())
+        if t is None or t.kind != "audio":
+            return None
+        lane = self.lane_rect(self.lanes().index(t))
+        for i, (f, v) in enumerate(automation.keys(t)):
+            if (QPointF(self.x_of(f), self.line_y(lane, v)) - pos).manhattanLength() <= 9:
+                return "point", t, i
+        f = self.frame_at(pos.x())
+        if alt and abs(pos.y() - self.line_y(lane, automation.value_at(t, f))) <= 6:
+            return "add", t, f
+        return None
+
     # ------------------------------------------------------------------ mouse
     def mousePressEvent(self, e):
         if self.project is not None and e.button() == Qt.MouseButton.LeftButton and self.tool == "select":
+            hit = self.auto_hit(e.position(), bool(e.modifiers() & Qt.KeyboardModifier.AltModifier))
+            if hit is not None:
+                kind, t, extra = hit
+                self.page.begin()
+                ks = automation.keys(t)
+                if kind == "add":
+                    key = (extra, round(automation.value_at(t, extra), 1))
+                    ks = sorted([k for k in ks if k[0] != extra] + [key])
+                    self.page.set_auto_keys(t.id, ks)
+                    extra = ks.index(key)
+                self._auto_drag = {"track": t.id, "index": extra}
+                self.page.choose(t.id)
+                return
             alt = bool(e.modifiers() & Qt.KeyboardModifier.AltModifier)
             hit = self.sound_hit(e.position(), alt)
             if hit is not None:
@@ -756,6 +786,19 @@ class AudioTimeline(TimelineView):
         super().mousePressEvent(e)
 
     def mouseMoveEvent(self, e):
+        a = getattr(self, "_auto_drag", None)
+        if a is not None and e.buttons():
+            t = self.project.track(a["track"])
+            lane = self.lane_rect(self.lanes().index(t))
+            ks = automation.keys(t)
+            i = a["index"]
+            lo = ks[i - 1][0] + 1 if i > 0 else 0                   # a point stays between its neighbours
+            hi = ks[i + 1][0] - 1 if i + 1 < len(ks) else 10 ** 9
+            f = max(lo, min(hi, self.frame_at(e.position().x())))
+            ks[i] = (f, round(max(automation.LOW, min(automation.HIGH, self.line_db(lane, e.position().y()))), 1))
+            self.page.set_auto_keys(t.id, ks)
+            self.update()
+            return
         d = self._sound_drag
         if d is None:
             if self.project is not None and self._drag is None:
@@ -798,6 +841,10 @@ class AudioTimeline(TimelineView):
         self.update()
 
     def mouseReleaseEvent(self, e):
+        if getattr(self, "_auto_drag", None) is not None:
+            self._auto_drag = None
+            self.update()
+            return
         if self._sound_drag is not None:
             self._sound_drag = None
             self.update()
@@ -805,6 +852,12 @@ class AudioTimeline(TimelineView):
         super().mouseReleaseEvent(e)
 
     def mouseDoubleClickEvent(self, e):
+        ah = self.auto_hit(e.position(), False)
+        if ah is not None and ah[0] == "point":                    # a curve point away
+            _k, t, i = ah
+            self.page.begin()
+            self.page.set_auto_keys(t.id, [k for j, k in enumerate(automation.keys(t)) if j != i])
+            return
         hit = self.sound_hit(e.position(), False) if self.project is not None else None
         if hit is not None and hit[0] == "point":
             _k, _t, c, i = hit
@@ -832,6 +885,38 @@ class AudioTimeline(TimelineView):
             self.page.choose(t.id)
 
     # ------------------------------------------------------------------ painting
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if not self.page.show_curves or self.project is None:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        first, last = self.frame_at(self.HEAD), self.frame_at(self.width()) + 1
+        for i, t in enumerate(self.lanes()):
+            if t.kind != "audio":
+                continue
+            lane = self.lane_rect(i)
+            p.save()
+            p.setClipRect(QRectF(self.HEAD, lane.top(), self.width() - self.HEAD, lane.height()))
+            ks = automation.keys(t)
+            frames = [first] + [f for f, _ in ks if first < f < last] + [last]
+            path = QPainterPath()
+            for j, f in enumerate(frames):
+                pt = QPointF(self.x_of(f), self.line_y(lane, automation.value_at(t, f)))
+                (path.moveTo if j == 0 else path.lineTo)(pt)
+            pen = QPen(QColor(PINK if ks else theme.TEXT_DIM), 1.8 if ks else 1.0)
+            if not ks:
+                pen.setStyle(Qt.PenStyle.DashLine)
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(path)
+            p.setPen(QPen(QColor(theme.DOCK_BOTTOM), 1))
+            p.setBrush(QColor(ORANGE))
+            for f, v in ks:
+                p.drawRect(QRectF(self.x_of(f) - 3.5, self.line_y(lane, v) - 3.5, 7, 7))
+            p.restore()
+        p.end()
+
     def _head(self, p, t, lane):
         p.fillRect(QRectF(0, lane.top(), self.HEAD, lane.height()), QColor(theme.DOCK_BOTTOM))
         b = self.head_buttons(lane)
@@ -848,7 +933,9 @@ class AudioTimeline(TimelineView):
         p.drawText(QRectF(head.left() + 10, head.top() + 8, 60, 18), Qt.AlignmentFlag.AlignLeft, t.name)
         p.setPen(QColor(theme.TEXT_DIM))
         p.setFont(font(9))
-        bits = ["STEREO", db_text(float(t.get("fader"))) + " dB"]
+        bits = ["STEREO", db_text(float(self.page.get(t.id, "fader"))) + " dB"]
+        if automation.active(t):
+            bits.append("AUTO")
         if t.locked:
             bits.append("LOCKED")
         p.drawText(QRectF(head.left() + 10, head.top() + 28, head.width() - 40, 14), Qt.AlignmentFlag.AlignLeft,
@@ -1142,6 +1229,14 @@ class AudioPage(QWidget):
         bar.addStretch(1)
         self.clip_info = dim()
         bar.addWidget(self.clip_info)
+        bar.addSpacing(8)
+        self.curves_key = QPushButton("CURVES")      # Fairlight's automation curves on the tracks
+        self.curves_key.setObjectName("split")
+        self.curves_key.setCheckable(True)
+        self.curves_key.setToolTip("Show each track's fader automation as a line: drag a point, Alt+click the "
+                                   "line for a new one, double-click a point to remove it")
+        self.curves_key.clicked.connect(lambda on: self.set_show_curves(on))
+        bar.addWidget(self.curves_key)
         v.addLayout(bar)
         self.tl = AudioTimeline(self, self.win.edit, peaks=lambda mid: self.win.analyser.peaks.get(mid))
         self.tl.edit_tl = self.win.tl
@@ -1201,6 +1296,18 @@ class AudioPage(QWidget):
             if automation.active(t):
                 return round(automation.value_at(t, self.win._tl_frame()), 1)
         return t.get(key)
+
+    show_curves = False
+
+    def set_show_curves(self, on: bool):
+        self.show_curves = bool(on)
+        self.curves_key.setChecked(self.show_curves)
+        self.tl.update()
+
+    def set_auto_keys(self, track_id: str, keys: list):
+        """The automation curve edited by hand (after `begin`): [] removes the automation."""
+        self.win.project.set_track_props(track_id, auto_fader=[[int(f), float(v)] for f, v in sorted(keys)] or ())
+        self.changed()
 
     def set_auto_mode(self, mode: str):
         self.auto_mode = mode if mode in automation.MODES else "read"

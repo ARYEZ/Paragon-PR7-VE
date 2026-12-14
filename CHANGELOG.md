@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.259.0
+
+- **Automation curves** on the AUDIO page, as Fairlight shows them: the new CURVES key above the timeline draws each track's fader automation across its lane (a dashed line at the fader's level on a track without any). Drag a point to change its level and move it in time (it stays between its neighbours), Alt+click the line for a new point, double-click a point to remove it; each is one Undo step and plays at once. The track head shows the level at the playhead and AUTO when the track is automated.
+
 ## 0.258.0
 
 - **Fixed: question boxes failed instead of opening** (since 0.125.0). Closing PR7-VE or opening another project with unsaved changes, closing while a render runs, Delete Render Cache, removing clips that are in use, making proxies again, deleting a power bin, New Multicam Clip and several other boxes stopped with an error instead of asking, because one of the questions (the Clone Tool's) loaded the box's code in a way that hid it from all the others. Every question now opens as it should. A new test checks that no part of PR7-VE can repeat this, and opens the real Save / Don't Save box.
