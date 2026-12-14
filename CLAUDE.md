@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Vortex / Dent (0.187.0): fx kinds "vortex" (angle / size / x / y) and "dent" (amount / size / x / y); `fx.WARPS`,
+  `_circle_warp` (inside radius Size (height share): Vortex turns by angle (1 - r / R)^2, Dent samples r_src = R (r /
+  R)^(2^(amount / 100)); outside untouched) through `warp_expr` -> the same geq pair. tests/test_fx_warp.py.
 - Keyframe curve editor (0.186.0): `keys.CURVE_LIMITS` (the inspector's ranges), `dragged_value(param, start, dy,
   fine)` (1/CURVE_STEPS of the range a px, up = more), `set_key_value`; `Project.set_key_value` (EditError). Timeline key
   drag dict has `axis` (None until KEY_AXIS_PX, then "value" for one-value rows else "frame"), `start` / `value` /

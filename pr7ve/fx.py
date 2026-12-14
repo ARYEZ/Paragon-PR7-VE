@@ -88,6 +88,16 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                             "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
                             "y": ("Centre Y", -50.0, 50.0, 0.0, 1.0)},
                 "Rings spreading out from a point, as on water"),
+    "vortex": ("Vortex", {"angle": ("Angle", -720.0, 720.0, 180.0, 1.0),
+                          "size": ("Size", 5.0, 100.0, 40.0, 1.0),
+                          "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
+                          "y": ("Centre Y", -50.0, 50.0, 0.0, 1.0)},
+               "Twists the picture around a point, most at the centre (Size = the circle's radius)"),
+    "dent": ("Dent", {"amount": ("Amount", -100.0, 100.0, 50.0, 1.0),
+                      "size": ("Size", 5.0, 100.0, 40.0, 1.0),
+                      "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
+                      "y": ("Centre Y", -50.0, 50.0, 0.0, 1.0)},
+             "Bulges the picture out inside a circle (below 0 it pinches in)"),
     "tilt_shift": ("Tilt-Shift Blur", {"blur": ("Blur", 0.0, 100.0, 40.0, 1.0),
                                        "position": ("Position", 0.0, 100.0, 50.0, 1.0),
                                        "size": ("Focus band", 0.0, 100.0, 30.0, 1.0),
@@ -425,10 +435,15 @@ WAVE_MOVE = 0.08        # Waviness at 100: rows move up to this share of the fra
 RIPPLE_MOVE = 0.04      # Ripples at 100: pixels move up to this share of the frame's height
 
 
+WARPS = ("waviness", "ripples", "vortex", "dent")
+
+
 def warp_expr(e: dict) -> str | None:
     """FFmpeg geq's expression for Waviness / Ripples (None when it changes nothing). geq runs it on each plane with
     that plane's W / H (chroma is smaller), so everything is in shares of the frame: SW / SH turn a plane's size back
     into the picture's, T is the time in seconds (Speed = waves a second; 0 = still) and p() clamps at the edges."""
+    if e["kind"] in ("vortex", "dent"):
+        return _circle_warp(e)
     a = float(e.get("amount", 0.0)) / 100
     if a <= 0:
         return None
@@ -447,6 +462,30 @@ def warp_expr(e: dict) -> str | None:
     return (f"st(0,(X/W-{cx:.5f})*{aspect});st(1,Y/H-{cy:.5f});st(2,hypot(ld(0),ld(1))+0.000001);"
             f"st(3,{a * RIPPLE_MOVE:.6f}*sin(2*PI*(ld(2)/{wl:.5f}-{sp:.4f}*T)));"
             f"p(X+ld(3)*ld(0)/ld(2)/({aspect})*W,Y+ld(3)*ld(1)/ld(2)*H)")
+
+
+def _circle_warp(e: dict) -> str | None:
+    """Vortex / Dent: inside a circle of radius Size (a share of the frame's height) around (x, y), each pixel takes
+    the colour from a turned (Vortex: angle x (1 - r / R)^2, so the edge doesn't move) or moved-along-the-radius
+    (Dent: r_src = R (r / R)^2^(amount / 100): above 0 the middle is magnified) point; outside it nothing moves."""
+    aspect = "(W/SW)/(H/SH)"
+    big = max(0.05, float(e.get("size", 40.0)) / 100)
+    cx, cy = 0.5 + float(e.get("x", 0.0)) / 100, 0.5 - float(e.get("y", 0.0)) / 100
+    head = (f"st(0,(X/W-{cx:.5f})*{aspect});st(1,Y/H-{cy:.5f});st(2,hypot(ld(0),ld(1)));"
+            f"st(4,lt(ld(2),{big:.5f}));")                       # ld(0..1) in heights, ld(2) = r, ld(4) = inside
+    if e["kind"] == "vortex":
+        turn = math.radians(float(e.get("angle", 0.0)))
+        if abs(turn) < 1e-6:
+            return None
+        body = (f"st(3,ld(4)*{turn:.6f}*pow(1-ld(2)/{big:.5f},2));"
+                f"st(5,ld(0)*cos(ld(3))-ld(1)*sin(ld(3)));st(6,ld(0)*sin(ld(3))+ld(1)*cos(ld(3)));")
+    else:
+        power = 2 ** (float(e.get("amount", 0.0)) / 100)
+        if abs(power - 1) < 1e-6:
+            return None
+        body = (f"st(3,if(ld(4)*gt(ld(2),0),pow(ld(2)/{big:.5f},{power - 1:.6f}),1));"
+                f"st(5,ld(0)*ld(3));st(6,ld(1)*ld(3));")         # r_src / r = (r / R)^(power - 1)
+    return head + body + f"p(({cx:.5f}+ld(5)/({aspect}))*W,({cy:.5f}+ld(6))*H)"
 
 
 def halation(e: dict, scale: float) -> list[tuple[str, dict]]:
@@ -577,7 +616,7 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(glow(e, scale))
         elif k == "halation":
             out.extend(halation(e, scale))
-        elif k in ("waviness", "ripples"):
+        elif k in WARPS:
             expr = warp_expr(e)
             if expr:
                 # alpha moved with the picture (geq's option "a"): left out, the timeline (which works with alpha)

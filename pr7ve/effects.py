@@ -319,15 +319,23 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         q.drawImage(QRectF(0, 0, w, h * 0.33), soft, QRectF(0, 0, w, h * 0.33))
         q.drawImage(QRectF(0, h * 0.67, w, h * 0.33), soft, QRectF(0, h * 0.67, w, h * 0.33))
         q.end()
-    elif kind in ("waviness", "ripples"):
-        # shot B bent as the effect bends it: rows shifted in a wave, or pushed out in rings from the middle
+    elif kind in ("waviness", "ripples", "vortex", "dent"):
+        # shot B bent as the effect bends it: rows shifted in a wave, rings, a twist or a bulge in the middle
         import math
         src = img.copy()
         img = QImage(src.size(), src.format())
         for y in range(h):
             for x in range(w):
+                u, v = x - w / 2, y - h / 2
+                r, big = math.hypot(u, v), h * 0.45
                 if kind == "waviness":
                     sx, sy = x + w * 0.06 * math.sin(2 * math.pi * y / (h * 0.3)), y
+                elif kind == "vortex":
+                    a = math.pi * max(0.0, 1 - r / big) ** 2
+                    sx, sy = w / 2 + u * math.cos(a) - v * math.sin(a), h / 2 + u * math.sin(a) + v * math.cos(a)
+                elif kind == "dent":
+                    k = (r / big) ** 0.6 if 0 < r < big else 1.0
+                    sx, sy = w / 2 + u * k, h / 2 + v * k
                 else:
                     u, v = x - w / 2, y - h / 2
                     r = math.hypot(u, v) + 1e-6

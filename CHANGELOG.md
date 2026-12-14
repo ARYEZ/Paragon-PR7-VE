@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.187.0
+
+- Vortex and Dent, from Resolve's Warp effects: Vortex twists the picture around a point (Angle, Size, Centre X / Y),
+  strongest at the centre and still at the circle's edge; Dent bulges the picture out inside a circle (Amount below 0
+  pinches it in). Both are in the Effects library's EFFECTS tab and run in FFmpeg's geq, like Waviness and Ripples.
+
 ## 0.186.0
 
 - **Keyframe curve editor** (Resolve's): in a clip's KEYFRAMES lane, drag a key up or down to change its value (ZOOM,

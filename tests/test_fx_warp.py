@@ -47,3 +47,22 @@ def test_ripples_ring_out_from_the_centre(eng, pics):
     xs = [edge(eng, p, y) for y in range(H)]
     assert max(xs) - min(xs) > 4                                              # now the rings bend it
     assert all(abs(xs[H // 2 - d] - xs[H // 2 + d]) <= 1 for d in range(5, 80, 7))   # mirrored about the centre
+
+
+def test_vortex_twists_inside_its_circle_only(eng, pics):
+    p, _c = one(eng, pics["half"], "vortex", angle=90, size=30)       # radius 54 px about (160, 90)
+    assert edge(eng, p, 5) == W // 2 - 1 and edge(eng, p, H - 5) == W // 2 - 1    # outside: untouched
+    near = [edge(eng, p, y) for y in range(H // 2 - 30, H // 2 + 30, 4)]
+    assert max(near) - min(near) > 10                                  # the edge curls around the centre
+    assert fx.warp_expr(dict(fx.new("vortex"), angle=0)) is None
+
+
+def test_dent_bulges_and_pinches(eng, pics):
+    base = W // 2 - 1
+    p, _c = one(eng, pics["half"], "dent", amount=100, size=40, x=-10)   # centre 32 px left of the edge
+    out = edge(eng, p, H // 2)
+    assert out > base + 4                                              # magnified: the edge pushed away from the centre
+    assert edge(eng, p, 2) == base                                     # outside the circle (radius 72 px)
+    p, _c = one(eng, pics["half"], "dent", amount=-100, size=40, x=-10)
+    assert edge(eng, p, H // 2) < base - 4                             # pinched: pulled towards it
+    assert fx.warp_expr(dict(fx.new("dent"), amount=0)) is None
