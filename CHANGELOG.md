@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.162.0
+
+- **Soft Clip** (COLOR page, Curves): with CUSTOM chosen, LOW / HIGH clip every channel at a level, and L.SOFT /
+  H.SOFT bend the values near it smoothly towards the level instead of cutting them flat, as Resolve's Custom Curves
+  Soft Clip does. Part of the node's grade (copy / paste, versions, stills, Generate LUT).
+
 ## 0.161.0
 
 - **On-screen Crop** (View > On-Screen Crop, Resolve's other viewer overlay): the chosen clip's cropped picture is

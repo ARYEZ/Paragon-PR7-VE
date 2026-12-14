@@ -128,6 +128,8 @@ GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1
          "blur_radius": 0.5,
          # Resolve's primaries bar MIDTONE DETAIL (grade.midtone_detail): -1..1, local contrast; not in the LUT
          "midtone_detail": 0.0,
+         # Resolve's Custom Curves SOFT CLIP (grade.soft_clip): clip levels 0..1 and their soft knees (0 = a hard clip)
+         "soft_low": 0.0, "soft_high": 1.0, "soft_low_soft": 0.0, "soft_high_soft": 0.0,
          # Resolve's Color Slice (grade.color_slice): per colour range HUE / SAT / DENSITY (-1..1), all neutral at 0
          **{f"slice_{name}_{part}": 0.0 for name in ("red", "skin", "yellow", "green", "cyan", "blue", "magenta")
             for part in ("hue", "sat", "den")},

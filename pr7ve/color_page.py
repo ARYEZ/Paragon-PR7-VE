@@ -20,7 +20,7 @@ import os
 import numpy as np
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialGradient
-from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout,
+from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout,
                                QWidget)
 
 from . import build, gallery, grade, groups, lightbox, nodes, powergrades, settings, splitscreen, theme, versions, widgets
@@ -1271,6 +1271,22 @@ class ColorPage(QWidget):
         self.curves.begin.connect(self.win._knob_begin)
         self.curves.change.connect(self.set_value)
         v.addWidget(self.curves, 1)
+        self.soft_row = QWidget()                        # Resolve's Custom Curves SOFT CLIP, shown with CUSTOM
+        soft = QGridLayout(self.soft_row)               # two rows of two: the panel keeps its width
+        soft.setContentsMargins(0, 0, 0, 0)
+        lab = QLabel("SOFT CLIP")
+        lab.setProperty("role", "dim")
+        soft.addWidget(lab, 0, 0)
+        for i, (key, label) in enumerate((("soft_low", "LOW"), ("soft_low_soft", "L.SOFT"), ("soft_high", "HIGH"),
+                                          ("soft_high_soft", "H.SOFT"))):
+            s = Scrub(key, label, 0.0, 1.0 if key in ("soft_low", "soft_high") else 0.5, 0.002,
+                      lambda x: f"{x * 100:.1f}")
+            s.setMinimumWidth(96)
+            s.begin.connect(self.win._knob_begin)
+            s.change.connect(self.set_value)
+            self.scrubs[key] = s
+            soft.addWidget(s, i // 2, 1 + i % 2)
+        v.addWidget(self.soft_row)
         row = QHBoxLayout()
         lab = QLabel("LUT")
         lab.setProperty("role", "dim")
@@ -1329,6 +1345,7 @@ class ColorPage(QWidget):
         custom = mode == "custom"
         for b in self.curve_keys.values():
             b.setVisible(custom)
+        self.soft_row.setVisible(custom)
         if custom:
             ch = next((c for c, b in self.curve_keys.items() if b.isChecked()), "Y")
             self.curves.channel = ch

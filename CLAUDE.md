@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Soft Clip (0.162.0): GRADE `soft_low` / `soft_high` (levels 0..1) / `soft_low_soft` / `soft_high_soft` (knee
+  widths, 0 = hard); `grade.soft_clip` runs in `run` after `color_slice`, before the final clip (so in the LUT): above
+  HIGH - soft, knee + soft (1 - e^(-(v - knee) / soft)) (LOW mirrored). ColorPage `soft_row` (Scrubs in `scrubs`), shown
+  only for CUSTOM curves (`set_curve_mode`). tests/test_soft_clip.py.
 - On-screen Crop (0.161.0): `onscreen.crop_box` (the cropped rectangle placed like `box`), `edge_handles`,
   `crop_hit` (an edge's handle or line), `crop_dragged(start, edge, delta, zoom, rotation, w, h)` (screen move turned
   back by the rotation, / zoom; clamped so it never passes the opposite edge); `Viewer.xform_kind` ("transform" |

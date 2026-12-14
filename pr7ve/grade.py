@@ -414,9 +414,34 @@ def run(g: dict, rgb: np.ndarray) -> np.ndarray:
     for c, key in enumerate(("curve_r", "curve_g", "curve_b")):
         if not is_straight(g[key]):
             v[..., c] = _lookup(curve_table(g[key]), v[..., c])
-    v = np.clip(color_slice(g, flat_curves(g, v)), 0, 1)
+    v = np.clip(soft_clip(g, color_slice(g, flat_curves(g, v))), 0, 1)
     if g["lut"]:
         v = np.clip(_user_lut(g["lut"])(v), 0, 1)
+    return v.astype(np.float32)
+
+
+def soft_clip(g: dict, v: np.ndarray) -> np.ndarray:
+    """Resolve's Soft Clip (Custom Curves): every channel kept between LOW and HIGH. With a soft width the values
+    near a limit bend towards it instead of being cut: untouched up to HIGH - soft, then
+    HIGH - soft + soft (1 - e^(-(v - knee) / soft)), which meets the straight line with the same slope and never
+    passes HIGH (LOW mirrored). Neutral (0 / 1, no soft) is the clip `run` does anyway."""
+    low, high = float(g["soft_low"]), max(float(g["soft_high"]), float(g["soft_low"]))
+    ls, hs = max(0.0, float(g["soft_low_soft"])), max(0.0, float(g["soft_high_soft"]))
+    if low <= 0 and high >= 1 and not ls and not hs:
+        return v
+    v = np.asarray(v, np.float32)
+    if hs > 1e-6:
+        knee = high - hs
+        over = v > knee
+        v = np.where(over, knee + hs * (1 - np.exp(-np.maximum(v - knee, 0) / hs)), v)
+    else:
+        v = np.minimum(v, high)
+    if ls > 1e-6:
+        knee = low + ls
+        under = v < knee
+        v = np.where(under, knee - ls * (1 - np.exp(-np.maximum(knee - v, 0) / ls)), v)
+    else:
+        v = np.maximum(v, low)
     return v.astype(np.float32)
 
 

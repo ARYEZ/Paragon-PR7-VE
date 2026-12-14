@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Soft Clip** (COLOR, Curves): clip levels with soft knees.
 - **On-screen Crop** (viewer): drag a clip's edges to crop it.
 - **On-screen Transform** (viewer): drag a clip to move it, drag a corner to scale it.
 - **Stereo Width** (AUDIO FX): from mono to twice as wide.

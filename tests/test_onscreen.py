@@ -77,8 +77,9 @@ def test_dragging_in_the_viewer_moves_and_scales_the_clip(win):
     steps = len(win.history.steps())
     mid = v.from_project(p.width / 2, p.height / 2)
     k = v.picture_rect().width() / p.width                   # screen px per project px
+    tol = max(2.0, 1.5 / k)                                  # the mouse moves in whole screen pixels
     drag(v, mid, mid + QPointF(100 * k, 50 * k))
-    assert abs(clip.get("x") - 100) <= 2 and abs(clip.get("y") + 50) <= 2    # right and down = Y down
+    assert abs(clip.get("x") - 100) <= tol and abs(clip.get("y") + 50) <= tol    # right and down = Y down
     assert len(win.history.steps()) == steps + 1             # one Undo step for the drag
     corner = v.from_project(*v.xform[2])
     centre_px = v.from_project(*onscreen.box(clip, 20, p.width, p.height)[1])
@@ -86,7 +87,7 @@ def test_dragging_in_the_viewer_moves_and_scales_the_clip(win):
     assert abs(clip.get("zoom") - 0.5) < 0.02
     win.undo()
     clip = win.project.find(clip.id)[1]                      # Undo brings back a copy of the project
-    assert clip.get("zoom") == 1.0 and abs(clip.get("x") - 100) <= 2
+    assert clip.get("zoom") == 1.0 and abs(clip.get("x") - 100) <= tol
     win.acts["onscreen"].trigger()
     assert v.xform is None and settings.get("onscreen_transform") == "0"
 
