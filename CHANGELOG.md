@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.248.0
+
+Shape Mask (Fusion's Ellipse and Rectangle masks, as an effect): drop Shape Mask from the EFFECTS tab on a video clip and only the part inside an ellipse or a rectangle stays; the rest becomes see-through, so the tracks below show round it. Use it for a round picture-in-picture, a cut-out face, a soft spotlight or a split screen. Center X / Y place it, Width and Height size it (equal values make a circle or a square on any frame), Angle turns it, Softness feathers the edge and Invert keeps the outside instead. The mask moves with the clip when you transform it.
+
 ## 0.247.0
 
 Shapes (Fusion's Rectangle and Ellipse, as generators): the Effects library's GENERATORS tab now has Rectangle and Ellipse. Drop one on a video track and it is a filled shape in the family's colours that you can size (the inspector's SHAPE Width and Height, in project pixels), place with Position, round with Corner (rectangles start square), outline with the title's Stroke and colour, fade, animate In / Out like a title, keyframe, track with Match Move and composite with any blend mode. Use them for lower-third bars, highlight boxes, picture frames or simple graphics without leaving PR7-VE.

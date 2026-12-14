@@ -266,6 +266,17 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         q.setBrush(QColor("#F6EEEA"))
         for c in quad:
             q.drawEllipse(c, h * 0.035, h * 0.035)
+    elif kind == "shape_mask":
+        # the shot inside a soft ellipse over the dark of the track below
+        q.fillRect(rr, QColor("#241C20"))
+        path = QPainterPath()
+        path.addEllipse(QPointF(w / 2, h / 2), h * 0.42, h * 0.42)
+        q.setClipPath(path)
+        shot(q, rr, 1)
+        q.setClipping(False)
+        q.setPen(QPen(QColor("#F6EEEA"), max(1.0, h / 60), Qt.PenStyle.DashLine))
+        q.setBrush(Qt.BrushStyle.NoBrush)
+        q.drawEllipse(QPointF(w / 2, h / 2), h * 0.42, h * 0.42)
     elif kind == "luma_key":
         # the shot's dark half keyed out: see-through, so a chequerboard; the light half stays
         shot(q, rr, 1)

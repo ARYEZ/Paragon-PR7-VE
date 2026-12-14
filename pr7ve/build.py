@@ -671,6 +671,9 @@ class Timeline:
                 if service == fx.PIN:
                     out.extend(self.pin_filters(props))
                     continue
+                if service == fx.MASK:
+                    out.append(self.mask_filter(props))
+                    continue
                 if service == fx.OVERLAY:
                     # the drawn picture at the engine's size, stretched over whatever size MLT asks for
                     out.append(eng.filter("watermark", resource=overlays.file(props, eng.width, eng.height, scale),
@@ -814,6 +817,14 @@ class Timeline:
             out.extend(changes)
             out.append(eng.filter("mask_apply", transition="affine", **self.mask_apply(clip)))
         return out
+
+    def mask_filter(self, e: dict):
+        """Shape Mask: MLT's `shape` with the ellipse / rectangle drawn by nodes.map_file at the project's shape
+        (stretched over the clip at whatever size MLT hands it, as Cropping's), its inside kept, the rest see-through."""
+        eng = self.engine
+        pw, ph = float(self.project.width or eng.width), float(self.project.height or eng.height)
+        path = nodes.map_file(fx.mask_window(e, pw / ph), int(pw), int(ph))
+        return eng.filter("shape", resource=path, **{k.split(".", 1)[1]: v for k, v in nodes.SHAPE.items()})
 
     def pin_filters(self, e: dict) -> list:
         return self.corner_filters(fx.pin_corners(e))

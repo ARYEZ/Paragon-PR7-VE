@@ -141,6 +141,15 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   # Resolve's keyer Despill: the screen's colour taken out of what's left (edges, hair)
                                   "despill": ("Despill", 0.0, 100.0, 0.0, 1.0)},
                    "Makes a green / blue screen see-through"),
+    "shape_mask": ("Shape Mask", {"shape": ("Rectangle", 0.0, 1.0, 0.0, 1.0),
+                                  "x": ("Center X", -100.0, 100.0, 0.0, 1.0),
+                                  "y": ("Center Y", -100.0, 100.0, 0.0, 1.0),
+                                  "width": ("Width", 1.0, 400.0, 60.0, 1.0),
+                                  "height": ("Height", 1.0, 400.0, 60.0, 1.0),
+                                  "angle": ("Angle", -180.0, 180.0, 0.0, 1.0),
+                                  "softness": ("Softness", 0.0, 100.0, 5.0, 1.0),
+                                  "invert": ("Invert", 0.0, 1.0, 0.0, 1.0)},
+                   "Keeps the picture inside an ellipse or rectangle (Invert: outside it); the rest is see-through"),
     "corner_pin": ("Corner Pin", {f"{c}_{a}": (f"{n} {a.upper()}", -100.0, 100.0, 0.0, 1.0)
                                   for c, n in (("tl", "Top left"), ("tr", "Top right"), ("bl", "Bottom left"),
                                                ("br", "Bottom right")) for a in ("x", "y")},
@@ -585,6 +594,19 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
 
 
 PIN = "pr7ve.corner_pin"
+MASK = "pr7ve.shape_mask"      # Shape Mask: build.py's mask_filters (MLT's `shape` with nodes' window map)
+MASK_SOFT = 0.5                # Softness 100 = a fade half the frame's height wide
+
+
+def mask_window(e: dict, aspect: float) -> dict:
+    """Shape Mask as a nodes window (frame fractions, y down): Center X / Y in % of the frame from its middle (Y up),
+    Width / Height in % of the frame's HEIGHT (so equal values are a circle or a square on any frame), Angle
+    anticlockwise, Softness the fade's width (MASK_SOFT frame heights at 100), Invert keeps the outside."""
+    return {"shape": "linear" if float(e["shape"]) >= 0.5 else "circle",
+            "x": 0.5 + float(e["x"]) / 200, "y": 0.5 - float(e["y"]) / 200,
+            "w": max(0.005, float(e["width"]) / 100 / aspect), "h": max(0.005, float(e["height"]) / 100),
+            "angle": -float(e["angle"]), "soft": float(e["softness"]) / 100 * MASK_SOFT,
+            "invert": float(e["invert"]) >= 0.5}
 PENCIL_SIGMA = 4.0           # Ignore texture 100: a Gaussian sigma of 4 project pixels before the edges
 PENCIL_SCALE = (0.1, 3.0)    # Line strength 0 .. 100 = Kirsch's scale (how dark an edge draws)
 def compressor_table(e: dict, size: int = 33):
@@ -1372,6 +1394,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 # alpha moved with the picture (geq's option "a"): left out, the timeline (which works with alpha)
                 # got a see-through clip, i.e. black
                 out.append(("avfilter.geq", {"av.lum_expr": expr, "av.a": alpha_of(expr)}))
+        elif k == "shape_mask":
+            out.append((MASK, dict(e)))                 # build.py: the window's map through MLT's shape
         elif k == "corner_pin":
             if any(e[key] for key in EFFECTS["corner_pin"][1]):
                 out.append((PIN, dict(e)))              # build.py: perspective, then the outline's alpha
