@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.192.0
+
+- **Grid**, as in Resolve: an effect that draws lines over the picture in square cells, for framing and layout.
+  CELLS ACROSS sets how many cells fit across the picture, and you can also set LINE WIDTH, OPACITY, OFFSET X / Y
+  (moves the grid by part of a cell) and LINE COLOUR. The lines stay in the same places at any render size.
+
 ## 0.191.0
 
 - **Contrast Pop**, as in Resolve: an effect that adds local contrast, so textures and shapes stand out while flat

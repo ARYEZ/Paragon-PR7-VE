@@ -22,6 +22,13 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "contrast_pop": ("Contrast Pop", {"amount": ("Amount", 0.0, 100.0, 50.0, 1.0),
                                       "size": ("Size", 0.0, 100.0, 50.0, 1.0)},
                      "More local contrast and texture, flat areas kept"),
+    "grid": ("Grid", {"cells": ("Cells across", 2.0, 40.0, 8.0, 1.0),
+                      "width": ("Line width", 1.0, 20.0, 2.0, 0.5),
+                      "opacity": ("Opacity", 0.0, 100.0, 60.0, 1.0),
+                      "offset_x": ("Offset X", -50.0, 50.0, 0.0, 1.0),
+                      "offset_y": ("Offset Y", -50.0, 50.0, 0.0, 1.0),
+                      "color": ("Line colour", 0, 0, "#F6EEEA", 0)},
+             "Lines over the picture in square cells: for framing and layout"),
     "mosaic": ("Mosaic", {"size": ("Block size", 2.0, 200.0, 24.0, 1.0)}, "Square blocks, e.g. to hide a face"),
     "vignette": ("Vignette", {"amount": ("Amount", 0.0, 100.0, 50.0, 1.0)}, "Darker corners"),
     "grain": ("Film Grain", {"amount": ("Amount", 0.0, 100.0, 20.0, 1.0)}, "Moving grain"),
@@ -397,6 +404,7 @@ def pin_window(e: dict) -> dict:
 
 
 TILT = "pr7ve.tilt_shift"
+OVERLAY = "pr7ve.overlay"   # a picture drawn by overlays.py, laid over the clip by MLT's watermark (Grid)
 TILT_SIGMA = 0.3     # Blur 100 = a Gaussian sigma of 30 project pixels (Gaussian Blur's scale)
 
 
@@ -630,6 +638,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 size = pop_size(e["size"], scale)
                 out.append(("avfilter.unsharp", {"av.luma_msize_x": size, "av.luma_msize_y": size,
                                                   "av.luma_amount": f"{e['amount'] / 100 * POP_AMOUNT:.3f}"}))
+        elif k == "grid":
+            if e["opacity"] > 0:
+                out.append((OVERLAY, dict(e)))          # build.py: a drawn picture through MLT's watermark
         elif k == "mosaic":
             n = max(1, round(e["size"] * scale))
             out.append(("avfilter.pixelize", {"av.width": n, "av.height": n}))

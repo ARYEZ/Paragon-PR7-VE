@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Grid (0.192.0): fx kind "grid" -> (`fx.OVERLAY`, params); `overlays.py` (no Qt: numpy-drawn RGBA at the engine's
+  size, `write_png` with zlib, cached by content in PR7VE_LUMAS / temp) and build.py lays it on with MLT's `watermark`
+  (`composite.distort` 1). MLT composites in 4:2:2: thin lines' colour smears across pixel pairs (tests use 4 px lines).
+  tests/test_fx_grid.py.
 - Contrast Pop (0.191.0): fx kind "contrast_pop" (amount / size) = `avfilter.unsharp` (`pop_size`, POP_AMOUNT).
   **FFmpeg's unsharp refuses (x / 2 + y / 2) * 2 > 25 (a square over 13) and MLT then plays the clip without the
   filter**: every unsharp size is capped at `grade.UNSHARP_MAX` (Midtone Detail had 23 and did nothing above ~430 lines

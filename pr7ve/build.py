@@ -21,7 +21,7 @@ import math
 import os
 from pathlib import Path
 
-from . import audio, clipattrs, dynzoom, fx, grade, keys, mlt, nodes, retime, scaling, speed, transitions
+from . import audio, clipattrs, dynzoom, fx, grade, keys, mlt, nodes, overlays, retime, scaling, speed, transitions
 from .project import COMPOSITE_MODES, GROUP_GRADE, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
@@ -542,6 +542,11 @@ class Timeline:
                     continue
                 if service == fx.PIN:
                     out.extend(self.pin_filters(props))
+                    continue
+                if service == fx.OVERLAY:
+                    # the drawn picture at the engine's size, stretched over whatever size MLT asks for
+                    out.append(eng.filter("watermark", resource=overlays.file(props, eng.width, eng.height, scale),
+                                          **{"composite.distort": 1}))
                     continue
                 out.append(eng.filter(service, **props))
             # Transform's Flip keys: the picture turned over before cropping and the transform, as in Resolve (so

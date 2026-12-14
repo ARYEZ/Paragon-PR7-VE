@@ -436,7 +436,18 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         q.drawEllipse(QPointF(img.width() * 0.6, img.height() * 0.38), img.height() * 0.15, img.height() * 0.15)
         q.end()
     p.drawImage(r, img)
-    if kind == "contrast_pop":                        # flat and grey on the left, crisp on the right
+    if kind == "grid":                                # pearl lines in square cells over the shot
+        p.setPen(QPen(QColor(246, 238, 234, 170), 1.5))
+        cell = r.width() / 6
+        x = r.left() + cell
+        while x < r.right() - 1:
+            p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
+            x += cell
+        y = r.top() + cell
+        while y < r.bottom() - 1:
+            p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
+            y += cell
+    elif kind == "contrast_pop":                        # flat and grey on the left, crisp on the right
         p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(128, 128, 128, 110))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
