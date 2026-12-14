@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Color Compressor (0.208.0): fx kind "color_compressor" (hue / range / strength) -> `avfilter.lut3d` (tetrahedral)
+  on `fx.compressor_lut(e)` (a 33^3 .cube in `grade.lut_folder`, kept by the settings, "cc2" in the key);
+  `compressor_table`: HSV hue distance in turns, weight 1 in the inner half of Range then a raised cosine,
+  `grade.rotate_hue` (luma kept), greys skipped. tests/test_fx_color_compressor.py.
 - Pencil Sketch (0.207.0): fx kind "pencil" (lines / smooth) -> `avfilter.colorchannelmixer` to grey, `avfilter.gblur`
   (smooth / 100 x PENCIL_SIGMA x scale), `avfilter.kirsch` (scale from PENCIL_SCALE, planes 7), `avfilter.negate`.
   Grey first, as Emboss: Kirsch on MLT's colour planes gives tinted lines. tests/test_fx_pencil.py.

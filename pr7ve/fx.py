@@ -25,6 +25,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "pencil": ("Pencil Sketch", {"lines": ("Line strength", 0.0, 100.0, 40.0, 1.0),
                                  "smooth": ("Ignore texture", 0.0, 100.0, 20.0, 1.0)},
                "The shot's edges drawn in pencil on white paper"),
+    "color_compressor": ("Color Compressor", {"hue": ("Hue", 0.0, 360.0, 25.0, 1.0),
+                                              "range": ("Range", 5.0, 90.0, 30.0, 1.0),
+                                              "strength": ("Compress", 0.0, 100.0, 50.0, 1.0)},
+                         "Hues near one hue pulled towards it: even skin tones, one sky colour"),
     "contrast_pop": ("Contrast Pop", {"amount": ("Amount", 0.0, 100.0, 50.0, 1.0),
                                       "size": ("Size", 0.0, 100.0, 50.0, 1.0)},
                      "More local contrast and texture, flat areas kept"),
@@ -426,6 +430,45 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
 PIN = "pr7ve.corner_pin"
 PENCIL_SIGMA = 4.0           # Ignore texture 100: a Gaussian sigma of 4 project pixels before the edges
 PENCIL_SCALE = (0.1, 3.0)    # Line strength 0 .. 100 = Kirsch's scale (how dark an edge draws)
+def compressor_table(e: dict, size: int = 33):
+    """Color Compressor as a 3D table [b, g, r, 3]: each colour's HSV hue within Range degrees of Hue moves towards it
+    by Compress % (all of it in the inner half of the range, then a raised cosine down to none at its edge); luma kept
+    (grade.rotate_hue),
+    greys untouched (they have no hue)."""
+    import numpy as np
+    from . import grade
+    axis = np.linspace(0.0, 1.0, size, dtype=np.float32)
+    b, g, r = np.meshgrid(axis, axis, axis, indexing="ij")
+    v = np.stack([r, g, b], axis=-1)
+    hue, sat = grade.hsv_parts(v)
+    d = (hue - e["hue"] / 360.0 + 0.5) % 1.0 - 0.5                  # turns from the target, -0.5 .. 0.5
+    reach = e["range"] / 360.0
+    edge = np.clip((np.abs(d) - reach / 2) / (reach / 2), 0.0, 1.0)  # inner half: all the way; then a cosine
+    w = 0.5 + 0.5 * np.cos(np.pi * edge)
+    w = np.where(np.abs(d) < reach, w, 0.0)
+    w = np.where(sat > 1e-6, w, 0.0)
+    return np.clip(grade.rotate_hue(v, -d * w * e["strength"] / 100.0), 0.0, 1.0)
+
+
+def compressor_lut(e: dict) -> str:
+    """The table as a .cube in the LUT folder, kept by its settings."""
+    import hashlib
+    import os
+    from . import grade
+    k = hashlib.sha1(f"cc2|{e['hue']:g}|{e['range']:g}|{e['strength']:g}".encode()).hexdigest()[:20]
+    folder = grade.lut_folder()
+    path = os.path.join(folder, f"compress-{k}.cube")
+    if not os.path.exists(path):
+        os.makedirs(folder, exist_ok=True)
+        rows = compressor_table(e).reshape(-1, 3)
+        body = "\n".join(f"{x:.6f} {y:.6f} {z:.6f}" for x, y, z in rows.tolist())
+        part = f"{path}.{os.getpid()}.part"
+        with open(part, "w", encoding="ascii", newline="\n") as fh:
+            fh.write(f"TITLE \"PR7-VE Color Compressor\"\nLUT_3D_SIZE 33\n{body}\n")
+        os.replace(part, path)
+    return path
+
+
 MEDIAN_MAX = 127             # FFmpeg median's largest radius
 VOCAL_WARMTH_HZ, VOCAL_PRESENCE_HZ = 200, 4000   # Vocal Channel's two bells (one octave wide)
 VOCAL_THRESHOLD, VOCAL_RATIO = -30.0, 8.0        # Compression 100: 8 : 1 above -30 dBFS (attack 1 ms: slower attacks barely act through MLT)
@@ -729,6 +772,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.append(("avfilter.kirsch", {"av.scale": f"{PENCIL_SCALE[0] + e['lines'] / 100 * (PENCIL_SCALE[1] - PENCIL_SCALE[0]):.3f}",
                                             "av.planes": 7}))
             out.append(("avfilter.negate", {}))
+        elif k == "color_compressor":
+            if e["strength"] > 0:
+                out.append(("avfilter.lut3d", {"av.file": compressor_lut(e), "av.interp": "tetrahedral"}))
         elif k == "contrast_pop":
             if e["amount"] > 0:
                 # a wide unsharp mask on the light only: each pixel pushed away from its surroundings' average, so

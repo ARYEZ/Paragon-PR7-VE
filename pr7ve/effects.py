@@ -497,6 +497,12 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         bgra = np.dstack([out, np.full((h, w), 255, np.uint8)]).astype(np.uint8)
         tile = QImage(bgra.tobytes(), w, h, w * 4, QImage.Format.Format_ARGB32)
         p.drawImage(r, tile.copy())
+    elif kind == "color_compressor":                    # scattered pinks, reds and oranges drawn into one band
+        for i, (c, x) in enumerate((("#E8264A", 0.12), ("#F04A5A", 0.3), ("#FF7A1A", 0.5), ("#F5A07A", 0.7))):
+            p.fillRect(QRectF(r.left() + r.width() * x, r.top() + r.height() * 0.2, r.width() * 0.14, r.height() * 0.25),
+                       QColor(c))
+            p.fillRect(QRectF(r.left() + r.width() * x, r.top() + r.height() * 0.55, r.width() * 0.14, r.height() * 0.25),
+                       QColor("#F04A3A"))
     elif kind == "contrast_pop":                        # flat and grey on the left, crisp on the right
         p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(128, 128, 128, 110))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))

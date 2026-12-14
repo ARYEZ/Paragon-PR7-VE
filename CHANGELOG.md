@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.208.0
+
+- **Color Compressor** in the EFFECTS tab, as Resolve's: colours near one hue are drawn together onto it, e.g. to
+  even out skin tones or make a sky one blue. HUE is the colour to draw towards, RANGE how far either side it reaches,
+  and COMPRESS how far they move (100 = right onto it for the nearer half of the range, fading out towards its edge).
+  Greys and the light of each colour are kept.
+
 ## 0.207.0
 
 - **Pencil Sketch** in the EFFECTS tab, as Resolve's: the shot's edges drawn as dark pencil strokes on white paper.
