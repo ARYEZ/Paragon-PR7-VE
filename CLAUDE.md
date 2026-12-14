@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Clip EQ (0.169.0): SOUND `ceq_hp` + `ceq<b>_freq` / `ceq<b>_gain` (widths `project.CLIP_EQ_Q`); `audio.eq_effects` /
+  `eq_filters` / `eq_response(..., prefix="ceq")` (a clip's EQ is always on; `_band`); build.py adds the SoX filters
+  after the clip's volume, before its Fairlight FX. Inspector AUDIO section "EQ" (knobs in NO_KEYS); `edits.GROUPS
+  ["clip_eq"]`. tests/test_clip_eq.py (measured sound).
 - Blur Dissolve / Radial Wipe (0.168.0): transitions.KINDS "blur" (not a wipe; NO_ANGLE; `BLUR` = the strongest
   radius as a share of the height) -> build.py `mix_transition` a dissolve (eased like "dissolve"), `out_filters` MLT
   `box_blur` hradius / vradius keyed 0 -> BLUR x height on A, `in_filters` the reverse on B; "radial" in WIPES (`_shape`:

@@ -27,6 +27,8 @@ STILL_SECONDS = 5                  # a picture's length when nothing says otherw
 GROUPS = {
     "zoom": ("Zoom", "video", ("zoom", "zoom_y", "zoom_unlinked"), ("zoom", "zoom_y")),
     "position": ("Position", "video", ("x", "y"), ("x", "y")),
+    "clip_eq": ("EQ", "audio", ("ceq_hp", "ceq1_freq", "ceq1_gain", "ceq2_freq", "ceq2_gain", "ceq3_freq", "ceq3_gain",
+                                "ceq4_freq", "ceq4_gain"), ()),
     "rotation": ("Rotation", "video", ("rotation",), ("rotation",)),
     "pitch_yaw": ("Pitch / Yaw", "video", ("pitch_3d", "yaw_3d"), ()),
     "anchor": ("Anchor Point", "video", ("anchor_x", "anchor_y"), ()),

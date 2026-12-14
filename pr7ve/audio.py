@@ -88,16 +88,24 @@ def clip_level(clip, head: int = 0) -> str | None:
 
 
 # ---------------------------------------------------------------------- a track's EQ
-def eq_effects(track) -> list[str]:
-    """SoX effects for a track's EQ, in order (high-pass first); flat bands are left out."""
-    if not track.get("eq_on"):
+def _band(obj, prefix: str, b: int, k: str) -> float:
+    if prefix == "ceq" and k == "q":                  # a clip's EQ keeps the standard widths
+        from .project import CLIP_EQ_Q
+        return CLIP_EQ_Q[b]
+    return float(obj.get(f"{prefix}{b}_{k}"))
+
+
+def eq_effects(track, prefix: str = "eq") -> list[str]:
+    """SoX effects for a track's EQ (or a clip's: prefix "ceq", always on), in order (high-pass first); flat bands
+    are left out."""
+    if prefix == "eq" and not track.get("eq_on"):
         return []
     out = []
-    hp = float(track.get("eq_hp"))
+    hp = float(track.get(f"{prefix}_hp"))
     if hp > 0:
         out.append(f"highpass {hp:g} 0.707q")
     for b in BANDS:
-        f, g, q = (float(track.get(f"eq{b}_{k}")) for k in ("freq", "gain", "q"))
+        f, g, q = (_band(track, prefix, b, k) for k in ("freq", "gain", "q"))
         if abs(g) < 0.01:
             continue
         if b == 1:
@@ -135,24 +143,24 @@ def _magnitude_db(c, freq: float, rate: int = RATE) -> float:
     return 20 * math.log10(max(abs(h), 1e-12))
 
 
-def eq_filters(track) -> list:
-    """(kind, frequency, gain, q) of every EQ section the track plays (as `eq_effects`)."""
-    if not track.get("eq_on"):
+def eq_filters(track, prefix: str = "eq") -> list:
+    """(kind, frequency, gain, q) of every EQ section the track (or clip, prefix "ceq") plays (as `eq_effects`)."""
+    if prefix == "eq" and not track.get("eq_on"):
         return []
     out = []
-    hp = float(track.get("eq_hp"))
+    hp = float(track.get(f"{prefix}_hp"))
     if hp > 0:
         out.append(("highpass", hp, 0.0, 0.707))
     for b in BANDS:
-        f, g, q = (float(track.get(f"eq{b}_{k}")) for k in ("freq", "gain", "q"))
+        f, g, q = (_band(track, prefix, b, k) for k in ("freq", "gain", "q"))
         if abs(g) >= 0.01:
             out.append((BAND_KIND[b], f, g, q))
     return out
 
 
-def eq_response(track, freqs) -> list[float]:
+def eq_response(track, freqs, prefix: str = "eq") -> list[float]:
     """The EQ's gain in dB at each frequency: the sum of its sections' responses (they run one after another)."""
-    secs = [_biquad(k, f, g, q) for k, f, g, q in eq_filters(track)]
+    secs = [_biquad(k, f, g, q) for k, f, g, q in eq_filters(track, prefix)]
     return [sum(_magnitude_db(c, fr) for c in secs) for fr in freqs]
 
 

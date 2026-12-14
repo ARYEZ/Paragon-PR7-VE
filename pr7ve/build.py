@@ -605,6 +605,8 @@ class Timeline:
             level = audio.clip_level(clip, head)          # volume, fades, points
             if level is not None:
                 out.append(eng.filter("volume", level=level))
+            for effect in audio.eq_effects(clip, "ceq"):     # the Inspector's clip EQ, after the clip gain
+                out.append(eng.filter("sox", effect))
             for service, resource, props in fx.audio_filters(clip):   # Fairlight FX (fx.AUDIO_EFFECTS) after
                 out.append(eng.filter(service, resource, **props))    # the clip gain, as Fairlight runs them
             pan = clip.get("pan")

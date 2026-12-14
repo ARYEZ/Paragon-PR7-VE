@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.169.0
+
+- **Clip EQ** (Inspector > Audio > EQ), as in Resolve: each sound clip has its own Low Cut and four bands (Low,
+  Low Mid, High Mid, High: gain and frequency), so one noisy clip can be fixed without changing its whole track. It
+  plays before the track's EQ on the AUDIO page, and Paste Attributes' EQ copies it to other clips.
+
 ## 0.168.0
 
 - **Blur Dissolve** (transitions), as in Resolve: a cross dissolve while the clip going out blurs and the one coming

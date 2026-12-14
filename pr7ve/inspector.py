@@ -47,9 +47,15 @@ VIDEO = [("Transform", [("zoom", "Zoom X", 0.1, 4.0, lambda v: f"{v:.3f}"),
                        ("crop_soft", "Softness", 0.0, 200.0, lambda v: f"{v:.0f}")]),
          ("Composite", [("opacity", "Opacity", 0.0, 100.0, lambda v: f"{v:.1f}")])]
 AUDIO = [("Audio", [("volume", "Volume", -40.0, 12.0, lambda v: f"{v:+.1f} dB" if v else "0.0 dB"),
-                    ("pan", "Pan", -1.0, 1.0, pan_text)])]
+                    ("pan", "Pan", -1.0, 1.0, pan_text)]),
+         ("EQ", [("ceq_hp", "Low Cut", 0.0, 1000.0, lambda v: f"{v:.0f} Hz" if v else "OFF")]
+          + [row for b, name, lo, hi in ((1, "Low", 30.0, 450.0), (2, "Low Mid", 100.0, 2000.0),
+                                         (3, "High Mid", 500.0, 10000.0), (4, "High", 1500.0, 16000.0))
+             for row in ((f"ceq{b}_gain", f"{name} Gain", -20.0, 20.0, lambda v: f"{v:+.1f} dB"),
+                         (f"ceq{b}_freq", f"{name} Freq", lo, hi, lambda v: f"{v:.0f} Hz"))])]
 DEFAULTS = {**TRANSFORM, **SOUND}
-NO_KEYS = {"crop_l", "crop_r", "crop_t", "crop_b", "crop_soft", "pitch_3d", "yaw_3d", "anchor_x", "anchor_y"}     # Cropping isn't keyframed here (its build is one drawbox)
+NO_KEYS = {"crop_l", "crop_r", "crop_t", "crop_b", "crop_soft", "pitch_3d", "yaw_3d", "anchor_x", "anchor_y",
+           *(k for k in SOUND if k.startswith("ceq"))}     # Cropping isn't keyframed here (its build is one drawbox)
 
 
 class Knob(QWidget):

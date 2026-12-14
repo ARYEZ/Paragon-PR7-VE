@@ -47,7 +47,12 @@ COMPOSITE_MODES = {"normal": "Normal", "add": "Add", "multiply": "Multiply", "sc
                    "hslluminosity": "Luminosity"}
 # a clip's sound: level in dB, pan -1 left .. 1 right, fades in frames, volume points ((frame from the clip's start,
 # dB), ...): with points the level follows them (straight lines in dB between, held before the first / after the last)
-SOUND = {"volume": 0.0, "pan": 0.0, "fade_in": 0, "fade_out": 0, "points": (), "channels": ""}
+SOUND = {"volume": 0.0, "pan": 0.0, "fade_in": 0, "fade_out": 0, "points": (), "channels": "",
+         # the Inspector's clip EQ (Resolve's Audio > EQ): Low Cut Hz (0 = off), then the AUDIO page's four bands
+         # (1 low shelf, 2 / 3 bells, 4 high shelf); played before the track's own EQ
+         "ceq_hp": 0.0, "ceq1_freq": 100.0, "ceq1_gain": 0.0, "ceq2_freq": 500.0, "ceq2_gain": 0.0,
+         "ceq3_freq": 2500.0, "ceq3_gain": 0.0, "ceq4_freq": 8000.0, "ceq4_gain": 0.0}
+CLIP_EQ_Q = {1: 0.7, 2: 1.0, 3: 1.0, 4: 0.7}         # the clip EQ's band widths (the track EQ's defaults)
 # Clip Attributes > Audio: "" as recorded, "left" / "right" = that channel on both sides, "swap", "mix" = mono mix
 CHANNELS = {"": "As recorded", "left": "Mono from left", "right": "Mono from right", "swap": "Swap left and right",
             "mix": "Mono mix"}
