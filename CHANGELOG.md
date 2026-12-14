@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.201.0
+
+- **Lens Flare** in the EFFECTS tab, as Resolve's: a light's glow with its halo and reflections ("ghosts") along the
+  line from the light through the middle of the frame, as a real lens makes them. LIGHT X / Y place the light, SIZE
+  scales the whole flare and BRIGHTNESS sets how strong it is (0 = none). Drawn in the family's pearl, peach, orange and
+  pink.
+
 ## 0.200.0
 
 - **WebM** on the DELIVER page, as Resolve offers it: VP9 picture (AV1 also fits) with Opus sound, for the web.

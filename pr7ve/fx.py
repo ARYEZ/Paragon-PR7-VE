@@ -42,6 +42,11 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                  "soften": ("Tape softness px", 0.0, 20.0, 2.0, 0.5),
                                  "lines": ("Scan lines", 0.0, 100.0, 30.0, 1.0)},
                "An old tape: soft picture, colour running sideways, noise and scan lines"),
+    "lens_flare": ("Lens Flare", {"x": ("Light X", -50.0, 50.0, -25.0, 1.0),
+                                  "y": ("Light Y", -50.0, 50.0, 25.0, 1.0),
+                                  "size": ("Size", 10.0, 300.0, 100.0, 1.0),
+                                  "brightness": ("Brightness", 0.0, 100.0, 80.0, 1.0)},
+                   "A light's glow with reflections across the frame"),
     "gamut_limit": ("Gamut Limiter", {"low": ("Black %", 0.0, 50.0, 0.0, 0.5),
                                       "high": ("White %", 50.0, 100.0, 100.0, 0.5),
                                       "saturation": ("Saturation %", 0.0, 100.0, 100.0, 1.0)},
@@ -426,7 +431,7 @@ def pin_window(e: dict) -> dict:
 
 
 TILT = "pr7ve.tilt_shift"
-OVERLAY = "pr7ve.overlay"   # a picture drawn by overlays.py, laid over the clip by MLT's watermark (Grid)
+OVERLAY = "pr7ve.overlay"   # a picture drawn by overlays.py, laid over the clip by MLT's watermark (Grid, Lens Flare)
 TILT_SIGMA = 0.3     # Blur 100 = a Gaussian sigma of 30 project pixels (Gaussian Blur's scale)
 
 
@@ -676,6 +681,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 size = pop_size(e["size"], scale)
                 out.append(("avfilter.unsharp", {"av.luma_msize_x": size, "av.luma_msize_y": size,
                                                   "av.luma_amount": f"{e['amount'] / 100 * POP_AMOUNT:.3f}"}))
+        elif k == "lens_flare":
+            if e["brightness"] > 0:
+                out.append((OVERLAY, dict(e)))
         elif k == "grid":
             if e["opacity"] > 0:
                 out.append((OVERLAY, dict(e)))          # build.py: a drawn picture through MLT's watermark

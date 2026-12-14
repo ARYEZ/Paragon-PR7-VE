@@ -1,4 +1,4 @@
-"""Pictures laid over a clip by MLT's `watermark` filter (no Qt, no MLT): Resolve's Grid, drawn here with numpy at the
+"""Pictures laid over a clip by MLT's `watermark` filter (no Qt, no MLT): Resolve's Grid and Lens Flare, drawn here with numpy at the
 engine's size into an RGBA PNG (written with zlib: no Pillow in the build) and kept in the map folder by what it holds,
 so a build never draws the same picture twice."""
 from __future__ import annotations
@@ -12,7 +12,13 @@ import zlib
 
 import numpy as np
 
-VERSION = 1
+VERSION = 2
+# Lens Flare: the light's glow (pearl), its halo (peach) and the ghosts along the line through the frame's centre
+FLARE_CORE = (255, 244, 236)
+FLARE_HALO = (255, 180, 140)
+FLARE_GHOSTS = ((0.6, 0.10, (255, 122, 26)), (1.1, 0.05, (240, 56, 140)), (1.45, 0.16, (255, 180, 140)),
+                (1.9, 0.07, (255, 122, 26)))       # (place along light -> mirror, radius in heights, colour)
+FLARE_GHOST_ALPHA = 0.22
 
 
 def _folder() -> str:
@@ -69,11 +75,47 @@ def grid(e: dict, width: int, height: int, scale: float) -> np.ndarray:
     return out
 
 
+def lens_flare(e: dict, width: int, height: int, scale: float = 1.0) -> np.ndarray:
+    """Resolve's Lens Flare as RGBA: a bright core and a wide halo round the light (x / y: shares of the picture from
+    its centre, y up), and soft discs ("ghosts") on the line from the light through the centre, as a lens's
+    reflections fall. Size scales them all (100 = a core a tenth of the height), Brightness the whole picture."""
+    size = max(0.05, float(e["size"]) / 100)
+    gain = max(0.0, float(e["brightness"]) / 100)
+    lx, ly = (0.5 + float(e["x"]) / 100) * width, (0.5 - float(e["y"]) / 100) * height
+    cx, cy = width / 2, height / 2
+    yy, xx = np.mgrid[0:height, 0:width].astype(np.float64) + 0.5
+    acc = np.zeros((height, width, 3))
+    total = np.zeros((height, width))
+
+    def add(alpha, colour):
+        nonlocal total
+        acc[...] += alpha[..., None] * np.array(colour, np.float64)
+        total = total + alpha
+
+    d = np.hypot(xx - lx, yy - ly) / height
+    add(np.exp(-(d / (0.1 * size)) ** 2), FLARE_CORE)
+    add(0.35 * np.exp(-(d / (0.45 * size)) ** 2), FLARE_HALO)
+    for t, r, colour in FLARE_GHOSTS:
+        gx, gy = lx + (cx - lx) * t, ly + (cy - ly) * t
+        dg = np.hypot(xx - gx, yy - gy) / height
+        rr = r * size
+        add(FLARE_GHOST_ALPHA * np.clip((rr - dg) / (0.35 * rr), 0.0, 1.0), colour)
+    alpha = np.clip(total * gain, 0.0, 1.0)
+    rgb = acc / np.maximum(total, 1e-9)[..., None]
+    out = np.zeros((height, width, 4), np.uint8)
+    out[..., :3] = np.clip(np.round(rgb), 0, 255).astype(np.uint8)
+    out[..., 3] = np.round(alpha * 255).astype(np.uint8)
+    return out
+
+
+DRAW = {"grid": grid, "lens_flare": lens_flare}
+
+
 def file(e: dict, width: int, height: int, scale: float) -> str:
     """The overlay's PNG at the engine's size, drawn once per content."""
     params = {k: v for k, v in e.items() if k not in ("on",)}
     key = json.dumps([VERSION, params, width, height, round(scale, 6)], sort_keys=True)
     path = os.path.join(_folder(), "overlay-" + hashlib.sha1(key.encode()).hexdigest()[:16] + ".png")
     if not os.path.exists(path):
-        write_png(path, grid(e, width, height, scale))
+        write_png(path, DRAW[e.get("kind", "grid")](e, width, height, scale))
     return path

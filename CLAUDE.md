@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Lens Flare (0.201.0): fx kind "lens_flare" (x / y as `_spin_zoom`, size, brightness) -> (`fx.OVERLAY`, params);
+  `overlays.lens_flare` (numpy RGBA: core FLARE_CORE + halo FLARE_HALO round the light, FLARE_GHOSTS discs on the line
+  light -> centre -> beyond), `overlays.DRAW` by `e["kind"]` (grid / lens_flare; VERSION 2); the tile is the real
+  drawing. tests/test_fx_lens_flare.py.
 - WebM (0.200.0): FORMATS "webm", VIDEO "vp9" (`libvpx-vp9`: crf quality + 13 with b 0, deadline good, cpu-used 4,
   row-mt; in RATE_ENCODERS), AUDIO "opus" (`libopus` 192k; MLT's own frame_duration makes libopus warn and keep 20 ms);
   TAKES webm = vp9 / av1 + opus / none, mkv takes them too. tests/test_deliver_webm.py (frames against the timeline's).
