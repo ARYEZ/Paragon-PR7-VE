@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.215.0
+
+- **Sharpen Edges** in the EFFECTS tab, as Resolve's: sharpens only where the picture has edges, so flat areas,
+  skin and noise aren't made grainier the way the plain Sharpen makes them. AMOUNT and RADIUS work as Sharpen's;
+  THRESHOLD decides how strong an edge must be before it's sharpened (higher = only the clearest edges).
+
 ## 0.214.0
 
 - **Alpha Matte Shrink and Grow** in the EFFECTS tab, as Resolve's: put it after a keyer (Luma Keyer, the chroma

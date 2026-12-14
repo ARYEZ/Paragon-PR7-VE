@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Sharpen Edges (0.215.0): fx kind "sharpen_edges" (amount / radius / threshold) -> (`fx.EDGES`, params); build.py
+  `edge_filters` = mask_start (brightness 1: the picture kept) + `avfilter.unsharp` (`fx.unsharp`, Sharpen's) + geq
+  (lum p(X,Y), `av.a` = `fx.edge_alpha`: the sharpened luma's slope EDGE_STEP px each way (at 540 lines) minus
+  Threshold x EDGE_LEVELS, x EDGE_RAMP) + mask_apply (`Timeline.mask_apply(clip)`). tests/test_fx_sharpen_edges.py.
 - Alpha Matte Shrink and Grow (0.214.0): fx kind "matte" (amount -100..100) -> `avfilter.geq` with lum p(X,Y) and
   `av.a` = `fx.matte_alpha` (min (shrink) / max (grow) of alpha over 17 taps out to MATTE_REACH x |amount| / 100 frame
   heights; the alpha plane is full size). A keyer's alpha reaches the next geq through MLT. tests/test_fx_matte.py.

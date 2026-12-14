@@ -19,6 +19,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "blur": ("Gaussian Blur", {"strength": ("Strength", 0.0, 100.0, 10.0, 1.0)}, "Softens the picture"),
     "sharpen": ("Sharpen", {"amount": ("Amount", 0.0, 3.0, 1.0, 0.1), "radius": ("Radius", 1.0, 11.0, 5.0, 2.0)},
                 "Crisper edges"),
+    "sharpen_edges": ("Sharpen Edges", {"amount": ("Amount", 0.0, 3.0, 1.0, 0.1),
+                                        "radius": ("Radius", 1.0, 11.0, 5.0, 2.0),
+                                        "threshold": ("Threshold", 0.0, 100.0, 30.0, 1.0)},
+                      "Sharpens only the edges: flat areas, skin and noise stay as they were"),
     "abstraction": ("Abstraction", {"smooth": ("Smoothing", 0.0, 20.0, 4.0, 1.0),
                                     "colors": ("Colours", 2.0, 32.0, 8.0, 1.0)},
                     "Detail smoothed away and the colours reduced: a painted, poster look"),
@@ -531,6 +535,10 @@ def pin_window(e: dict) -> dict:
 
 
 MATTE_REACH = 0.02          # Alpha Matte Shrink and Grow at +-100: the edge moves this share of the frame height
+EDGES = "pr7ve.sharpen_edges"  # build.py: a mask pair, the sharpened picture kept only on edges (fx.edge_alpha)
+EDGE_STEP = 2               # pixels each side the edge measure looks (at 540 lines; scaled with the picture)
+EDGE_LEVELS = 2             # Threshold 100 = a 200-level slope: above what Sharpen leaves even on a hard edge
+EDGE_RAMP = 8               # alpha rises this many steps per luma level past the threshold (32 levels to full)
 LENS = "pr7ve.lens_blur"     # build.py: a small gblur (fills between the samples), then the disc average (geq)
 LENS_REACH = 0.06           # Radius 100: the disc is this share of the frame height across each way from the point
 LENS_RINGS = (6, 12)        # samples on the half-radius and the full-radius ring (plus the middle one)
@@ -820,10 +828,7 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             if sigma > 0:
                 out.append(("avfilter.gblur", {"av.sigma": f"{sigma:g}", "av.steps": 2}))
         elif k == "sharpen":
-            size = int(e["radius"]) | 1                       # the matrix is odd-sized, 3..13 (FFmpeg's limit)
-            size = max(3, min(grade.UNSHARP_MAX, size))
-            out.append(("avfilter.unsharp", {"av.luma_msize_x": size, "av.luma_msize_y": size,
-                                              "av.luma_amount": f"{e['amount']:g}"}))
+            out.append(("avfilter.unsharp", unsharp(e)))      # the matrix is odd-sized, 3..13 (FFmpeg's limit)
         elif k == "abstraction":
             radius = int(round(e["smooth"] * scale))
             if radius >= 1:                   # median keeps edges sharp while it smooths the detail inside shapes
@@ -934,6 +939,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                     conv.update({f"av.{plane}m": EMBOSS, f"av.{plane}rdiv": f"{e['strength'] / 100:.4f}",
                                  f"av.{plane}bias": 128})
                 out.append(("avfilter.convolution", conv))
+        elif k == "sharpen_edges":
+            if e["amount"] > 0:
+                out.append((EDGES, dict(e)))
         elif k == "lens_blur":
             if e["radius"] > 0:
                 out.append((LENS, dict(e)))             # build.py: the pre-blur needs the engine's height
@@ -1156,6 +1164,21 @@ def lens_points(e: dict) -> list[tuple[float, float]]:
         turn = math.pi / n * ring
         pts += [(r * math.cos(2 * math.pi * k / n + turn), r * math.sin(2 * math.pi * k / n + turn)) for k in range(n)]
     return pts
+
+
+def unsharp(e: dict) -> dict:
+    """Sharpen's unsharp settings (odd matrix 3..grade.UNSHARP_MAX)."""
+    size = max(3, min(grade.UNSHARP_MAX, int(e["radius"]) | 1))
+    return {"av.luma_msize_x": size, "av.luma_msize_y": size, "av.luma_amount": f"{e['amount']:g}"}
+
+
+def edge_alpha(e: dict, height: int) -> str:
+    """geq's alpha for Sharpen Edges: how steep the luma is round a pixel (both ways, EDGE_STEP pixels out), minus the
+    Threshold (x EDGE_LEVELS luma levels: the sharpened picture is measured, its overshoot steepens every edge),
+    ramped up EDGE_RAMP times; 0 on flat areas and noise, 255 on clear edges."""
+    d = max(1, round(EDGE_STEP * height / 540))
+    g = f"(abs(lum(X+{d},Y)-lum(X-{d},Y))+abs(lum(X,Y+{d})-lum(X,Y-{d})))"
+    return f"clip(({g}-{e['threshold'] * EDGE_LEVELS:g})*{EDGE_RAMP},0,255)"
 
 
 def lens_expr(e: dict) -> str:

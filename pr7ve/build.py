@@ -556,6 +556,9 @@ class Timeline:
                 if service == fx.FLICKER:
                     out.append(self.flicker_filter(clip, props, head))
                     continue
+                if service == fx.EDGES:
+                    out.extend(self.edge_filters(props, clip))
+                    continue
                 if service == fx.LENS:
                     out.extend(self.lens_filters(props))
                     continue
@@ -731,6 +734,16 @@ class Timeline:
                               int(self.project.height or eng.height), long=0)
         return [eng.filter("avfilter.perspective", **props),
                 eng.filter("shape", resource=path, **{k.split(".", 1)[1]: v for k, v in nodes.SHAPE.items()})]
+
+    def edge_filters(self, e: dict, clip) -> list:
+        """Sharpen Edges: mask_start keeps the picture as it is; unsharp sharpens the frame; geq leaves its picture and
+        sets alpha from how steep the luma is there (fx.edge_alpha); mask_apply lays the sharpened picture over the kept
+        one, so only the edges change."""
+        eng = self.engine
+        return [eng.filter("mask_start", filter="brightness", **{"filter.level": 1}),
+                eng.filter("avfilter.unsharp", **fx.unsharp(e)),
+                eng.filter("avfilter.geq", **{"av.lum_expr": "p(X,Y)", "av.a": fx.edge_alpha(e, eng.height)}),
+                eng.filter("mask_apply", transition="affine", **self.mask_apply(clip))]
 
     def lens_filters(self, e: dict) -> list:
         """Lens Blur: a small gblur first (it fills between fx.lens_points, which alone would show the picture several

@@ -578,6 +578,20 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
                        QColor(c))
             p.fillRect(QRectF(r.left() + r.width() * x, r.top() + r.height() * 0.55, r.width() * 0.14, r.height() * 0.25),
                        QColor("#F04A3A"))
+    elif kind == "sharpen_edges":                     # soft speckles left alone, one ridge drawn crisp and haloed
+        rnd = random.Random(11)
+        for _ in range(int(r.width() * r.height() / 40)):
+            c = rnd.randint(90, 170)
+            p.fillRect(QRectF(r.left() + rnd.random() * r.width(), r.top() + rnd.random() * r.height(), 2, 2),
+                       QColor(c, c, c, 45))
+        ridge = QPainterPath(QPointF(r.left(), r.top() + r.height() * 0.70))
+        for fx_, fy in ((0.22, 0.42), (0.40, 0.58), (0.62, 0.30), (0.80, 0.50), (1.0, 0.38)):
+            ridge.lineTo(QPointF(r.left() + r.width() * fx_, r.top() + r.height() * fy))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(0, 0, 0, 150), 6))
+        p.drawPath(ridge.translated(0, 3))
+        p.setPen(QPen(QColor("#FFFFFF"), 2.5))
+        p.drawPath(ridge)
     elif kind == "contrast_pop":                        # flat and grey on the left, crisp on the right
         p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(128, 128, 128, 110))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
