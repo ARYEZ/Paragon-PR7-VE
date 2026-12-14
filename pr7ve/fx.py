@@ -83,6 +83,8 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                       "high": ("White %", 50.0, 100.0, 100.0, 0.5),
                                       "saturation": ("Saturation %", 0.0, 100.0, 100.0, 1.0)},
                     "Keeps levels and colour inside limits (broadcast safe)"),
+    "dead_pixel": ("Dead Pixel Fixer", {"threshold": ("Threshold", 1.0, 100.0, 15.0, 1.0)},
+                   "Stuck or dead single pixels filled in from their neighbours; detail and edges are left alone"),
     "deband": ("Deband", {"strength": ("Strength", 0.0, 100.0, 30.0, 1.0)}, "Smooths steps in skies and gradients"),
     "directional": ("Directional Blur", {"length": ("Length", 0.0, 100.0, 20.0, 1.0),
                                          "angle": ("Angle", -180.0, 180.0, 0.0, 1.0)},
@@ -929,6 +931,19 @@ def aperture(e: dict, height: float) -> list[tuple[str, dict]]:
             ("mask_apply", {"transition": "frei0r.cairoblend", "transition.1": "screen"})]
 
 
+def dead_pixel_expr(e: dict) -> str:
+    """One geq expression per plane: a pixel brighter than its 8 neighbours' brightest, or darker than their darkest, by
+    more than Threshold (a share of full scale) takes their average; anything else passes. Real detail is hardly ever
+    outside its whole neighbourhood's range by that much, so texture and edges stay sharp."""
+    t = float(e["threshold"]) / 100 * 255
+    near = [f"p(X+{dx},Y+{dy})" for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dx or dy]
+    hi, lo = near[0], near[0]
+    for n in near[1:]:
+        hi, lo = f"max({hi},{n})", f"min({lo},{n})"
+    mean = "(" + "+".join(near) + ")/8"
+    return f"if(gt(p(X,Y),{hi}+{t:.2f})+lt(p(X,Y),{lo}-{t:.2f}),{mean},p(X,Y))"
+
+
 def lens_reflections(e: dict, scale: float) -> list[tuple[str, dict]]:
     """Resolve's Lens Reflections as one of Glow's mask pairs: the bright pass (Glow's levels) on a copy, one geq that
     mirrors it through the frame's middle at each REFLECT_GHOSTS scale and keeps the brightest (max(), not a sum: geq
@@ -1248,6 +1263,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(light_rays(e))
         elif k == "lens_reflections":
             out.extend(lens_reflections(e, scale))
+        elif k == "dead_pixel":
+            expr = dead_pixel_expr(e)
+            out.append(("avfilter.geq", {"av.lum_expr": expr, "av.a": alpha_of(expr)}))
         elif k == "aperture":
             if e["brightness"] > 0:
                 out.append((APERTURE, dict(e)))         # build.py: fx.aperture with the engine's height

@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Dead Pixel Fixer (0.229.0): fx kind "dead_pixel" (threshold % of full scale) -> one `avfilter.geq`
+  (`fx.dead_pixel_expr`: outside the 8 neighbours' max / min by the threshold -> their mean, else p(X,Y); the same on
+  every plane; `av.a` via alpha_of). tests/test_fx_dead_pixel.py (a gradient, an edge and a 1 px line kept).
 - Aperture Diffraction (0.228.0): fx kind "aperture" (threshold / brightness / length / blades / rotation) ->
   (`fx.APERTURE`, params); build.py calls `fx.aperture(props, engine height)` = one mask pair: bright pass (glow_levels),
   geq `aperture_expr` (max over `aperture_arms` (n even: n / 2 lines, odd: n) of APERTURE_STEPS samples both ways out

@@ -663,6 +663,15 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         p.fillRect(QRectF(r.center().x(), r.top(), r.width() / 2, r.height()), QColor(246, 238, 234, 50))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
+    elif kind == "dead_pixel":                        # stuck white and dead black pixels on the left, clean right
+        rnd = random.Random(7)
+        dot = max(2.0, r.height() / 40)
+        for i in range(14):
+            x = r.left() + rnd.random() * (r.width() / 2 - dot)
+            y = r.top() + rnd.random() * (r.height() - dot)
+            p.fillRect(QRectF(x, y, dot, dot), QColor("#FFFFFF") if i % 3 else QColor("#0B0809"))
+        p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
+        p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
     elif kind == "soften_sharpen":                    # soft on the left, crisp ridges on the right
         p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(128, 128, 128, 90))
         p.setPen(QPen(QColor("#FFFFFF"), 1.6))

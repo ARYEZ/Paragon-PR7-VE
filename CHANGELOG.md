@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.229.0
+
+- **Dead Pixel Fixer** in the EFFECTS tab, as Resolve FX's: stuck (always bright) and dead (always dark) single
+  pixels from a camera's sensor are filled in from the pixels round them. It finds them by itself: a pixel brighter or
+  darker than every one of its neighbours by more than THRESHOLD is fixed, so detail, edges and even one-pixel lines
+  are left alone.
+
 ## 0.228.0
 
 - **Aperture Diffraction** in the EFFECTS tab, as Resolve FX's: the brightest lights grow star-shaped streaks, as a
