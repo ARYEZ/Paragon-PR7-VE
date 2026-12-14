@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.163.0
+
+- **Network optimization** (DELIVER, beside Frame reordering): MP4 / MOV files with their index first, so a web
+  player starts before the whole file has arrived, as Resolve's Network Optimization. On by default: every MP4 / MOV
+  render did this already; untick it for FFmpeg's plain order. Saved in render presets.
+
 ## 0.162.0
 
 - **Soft Clip** (COLOR page, Curves): with CUSTOM chosen, LOW / HIGH clip every channel at a level, and L.SOFT /

@@ -92,6 +92,8 @@ class Settings:
     keyframes: int = 0                # Resolve's Key Frames: every N frames (0 = Automatic, the encoder's choice)
     reorder: bool = True              # Resolve's Frame reordering (B-frames); off = each frame refers only backwards
     profile: str = "auto"             # Resolve's Encoding Profile (H.264 only): PROFILES
+    network: bool = True              # Resolve's Network Optimization (MP4 / MOV): the index (moov) first, so a web
+                                      # player starts before the whole file has arrived (every render did before 0.163)
     loudness: str = ""                # Resolve's Normalize Audio: a LOUDNESS key (the render's own range measured
                                       # first, then a gain after MAIN's fader to hit the target), "" = off
 
@@ -183,7 +185,8 @@ def quick_settings(preset: str, path, marks=(None, None)) -> Settings:
 # Resolve's own render presets ("Save As New Preset"): what a preset holds (never the file name or folder)
 PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "quality", "use_proxies", "chapters",
                  "subtitles", "individual", "handles", "loudness", "stems", "levels",
-                 "bitrate", "keyframes", "reorder", "profile")
+                 "bitrate", "keyframes", "reorder", "profile", "network")
+NETWORK_FORMATS = ("mp4", "mov")                                                        # what Network Optimization touches
 PROFILES = {"auto": "Auto", "baseline": "Baseline", "main": "Main", "high": "High"}     # H.264's
 GOP_ENCODERS = ("libx264", "libx265", "h264_nvenc", "hevc_nvenc")                       # what Key Frames / reordering touch
 KEYFRAMES_MAX = 1000
@@ -383,8 +386,8 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
         p.update(acodec="aac", ab="320k")
     else:
         p["acodec"] = "pcm_s24le"
-    if s.format in ("mp4", "mov"):
-        p["movflags"] = "+faststart"
+    if s.network and s.format in NETWORK_FORMATS:
+        p["movflags"] = "+faststart"            # the muxer writes the file, then moves its index to the front
     return p
 
 

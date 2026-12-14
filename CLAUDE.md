@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Network Optimization (0.163.0): `Settings.network` (default True: every MP4 / MOV render had `movflags +faststart`
+  since 0.1.0; in PRESET_FIELDS), `NETWORK_FORMATS`; `consumer_props` sets it only then. DeliverPage `network` box
+  (off for other formats / sequences). tests/test_deliver_network.py reads the top-level atoms (moov before mdat).
 - Soft Clip (0.162.0): GRADE `soft_low` / `soft_high` (levels 0..1) / `soft_low_soft` / `soft_high_soft` (knee
   widths, 0 = hard); `grade.soft_clip` runs in `run` after `color_slice`, before the final clip (so in the LUT): above
   HIGH - soft, knee + soft (1 - e^(-(v - knee) / soft)) (LOW mirrored). ColorPage `soft_row` (Scrubs in `scrubs`), shown
