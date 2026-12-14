@@ -310,6 +310,8 @@ class Timeline:
             self.blended(wrap, clip, first, last)
         elif speed.retimed(clip) and not m.still:
             self.retimed(wrap, track.kind, clip, first, last)
+        elif track.kind == "video" and not m.still and m.kind in ("file", "subclip") and fx.trails(clip):
+            self.trailed(wrap, clip, src, first, last)
         elif track.kind == "video" and not m.still and m.kind in ("file", "subclip") and fx.stop_motion(clip) > 1:
             for frame, run in fx.stop_runs(first, last, fx.stop_motion(clip), clip.src_in):     # Stop Motion
                 wrap.append(src, frame, frame)
@@ -381,6 +383,45 @@ class Timeline:
                 length = p.length
                 i = max(length - 1 - top, min(length - n, length - 1 - f))
             wrap.append(p, i, i + n - 1)
+
+    def trailed(self, wrap: mlt.Playlist, clip, src, first: int, last: int) -> None:
+        """Motion Trails (fx.trails): the source's frames first..last over copies of itself `back` frames earlier, each
+        laid on black with frei0r's cairoblend Lighten at its opacity, oldest first, the clip itself last (Lighten too:
+        its dark parts don't hide the trail). A copy before the source's first frame holds frame 0. Without cairoblend
+        the clip plays plain (a problem). The clip's own effects, grade and transform come after, on `wrap`."""
+        eng = self.engine
+        n = last - first + 1
+        try:
+            eng.transition("frei0r.cairoblend").close()
+        except mlt.EngineMissing:
+            self.problems.append("Motion Trails needs frei0r's cairoblend, which this engine lacks: the clip plays "
+                                 "without trails")
+            wrap.append(src, first, last)
+            return
+        base = eng.colour("#000000", n)
+        self.made.append(base)
+        tracks, opacity = [base], []
+        for back, op in fx.trails(clip) + [(0, 1.0)]:
+            lane = eng.playlist()
+            start, end = first - back, last - back
+            if start < 0:                                 # before the source starts: its first frame held
+                held = min(-start, n)
+                lane.append(src, 0, 0)
+                if held > 1:
+                    lane.repeat(lane.count - 1, held)
+                start = 0
+            if end >= start:
+                lane.append(src, start, end)
+            self.made.append(lane)
+            tracks.append(lane)
+            opacity.append(op)
+        tractor = eng.tractor(tracks)
+        for i, op in enumerate(opacity, 1):
+            tr = eng.transition("frei0r.cairoblend", always_active=1, **{"0": f"{op:.4f}", "1": "lighten"})
+            tractor.plant(tr, 0, i)
+            self.made.append(tr)
+        self.made.append(tractor)
+        wrap.append(tractor, 0, n - 1)
 
     def blended(self, wrap: mlt.Playlist, clip, first: int, last: int) -> None:
         """Frame Blend (retime.py): retimed frames first..last as two lanes of single source frames, the upper one

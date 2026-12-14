@@ -88,6 +88,9 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "pale": ("Paleness", 0.0, 100.0, 20.0, 1.0),
                                   "paper": ("Paper", 0.0, 100.0, 25.0, 1.0)},
                    "The shot painted in watercolour: soft washes of colour on grained paper"),
+    "motion_trails": ("Motion Trails", {"length": ("Trail frames", 2.0, 48.0, 12.0, 1.0),
+                                        "strength": ("Strength", 0.0, 100.0, 70.0, 1.0)},
+                      "Moving things leave fading copies of themselves behind"),
     "dehaze": ("Dehaze", {"strength": ("Strength", 0.0, 100.0, 60.0, 1.0),
                            "haze": ("Haze level", 50.0, 100.0, 92.0, 1.0)},
                "Haze, fog and smog lifted: contrast and colour come back to distant parts of the shot"),
@@ -664,6 +667,7 @@ def compressor_lut(e: dict) -> str:
 
 
 MEDIAN_MAX = 127             # FFmpeg median's largest radius
+TRAIL_COPIES = 8             # Motion Trails lays at most this many earlier frames under the clip (spread over Length)
 DEHAZE_MAX = 0.95            # Dehaze at Strength 100 takes 95 % of the haze it finds (all of it looks fake)
 DEHAZE_T = 0.1               # Dehaze never divides by less: in white areas the haze can't be told from the scene
 EDGE_GAIN = 4.0              # Edge Detect's Strength 100: the Sobel gradient (/ 4) times 4
@@ -1101,6 +1105,23 @@ def halation(e: dict, scale: float) -> list[tuple[str, dict]]:
                             **halation_levels(e["threshold"], e["amount"], e["hue"])}),
             ("avfilter.gblur", {"av.sigma": f"{sigma:g}", "av.steps": 2}),
             ("mask_apply", {"transition": "frei0r.cairoblend", "transition.1": "screen"})]
+
+
+def trails(clip) -> list:
+    """Resolve FX Motion Trails as [(frames back, opacity)], oldest first ([] = off: no such effect on, or Strength 0).
+    Played by build.py as earlier frames of the source laid under the clip (Lighten), not a filter: FFmpeg's lagfun
+    remembers whatever frames it was handed last, so after a seek the viewer showed a trail of the wrong frames.
+    Copies: up to TRAIL_COPIES spread evenly over Length; copy k of n at Strength x (1 - k / (n + 1))."""
+    for e in of(clip):
+        if e["on"] and e["kind"] == "motion_trails" and e["strength"] > 0:
+            length = max(1.0, float(e["length"]))
+            n = max(1, min(TRAIL_COPIES, int(round(length))))
+            out = []
+            for k in range(n, 0, -1):
+                back = max(1, int(round(k * length / n)))
+                out.append((back, e["strength"] / 100 * (1 - k / (n + 1))))
+            return out
+    return []
 
 
 def stop_motion(clip) -> int:

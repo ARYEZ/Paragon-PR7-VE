@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.235.0
+
+Motion Trails (Resolve FX): moving things leave fading copies of themselves behind. TRAIL FRAMES sets how far back the trail reaches (2 to 48 frames), STRENGTH how bright it is. The trail is made from the clip's own earlier frames, so it is the same after a seek or a jump, and before the clip's first frame the first frame is held.
+
 ## 0.234.0
 
 - **Dehaze** in the EFFECTS tab, as Resolve FX's: haze, fog and smog are lifted, so contrast and colour come back to

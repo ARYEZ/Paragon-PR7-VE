@@ -663,6 +663,14 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         p.fillRect(QRectF(r.center().x(), r.top(), r.width() / 2, r.height()), QColor(246, 238, 234, 50))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
+    elif kind == "motion_trails":                     # a bright disc with fading copies behind it
+        p.setPen(Qt.PenStyle.NoPen)
+        for i in range(6):
+            col = QColor("#F6EEEA")
+            col.setAlpha(40 + 30 * i if i < 5 else 255)
+            p.setBrush(col)
+            p.drawEllipse(QPointF(r.left() + r.width() * (0.18 + 0.12 * i), r.center().y()), r.height() * 0.16,
+                          r.height() * 0.16)
     elif kind == "dehaze":                            # a pale haze over the left half, clear on the right
         p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(246, 238, 234, 150))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
