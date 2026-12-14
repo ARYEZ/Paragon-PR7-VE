@@ -8,9 +8,9 @@ from . import transcribe
 
 
 class SubtitlesDialog(QDialog):
-    def __init__(self, parent, payload: dict):
+    def __init__(self, parent, payload: dict, subtitles: bool = True):
         super().__init__(parent)
-        self.setWindowTitle("Create Subtitles from Audio")
+        self.setWindowTitle("Create Subtitles from Audio" if subtitles else "Transcribe")
         form = QFormLayout(self)
         self.language = QComboBox()
         for key, name in transcribe.LANGUAGES.items():
@@ -26,21 +26,28 @@ class SubtitlesDialog(QDialog):
         self.chars = QSpinBox()
         self.chars.setRange(10, 80)
         self.chars.setValue(int(payload.get("chars", transcribe.CHARS)))
-        form.addRow("CHARACTERS PER LINE", self.chars)
+        if subtitles:
+            form.addRow("CHARACTERS PER LINE", self.chars)
         self.lines = QComboBox()
         self.lines.addItem("Single line", 1)
         self.lines.addItem("Double lines", 2)
         self.lines.setCurrentIndex(max(0, self.lines.findData(int(payload.get("lines", transcribe.LINES)))))
-        form.addRow("SUBTITLE LINES", self.lines)
+        if subtitles:
+            form.addRow("SUBTITLE LINES", self.lines)
         self.gap = QSpinBox()
         self.gap.setRange(0, 30)
         self.gap.setSuffix(" frames")
         self.gap.setValue(int(payload.get("gap", 0)))
-        form.addRow("GAP BETWEEN SUBTITLES", self.gap)
-        form.addRow(QLabel("Uses the NVIDIA card when it can, else the processor. The timeline's In to Out when both "
-                           "are set, else all of it."))
+        if subtitles:
+            form.addRow("GAP BETWEEN SUBTITLES", self.gap)
+            form.addRow(QLabel("Uses the NVIDIA card when it can, else the processor. The timeline's In to Out when "
+                               "both are set, else all of it."))
+        else:
+            for w in (self.chars, self.lines, self.gap):
+                w.hide()
+            form.addRow(QLabel("Uses the NVIDIA card when it can, else the processor. The whole clip is read."))
         keys = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        keys.button(QDialogButtonBox.StandardButton.Ok).setText("CREATE")
+        keys.button(QDialogButtonBox.StandardButton.Ok).setText("CREATE" if subtitles else "TRANSCRIBE")
         keys.accepted.connect(self.accept)
         keys.rejected.connect(self.reject)
         form.addRow(keys)

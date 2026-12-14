@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.243.0
+
+Text-based editing (Resolve 19's Audio Transcription): right-click a clip in the media pool and choose Audio Transcription, then Transcribe. Whisper reads its words (on the NVIDIA card when it can) and they are kept in the project, so it is done once per clip. The new TEXT tab beside the media pool shows them as paragraphs. Click a word and the source viewer jumps there; drag over words and they become the source's In and Out, so INSERT, APPEND or F9 to F12 edit exactly that sentence into the timeline. The search finds words (Enter goes to the next one), and while the clip plays the word being spoken is underlined. Show Transcript and Clear Transcription are in the same menu; Undo takes a transcription back.
+
 ## 0.242.0
 
 Create Subtitles from Audio (Resolve 18.5's): Timeline > Create Subtitles from Audio… listens to the timeline as it plays (In to Out when both are set) and writes what is said as captions on a new subtitle track, one Undo step. Choose the language (or Auto), CHARACTERS PER LINE (42 as Resolve), single or double lines and a gap between subtitles; a caption ends at a sentence end or a pause. The speech engine is OpenAI's Whisper (faster-whisper), run on your NVIDIA card when it can, else on the processor. Its models aren't installed with PR7-VE: the one you choose (Tiny 75 MB ... Large 3 GB, Small by default) downloads once from Hugging Face the first time and is used from your computer afterwards; the dialog shows which still need downloading.

@@ -67,6 +67,7 @@ def remove(p: Project, ids) -> tuple[int, int]:
     for i in ids:
         p.media.pop(i, None)
         p.compounds.pop(i, None)
+        p.transcripts.pop(i, None)
     return len(ids), clips
 
 

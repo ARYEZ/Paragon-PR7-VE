@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, transcribe, backups, compound, dynzoom, edits, finish, fx, hwdecode, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
+from . import transcripts
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
@@ -30,6 +31,7 @@ from .color_page import HIGHLIGHT_MODES, RECENT_LUTS, REBUILD_MS, ColorPage
 from .deliver_page import DeliverPage, folder_dialog
 from .effects import EffectsLibrary
 from .index_panel import IndexPanel
+from .transcript_panel import TranscriptPanel
 from .storage_panel import StoragePanel
 from .inspector import Inspector
 from .player import DragKey, Player, Scrubber, Viewer, to_image
@@ -286,11 +288,13 @@ class MainWindow(QMainWindow):
         v.setContentsMargins(12, 10, 12, 10)
         v.setSpacing(8)
         row = QHBoxLayout()
-        row.setSpacing(10)
+        row.setSpacing(8)
         self.left_tabs = {}
-        for name in ("MEDIA POOL", "EFFECTS", "INDEX", "STORAGE"):   # Resolve's Media Pool / Effects / Edit Index /
+        for name in ("MEDIA POOL", "EFFECTS", "INDEX", "STORAGE", "TRANSCRIPT"):   # Resolve's Media Pool / Effects / Edit Index /
             #                                                              the Media page's Media Storage
-            k = QPushButton(name)
+            k = QPushButton("TEXT" if name == "TRANSCRIPT" else name)     # five must fit the panel's width
+            if name == "TRANSCRIPT":
+                k.setToolTip("The clip's words (Audio Transcription): select words to edit them in")
             k.setObjectName("paneltab")
             k.setCheckable(True)
             k.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -334,6 +338,13 @@ class MainWindow(QMainWindow):
         self.storage.add.connect(self.add_from_storage)
         self.storage.folder_changed.connect(lambda folder: settings.set("storage_folder", folder))
         self.left.addWidget(self.storage)
+        self.transcript = TranscriptPanel()           # Resolve 19's Audio Transcription: text-based editing
+        self.transcript.seek.connect(self._transcript_seek)
+        self.transcript.chosen.connect(self._transcript_chosen)
+        self.transcript.transcribe.connect(lambda: self.transcribe_media())
+        self.transcript.insert.connect(lambda: self.edit_key("insert"))
+        self.transcript.append.connect(self.append_selected)
+        self.left.addWidget(self.transcript)
         v.addWidget(self.left, 1)
         self.show_left("MEDIA POOL")
         return f
@@ -342,9 +353,11 @@ class MainWindow(QMainWindow):
         for n, k in self.left_tabs.items():
             k.setChecked(n == name)
         self.left.setCurrentWidget({"MEDIA POOL": self.pool, "EFFECTS": self.effects, "INDEX": self.index,
-                                    "STORAGE": self.storage}[name])
+                                    "STORAGE": self.storage, "TRANSCRIPT": self.transcript}[name])
         if name == "INDEX":
             self.index.set_project(self.project)
+        if name == "TRANSCRIPT":
+            self.transcript.show_media(self.project, self._transcript_media())
         self.import_key.setVisible(name == "MEDIA POOL")
 
     def _viewer_panel(self):
@@ -1192,6 +1205,7 @@ QPlainTextEdit#titletext {{ font-family: "Inter"; font-size: 13px; }}
 QPushButton#paneltab {{ background: transparent; color: {theme.TEXT_DIM}; border: none; padding: 2px 0;
     font-size: 11px; font-weight: 600; letter-spacing: 0.3px; }}
 QPushButton#paneltab:checked {{ color: {theme.TEXT}; border-bottom: 2px solid {theme.ACCENT}; }}
+QPlainTextEdit#transcript {{ font-family: "Inter"; font-size: 13px; padding: 10px; }}
 QPushButton#preset {{ background: {theme.BUTTON}; color: {theme.ON_DARK}; border: none; border-radius: 6px;
     font-size: 10.5px; font-weight: 600; }}
 QPushButton#preset:checked {{ background: {theme.qss_gradient()}; color: #FFFFFF; }}
@@ -1326,6 +1340,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.pool.follow(self.project)                # compound clips and timelines come and go with edits, Undo
         if self.left.currentWidget() is self.index:
             self.index.set_project(self.project)
+        if self.left.currentWidget() is self.transcript:        # Undo / a new transcript
+            self.transcript.show_media(self.project, self.transcript.media_id or self._transcript_media())
         if hasattr(self, "audio"):
             self.audio.rebuilt()
         self._history_shown()
@@ -2411,6 +2427,118 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.edit(lambda q: subtitles.import_srt(q, text), "Create subtitles from audio")
             self._say("subtitles", f"{len(result['cues'])} subtitles made from the audio.")
         self.run_job("Creating subtitles", work, done)
+
+    # ------------------------------------------------------------------ Audio Transcription (text-based editing)
+    def _transcript_media(self):
+        """What the TRANSCRIPT panel shows: the source viewer's file, else the media pool's first chosen file."""
+        if self.source is not None and self.source["media"] in self.project.media:
+            return self.source["media"]
+        for m in self.pool.selected():
+            if m.id in self.project.media:
+                return m.id
+        return None
+
+    def show_transcript(self, media_id: str):
+        self.show_left("TRANSCRIPT")
+        self.transcript.show_media(self.project, media_id)
+
+    def _transcript_source(self) -> bool:
+        """The panel's file in the source viewer (loaded when another one, or nothing, is there)."""
+        mid = self.transcript.media_id
+        if mid is None:
+            return False
+        if self.source is None or self.source["media"] != mid:
+            if not self.load_source(mid):
+                return False
+        elif self.viewing != "source":
+            self.show_viewer("source")
+        return True
+
+    def _transcript_seek(self, word: int):
+        """A click on a word: the source viewer at its first frame."""
+        if not self._transcript_source():
+            return
+        m = self.project.media[self.transcript.media_id]
+        first, _last = transcripts.frames(self.transcript.words, word, word, self.project.rate, m.frames)
+        self.player.seek(first)
+
+    def _transcript_chosen(self, first: int, last: int):
+        """Words chosen: the source's In / Out over them (the edit keys and APPEND then use them)."""
+        if not self._transcript_source():
+            return
+        m = self.project.media[self.transcript.media_id]
+        a, b = transcripts.frames(self.transcript.words, first, last, self.project.rate, m.frames)
+        self.source["marks"] = [a, b]
+        self.player.seek(a)
+        self._sync()
+        self.scrubber.set(self.player.position, self.source["length"], (a, b))
+
+    def transcribe_media(self, ids=None):
+        """Resolve's Audio Transcription > Transcribe: each file's sound through Whisper on a thread, kept in the project
+        (one Undo step); the TRANSCRIPT panel then shows the first one."""
+        p = self.project
+        ids = list(ids) if ids else ([self.transcript.media_id] if self.transcript.media_id else [])
+        ids = [i for i in ids if i in p.media and transcripts.can_transcribe(p.media[i])]
+        if not ids:
+            self._say("transcribe", "Choose a clip with sound in the media pool to transcribe.")
+            return
+        if self.transcriber is None and not transcribe.available():
+            self._say("transcribe", "The speech engine isn't in this build of PR7-VE.")
+            return
+        a = self._ask("transcribe", {
+            "language": settings.get("transcribe_language", "auto"),
+            "model": settings.get("whisper_model", transcribe.DEFAULT_MODEL),
+            "downloaded": {m: transcribe.downloaded(m) for m in transcribe.MODELS}})
+        if not a:
+            return
+        settings.set("transcribe_language", a["language"])
+        settings.set("whisper_model", a["model"])
+        files = [(i, p.media[i].path, p.media[i].frames) for i in ids]
+        backend = self.transcriber
+
+        def work(eng, progress, stop):
+            out = {}
+            def part(base):                       # each file: reading its sound, then Whisper (half the bar each)
+                def report(done, total):
+                    if progress is not None:
+                        progress(int((base + done / max(total, 1)) * 1000), len(files) * 2000)
+                return report
+            for n, (mid, path, frames) in enumerate(files):
+                prod = eng.media(path)
+                try:
+                    samples = transcribe.read_sound(prod, 0, max(0, frames - 1), part(2 * n), stop)
+                finally:
+                    prod.close()
+                if samples is None:
+                    return None
+                segs = transcribe.transcribe(samples, a["model"], a["language"], part(2 * n + 1), stop,
+                                             backend=backend)
+                if segs is None:
+                    return None
+                out[mid] = segs
+            return {"segments": out}
+
+        def done(result):
+            if result is None:
+                return
+            if "error" in result:
+                self._say("transcribe", f"The clip couldn't be transcribed: {result['error']}")
+                return
+            got = {mid: segs for mid, segs in result["segments"].items() if mid in self.project.media}
+            if not got:
+                return
+
+            def keep(q):
+                for mid, segs in got.items():
+                    transcripts.store(q, mid, segs, a["model"], a["language"])
+            self.edit(keep, "Transcribe")
+            self.show_transcript(ids[0])
+        self.run_job("Transcribing", work, done)
+
+    def clear_transcripts(self, ids):
+        ids = [i for i in ids if transcripts.has(self.project, i)]
+        if ids:
+            self.edit(lambda q: [transcripts.clear(q, i) for i in ids], "Clear transcription")
 
     def run_job(self, label: str, work, done):
         """A long reading job on a thread: `work(engine, progress, stop)` gets its own small engine at the project's
@@ -4940,6 +5068,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self.cinema.set_image(img)
             self.tc.setText(timecode(position, self.project.rate))
             self.scrubber.set(position, self.source["length"], tuple(self.source["marks"]))
+            if self.transcript.media_id == self.source["media"] and self.transcript.words:
+                self.transcript.follow(transcripts.word_at_frame(self.transcript.words, position, self.project.rate))
             return
         if self.follow_playhead and self.page in ("EDIT", "COLOR", "AUDIO"):
             self._follow_selection(position)
@@ -5717,6 +5847,15 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             mc = menu.addAction("CREATE NEW MULTICAM CLIP USING SELECTED CLIPS…")
             mc.setEnabled(payload.get("multicam", False))
             acts[mc] = "multicam"
+            tr = menu.addMenu("AUDIO TRANSCRIPTION")
+            tr.setEnabled(payload.get("transcribe", False))
+            acts[tr.addAction("TRANSCRIBE…")] = "transcribe"
+            sh = tr.addAction("SHOW TRANSCRIPT")
+            sh.setEnabled(payload.get("transcribed", False))
+            acts[sh] = "show_transcript"
+            cl = tr.addAction("CLEAR TRANSCRIPTION")
+            cl.setEnabled(payload.get("transcribed", False))
+            acts[cl] = "clear_transcript"
             sync = menu.addMenu("AUTO SYNC AUDIO")
             sync.setEnabled(payload.get("audiosync", False))
             acts[sync.addAction("BASED ON WAVEFORM")] = "audiosync"
@@ -6251,6 +6390,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                     return n
                 self._say("warning", "Type the duration as HH:MM:SS:FF, for example 00:00:01:00.")
             return None
+        if kind == "transcribe":                    # Resolve's Audio Transcription: language and model
+            from .transcribe_dialog import SubtitlesDialog
+            d = SubtitlesDialog(self, payload, subtitles=False)
+            if not d.exec():
+                return None
+            v = d.values()
+            return {"language": v["language"], "model": v["model"]}
         if kind == "create_subtitles":              # Resolve's Create Subtitles from Audio box
             from .transcribe_dialog import SubtitlesDialog
             d = SubtitlesDialog(self, payload)

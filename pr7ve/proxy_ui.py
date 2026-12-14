@@ -12,7 +12,7 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QRadioButton, QVBoxLayout)
 
-from . import metadata, powerbins, proxies, settings
+from . import metadata, powerbins, proxies, settings, transcripts
 
 
 def options() -> dict:
@@ -227,7 +227,9 @@ class ProxyManager(QObject):
                 "attributes": any(m.kind in ("file", "subclip") and m.video and not m.still for m in ms),
                 "remove": all(m.kind != "timeline" for m in ms),
                 "poster": len(ms) == 1 and ms[0].kind in ("file", "subclip") and ms[0].video and not ms[0].still,
-                "clear_poster": any(m.poster >= 0 for m in ms)}
+                "clear_poster": any(m.poster >= 0 for m in ms),
+                "transcribe": any(transcripts.can_transcribe(m) for m in ms),
+                "transcribed": any(transcripts.has(p, m.id) for m in ms)}
         a = self.win._ask("pool_menu", info)
         if a == "generate":
             self.generate(ids)
@@ -258,6 +260,12 @@ class ProxyManager(QObject):
             self.win.clear_poster(ids)
         elif a == "remove_unused":
             self.win.remove_unused()
+        elif a == "transcribe":
+            self.win.transcribe_media(ids)
+        elif a == "show_transcript":
+            self.win.show_transcript(next(i for i in ids if transcripts.has(p, i)))
+        elif a == "clear_transcript":
+            self.win.clear_transcripts(ids)
         elif a == "multicam":
             self.win.new_multicam(ids)
         elif a in ("audiosync", "audiosync_append"):

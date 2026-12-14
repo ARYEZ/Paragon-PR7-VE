@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+**Text-based editing**: transcribe a clip, then select its words in the TEXT tab to mark and edit that part into the timeline.
 **Create Subtitles from Audio**: Whisper speech recognition (on the NVIDIA card when it can) writes captions onto a new subtitle track.
 **Hardware decoding**: video files decode on your NVIDIA card (or any card through Direct3D 11) when it works, else on the processor.
 **Mirrors**: reflects one side of the picture onto the other across a line you can turn and move.
