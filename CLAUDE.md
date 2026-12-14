@@ -323,8 +323,7 @@ writes Python; explain the why.
 - Render Cache (0.131.0): `rendercache.py` (no Qt: clip prop `cache_output` (`PROP`), `marked`, `set_marked`, `key`
   (the clip without start / id / dissolve / LEFT_LIVE props, its media (all media + compounds when nested) with file
   size + mtime, its colour group, size, fps; VERSION), `folder()` = PR7VE_CACHE else <data>/RenderCache, `cached` /
-  `missing`, `isolated` (render_place's, no timeline grade / blanking), `render` (DNxHR HQ, ProRes below 256 x 120,
-  "<key>.mov"), `has_transition` (played live), `swapped(p, files)` (a project copy; media id "cache:<key>"), `clear`).
+  `missing`, `isolated` (render_place's, no timeline grade / blanking), `render` (render_place.CACHE: qtrle rgb24 with MLT's rgb frames, lossless; a YUV cache read back off on Windows; "<key>.mov"), `has_transition` (played live), `swapped(p, files)` (a project copy; media id "cache:<key>"), `clear`).
   Window: `render_cache` ("none" | "user", setting `render_cache`; Playback > Render Cache `rendercache_<mode>`,
   `deletecache` -> `_ask("delete_cache")`), Timeline > `cacheclip` -> `toggle_cache_output`; `_rebuild` builds the viewer
   from `_cached_project()` and sets `tl.cache_state` ({id: done | wait}: `_cache_line`), then `_cache_next` writes one

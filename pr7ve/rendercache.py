@@ -27,7 +27,7 @@ from pathlib import Path
 from . import render_place
 from .project import EditError, Media, Project
 
-VERSION = 1
+VERSION = 2
 PROP = "cache_output"
 LEFT_LIVE = ("opacity", "composite", "disabled", "clip_color", "flags", "markers", PROP)   # not in the picture rendered
 
@@ -137,9 +137,8 @@ def isolated(p: Project, clip_id: str) -> Project:
 def render(p: Project, clip_id: str, progress=None, stop=None) -> Path | None:
     """Write the clip's cache file; its path, or None when stopped."""
     out = path_for(p, clip_id)
-    fmt = "dnxhr" if p.width >= 256 and p.height >= 120 else "prores"
     q = isolated(p, clip_id)
-    if not render_place.render(q, clip_id, out, fmt, progress, stop):
+    if not render_place.render(q, clip_id, out, "cache", progress, stop):
         return None
     return out
 

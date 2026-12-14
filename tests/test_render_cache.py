@@ -95,13 +95,13 @@ def test_the_window_caches_marked_clips_and_plays_them(win):  # noqa: F811
 
 
 @pytest.mark.skipif(not __import__("shutil").which("ffprobe"), reason="needs ffprobe")
-def test_the_cache_file_says_its_colour_standard(proj):  # noqa: F811
-    """Untagged, Windows' decoder read an SD cache file back with BT.709's colours (0.131.0's CI: 43 levels off)."""
+def test_the_cache_file_is_lossless_rgb(proj):  # noqa: F811
+    """A YUV cache (DNxHR) read back 43 levels off on Windows' MLT, tagged or not (0.131.0's CI): the cache is RGB."""
     import json
     import subprocess
     c = graded(proj)
     out = rendercache.render(proj, c.id)
     info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(out)],
                                      capture_output=True, text=True, check=True).stdout)["streams"][0]
-    assert info.get("color_space") == "smpte170m" and info.get("color_primaries") == "smpte170m"
-    assert info.get("color_transfer") == "smpte170m" and info.get("color_range") == "tv"
+    assert info["codec_name"] == "qtrle" and info["pix_fmt"] == "rgb24"
+    assert (info["width"], info["height"]) == (proj.width, proj.height)

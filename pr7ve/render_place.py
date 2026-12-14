@@ -31,6 +31,10 @@ FORMATS = {   # key: (name, extension, FFmpeg settings for MLT's avformat consum
                                "pix_fmt": "yuv420p", "movflags": "+faststart"}),
 }
 DEFAULT_FORMAT = "dnxhr"
+# The Render Cache's own format, not offered for Render in Place: lossless RGB (QuickTime Animation) with MLT asked for
+# RGB frames, so no YUV matrix or range is involved anywhere (a DNxHR cache read back 43 levels off on Windows' MLT).
+CACHE = {"cache": ("QuickTime Animation", ".mov", {"f": "mov", "vcodec": "qtrle", "pix_fmt": "rgb24",
+                                                   "mlt_image_format": "rgb"})}
 MINIMUM = {"dnxhr": (256, 120)}        # FFmpeg's dnxhd refuses less, and MLT then crashes (proxies.py's lesson)
 KEPT = ("clip_color", "composite", "opacity", "disabled")    # props the new clip keeps (not baked into the file)
 
@@ -84,18 +88,20 @@ def render(p: Project, clip_id: str, out, fmt: str = DEFAULT_FORMAT, progress=No
     part = out.with_name(out.stem + ".part" + out.suffix)
     q = isolated(p, clip_id)
     c = q.find(clip_id)[1]
+    formats = {**FORMATS, **CACHE}
     mw, mh = MINIMUM.get(fmt, (2, 2))
     if p.width < mw or p.height < mh:
-        raise EditError(f"{FORMATS[fmt][0]} needs a picture of at least {mw} x {mh}: choose another format.")
+        raise EditError(f"{formats[fmt][0]} needs a picture of at least {mw} x {mh}: choose another format.")
     eng = mlt.Engine(p.width, p.height, p.fps)
     tl = None
     try:
         tl = build.Timeline(eng, q)
         prod = tl.producer
         prod.set_range(c.start, c.end - 1)
-        props = dict(FORMATS[fmt][2])
+        props = dict(formats[fmt][2])
         props.update(an=1, acodec=None, frequency=None, channels=None, threads=0)
-        props.update(deliver.colour_tags(p.height))   # else Windows reads an SD file back with BT.709's colours
+        if fmt not in CACHE:
+            props.update(deliver.colour_tags(p.height))   # else Windows reads an SD file back with BT.709's colours
         done = prod.render(str(part), progress, stop, **props)
         if not done:
             part.unlink(missing_ok=True)
