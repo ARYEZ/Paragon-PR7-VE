@@ -88,6 +88,9 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "pale": ("Paleness", 0.0, 100.0, 20.0, 1.0),
                                   "paper": ("Paper", 0.0, 100.0, 25.0, 1.0)},
                    "The shot painted in watercolour: soft washes of colour on grained paper"),
+    "jpeg_damage": ("JPEG Damage", {"quality": ("Quality", 0.0, 100.0, 30.0, 1.0),
+                                    "block": ("Block size", 4.0, 32.0, 8.0, 1.0)},
+                    "Heavy compression: square blocks and banded colours, like a picture saved at a low quality"),
     "dead_pixel": ("Dead Pixel Fixer", {"threshold": ("Threshold", 1.0, 100.0, 15.0, 1.0)},
                    "Stuck or dead single pixels filled in from their neighbours; detail and edges are left alone"),
     "deband": ("Deband", {"strength": ("Strength", 0.0, 100.0, 30.0, 1.0)}, "Smooths steps in skies and gradients"),
@@ -654,6 +657,7 @@ def compressor_lut(e: dict) -> str:
 
 
 MEDIAN_MAX = 127             # FFmpeg median's largest radius
+JPEG_STEPS = 24             # JPEG Damage at Quality 0: levels quantised in steps of 1 + 24 (of 255)
 WATER_PALE = 0.5             # Watercolor's Paleness 100: blacks lifted half way to white (colorlevels' output floor)
 WATER_PAPER = 0.4            # Watercolor's Paper 100: FFmpeg noise strength 40 (of 100)
 WATER_RANGE = 0.1            # Watercolor's wash: bilateral's range sigma (colours further apart than this stay apart)
@@ -1273,6 +1277,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(lens_reflections(e, scale))
         elif k == "watercolor":
             out.extend(watercolor(e, scale))
+        elif k == "jpeg_damage":
+            out.extend(jpeg_damage(e, scale))
         elif k == "dead_pixel":
             expr = dead_pixel_expr(e)
             out.append(("avfilter.geq", {"av.lum_expr": expr, "av.a": alpha_of(expr)}))
@@ -1607,4 +1613,21 @@ def watercolor(e: dict, scale: float) -> list:
         out.append(("avfilter.colorlevels", {"av.romin": floor, "av.gomin": floor, "av.bomin": floor}))
     if e["paper"] > 0:
         out.append(("avfilter.noise", {"av.alls": max(1, round(e["paper"] * WATER_PAPER)), "av.allf": "u"}))
+    return out
+
+
+def jpeg_damage(e: dict, scale: float) -> list:
+    """Resolve FX JPEG Damage: what a very low JPEG quality does, made with FFmpeg filters. Damage = 1 - Quality / 100.
+    Each Block size square (on the frame's grid, as JPEG's 8 x 8 blocks) is averaged by pixelize and mixed over the
+    picture at Damage (MIX: the detail inside a block fades, its edges show), then lutyuv quantises Y, U and V in steps
+    of 1 + Damage x JPEG_STEPS (the banding of coarse quantisers). Quality 100 leaves the picture alone."""
+    damage = (100.0 - e["quality"]) / 100
+    if damage <= 0:
+        return []
+    n = max(2, round(e["block"] * scale))
+    out = [(MIX, {"filters": [("avfilter.pixelize", {"av.width": n, "av.height": n})], "amount": damage})]
+    step = 1 + round(damage * JPEG_STEPS)
+    if step >= 2:
+        q = f"clip(floor(val/{step})*{step}+{step // 2},minval,maxval)"
+        out.append(("avfilter.lutyuv", {"av.y": q, "av.u": q, "av.v": q}))
     return out

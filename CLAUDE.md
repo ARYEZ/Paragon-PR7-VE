@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- JPEG Damage (0.232.0): fx kind "jpeg_damage" (quality / block) -> `fx.jpeg_damage`: damage = 1 - quality / 100;
+  (`fx.MIX`, {pixelize block x scale}, amount damage) then `avfilter.lutyuv` y / u / v quantised in steps of
+  1 + damage x JPEG_STEPS (lutyuv forces YUV, so the planes are known; pixelize's `planes` acts on whatever MLT hands
+  it: not used). tests/test_fx_jpeg_damage.py (steps only on the block grid).
 - Watercolor (0.231.0): fx kind "watercolor" (brush / wash / pale / paper) -> `fx.watercolor`: `avfilter.median`
   (radius brush x scale), `avfilter.bilateral` (sigmaS wash x scale, sigmaR WATER_RANGE), `avfilter.colorlevels`
   (r / g / b omin = pale x WATER_PALE), `avfilter.noise` alls paper x WATER_PAPER with allf "u" only (no "t": one

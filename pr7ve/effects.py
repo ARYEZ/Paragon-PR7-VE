@@ -663,6 +663,19 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         p.fillRect(QRectF(r.center().x(), r.top(), r.width() / 2, r.height()), QColor(246, 238, 234, 50))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
+    elif kind == "jpeg_damage":                       # a smooth shot on the right, blocky and banded on the left
+        n = max(4.0, r.height() / 8)
+        y = r.top()
+        while y < r.bottom():
+            x = r.left()
+            while x < r.center().x():
+                t = (x - r.left()) / r.width() * 0.6 + (y - r.top()) / r.height() * 0.4
+                p.fillRect(QRectF(x, y, n, n), QColor(int(40 + 180 * t) // 24 * 24, int(20 + 90 * t) // 24 * 24,
+                                                      int(30 + 30 * t) // 24 * 24, 200))
+                x += n
+            y += n
+        p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
+        p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
     elif kind == "watercolor":                        # soft washes running into each other on grained paper
         p.fillRect(r, QColor("#F6EEEA"))
         p.setPen(Qt.PenStyle.NoPen)

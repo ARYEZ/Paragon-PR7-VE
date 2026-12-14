@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.232.0
+
+- **JPEG Damage** in the EFFECTS tab, as Resolve FX's: the look of a picture saved at a very low quality. Lowering
+  QUALITY flattens every square block on the frame's grid and bands the colours into coarse steps; BLOCK SIZE sets
+  how big the squares are. Quality 100 leaves the shot alone.
+
 ## 0.231.0
 
 - **Watercolor** in the EFFECTS tab, as Resolve FX's: the shot painted in watercolour. BRUSH SIZE smooths away the
