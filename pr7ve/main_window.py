@@ -348,6 +348,7 @@ class MainWindow(QMainWindow):
         self.storage.preview.connect(self.preview_storage)
         self.storage.add.connect(self.add_from_storage)
         self.storage.folder_changed.connect(lambda folder: settings.set("storage_folder", folder))
+        self.storage.library_wanted.connect(self.add_sound_library)
         self.left.addWidget(self.storage)
         self.transcript = TranscriptPanel()           # Resolve 19's Audio Transcription: text-based editing
         self.transcript.seek.connect(self._transcript_seek)
@@ -5550,6 +5551,20 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.storage_media[m.id] = m
         return self.load_source(m.id)
 
+    def add_sound_library(self, folder: str | None = None):
+        """The Sound Library's ADD FOLDER…: a folder of sounds indexed (sub folders too), shown in SOUNDS."""
+        folder = folder or self._ask("sound_folder")
+        if not folder:
+            return None
+        n = self.storage.add_library(folder)
+        if n is None:
+            self._say("warning", f"PR7-VE can't read {folder}.")
+        elif n == 0:
+            self._say("info", "That folder holds no sound files.")
+        self.storage.set_mode("sounds")
+        self.show_left("STORAGE")
+        return n
+
     def add_from_storage(self, paths) -> list:
         """MEDIA STORAGE's ADD TO MEDIA POOL: the files the project doesn't have yet are imported (one Undo step)."""
         new = [p for p in paths if powerbins.in_project(self.project, p) is None]
@@ -6181,6 +6196,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return QFileDialog.getExistingDirectory(self, "Choose a project archive folder", folder)
         if kind == "relink_folder":
             return QFileDialog.getExistingDirectory(self, "Find the offline files in", folder)
+        if kind == "sound_folder":
+            return QFileDialog.getExistingDirectory(self, "Add a folder of sounds to the Sound Library", folder)
         if kind == "clone":                          # the card, then one destination after another
             source = QFileDialog.getExistingDirectory(self, "Clone this card or folder", folder)
             if not source:

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.263.0
+
+- **Sound Library** (Fairlight's): MEDIA STORAGE has FOLDERS and SOUNDS. In SOUNDS, ADD FOLDER… indexes a folder of sound effects or music (sub folders too) once, and every project sees the same library. Type words to search by name, pick ALL LIBRARIES or one, double-click a sound to hear it in the source viewer, and edit it in or press ADD TO MEDIA POOL: only then is it imported. RESCAN finds files added since; REMOVE forgets a library and never touches its files.
+
 ## 0.262.0
 
 - **Film Look Creator** in the Effects library, after Resolve's: one effect for a film print's look, with Fade (milky lifted blacks), Halation (the red-orange fringe round bright lights), Bloom (a soft glow), Grain, Vignette and Gate Weave (the frame drifting a little in the gate). Each setting at 0 leaves its part out, and every part runs as the effect it is.
