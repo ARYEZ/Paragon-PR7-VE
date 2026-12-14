@@ -602,6 +602,9 @@ class Timeline:
                 out.append(eng.filter("channelcopy", **{"from": 0, "to": 1, "swap": 1}))
             elif ch == "mix":
                 out.append(eng.filter("mono", channels=2))
+            scale = audio.pitch_scale(clip)              # the Inspector's Pitch: rubberband, the length kept
+            if scale != 1.0:
+                out.append(eng.filter("rbpitch", pitchscale=f"{scale:.8f}"))
             level = audio.clip_level(clip, head)          # volume, fades, points
             if level is not None:
                 out.append(eng.filter("volume", level=level))

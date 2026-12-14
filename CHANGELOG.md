@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.173.0
+
+- The inspector's AUDIO section has **Pitch**, as in DaVinci Resolve: Semitones (-24 to +24) and Cents (-100 to
+  +100) raise or lower a sound clip's pitch without changing its length or speed (MLT's Rubber Band filter). Paste
+  Attributes carries it as "Pitch".
+
 ## 0.172.0
 
 - Timeline > **Ripple Timeline Markers**, as in DaVinci Resolve: with it on, timeline markers after an insert, a

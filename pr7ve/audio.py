@@ -95,6 +95,19 @@ def _band(obj, prefix: str, b: int, k: str) -> float:
     return float(obj.get(f"{prefix}{b}_{k}"))
 
 
+PITCH_SEMI = 24                                      # Resolve's Pitch range: two octaves either way, cents +/- 100
+
+
+def pitch_scale(clip) -> float:
+    """The clip's Pitch as a frequency ratio for MLT's rbpitch: 2 ^ ((semitones + cents / 100) / 12); semitones are
+    whole (as Resolve's), both clamped. 1.0 = untouched (no filter added)."""
+    semi = max(-PITCH_SEMI, min(PITCH_SEMI, round(float(clip.get("pitch_semi") or 0))))
+    cents = max(-100.0, min(100.0, float(clip.get("pitch_cents") or 0)))
+    if not semi and abs(cents) < 0.5:
+        return 1.0
+    return 2 ** ((semi + cents / 100) / 12)
+
+
 def eq_effects(track, prefix: str = "eq") -> list[str]:
     """SoX effects for a track's EQ (or a clip's: prefix "ceq", always on), in order (high-pass first); flat bands
     are left out."""

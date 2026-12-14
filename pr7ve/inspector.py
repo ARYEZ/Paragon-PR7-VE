@@ -52,10 +52,12 @@ AUDIO = [("Audio", [("volume", "Volume", -40.0, 12.0, lambda v: f"{v:+.1f} dB" i
           + [row for b, name, lo, hi in ((1, "Low", 30.0, 450.0), (2, "Low Mid", 100.0, 2000.0),
                                          (3, "High Mid", 500.0, 10000.0), (4, "High", 1500.0, 16000.0))
              for row in ((f"ceq{b}_gain", f"{name} Gain", -20.0, 20.0, lambda v: f"{v:+.1f} dB"),
-                         (f"ceq{b}_freq", f"{name} Freq", lo, hi, lambda v: f"{v:.0f} Hz"))])]
+                         (f"ceq{b}_freq", f"{name} Freq", lo, hi, lambda v: f"{v:.0f} Hz"))]),
+         ("Pitch", [("pitch_semi", "Semitones", -24.0, 24.0, lambda v: f"{v:+.0f}" if round(v) else "0"),
+                    ("pitch_cents", "Cents", -100.0, 100.0, lambda v: f"{v:+.0f}" if round(v) else "0")])]
 DEFAULTS = {**TRANSFORM, **SOUND}
 NO_KEYS = {"crop_l", "crop_r", "crop_t", "crop_b", "crop_soft", "pitch_3d", "yaw_3d", "anchor_x", "anchor_y",
-           *(k for k in SOUND if k.startswith("ceq"))}     # Cropping isn't keyframed here (its build is one drawbox)
+           "pitch_semi", "pitch_cents", *(k for k in SOUND if k.startswith("ceq"))}     # Cropping isn't keyframed here (its build is one drawbox)
 
 
 class Knob(QWidget):

@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Clip Pitch (0.173.0): SOUND `pitch_semi` / `pitch_cents` (not "pitch": SPEED's Pitch Correction);
+  `audio.pitch_scale(clip)` (whole semitones, PITCH_SEMI clamp, 1.0 = no filter) -> build.py MLT `rbpitch`
+  `pitchscale` first in the audio branch (the rubberband module; Windows stages it for timewarp). Inspector AUDIO
+  "Pitch" (NO_KEYS); `edits.GROUPS["pitch_shift"]`. tests/test_clip_pitch.py (FFT peak of a 440 Hz tone).
 - Ripple Timeline Markers (0.172.0): `markers.note_ripple(p, at, shift, floor)` from `edits.make_room`,
   `Project.delete_range` (floor = a) and `trims.ripple_trim` (the old end) appends to `p.ripple_log` only while it's a
   list; `MainWindow.edit` sets it ([] when `ripple_markers`, setting `ripple_markers`, action "ripplemarkers") and
