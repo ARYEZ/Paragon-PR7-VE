@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.214.0
+
+- **Alpha Matte Shrink and Grow** in the EFFECTS tab, as Resolve's: put it after a keyer (Luma Keyer, the chroma
+  key) to move the see-through edge. Below 0 pulls the edge in, losing a coloured fringe round the subject; above 0
+  pushes it out. Effects run top to bottom, so it acts on whatever the keyers above it took out.
+
 ## 0.213.0
 
 - **Lens Blur** in the EFFECTS tab, as Resolve's: a camera's out-of-focus look. Each point spreads into a flat round

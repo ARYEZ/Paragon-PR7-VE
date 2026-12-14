@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Alpha Matte Shrink and Grow (0.214.0): fx kind "matte" (amount -100..100) -> `avfilter.geq` with lum p(X,Y) and
+  `av.a` = `fx.matte_alpha` (min (shrink) / max (grow) of alpha over 17 taps out to MATTE_REACH x |amount| / 100 frame
+  heights; the alpha plane is full size). A keyer's alpha reaches the next geq through MLT. tests/test_fx_matte.py.
 - Lens Blur (0.213.0): fx kind "lens_blur" (radius) -> (`fx.LENS`, params); build.py `lens_filters` = a small
   `avfilter.gblur` (sigma LENS_FILL x the disc's radius: fills between the samples) then geq `fx.lens_expr` (the mean
   over `lens_points`: the middle + LENS_RINGS rings out to LENS_REACH x Radius / 100 frame heights; offsets x H x SW /

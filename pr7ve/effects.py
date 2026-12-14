@@ -354,6 +354,25 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
                     acc[1] += c.green()
                     acc[2] += c.blue()
                 img.setPixel(x, y, QColor(acc[0] // n, acc[1] // n, acc[2] // n).rgb())
+    elif kind == "matte":
+        # a keyed-out round subject over the panel colour, with its edge drawn pulled in and pushed out
+        shot_img = img
+        img = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(QColor("#241C20"))
+        q = QPainter(img)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        centre, rad = QPointF(w / 2, h / 2), h * 0.30
+        clip_path = QPainterPath()
+        clip_path.addEllipse(centre, rad, rad)
+        q.setClipPath(clip_path)
+        q.drawImage(0, 0, shot_img)
+        q.setClipping(False)
+        q.setBrush(Qt.BrushStyle.NoBrush)
+        for grow, colour in ((-0.07, "#F6EEEA"), (0.07, "#F4B49A")):
+            pen = QPen(QColor(colour), max(1.0, h * 0.012), Qt.PenStyle.DashLine)
+            q.setPen(pen)
+            q.drawEllipse(centre, rad + h * grow, rad + h * grow)
+        q.end()
     elif kind == "lens_blur":
         # shot B out of focus, with a few round highlights (bokeh discs) in pearl and peach
         soft = img.scaled(max(1, w // 14), max(1, h // 14), Qt.AspectRatioMode.IgnoreAspectRatio,

@@ -98,6 +98,8 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                 "range": ("Range", 1.0, 100.0, 15.0, 1.0),
                                 "softness": ("Softness", 0.0, 100.0, 5.0, 1.0)},
                  "Makes one brightness see-through: 0 keys out black (Luma), 100 white"),
+    "matte": ("Alpha Matte Shrink and Grow", {"amount": ("Amount", -100.0, 100.0, -20.0, 1.0)},
+              "After a keyer: pulls the see-through edge in (below 0) to lose a fringe, or pushes it out (above 0)"),
     "shake": ("Camera Shake", {"amount": ("Amount", 0.0, 100.0, 30.0, 1.0),
                                "speed": ("Speed", 1.0, 100.0, 40.0, 1.0),
                                "rotation": ("Rotation", 0.0, 100.0, 20.0, 1.0)},
@@ -528,6 +530,7 @@ def pin_window(e: dict) -> dict:
     return corners_window(pin_corners(e))
 
 
+MATTE_REACH = 0.02          # Alpha Matte Shrink and Grow at +-100: the edge moves this share of the frame height
 LENS = "pr7ve.lens_blur"     # build.py: a small gblur (fills between the samples), then the disc average (geq)
 LENS_REACH = 0.06           # Radius 100: the disc is this share of the frame height across each way from the point
 LENS_RINGS = (6, 12)        # samples on the half-radius and the full-radius ring (plus the middle one)
@@ -957,6 +960,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
         elif k == "corner_pin":
             if any(e[key] for key in EFFECTS["corner_pin"][1]):
                 out.append((PIN, dict(e)))              # build.py: perspective, then the outline's alpha
+        elif k == "matte":
+            if e["amount"]:
+                out.append(("avfilter.geq", {"av.lum_expr": "p(X,Y)", "av.a": matte_alpha(e)}))
         elif k == "luma_key":
             # FFmpeg's lumakey: luma within threshold +- tolerance goes see-through, softness feathers the edge
             out.append(("avfilter.lumakey", {"av.threshold": f"{e['level'] / 100:.3f}",
@@ -1158,3 +1164,20 @@ def lens_expr(e: dict) -> str:
     pts = lens_points(e)
     taps = "+".join(f"p(X+({ox:.5f})*H*SW,Y+({oy:.5f})*H*SH)" for ox, oy in pts)
     return f"({taps})/{len(pts)}"
+
+
+def matte_alpha(e: dict) -> str:
+    """geq's alpha for Alpha Matte Shrink and Grow: the smallest (shrink, Amount < 0) or largest (grow) alpha over a
+    disc of MATTE_REACH x |Amount| / 100 frame heights (the middle, a half-radius ring and the full ring: 17 taps).
+    The alpha plane is full size, so H alone scales the offsets."""
+    reach = abs(e["amount"]) / 100 * MATTE_REACH
+    pts = [(0.0, 0.0)]
+    for ring, r in enumerate((reach / 2, reach)):
+        pts += [(r * math.cos(2 * math.pi * k / 8 + math.pi / 8 * ring),
+                 r * math.sin(2 * math.pi * k / 8 + math.pi / 8 * ring)) for k in range(8)]
+    fn = "min" if e["amount"] < 0 else "max"
+    out = None
+    for ox, oy in pts:
+        tap = f"alpha(X+({ox:.5f})*H,Y+({oy:.5f})*H)"
+        out = tap if out is None else f"{fn}({out},{tap})"
+    return out
