@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Viewer annotations** kept with markers.
 - **Stop Motion** effect (frames held on twos, fours ...).
 - **Clip Pitch** (semitones and cents) in the inspector.
 - **Ripple Timeline Markers**: markers move with ripple edits.

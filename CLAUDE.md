@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Annotations (0.175.0): a marker's `strokes` = [{pts [[x, y] frame fractions], color}] (`markers.normal` keeps
+  them only when there are some; `strokes_of`, `add_stroke` (onto `at_or_over`, else a new marker), `clear_strokes`).
+  `Viewer.annotating` (a left drag on the picture, checked before every other drag) -> `stroke_done` ->
+  `MainWindow.add_annotation` (timeline only, `marker_color`); `_shown` -> `Viewer.set_strokes` (cleared on the
+  source side); View actions "annotations" / "clearannotations". tests/test_annotations.py.
 - Stop Motion (0.174.0): fx kind "stop_motion" (frames 2..24) is no filter: `fx.stop_motion(clip)` (1 = off) and
   `fx.stop_runs(first, last, hold, anchor = src_in)` -> build.py `_clip` appends each held source frame once and
   `repeat`s it (video files / subclips, not retimed or still). tests/test_fx_stop_motion.py (the colour bands).

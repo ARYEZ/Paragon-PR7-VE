@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.175.0
+
+- **Annotations** on the viewer, as in DaVinci Resolve: turn on View > Annotations and drag on the timeline's picture
+  to draw lines in the marker colour. They're kept with the marker over the playhead (a new marker is added when
+  there's none) and show whenever that marker's frames are on screen; saved with the project and undone like any
+  edit. View > Clear Annotations removes the marker's lines.
+
 ## 0.174.0
 
 - New video effect **Stop Motion** (ResolveFX Stylize): every shown frame is held for 2 to 24 frames, the jerky look

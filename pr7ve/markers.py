@@ -30,8 +30,54 @@ def normal(value) -> dict:
         value = {"name": value}
     value = dict(value or {})
     color = value.get("color", DEFAULT_COLOR)
-    return {"name": str(value.get("name", "")), "note": str(value.get("note", "")),
-            "color": color if color in COLORS else DEFAULT_COLOR, "frames": max(1, int(value.get("frames", 1)))}
+    out = {"name": str(value.get("name", "")), "note": str(value.get("note", "")),
+           "color": color if color in COLORS else DEFAULT_COLOR, "frames": max(1, int(value.get("frames", 1)))}
+    marks = strokes_of(value)
+    if marks:
+        out["strokes"] = marks                     # Resolve's viewer annotations, drawn while the marker shows
+    return out
+
+
+def strokes_of(value) -> list[dict]:
+    """A marker's annotation strokes: [{"pts": [[x, y], ...] as frame fractions 0..1, "color": a COLORS name}],
+    bad entries left out."""
+    out = []
+    for s in (value.get("strokes") or ()) if isinstance(value, dict) else ():
+        try:
+            pts = [[min(1.0, max(0.0, float(x))), min(1.0, max(0.0, float(y)))] for x, y in s.get("pts", ())]
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if len(pts) >= 2:
+            color = s.get("color", DEFAULT_COLOR)
+            out.append({"pts": pts, "color": color if color in COLORS else DEFAULT_COLOR})
+    return out
+
+
+def add_stroke(project, frame: int, pts, color: str = DEFAULT_COLOR) -> int:
+    """Resolve's Annotations: a stroke drawn on the viewer goes to the marker over `frame` (`at_or_over`), else a new
+    marker there (in the stroke's colour). Returns the marker's frame."""
+    stroke = strokes_of({"strokes": [{"pts": pts, "color": color}]})
+    if not stroke:
+        raise EditError("draw a line on the picture to annotate it")
+    at = at_or_over(project, frame)
+    if at is None:
+        at = frame
+        add(project, at, color=color)
+    m = normal(project.markers[at])
+    m["strokes"] = m.get("strokes", []) + stroke
+    project.markers[at] = m
+    return at
+
+
+def clear_strokes(project, frame: int) -> int:
+    """Remove the annotations of the marker over `frame`; returns how many went (EditError when there were none)."""
+    at = at_or_over(project, frame)
+    m = None if at is None else normal(project.markers[at])
+    if not m or not m.get("strokes"):
+        raise EditError("there are no annotations here")
+    n = len(m.pop("strokes"))
+    project.markers[at] = m
+    return n
 
 
 def of(project, frame: int) -> dict | None:

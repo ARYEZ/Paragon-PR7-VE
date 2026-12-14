@@ -275,6 +275,7 @@ class Viewer(QWidget):
     window_begin = Signal()                  # the COLOR page's power window: a drag starts (one Undo step)
     window_moved = Signal(int, float, float) # ... (-1 = the window, n = polygon point n) by frame fractions since the press
     picked = Signal(float, float)            # the qualifier's picker: a click while `picking`, as frame fractions
+    stroke_done = Signal(list)               # Annotations: a line drawn on the picture, [[x, y], ...] frame fractions
     zoom_changed = Signal(object)            # Resolve's viewer zoom: None = fit, else 1.0 = one project pixel a screen pixel
     ZOOMS = (0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0)
 
@@ -293,6 +294,10 @@ class Viewer(QWidget):
         self.window = None                   # the power window: (points, closed, handles, centre) in frame fractions
         self._window_press = None            # (which, press position) while a window drag runs
         self.picking = False                 # the COLOR page's qualifier picker is on: a click picks a colour
+        self.annotating = False              # Resolve's Annotations overlay: a left drag draws on the picture
+        self.annotation_color = "#F06292"    # the colour new lines are drawn in
+        self.strokes: list[dict] = []        # the marker's annotations shown now (markers.strokes_of, colour names)
+        self._stroke = None                  # the line being drawn: [[x, y], ...] frame fractions
         self.safe = True                     # the safe-area corners (off in the Cinema Viewer)
         self.guides: set[str] = set()        # View > Safe Area / Grid (guides.KINDS) drawn over the picture
         self._press = None
@@ -429,6 +434,11 @@ class Viewer(QWidget):
             self._pan_from = (e.position(), QPointF(self.pan))
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             return
+        if self.annotating and e.button() == Qt.MouseButton.LeftButton:
+            r = self.picture_rect()
+            if r.contains(e.position()):
+                self._stroke = [self._fraction(e.position())]
+            return
         if self.picking and e.button() == Qt.MouseButton.LeftButton:
             r = self.picture_rect()
             if r.contains(e.position()):
@@ -468,6 +478,10 @@ class Viewer(QWidget):
             self._clamp_pan()
             self.update()
             return
+        if self._stroke is not None:
+            self._stroke.append(self._fraction(e.position()))
+            self.update()
+            return
         if self._xform_press is not None:
             k = self.project_size[0] / max(1.0, self.picture_rect().width())
             d = e.position() - self._xform_press
@@ -494,6 +508,15 @@ class Viewer(QWidget):
             self._pan_from = None
             self.unsetCursor()
             return
+        if self._stroke is not None:
+            end = self._fraction(e.position())
+            if end != self._stroke[-1]:
+                self._stroke.append(end)
+            line, self._stroke = self._stroke, None
+            if len(line) >= 2:
+                self.stroke_done.emit(line)
+            self.update()
+            return
         self._drag_from = None
         if self._xform_press is not None:
             self._xform_press = None
@@ -504,6 +527,30 @@ class Viewer(QWidget):
         if self._press is not None:
             self._press = None
             self.unsetCursor()
+
+    def _fraction(self, pos) -> list[float]:
+        """A screen position as frame fractions (clamped to the picture)."""
+        r = self.picture_rect()
+        return [min(1.0, max(0.0, (pos.x() - r.left()) / max(1.0, r.width()))),
+                min(1.0, max(0.0, (pos.y() - r.top()) / max(1.0, r.height())))]
+
+    def set_strokes(self, strokes: list[dict]):
+        if strokes != self.strokes:
+            self.strokes = strokes
+            self.update()
+
+    def _draw_strokes(self, p: QPainter, r: QRectF):
+        from .markers import COLORS
+        lines = [(COLORS.get(s["color"], "#F06292"), s["pts"]) for s in self.strokes]
+        if self._stroke is not None:
+            lines.append((self.annotation_color, self._stroke))
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        for colour, pts in lines:
+            pen = QPen(QColor(colour), max(2.0, r.height() / 200))
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            p.setPen(pen)
+            p.drawPolyline(QPolygonF([QPointF(r.left() + x * r.width(), r.top() + y * r.height()) for x, y in pts]))
 
     def picture_rect(self, pan: QPointF | None = None) -> QRectF:
         if self.zoom is None:
@@ -623,6 +670,8 @@ class Viewer(QWidget):
                 p.drawRoundedRect(tag, 4, 4)
                 p.setPen(QColor("#FFFFFF"))
                 p.drawText(tag, Qt.AlignmentFlag.AlignCenter, text)
+        if self.strokes or self._stroke is not None:
+            self._draw_strokes(p, r)
         if self.guides:
             from . import guides
             pen = QPen(QColor(255, 255, 255, 150), 1)

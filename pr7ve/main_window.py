@@ -140,6 +140,7 @@ VIDEO_VIEWS = (("filmstrip", "Video: Filmstrip"), ("thumbnail", "Video: Thumbnai
 class MainWindow(QMainWindow):
     position_lock = False   # Timeline > Position Lock (Resolve's): see `edit`
     ripple_markers = False  # Timeline > Ripple Timeline Markers (Resolve's): see `edit` and markers.ripple
+    annotating = False      # View > Annotations (Resolve's viewer annotations): see `set_annotating`
     stacked = False          # Timeline View Options > Stacked Timelines (Resolve's): the tabs over the timeline
     transform_overlay = False  # View > On-Screen Transform (Resolve's Transform overlay): see `_xform_box`
     crop_overlay = False       # View > On-Screen Crop (Resolve's Crop overlay); one of the two at a time
@@ -266,6 +267,7 @@ class MainWindow(QMainWindow):
         self.viewer.window_begin.connect(self.color.window_begin)
         self.viewer.window_moved.connect(self.color.window_drag)
         self.viewer.picked.connect(self.color.pick_at)
+        self.viewer.stroke_done.connect(self.add_annotation)
         self._grade_timer = QTimer(self, singleShot=True, interval=REBUILD_MS)
         self._grade_timer.timeout.connect(self._rebuild)
         self.page = "EDIT"
@@ -1121,6 +1123,9 @@ class MainWindow(QMainWindow):
                   None, "onscreen", True)
         self._act(m, "On-Screen Crop", lambda: self.set_crop_overlay(self.acts["onscreen_crop"].isChecked()),
                   None, "onscreen_crop", True)
+        self._act(m, "Annotations", lambda: self.set_annotating(self.acts["annotations"].isChecked()), None,
+                  "annotations", True)
+        self._act(m, "Clear Annotations", self.clear_annotations, None, "clearannotations")
         sm = m.addMenu("Safe Area")                  # Resolve's View > Safe Area / Grid: guides over the viewer
         for kind, title in guides.KINDS.items():
             self._act(sm, title, lambda k=kind: self.toggle_guide(k), None, "guide_" + kind, True)
@@ -2123,6 +2128,32 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self._xform_box()
         if save:
             settings.set("onscreen_transform", "1" if on else "0")
+
+    def set_annotating(self, on: bool):
+        """Resolve's viewer Annotations (View > Annotations): a left drag on the timeline's picture draws a line in the
+        marker colour, kept with the marker over the playhead (a new marker when there's none); the lines show while
+        that marker's frames play. Off again, the viewer's other drags work as before."""
+        self.annotating = bool(on)
+        self.viewer.annotating = self.annotating
+        self.viewer.annotation_color = markers.COLORS.get(settings.get("marker_color", markers.DEFAULT_COLOR),
+                                                          markers.COLORS[markers.DEFAULT_COLOR])
+        self.acts["annotations"].setChecked(self.annotating)
+        if self.annotating and self.viewing == "source":
+            self.show_viewer("timeline")
+
+    def add_annotation(self, pts: list):
+        if self.viewing == "source":
+            self._say("warning", "Annotations go on the timeline's markers: switch the viewer to the timeline (Q).")
+            return
+        colour = settings.get("marker_color", markers.DEFAULT_COLOR)
+        frame = self._tl_frame()
+        if self.edit(lambda p: markers.add_stroke(p, frame, pts, colour), "Annotate"):
+            self.player.show_current()
+
+    def clear_annotations(self):
+        frame = self._tl_frame()
+        if self.edit(lambda p: markers.clear_strokes(p, frame), "Clear annotations"):
+            self.player.show_current()
 
     def set_crop_overlay(self, on: bool, save: bool = True):
         """Resolve's on-screen Crop control: drag an edge of the chosen clip to crop it (remembered as
@@ -4655,6 +4686,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     def _shown(self, img, position):
         if self.viewing == "source":                  # a media file: only the viewer, its timecode and marks follow
             self.source["pos"] = position
+            self.viewer.set_strokes([])                # annotations belong to the timeline's markers
             self.viewer.set_image(img)
             if self.cinema is not None:
                 self.cinema.set_image(img)
@@ -4682,6 +4714,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.audio.shown(position)
         self.scrubber.set(position, self.project.length, tuple(self.marks))
         under = markers.at_or_over(self.project, position)
+        self.viewer.set_strokes(markers.strokes_of(self.project.markers[under]) if under is not None else [])
         if under != getattr(self, "_marker_under", None):
             self._marker_under = under                  # the viewer names the marker under the playhead
             self._sync()
