@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.205.0
+
+- **Vocal Channel** in the AUDIO FX tab, as Fairlight's: a voice's channel strip in one effect. LOW CUT takes away
+  rumble and handling noise, WARMTH lifts or thins the body of the voice (200 Hz), PRESENCE makes words clearer
+  (4 kHz) and COMPRESSION holds the loud parts down so the voice sits evenly.
+
 ## 0.204.0
 
 - **Dialogue Leveler** in the AUDIO FX tab, as Fairlight's: quiet words are brought up and loud ones down towards

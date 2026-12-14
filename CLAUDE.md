@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Vocal Channel (0.205.0): audio fx kind "vocal" (low_cut / warmth / presence / compress) -> SoX `highpass`, two
+  `equalizer` bells (VOCAL_WARMTH_HZ / VOCAL_PRESENCE_HZ, 1q) and `avfilter.acompressor` (VOCAL_THRESHOLD, ratio up to
+  VOCAL_RATIO, **attack 1 ms: slower attacks barely act through MLT** (the compressor seems to start afresh each frame));
+  each left out at its neutral value. tests/test_audio_vocal.py.
 - Dialogue Leveler (0.204.0): audio fx kind "leveler" (target / boost / cut / floor / smooth) -> (`fx.LEVELER`,
   params); `leveler.py` (no Qt: `loudness` per clip frame from the file's peaks x `audio.level_at`, `gains` (WINDOW_S
   average, clamped, 0 under the floor, smoothed), `level` keys from the clip's playlist start, `curve`); build.py

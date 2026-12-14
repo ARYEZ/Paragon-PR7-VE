@@ -175,6 +175,11 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "release": ("Release ms", 10.0, 1000.0, 250.0, 10.0),
                                   "makeup": ("Make-up dB", 0.0, 24.0, 0.0, 0.5)},
                    "Evens out loud and quiet parts"),
+    "vocal": ("Vocal Channel", {"low_cut": ("Low cut Hz", 20.0, 300.0, 80.0, 5.0),
+                                "warmth": ("Warmth dB", -12.0, 12.0, 0.0, 0.5),
+                                "presence": ("Presence dB", -12.0, 12.0, 3.0, 0.5),
+                                "compress": ("Compression", 0.0, 100.0, 30.0, 1.0)},
+              "A voice's channel strip: rumble cut, warmth, presence and gentle compression"),
     "leveler": ("Dialogue Leveler", {"target": ("Target dBFS", -40.0, -6.0, -18.0, 0.5),
                                      "boost": ("Max boost dB", 0.0, 24.0, 12.0, 0.5),
                                      "cut": ("Max cut dB", 0.0, 24.0, 12.0, 0.5),
@@ -373,6 +378,18 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
                     "av.threshold": f"{10 ** (e['threshold'] / 20):.6g}", "av.ratio": f"{e['ratio']:g}",
                     "av.attack": f"{e['attack']:g}", "av.release": f"{e['release']:g}",
                     "av.makeup": f"{10 ** (e['makeup'] / 20):.6g}"}))
+        elif k == "vocal":                            # Fairlight's Vocal Channel as SoX filters + acompressor
+            if e["low_cut"] > 20:
+                out.append(("sox", f"highpass {e['low_cut']:g}", {}))
+            if e["warmth"]:
+                out.append(("sox", f"equalizer {VOCAL_WARMTH_HZ} 1q {e['warmth']:g}", {}))
+            if e["presence"]:
+                out.append(("sox", f"equalizer {VOCAL_PRESENCE_HZ} 1q {e['presence']:g}", {}))
+            if e["compress"] > 0:
+                out.append(("avfilter.acompressor", None, {
+                    "av.threshold": f"{10 ** (VOCAL_THRESHOLD / 20):.6g}",
+                    "av.ratio": f"{1 + e['compress'] / 100 * (VOCAL_RATIO - 1):g}",
+                    "av.attack": 1, "av.release": 100}))
         elif k == "leveler":                          # build.py works the gain out from the clip's peaks
             out.append((LEVELER, None, dict(e)))
         elif k == "limiter":                          # level 0: alimiter would otherwise turn it up to the ceiling
@@ -401,6 +418,8 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
 
 
 PIN = "pr7ve.corner_pin"
+VOCAL_WARMTH_HZ, VOCAL_PRESENCE_HZ = 200, 4000   # Vocal Channel's two bells (one octave wide)
+VOCAL_THRESHOLD, VOCAL_RATIO = -30.0, 8.0        # Compression 100: 8 : 1 above -30 dBFS (attack 1 ms: slower attacks barely act through MLT)
 LEVELER = "pr7ve.leveler"      # Dialogue Leveler: volume keys from leveler.py (a clip's effect only, not a track's)
 
 
