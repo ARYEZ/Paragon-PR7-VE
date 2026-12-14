@@ -95,7 +95,10 @@ TITLE = {"kind": "text", "text": "Title", "font": "Inter", "style": "SemiBold", 
          "write_on": 0,
          # Resolve's animated Text+ templates (titleanim.py): how the title arrives and leaves ("" = it just appears),
          # each over its own number of frames
-         "anim_in": "", "anim_out": "", "anim_in_frames": 15, "anim_out_frames": 15}
+         "anim_in": "", "anim_out": "", "anim_in_frames": 15, "anim_out_frames": 15,
+         # Fusion's Rectangle / Ellipse (titles.shape): "" = none, else a shape filled with `color`, outlined by
+         # `stroke` / `stroke_color`, `corner` rounding a rectangle; its size in the project's pixels, placed at tx / ty
+         "shape": "", "shape_w": 640.0, "shape_h": 360.0}
 # the Effects library's TITLES: each kind's own values (positions as fractions of the frame: `title_preset` turns them
 # into the project's pixels)
 TITLE_KINDS = {
@@ -122,13 +125,16 @@ TITLE_KINDS = {
                    "anim_in_frames": 20, "anim_out_frames": 20},
     "pop_title": {"text": "Title", "size": 120.0, "shadow": 4.0, "anim_in": "shrink", "anim_out": "grow",
                   "anim_in_frames": 12, "anim_out_frames": 12},
+    "rectangle": {"text": "", "shape": "rect", "color": "#DE0639", "shape_w": 640.0, "shape_h": 360.0, "corner": 0.0},
+    "ellipse": {"text": "", "shape": "ellipse", "color": "#CD6619", "shape_w": 400.0, "shape_h": 400.0},
     "adjustment": {"text": ""},     # Resolve's Adjustment Clip: its effects, grade, transform act on the tracks below
 }
 TITLE_NAMES = {"text": "Text", "scroll": "Scroll", "lower_left": "Lower third · left",
                "lower_middle": "Lower third · middle", "lower_right": "Lower third · right", "card": "Title card",
                "solid": "Solid color", "grey_scale": "Grey scale", "ten_step": "10 step", "gradient": "Gradient",
                "four_color": "Four color gradient", "slide_lower": "Lower third · slide",
-               "rise_title": "Rising title", "pop_title": "Pop title",
+               "rise_title": "Rising title", "pop_title": "Pop title", "rectangle": "Rectangle",
+               "ellipse": "Ellipse",
                "adjustment": "Adjustment clip"}
 TITLE_MEDIA = "title"            # the built-in media every title clip uses (a picture with no file: any length)
 # a clip's speed (speed.py: the retime map is props["retime"]); pitch = keep the sound's pitch (Pitch Correction)

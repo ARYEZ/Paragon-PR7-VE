@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QGuiApplication, QImage, QPainter, QPainterPath
+from PySide6.QtGui import QColor, QPen, QFont, QFontMetricsF, QGuiApplication, QImage, QPainter, QPainterPath
 
 from .project import TITLE
 
@@ -242,6 +242,8 @@ def render(v: dict, width: int, height: int, project_w: int, project_h: int) -> 
     elif v["card"] and not v["scroll"]:
         p.fillRect(QRectF(0, 0, w, h), QColor(str(v["card"])))
     k = lay.scale
+    if v.get("shape") and not v["scroll"]:
+        shape(p, v, width, height, project_w, project_h)
     if float(v["bg"]) > 0:
         c = QColor(str(v["bg_color"]))
         c.setAlphaF(max(0.0, min(1.0, float(v["bg"]) / 100)))
@@ -276,6 +278,44 @@ def render(v: dict, width: int, height: int, project_w: int, project_h: int) -> 
     _text(p, lay, v)
     p.end()
     return img
+
+
+SHAPES = ("rect", "ellipse")
+
+
+def shape_rect(v: dict, width: int, height: int, project_w: int, project_h: int) -> QRectF:
+    """Where a shape sits in a picture `width` x `height`: its size and Position (tx / ty, Y up) are the project's
+    pixels, scaled as the text's are."""
+    kx, k = width / float(project_w or width), height / float(project_h or height)
+    w, h = max(1.0, float(v.get("shape_w") or 0)) * kx, max(1.0, float(v.get("shape_h") or 0)) * k
+    cx = width / 2 + float(v["tx"]) * kx
+    cy = height / 2 - float(v["ty"]) * k
+    return QRectF(cx - w / 2, cy - h / 2, w, h)
+
+
+def shape(p: QPainter, v: dict, width: int, height: int, project_w: int, project_h: int):
+    """Fusion's Rectangle / Ellipse: filled with the title's colour, outlined by its stroke (centred on the edge,
+    as Fusion's border), a rectangle's corners rounded by `corner`."""
+    kind = v.get("shape")
+    if kind not in SHAPES:
+        return
+    r = shape_rect(v, width, height, project_w, project_h)
+    k = height / float(project_h or height)
+    stroke = max(0.0, float(v.get("stroke") or 0)) * k
+    p.save()
+    p.setBrush(QColor(str(v["color"])))
+    if stroke > 0:
+        pen = QPen(QColor(str(v.get("stroke_color") or "#1A1214")), stroke)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+    else:
+        p.setPen(Qt.PenStyle.NoPen)
+    if kind == "ellipse":
+        p.drawEllipse(r)
+    else:
+        c = max(0.0, float(v.get("corner") or 0)) * k
+        p.drawRoundedRect(r, c, c)
+    p.restore()
 
 
 def letters(v: dict) -> int:

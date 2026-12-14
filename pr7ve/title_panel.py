@@ -265,6 +265,13 @@ class TitlePanel(QWidget):
         knob("title_out", "Fade out", 0.0, 125.0, lambda x: f"{x:.0f} F")
         knob("write_on", "Write on", 0.0, 250.0, lambda x: "OFF" if x < 0.5 else f"{x:.0f} F")   # Resolve's Write On
 
+        # Fusion's Rectangle / Ellipse (titles.shape): shown only for a shape
+        self.shape_label = QLabel("SHAPE")
+        self.shape_label.setProperty("role", "field")
+        v.addWidget(self.shape_label)
+        knob("shape_w", "Width", 4.0, 4000.0, lambda x: f"{x:.0f}")
+        knob("shape_h", "Height", 4.0, 4000.0, lambda x: f"{x:.0f}")
+
         # Resolve's animated templates (titleanim.py): how it arrives and leaves
         v.addLayout(section("Animation", None))
         self.anim_boxes = {}
@@ -294,6 +301,9 @@ class TitlePanel(QWidget):
             self.colour.set_colour(str(values["color"]))
             self.knobs["tx"].low, self.knobs["tx"].high = -float(width), float(width)
             self.knobs["ty"].low, self.knobs["ty"].high = -float(height), float(height)
+            shaped = bool(values.get("shape"))
+            for w in (self.shape_label, self.knobs["shape_w"], self.knobs["shape_h"]):
+                w.setVisible(shaped)
             for side, box in self.anim_boxes.items():
                 kind = str(values.get(f"anim_{side}") or "")
                 box.setCurrentIndex(max(0, box.findData(kind)))

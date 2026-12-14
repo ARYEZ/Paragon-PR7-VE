@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.247.0
+
+Shapes (Fusion's Rectangle and Ellipse, as generators): the Effects library's GENERATORS tab now has Rectangle and Ellipse. Drop one on a video track and it is a filled shape in the family's colours that you can size (the inspector's SHAPE Width and Height, in project pixels), place with Position, round with Corner (rectangles start square), outline with the title's Stroke and colour, fade, animate In / Out like a title, keyframe, track with Match Move and composite with any blend mode. Use them for lower-third bars, highlight boxes, picture frames or simple graphics without leaving PR7-VE.
+
 ## 0.246.0
 
 Match Move (Fusion's Tracker onto a clip's position, the Fusion-lite tracker): place a title, a logo or any picture over something in your footage, choose it, put the playhead there and use Timeline > Match Move. PR7-VE follows that spot through the footage under it, from the playhead to both ends of where the two clips overlap, and gives the clip a Position X / Y keyframe on every frame, so it stays stuck to the spot as the camera or the subject moves. The tracker reads the picture with your clip switched off, so it follows the footage, not the title. It is one Undo step, and keyframes you set outside the tracked frames are kept. If the tracker loses the spot it says how far it got.
