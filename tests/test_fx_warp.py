@@ -1,0 +1,49 @@
+"""Waviness / Ripples (0.185.0): FFmpeg's geq through MLT, read back on a picture with a straight upright edge."""
+from pr7ve import build, fx
+from tests.test_fx import W, H, lum, one, pics  # noqa: F401  (pics is a fixture)
+
+
+def edge(eng, p, y, n=5):
+    """Where the white half ends on row y (the picture is white left of x = 160)."""
+    pic = build.Timeline(eng, p).producer.picture(n)
+    xs = [x for x in range(W) if lum(pic.pixel(x, y)[:3]) > 128]
+    return max(xs) if xs else None
+
+
+def test_expressions():
+    assert fx.warp_expr(dict(fx.new("waviness"), amount=0)) is None
+    assert fx.warp_expr(dict(fx.new("ripples"), amount=0)) is None
+    assert "T" in fx.warp_expr(fx.new("waviness")) and "hypot" in fx.warp_expr(fx.new("ripples"))
+    assert fx.filters(type("C", (), {"props": {"fx": [fx.new("waviness")]}})(), 1.0)[0][0] == "avfilter.geq"
+
+
+def test_waviness_bends_an_upright_edge(eng, pics):
+    p, _c = one(eng, pics["half"])
+    assert {edge(eng, p, y) for y in range(0, H, 9)} == {W // 2 - 1}           # straight without it
+    p, _c = one(eng, pics["half"], "waviness", amount=50, wavelength=50, speed=0)
+    xs = [edge(eng, p, y) for y in range(H)]
+    move = 0.5 * fx.WAVE_MOVE * W                                             # 12.8 px
+    assert max(xs) - (W // 2 - 1) > move * 0.8 and (W // 2 - 1) - min(xs) > move * 0.8
+    assert max(xs) - min(xs) < 2 * move + 4
+    assert abs(xs[0] - xs[90]) < 3                                           # wavelength = half the height
+
+
+def test_waviness_at_ninety_degrees_leaves_the_upright_edge_alone(eng, pics):
+    p, _c = one(eng, pics["half"], "waviness", amount=80, wavelength=30, speed=0, angle=90)
+    xs = {edge(eng, p, y) for y in range(0, H, 7)}
+    assert max(xs) - min(xs) <= 1
+
+
+def test_waviness_moves_with_time(eng, pics):
+    p, _c = one(eng, pics["half"], "waviness", amount=50, wavelength=50, speed=2)
+    assert [edge(eng, p, y, 2) for y in range(0, H, 10)] != [edge(eng, p, y, 8) for y in range(0, H, 10)]
+
+
+def test_ripples_ring_out_from_the_centre(eng, pics):
+    p, _c = one(eng, pics["half"], "ripples", amount=80, wavelength=20, speed=0)
+    xs = [edge(eng, p, y) for y in range(0, H, 6)]
+    assert max(xs) - min(xs) <= 1           # centred on the edge: each of its points is pushed along the edge itself
+    p, _c = one(eng, pics["half"], "ripples", amount=80, wavelength=20, speed=0, x=-25)   # the centre at x = 80
+    xs = [edge(eng, p, y) for y in range(H)]
+    assert max(xs) - min(xs) > 4                                              # now the rings bend it
+    assert all(abs(xs[H // 2 - d] - xs[H // 2 + d]) <= 1 for d in range(5, 80, 7))   # mirrored about the centre

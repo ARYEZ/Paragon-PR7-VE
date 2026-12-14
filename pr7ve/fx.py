@@ -77,6 +77,17 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                               "amount": ("Amount", 0.0, 200.0, 60.0, 1.0),
                               "hue": ("Hue", 0.0, 60.0, 12.0, 1.0)},
                  "Film's red-orange fringe bleeding around the brightest parts of the picture"),
+    "waviness": ("Waviness", {"amount": ("Amount", 0.0, 100.0, 30.0, 1.0),
+                              "wavelength": ("Wavelength", 2.0, 100.0, 25.0, 1.0),
+                              "speed": ("Speed", -10.0, 10.0, 1.0, 0.1),
+                              "angle": ("Angle", -90.0, 90.0, 0.0, 1.0)},
+                 "Bends the picture in waves running across it (0 = rows shift sideways)"),
+    "ripples": ("Ripples", {"amount": ("Amount", 0.0, 100.0, 30.0, 1.0),
+                            "wavelength": ("Wavelength", 2.0, 100.0, 12.0, 1.0),
+                            "speed": ("Speed", -10.0, 10.0, 1.0, 0.1),
+                            "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
+                            "y": ("Centre Y", -50.0, 50.0, 0.0, 1.0)},
+                "Rings spreading out from a point, as on water"),
     "tilt_shift": ("Tilt-Shift Blur", {"blur": ("Blur", 0.0, 100.0, 40.0, 1.0),
                                        "position": ("Position", 0.0, 100.0, 50.0, 1.0),
                                        "size": ("Focus band", 0.0, 100.0, 30.0, 1.0),
@@ -410,6 +421,34 @@ def halation_levels(threshold: float, amount: float, hue: float) -> dict:
     return out
 
 
+WAVE_MOVE = 0.08        # Waviness at 100: rows move up to this share of the frame's width
+RIPPLE_MOVE = 0.04      # Ripples at 100: pixels move up to this share of the frame's height
+
+
+def warp_expr(e: dict) -> str | None:
+    """FFmpeg geq's expression for Waviness / Ripples (None when it changes nothing). geq runs it on each plane with
+    that plane's W / H (chroma is smaller), so everything is in shares of the frame: SW / SH turn a plane's size back
+    into the picture's, T is the time in seconds (Speed = waves a second; 0 = still) and p() clamps at the edges."""
+    a = float(e.get("amount", 0.0)) / 100
+    if a <= 0:
+        return None
+    wl = max(0.02, float(e.get("wavelength", 25.0)) / 100)       # a wave's length as a share of the frame's height
+    sp = float(e.get("speed", 0.0))
+    aspect = "(W/SW)/(H/SH)"                                     # the picture's width / height, from any plane
+    if e["kind"] == "waviness":
+        t = math.radians(float(e.get("angle", 0.0)))
+        c, s = math.cos(t), math.sin(t)
+        # waves along the direction (-s, c) in height units: displaced at right angles to it, along (c, s)
+        phase = f"2*PI*(((Y/H-0.5)*{c:.6f}-(X/W-0.5)*{aspect}*{s:.6f})/{wl:.5f}-{sp:.4f}*T)"
+        d = f"{a * WAVE_MOVE:.6f}*sin({phase})"                  # in widths
+        return (f"st(0,{d});p(X+ld(0)*{c:.6f}*W,Y+ld(0)*{s:.6f}*{aspect}*H)")
+    # ripples: rings around (x, y) (shares of the width / height from the middle), pixels pushed along the radius
+    cx, cy = 0.5 + float(e.get("x", 0.0)) / 100, 0.5 - float(e.get("y", 0.0)) / 100
+    return (f"st(0,(X/W-{cx:.5f})*{aspect});st(1,Y/H-{cy:.5f});st(2,hypot(ld(0),ld(1))+0.000001);"
+            f"st(3,{a * RIPPLE_MOVE:.6f}*sin(2*PI*(ld(2)/{wl:.5f}-{sp:.4f}*T)));"
+            f"p(X+ld(3)*ld(0)/ld(2)/({aspect})*W,Y+ld(3)*ld(1)/ld(2)*H)")
+
+
 def halation(e: dict, scale: float) -> list[tuple[str, dict]]:
     """Resolve's Halation: Glow's mask pair with a tinted bright pass, so the halo is red-orange whatever the light's
     colour (as light scattered back through film's red layer), laid over with Screen (only ever lighter)."""
@@ -538,6 +577,12 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(glow(e, scale))
         elif k == "halation":
             out.extend(halation(e, scale))
+        elif k in ("waviness", "ripples"):
+            expr = warp_expr(e)
+            if expr:
+                # alpha moved with the picture (geq's option "a"): left out, the timeline (which works with alpha)
+                # got a see-through clip, i.e. black
+                out.append(("avfilter.geq", {"av.lum_expr": expr, "av.a": expr.replace("p(", "alpha(")}))
         elif k == "corner_pin":
             if any(e[key] for key in EFFECTS["corner_pin"][1]):
                 out.append((PIN, dict(e)))              # build.py: perspective, then the outline's alpha

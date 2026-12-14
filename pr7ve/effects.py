@@ -319,6 +319,21 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         q.drawImage(QRectF(0, 0, w, h * 0.33), soft, QRectF(0, 0, w, h * 0.33))
         q.drawImage(QRectF(0, h * 0.67, w, h * 0.33), soft, QRectF(0, h * 0.67, w, h * 0.33))
         q.end()
+    elif kind in ("waviness", "ripples"):
+        # shot B bent as the effect bends it: rows shifted in a wave, or pushed out in rings from the middle
+        import math
+        src = img.copy()
+        img = QImage(src.size(), src.format())
+        for y in range(h):
+            for x in range(w):
+                if kind == "waviness":
+                    sx, sy = x + w * 0.06 * math.sin(2 * math.pi * y / (h * 0.3)), y
+                else:
+                    u, v = x - w / 2, y - h / 2
+                    r = math.hypot(u, v) + 1e-6
+                    d = h * 0.03 * math.sin(2 * math.pi * r / (h * 0.14))
+                    sx, sy = x + d * u / r, y + d * v / r
+                img.setPixel(x, y, src.pixel(min(w - 1, max(0, int(sx))), min(h - 1, max(0, int(sy)))))
     elif kind == "halation":
         # a lamp with film's red-orange fringe around it (family red to orange)
         img.fill(QColor("#1A1214"))

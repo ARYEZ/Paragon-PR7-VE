@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.185.0
+
+- **Waviness** and **Ripples** effects (Resolve's Warp group). Waviness bends the picture in waves running across it
+  (Amount, Wavelength, Speed, Angle); Ripples spreads rings out from a point, as on water (Amount, Wavelength, Speed,
+  Centre X / Y). A Speed of 0 holds them still; minus runs them the other way. Both keep the clip's transparency
+  moving with the picture.
+
 ## 0.184.0
 
 - **Submix busses** (Resolve's Fairlight Bus Format and Bus Assign). Timeline > Bus Format… lists the busses: name,
