@@ -625,7 +625,12 @@ class Timeline:
             for effect in audio.eq_effects(clip, "ceq"):     # the Inspector's clip EQ, after the clip gain
                 out.append(eng.filter("sox", effect))
             for service, resource, props in fx.audio_filters(clip):   # Fairlight FX (fx.AUDIO_EFFECTS) after
-                out.append(eng.filter(service, resource, **props))    # the clip gain, as Fairlight runs them
+                if service == fx.LEVELER:                             # the clip gain, as Fairlight runs them
+                    lv = self.leveler_level(clip, props, head)
+                    if lv is not None:
+                        out.append(eng.filter("volume", level=lv))
+                    continue
+                out.append(eng.filter(service, resource, **props))
             pan = clip.get("pan")
             # `start` (0 left, 0.5 centre, 1 right): documented as deprecated, but MLT 7.22 ignores its
             # replacement `split` (tests/test_build.py::test_volume_pan_and_mute checks both engines)
@@ -1031,6 +1036,8 @@ class Timeline:
         if duck:
             out.append(eng.filter("volume", level=duck))
         for service, resource, props in fx.audio_filters(track):     # Fairlight track FX: inserts before the fader
+            if service == fx.LEVELER:
+                continue
             out.append(eng.filter(service, resource, **props))
         if track.get("fader") != MIX["fader"]:
             out.append(eng.filter("volume", level=f"{track.get('fader'):g}"))
@@ -1060,6 +1067,20 @@ class Timeline:
                     got = None
             env[c.media] = got
         return ducking.curve(p, track, env, max(p.length, self.min_length))
+
+    def leveler_level(self, clip, e: dict, head: int) -> str | None:
+        """The Dialogue Leveler's volume keys for a clip (leveler.py), from its file's peaks."""
+        from . import leveler
+        m = self.project.media.get(clip.media)
+        if m is None or m.kind != "file" or not m.audio:
+            return None
+        got = self.peaks(clip.media) if self.peaks else None
+        if not got:
+            try:
+                got = cached_envelope(self.engine, self.path(clip.media, "audio"))
+            except OSError:
+                return None
+        return leveler.curve(clip, got, self.project.rate, e, head)
 
     def bus_filters(self, track) -> list:
         """The submix bus the track feeds (busses.py): its level (dB) or mute, after the track's own strip and meter.

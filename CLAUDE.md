@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Dialogue Leveler (0.204.0): audio fx kind "leveler" (target / boost / cut / floor / smooth) -> (`fx.LEVELER`,
+  params); `leveler.py` (no Qt: `loudness` per clip frame from the file's peaks x `audio.level_at`, `gains` (WINDOW_S
+  average, clamped, 0 under the floor, smoothed), `level` keys from the clip's playlist start, `curve`); build.py
+  `leveler_level` (peaks / `cached_envelope`) -> a `volume` in the clip's Fairlight FX; track FX refuse it (fx
+  `_video_clip`) and build.py skips it there. dynaudnorm / speechnorm fail through MLT 7.22. tests/test_audio_leveler.py.
 - Highlight modes (0.203.0): `color_page.HIGHLIGHT_MODES` (color / bw / difference, setting `highlight_mode`),
   `highlight_mode()`, `set_highlight_mode` (switches Highlight on), `highlighted(img, before)` (difference = |after -
   before| x DIFF_GAIN, needs no key; before from `compose` or `before_image()`); Color > Highlight Mode actions

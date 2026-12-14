@@ -175,6 +175,12 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "release": ("Release ms", 10.0, 1000.0, 250.0, 10.0),
                                   "makeup": ("Make-up dB", 0.0, 24.0, 0.0, 0.5)},
                    "Evens out loud and quiet parts"),
+    "leveler": ("Dialogue Leveler", {"target": ("Target dBFS", -40.0, -6.0, -18.0, 0.5),
+                                     "boost": ("Max boost dB", 0.0, 24.0, 12.0, 0.5),
+                                     "cut": ("Max cut dB", 0.0, 24.0, 12.0, 0.5),
+                                     "floor": ("Silence below dBFS", -80.0, -20.0, -50.0, 1.0),
+                                     "smooth": ("Smoothing ms", 0.0, 2000.0, 300.0, 10.0)},
+                "Quiet words up and loud ones down towards one level"),
     "limiter": ("Limiter", {"ceiling": ("Ceiling dB", -30.0, 0.0, -1.0, 0.5),
                             "gain": ("Input gain dB", 0.0, 24.0, 0.0, 0.5),
                             "release": ("Release ms", 1.0, 1000.0, 50.0, 1.0)},
@@ -237,6 +243,8 @@ def _video_clip(p, clip_id, kind: str | None = None):
             raise EditError("Only audio tracks have track effects.")
         if kind is not None and not is_audio(kind):
             raise EditError(f"{name(kind)} is a video effect: track effects are audio effects.")
+        if kind == "leveler":
+            raise EditError("The Dialogue Leveler goes on clips: it reads each clip's own sound.")
         return track
     t, c = p.find(clip_id)
     want = ("video", "audio") if kind is None else ("audio",) if is_audio(kind) else ("video",)
@@ -365,6 +373,8 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
                     "av.threshold": f"{10 ** (e['threshold'] / 20):.6g}", "av.ratio": f"{e['ratio']:g}",
                     "av.attack": f"{e['attack']:g}", "av.release": f"{e['release']:g}",
                     "av.makeup": f"{10 ** (e['makeup'] / 20):.6g}"}))
+        elif k == "leveler":                          # build.py works the gain out from the clip's peaks
+            out.append((LEVELER, None, dict(e)))
         elif k == "limiter":                          # level 0: alimiter would otherwise turn it up to the ceiling
             out.append(("avfilter.alimiter", None, {
                 "av.limit": f"{max(0.0625, 10 ** (e['ceiling'] / 20)):.6g}",
@@ -391,6 +401,7 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
 
 
 PIN = "pr7ve.corner_pin"
+LEVELER = "pr7ve.leveler"      # Dialogue Leveler: volume keys from leveler.py (a clip's effect only, not a track's)
 
 
 def pin_corners(e: dict) -> list[tuple[float, float]]:

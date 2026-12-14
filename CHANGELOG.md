@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.204.0
+
+- **Dialogue Leveler** in the AUDIO FX tab, as Fairlight's: quiet words are brought up and loud ones down towards
+  one level, so a voice that drifts away from the microphone stays even. TARGET is the level it aims for, MAX BOOST and
+  MAX CUT limit how far it moves, SILENCE BELOW keeps the hiss between words from being pulled up, and SMOOTHING sets
+  how gently the level changes. It goes on clips (it reads each clip's own sound), not on tracks.
+- FFmpeg's own levelers can't run inside the engine, so PR7-VE works the gain out from the clip's measured sound, the
+  way Ducking does, and plays it as the clip's volume.
+
 ## 0.203.0
 
 - **Highlight modes** (Color > Highlight Mode), as in Resolve: **Highlight** shows the current node's chosen part in
