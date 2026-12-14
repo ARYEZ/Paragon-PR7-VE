@@ -606,7 +606,52 @@ def mask_window(e: dict, aspect: float) -> dict:
             "x": 0.5 + float(e["x"]) / 200, "y": 0.5 - float(e["y"]) / 200,
             "w": max(0.005, float(e["width"]) / 100 / aspect), "h": max(0.005, float(e["height"]) / 100),
             "angle": -float(e["angle"]), "soft": float(e["softness"]) / 100 * MASK_SOFT,
-            "invert": float(e["invert"]) >= 0.5}
+            "invert": float(e["invert"]) >= 0.5, "track": mask_track(e)}
+
+
+def mask_track(e: dict) -> tuple:
+    """A Shape Mask's tracking data, normalised as a power window's: ((clip frame, dx, dy), ...) sorted, one per
+    frame, offsets in frame fractions (y down) added to its centre."""
+    out = {}
+    for item in e.get("track") or ():
+        try:
+            f, dx, dy = item
+            out[int(f)] = (float(dx), float(dy))
+        except (TypeError, ValueError):
+            continue
+    return tuple((f, *out[f]) for f in sorted(out))
+
+
+def first_mask(clip) -> int:
+    """The index of the clip's first Shape Mask in its effects list, else -1 (Track Shape Mask works on it)."""
+    return next((i for i, e in enumerate(of(clip)) if e["kind"] == "shape_mask"), -1)
+
+
+def _mask_at(p, clip_id: str, index: int):
+    c = _video_clip(p, clip_id)
+    effects = [dict(e) for e in c.props.get("fx") or ()]
+    if not 0 <= index < len(effects) or effects[index].get("kind") != "shape_mask":
+        raise EditError("That Shape Mask isn't on the clip any more.")
+    return c, effects
+
+
+def set_mask_track(p, clip_id: str, index: int, points: dict, replace: tuple[int, int] | None = None) -> None:
+    """Tracking `points` ({clip frame: (dx, dy)}) merged into the Shape Mask: tracked frames inside `replace` (first,
+    last) are dropped first, so tracking again over a stretch replaces it (nodes.set_track's rule)."""
+    c, effects = _mask_at(p, clip_id, index)
+    keep = {f: (dx, dy) for f, dx, dy in mask_track(effects[index])
+            if replace is None or not (replace[0] <= f <= replace[1])}
+    keep.update({int(f): (float(d[0]), float(d[1])) for f, d in points.items()})
+    effects[index]["track"] = [[f, *keep[f]] for f in sorted(keep)]
+    c.props["fx"] = effects
+
+
+def clear_mask_track(p, clip_id: str, index: int) -> None:
+    c, effects = _mask_at(p, clip_id, index)
+    if not mask_track(effects[index]):
+        raise EditError("This Shape Mask isn't tracked.")
+    effects[index].pop("track", None)
+    c.props["fx"] = effects
 PENCIL_SIGMA = 4.0           # Ignore texture 100: a Gaussian sigma of 4 project pixels before the edges
 PENCIL_SCALE = (0.1, 3.0)    # Line strength 0 .. 100 = Kirsch's scale (how dark an edge draws)
 def compressor_table(e: dict, size: int = 33):

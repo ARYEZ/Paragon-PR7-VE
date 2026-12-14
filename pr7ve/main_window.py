@@ -893,6 +893,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Link Clips", self.link_clips, "Ctrl+Alt+L", "linkclips")
         self._act(m, "Auto Align Clips (Based on Waveform)", self.auto_align, None, "autoalign")
         self._act(m, "Match Move", self.match_move, None, "matchmove")     # Fusion's Tracker, onto Position
+        self._act(m, "Track Shape Mask", self.track_mask, None, "trackmask")
+        self._act(m, "Clear Shape Mask Tracking", self.clear_mask_track, None, "clearmasktrack")
         self._act(m, "Find in Media Pool", self.find_in_pool, "Alt+F", "findinpool")
         view = m.addMenu("Timeline View Options")
         for key, label in VIDEO_VIEWS:
@@ -2658,6 +2660,91 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                                   "the clip holds still where it lost it.")
         if not self.run_job("Match move", work, done):
             self._say("info", "Another job is still running.")
+
+    def _mask_clip(self):
+        """The chosen video clip with a Shape Mask (the first chosen one that has one), else None."""
+        p = self.project
+        for i in self._chosen_clips():
+            found = p.find(i)
+            if found and found[0].kind == "video" and fx.first_mask(found[1]) >= 0:
+                return found[1]
+        return None
+
+    def track_mask(self):
+        """Fusion's tracker on a mask: the chosen clip's first Shape Mask follows what's inside it through the clip,
+        from the playhead to the clip's end and back to its start, read from the clip's own picture (no effects or
+        transform, nothing else on the timeline: the mask sits on that picture). One Undo step."""
+        p, frame = self.project, self._tl_frame()
+        clip = self._mask_clip()
+        if clip is None:
+            return self._say("info", "Choose a clip with a Shape Mask effect, then track it.")
+        if not clip.start <= frame < clip.end:
+            return self._say("info", "Move the playhead into the clip, over what the mask should follow.")
+        index, cid, start, frames = fx.first_mask(clip), clip.id, clip.start, clip.frames
+        W, H = p.width, p.height
+        w = nodes.window_of(fx.mask_window(fx.of(clip)[index], W / H))
+        at = frame - start
+        snap = p.to_dict()
+        tw = tracker.WIDTH
+        th = max(2, int(round(tw * H / W / 2)) * 2)
+        fps = p.fps
+        self.player.stop()
+
+        def work(eng, progress, stop):
+            e2 = mlt.Engine(tw, th, fps)
+            tl = None
+            try:
+                p2 = Project.from_dict(snap)
+                for t in p2.tracks:
+                    t.clips = [c for c in t.clips if c.id == cid]
+                c2 = p2.find(cid)[1]
+                c2.props = {k: v for k, v in c2.props.items() if k in ("retime", "retime_process", "scaling")}
+                tl = build.Timeline(e2, p2, ungraded=build.ALL)
+
+                def read(f):
+                    pic = tl.producer.picture(start + f, tw, th)
+                    return tracker.grey(pic.rgba, pic.width, pic.height)
+                base = nodes.track_offset(w, at)
+                total = max(1, frames - 1)
+                ahead = tracker.track(read, w, at, frames - 1, base, stop,
+                                      (lambda n, _t: progress(n, total)) if progress else None)
+                back = tracker.track(read, w, at, 0, base, stop,
+                                     (lambda n, _t: progress(frames - 1 - at + n, total)) if progress else None)
+                return {"points": {**back, **ahead}}
+            finally:
+                if tl is not None:
+                    tl.close()
+                e2.close()
+
+        def done(result):
+            if result is None:
+                return
+            if "error" in result:
+                return self._say("warning", "Tracking stopped: " + result["error"])
+            pts = result["points"]
+            if len(pts) < 2:
+                return self._say("info", "The tracker lost the mask straight away: put it over something with "
+                                         "detail, away from the picture's edge.")
+            span = (min(pts), max(pts))
+            try:
+                self.edit(lambda q: fx.set_mask_track(q, cid, index, pts, span), "Track mask")
+            except EditError as e:
+                return self._say("warning", str(e))
+            if span != (0, frames - 1):
+                self._say("info", f"The tracker followed the mask over {len(pts)} of {frames} frames; it stays "
+                                  "where tracking stopped.")
+        if not self.run_job("Tracking mask", work, done):
+            self._say("info", "Another job is still running.")
+
+    def clear_mask_track(self):
+        clip = self._mask_clip()
+        if clip is None:
+            return self._say("info", "Choose a clip with a Shape Mask effect.")
+        cid, index = clip.id, fx.first_mask(clip)
+        try:
+            self.edit(lambda q: fx.clear_mask_track(q, cid, index), "Clear mask tracking")
+        except EditError as e:
+            self._say("info", str(e))
 
     def _render_folder(self, ids) -> Path:
         """Where Render in Place writes: the folder chosen before, else the first clip's media folder when it can take

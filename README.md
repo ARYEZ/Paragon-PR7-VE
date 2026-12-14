@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+**Track Shape Mask**: a Shape Mask follows a moving subject through the clip.
 **Shape Mask** effect: keep a clip inside a soft ellipse or rectangle (or outside it).
 **Shapes**: Rectangle and Ellipse generators (size, corner, outline, animation).
 **Match Move**: a title or picture follows a spot in the footage (Timeline > Match Move), as Position keyframes.

@@ -672,7 +672,7 @@ class Timeline:
                     out.extend(self.pin_filters(props))
                     continue
                 if service == fx.MASK:
-                    out.append(self.mask_filter(props))
+                    out.append(self.mask_filter(props, clip, head))
                     continue
                 if service == fx.OVERLAY:
                     # the drawn picture at the engine's size, stretched over whatever size MLT asks for
@@ -818,12 +818,18 @@ class Timeline:
             out.append(eng.filter("mask_apply", transition="affine", **self.mask_apply(clip)))
         return out
 
-    def mask_filter(self, e: dict):
+    def mask_filter(self, e: dict, clip=None, head: int = 0):
         """Shape Mask: MLT's `shape` with the ellipse / rectangle drawn by nodes.map_file at the project's shape
-        (stretched over the clip at whatever size MLT hands it, as Cropping's), its inside kept, the rest see-through."""
+        (stretched over the clip at whatever size MLT hands it, as Cropping's), its inside kept, the rest see-through.
+        A tracked mask is a numbered map sequence (nodes.track_maps, as a tracked power window), read frame by frame
+        from the clip wrapper's first frame (`head` = a transition's frames before the clip)."""
         eng = self.engine
         pw, ph = float(self.project.width or eng.width), float(self.project.height or eng.height)
-        path = nodes.map_file(fx.mask_window(e, pw / ph), int(pw), int(ph))
+        w = fx.mask_window(e, pw / ph)
+        if w["track"] and clip is not None:
+            path = nodes.track_maps(w, int(pw), int(ph), head, head + clip.frames + TRACK_TAIL)
+        else:
+            path = nodes.map_file(w, int(pw), int(ph))
         return eng.filter("shape", resource=path, **{k.split(".", 1)[1]: v for k, v in nodes.SHAPE.items()})
 
     def pin_filters(self, e: dict) -> list:

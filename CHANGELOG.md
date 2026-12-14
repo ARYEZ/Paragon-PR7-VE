@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.249.0
+
+Track Shape Mask (Fusion's tracker on a mask): put a Shape Mask over something that moves, for example a face or a sign, choose the clip, park the playhead on a frame where the mask sits right and use Timeline > Track Shape Mask. PR7-VE follows what is inside the mask through the whole clip, forwards to its end and back to its start, and the mask moves with it when the clip plays and renders. The tracker reads the clip's own picture, so other tracks and the clip's effects don't confuse it. Tracking again replaces the frames it covers; Timeline > Clear Shape Mask Tracking puts the mask back where you placed it. Both are one Undo step. With Invert and a blurred copy of the clip under it, this blurs a moving face or number plate.
+
 ## 0.248.0
 
 Shape Mask (Fusion's Ellipse and Rectangle masks, as an effect): drop Shape Mask from the EFFECTS tab on a video clip and only the part inside an ellipse or a rectangle stays; the rest becomes see-through, so the tracks below show round it. Use it for a round picture-in-picture, a cut-out face, a soft spotlight or a split screen. Center X / Y place it, Width and Height size it (equal values make a circle or a square on any frame), Angle turns it, Softness feathers the edge and Invert keeps the outside instead. The mask moves with the clip when you transform it.
