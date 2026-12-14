@@ -110,6 +110,16 @@ def make_room(p: Project, at: int, length: int, also=()) -> None:
                     c.dissolve = 0
 
 
+def insert_gap(p: Project, at: int, length: int) -> None:
+    """Resolve's Insert Gap: `length` empty frames at `at` on every track that ripples (unlocked, Auto Track Selector
+    on), so they stay in sync; clips under the playhead are cut there first."""
+    if length <= 0:
+        raise EditError("A gap needs at least one frame.")
+    if not p.ripple_ids():
+        raise EditError("Every track is locked or has Auto Track Selector off: there's nowhere to insert a gap.")
+    make_room(p, at, length)
+
+
 def paste(p: Project, copied: Copied, at: int, insert: bool = False) -> list[str]:
     """Ctrl+V (overwrite) / Ctrl+Shift+V (insert) at timeline frame `at`. Returns the new clips' ids."""
     if not copied:

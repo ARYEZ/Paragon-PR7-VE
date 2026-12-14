@@ -835,6 +835,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Change Clip Speed…", self.change_speed, "R", "speed")
         self._act(m, "Freeze Frame", self.freeze_frame, "Shift+R", "freezeframe")
         self._act(m, "Change Clip Duration…\tCtrl+D", self.change_duration, None, "clipduration")
+        self._act(m, "Insert Gap…", self.insert_gap, None, "insertgap")
         self._act(m, "Retime Controls", self.toggle_retime, "Ctrl+R", "retime")
         m.addSeparator()
         # the media pool's chosen clip at the playhead (or the In / Out marks): Resolve's edit keys
@@ -2462,6 +2463,18 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                               + ("the source ends sooner." if a["ripple"] else
                                  "the next clip or the source's end is in the way (tick Ripple Sequence to push "
                                  "later clips along)."))
+
+    def insert_gap(self):
+        """Resolve's Insert Gap: asks how long (remembered as `gap_frames`, a second at first) and inserts that much
+        empty time at the timeline's playhead on every track that ripples. One Undo step."""
+        p = self.project
+        frames = self._ask("gap_duration", {"frames": int(settings.get("gap_frames", 0) or round(p.fps[0] / p.fps[1])),
+                                            "fps": p.fps})
+        if not frames:
+            return
+        settings.set("gap_frames", int(frames))
+        at = self._tl_frame()
+        self.edit(lambda q: edits.insert_gap(q, at, int(frames)), "Insert gap")
 
     def normalize_audio(self):
         """Resolve's Normalize Audio Levels (sample peak): the chosen audio clips' sound is measured (the part each
@@ -5945,6 +5958,26 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 if n and n > 0:
                     return {"frames": n, "ripple": ripple.isChecked()}
                 self._say("warning", "Type the duration as HH:MM:SS:FF, for example 00:00:05:00.")
+            return None
+        if kind == "gap_duration":                  # Resolve's Insert Gap box
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLineEdit
+            from .speed_dialog import parse_timecode
+            d = QDialog(self)
+            d.setWindowTitle("Insert Gap")
+            form = QFormLayout(d)
+            box = QLineEdit(timecode(payload["frames"], payload["fps"]))
+            box.setToolTip("HH:MM:SS:FF, or fewer fields from the right (2:00 = two seconds)")
+            form.addRow("DURATION", box)
+            keys = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            keys.accepted.connect(d.accept)
+            keys.rejected.connect(d.reject)
+            form.addRow(keys)
+            box.selectAll()
+            while d.exec():
+                n = parse_timecode(box.text(), payload["fps"])
+                if n and n > 0:
+                    return n
+                self._say("warning", "Type the duration as HH:MM:SS:FF, for example 00:00:01:00.")
             return None
         if kind == "normalize_audio":               # Resolve's Normalize Audio Levels box
             from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,

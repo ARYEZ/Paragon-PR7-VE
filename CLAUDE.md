@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Insert Gap (0.188.0): `edits.insert_gap(p, at, length)` = `make_room` on `ripple_ids()` (EditError: length < 1, no
+  track ripples); window `insert_gap` (Timeline menu "insertgap", no key; `_ask("gap_duration", {frames, fps})` ->
+  frames; setting `gap_frames`). tests/test_insert_gap.py.
 - Vortex / Dent (0.187.0): fx kinds "vortex" (angle / size / x / y) and "dent" (amount / size / x / y); `fx.WARPS`,
   `_circle_warp` (inside radius Size (height share): Vortex turns by angle (1 - r / R)^2, Dent samples r_src = R (r /
   R)^(2^(amount / 100)); outside untouched) through `warp_expr` -> the same geq pair. tests/test_fx_warp.py.

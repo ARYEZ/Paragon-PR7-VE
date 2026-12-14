@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.188.0
+
+- Insert Gap (Timeline menu), as in Resolve: asks for a duration (a second the first time, then the last one used)
+  and inserts that much empty time at the playhead on every track that ripples (unlocked, Auto Track Selector on).
+  A clip under the playhead is cut there, and picture and sound move together. One Undo step.
+
 ## 0.187.0
 
 - Vortex and Dent, from Resolve's Warp effects: Vortex twists the picture around a point (Angle, Size, Centre X / Y),
