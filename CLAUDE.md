@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Poster frame (0.170.0): `Media.poster` (file frame, -1 = auto); `pool.Analyser` reads the thumbnail there and keeps
+  `posters` (what each thumbnail was read for); `edits.set_poster(p, ids, frame | None)` (video files / subclips,
+  clamped; EditError); window `poster_frame` (pool.hover's fraction, else the source viewer's playhead), `set_poster`,
+  `clear_poster`, `_posters_follow` in `_rebuild` (Undo re-reads); pool menu "poster" / "clear_poster".
+  tests/test_poster_frame.py.
 - Clip EQ (0.169.0): SOUND `ceq_hp` + `ceq<b>_freq` / `ceq<b>_gain` (widths `project.CLIP_EQ_Q`); `audio.eq_effects` /
   `eq_filters` / `eq_response(..., prefix="ceq")` (a clip's EQ is always on; `_band`); build.py adds the SoX filters
   after the clip's volume, before its Fairlight FX. Inspector AUDIO section "EQ" (knobs in NO_KEYS); `edits.GROUPS

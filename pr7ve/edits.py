@@ -1122,3 +1122,25 @@ def set_zoom_link(p, ids, linked: bool) -> int:
     if not n:
         raise EditError("Choose a video clip to link or unlink its zoom.")
     return n
+
+
+def set_poster(p, media_ids, frame: int | None) -> int:
+    """Resolve's Set Poster Frame (a file frame) / Clear Poster Frame (None) for the pool's thumbnails: video files and
+    subclips only (pictures, titles, compound clips and timelines keep theirs). Returns how many changed."""
+    n = 0
+    for mid in media_ids:
+        m = p.media.get(mid)
+        if m is None or m.kind not in ("file", "subclip") or not m.video or m.still:
+            continue
+        if frame is None:
+            new = -1
+        else:
+            lo = m.sub_in if m.kind == "subclip" else 0
+            new = max(lo, min(lo + m.frames - 1, int(frame)))
+        if m.poster != new:
+            m.poster = new
+            n += 1
+    if not n:
+        raise EditError("Choose a video clip to set its poster frame." if frame is not None
+                        else "None of the chosen clips has a poster frame.")
+    return n

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.170.0
+
+- **Set / Clear Poster Frame** (media pool right-click), as in Resolve: a clip's thumbnail can show the frame you
+  choose instead of the one a tenth of the way in. Scrub the thumbnail with the pointer to the frame (or open the clip
+  in the source viewer and move there), right-click and choose SET POSTER FRAME. CLEAR POSTER FRAME goes back to the
+  automatic one. Saved with the project; each is one Undo step.
+
 ## 0.169.0
 
 - **Clip EQ** (Inspector > Audio > EQ), as in Resolve: each sound clip has its own Low Cut and four bands (Low,

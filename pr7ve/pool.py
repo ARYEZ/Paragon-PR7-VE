@@ -82,10 +82,12 @@ class Analyser(QObject):
         self.thumbs: dict[str, QImage] = {}
         self.peaks: dict[str, list] = {}
         self.strips: dict[str, list] = {}           # Live Media Preview: SCRUB_FRAMES pictures across each video file
+        self.posters: dict[str, int] = {}           # the poster frame each thumbnail was read for (-1 = auto)
         self.done.connect(self._store, Qt.ConnectionType.QueuedConnection)
         self._lock = threading.Lock()
 
     def add(self, media):
+        self.posters[media.id] = getattr(media, "poster", -1)
         if self.sync:
             self._store(media.id, *self._read(media))
             return
@@ -100,6 +102,8 @@ class Analyser(QObject):
                 if media.video:
                     p = eng.media(media.path)
                     at = 0 if media.still else min(p.length - 1, p.length // 10)
+                    if not media.still and getattr(media, "poster", -1) >= 0:      # Set Poster Frame
+                        at = min(p.length - 1, media.poster)
                     img = to_image(p.picture(at, *THUMB))
                     if not media.still and p.length > 1:
                         n = min(SCRUB_FRAMES, p.length)

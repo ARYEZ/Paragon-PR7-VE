@@ -162,6 +162,7 @@ class Media:
     sub_in: int = 0                # ... from this frame, `frames` long
     meta: dict = field(default_factory=dict)   # Resolve's clip metadata (metadata.py): scene, shot, take ...
     attrs: dict = field(default_factory=dict)  # Resolve's Clip Attributes (clipattrs.py): data levels, orientation
+    poster: int = -1               # Resolve's Set Poster Frame: the file frame the pool's thumbnail shows (-1 = auto)
 
 
 @dataclass

@@ -225,7 +225,9 @@ class ProxyManager(QObject):
                 and sorted(bool(m.video) for m in ms) == [False, True],
                 "metadata": any(m.kind not in metadata.NO_META for m in ms),
                 "attributes": any(m.kind in ("file", "subclip") and m.video and not m.still for m in ms),
-                "remove": all(m.kind != "timeline" for m in ms)}
+                "remove": all(m.kind != "timeline" for m in ms),
+                "poster": len(ms) == 1 and ms[0].kind in ("file", "subclip") and ms[0].video and not ms[0].still,
+                "clear_poster": any(m.poster >= 0 for m in ms)}
         a = self.win._ask("pool_menu", info)
         if a == "generate":
             self.generate(ids)
@@ -250,6 +252,10 @@ class ProxyManager(QObject):
             self.win.clip_attributes(ids)
         elif a == "remove":
             self.win.remove_media(ids)
+        elif a == "poster":
+            self.win.set_poster(ids[0])
+        elif a == "clear_poster":
+            self.win.clear_poster(ids)
         elif a == "remove_unused":
             self.win.remove_unused()
         elif a == "multicam":

@@ -1257,6 +1257,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         old = self.timeline
         if self.loudness_meter is None:
             self.loudness_meter = self.engine.filter("loudness_meter", calc_range=1, calc_true_peak=1)
+        self._posters_follow()
         shown, cache_state = self._cached_project()
         self.timeline = build.Timeline(self.engine, shown, self.sources, self.timeline_ungraded(),
                                        meter=self.loudness_meter, proxies=self.proxy.in_use(), burnin=True,
@@ -3406,6 +3407,40 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         done = self.edit(lambda p: poolclean.remove(p, ids), label)
         return done is not False
 
+    def poster_frame(self, media_id: str) -> int | None:
+        """The frame Set Poster Frame takes: where the pointer scrubs the thumbnail (Live Media Preview), else the
+        source viewer's playhead on that clip; None when neither points at it."""
+        m = self.project.media.get(media_id)
+        if m is None:
+            return None
+        lo = m.sub_in if m.kind == "subclip" else 0
+        hover = self.pool.hover
+        if hover and hover[0] == media_id:
+            return lo + min(m.frames - 1, int(hover[1] * m.frames))
+        if self.source is not None and self.source["media"] == media_id:
+            pos = self.player.position if self.viewing == "source" else self.source["pos"]
+            return lo + max(0, min(m.frames - 1, int(pos)))
+        return None
+
+    def set_poster(self, media_id: str, frame: int | None = None):
+        """Resolve's Set Poster Frame: the pool's thumbnail shows this frame of the clip from now on (one Undo step)."""
+        if frame is None:
+            frame = self.poster_frame(media_id)
+        if frame is None:
+            self._say("info", "Scrub the clip's thumbnail to the frame you want (or open it in the source viewer "
+                              "and move there), then choose Set Poster Frame.")
+            return
+        self.edit(lambda p: edits.set_poster(p, [media_id], frame), "Set poster frame")
+
+    def clear_poster(self, media_ids):
+        self.edit(lambda p: edits.set_poster(p, media_ids, None), "Clear poster frame")
+
+    def _posters_follow(self):
+        """Thumbnails read again where a poster frame changed (an edit, Undo or Redo)."""
+        for m in self.project.media.values():
+            if m.id in self.analyser.posters and self.analyser.posters[m.id] != m.poster:
+                self.analyser.add(m)
+
     def rename_media(self, media_id: str):
         """The pool's Rename Clip: the name shown in the pool and on the timeline (the file isn't renamed)."""
         m = self.project.media[media_id]
@@ -5292,6 +5327,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             ca = menu.addAction("CLIP ATTRIBUTES…")
             ca.setEnabled(payload.get("attributes", False))
             acts[ca] = "attributes"
+            sp = menu.addAction("SET POSTER FRAME")
+            sp.setEnabled(payload.get("poster", False))
+            acts[sp] = "poster"
+            cp = menu.addAction("CLEAR POSTER FRAME")
+            cp.setEnabled(payload.get("clear_poster", False))
+            acts[cp] = "clear_poster"
             rm = menu.addAction("REMOVE SELECTED CLIPS")
             rm.setEnabled(payload.get("remove", False))
             acts[rm] = "remove"
