@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.262.0
+
+- **Film Look Creator** in the Effects library, after Resolve's: one effect for a film print's look, with Fade (milky lifted blacks), Halation (the red-orange fringe round bright lights), Bloom (a soft glow), Grain, Vignette and Gate Weave (the frame drifting a little in the gate). Each setting at 0 leaves its part out, and every part runs as the effect it is.
+
 ## 0.261.0
 
 - **Latch automation** on the AUDIO page, Fairlight's third mode: the AUTO key now steps READ, TOUCH, LATCH. In LATCH a fader or pan you let go while playing keeps writing the value you left it at until playback stops (Touch puts the old value back at once); take it again and the same write carries on. Stopped, it changes the value under the playhead as Touch does. One Undo step takes the whole write back.

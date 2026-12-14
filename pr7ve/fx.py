@@ -224,6 +224,13 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                               "amount": ("Amount", 0.0, 200.0, 60.0, 1.0),
                               "hue": ("Hue", 0.0, 60.0, 12.0, 1.0)},
                  "Film's red-orange fringe bleeding around the brightest parts of the picture"),
+    "film_look": ("Film Look Creator", {"fade": ("Fade", 0.0, 100.0, 15.0, 1.0),
+                                        "halation": ("Halation", 0.0, 100.0, 30.0, 1.0),
+                                        "bloom": ("Bloom", 0.0, 100.0, 20.0, 1.0),
+                                        "grain": ("Grain", 0.0, 100.0, 20.0, 1.0),
+                                        "vignette": ("Vignette", 0.0, 100.0, 30.0, 1.0),
+                                        "weave": ("Gate Weave", 0.0, 100.0, 10.0, 1.0)},
+                  "A film print's look in one: lifted blacks, halation, bloom, grain, vignette and gate weave"),
     "waviness": ("Waviness", {"amount": ("Amount", 0.0, 100.0, 30.0, 1.0),
                               "wavelength": ("Wavelength", 2.0, 100.0, 25.0, 1.0),
                               "speed": ("Speed", -10.0, 10.0, 1.0, 0.1),
@@ -1260,6 +1267,39 @@ def _kaleidoscope(e: dict) -> str:
             f"p(({cx:.5f}+ld(2)*cos(ld(3))/({aspect}))*W,({cy:.5f}+ld(2)*sin(ld(3)))*H)")
 
 
+FILM_FADE = 0.12                   # Film Look Creator: Fade 100 lifts black to 12 % (a print's milky blacks)
+FILM_WEAVE = 0.15                  # Gate Weave 100 = Camera Shake's Amount 15, no turn: the frame drifting in the gate
+
+
+def film_look_parts(e: dict) -> list[dict]:
+    """The Film Look Creator's pieces as ordinary effects (Halation, Glow as bloom, Film Grain, Vignette, Camera Shake
+    as gate weave), in the order they run; a piece at 0 is left out."""
+    parts = []
+    if e["halation"] > 0:
+        parts.append({**new("halation"), "amount": e["halation"] * 2})
+    if e["bloom"] > 0:
+        parts.append({**new("glow"), "threshold": 70.0, "spread": 40.0, "gain": e["bloom"] * 2})
+    if e["grain"] > 0:
+        parts.append({**new("grain"), "amount": e["grain"] * 0.6})
+    if e["vignette"] > 0:
+        parts.append({**new("vignette"), "amount": e["vignette"] * 0.6})
+    if e["weave"] > 0:
+        parts.append({**new("shake"), "amount": e["weave"] * FILM_WEAVE, "speed": 12.0, "rotation": 0.0})
+    return parts
+
+
+def film_look(clip, e: dict, scale: float) -> list[tuple[str, dict]]:
+    """Resolve's Film Look Creator: Fade lifts the blacks (colorlevels' output minimum), then `film_look_parts`, each
+    through the same code as the effect it is."""
+    out = []
+    if e["fade"] > 0:
+        lift = e["fade"] / 100 * FILM_FADE
+        out.append(("avfilter.colorlevels", {f"av.{c}omin": f"{lift:.4f}" for c in "rgb"}))
+    for part in film_look_parts(e):
+        out.extend(_static_filters(_One(clip, part), scale))
+    return out
+
+
 def halation(e: dict, scale: float) -> list[tuple[str, dict]]:
     """Resolve's Halation: Glow's mask pair with a tinted bright pass, so the halo is red-orange whatever the light's
     colour (as light scattered back through film's red layer), laid over with Screen (only ever lighter)."""
@@ -1710,6 +1750,8 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 out.append((APERTURE, dict(e)))         # build.py: fx.aperture with the engine's height
         elif k == "halation":
             out.extend(halation(e, scale))
+        elif k == "film_look":
+            out.extend(film_look(clip, e, scale))
         elif k == "drop_shadow":
             if e["strength"] > 0:
                 out.append((SHADOW, dict(e)))           # build.py: after the transform

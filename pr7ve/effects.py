@@ -855,6 +855,17 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         for _ in range(26):
             d = rnd.uniform(1.5, 3.5)
             p.drawEllipse(QPointF(r.left() + rnd.random() * r.width(), r.top() + rnd.random() * r.height()), d, d)
+    elif kind == "film_look":                         # a warm print: milky blacks, grain, darker corners
+        p.fillRect(r, QColor(120, 70, 40, 70))
+        rnd = random.Random(11)
+        for _ in range(int(r.width() * r.height() / 30)):
+            c = rnd.randint(0, 255)
+            p.fillRect(QRectF(r.left() + rnd.random() * r.width(), r.top() + rnd.random() * r.height(), 1.5, 1.5),
+                       QColor(c, c, c, 70))
+        g = QRadialGradient(r.center(), max(r.width(), r.height()) * 0.7)
+        g.setColorAt(0.55, QColor(0, 0, 0, 0))
+        g.setColorAt(1.0, QColor(0, 0, 0, 170))
+        p.fillRect(r, QBrush(g))
     elif kind == "grain":
         rnd = random.Random(7)
         for _ in range(int(r.width() * r.height() / 18)):
