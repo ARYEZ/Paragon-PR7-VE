@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.168.0
+
+- **Blur Dissolve** (transitions), as in Resolve: a cross dissolve while the clip going out blurs and the one coming
+  in sharpens, so the change happens through a soft picture. Ease works as for Cross Dissolve.
+- **Radial Wipe**: the new shot sweeps in from the top-left corner, from the top edge round to the left edge (ANGLE
+  90 sweeps the other way round).
+
 ## 0.167.0
 
 - **Printer Lights** (COLOR page), as in Resolve: Ctrl + the numeric keypad nudge the current node's Offset one

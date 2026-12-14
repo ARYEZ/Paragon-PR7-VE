@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Blur Dissolve / Radial Wipe (0.168.0): transitions.KINDS "blur" (not a wipe; NO_ANGLE; `BLUR` = the strongest
+  radius as a share of the height) -> build.py `mix_transition` a dissolve (eased like "dissolve"), `out_filters` MLT
+  `box_blur` hradius / vradius keyed 0 -> BLUR x height on A, `in_filters` the reverse on B; "radial" in WIPES (`_shape`:
+  the angle from the top-left corner / 90, ANGLE 90 / 270 reversed). effects tile "blur" = dissolve through a shrink.
+  tests/test_transitions_blur.py, tests/test_transitions_more.py.
 - Printer Lights (0.167.0): `grade.PRINTER_POINT` (0.005 = 0.5 on the Offset's 25.00 scale), `PRINTER_CHANNELS`,
   `printer_light(offset, channel, points)` (clamped to WHEELS["offset"]); `ColorPage.printer_light` (current node,
   `_clip_edit`); Color > Printer Lights actions `printer_<red|green|blue|master>_<up|down>` on Ctrl+Num 7/4, 8/5, 9/6,

@@ -72,6 +72,19 @@ def transition_picture(p: QPainter, r: QRectF, kind: str, t: float):
         shot(p, r, 0)
         p.setOpacity(t)
         shot(p, r, 1)
+    elif kind == "blur":                         # a dissolve through a blur: shrunk and grown back smoothly
+        w, h = max(1, int(r.width())), max(1, int(r.height()))
+        layer = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+        q = QPainter(layer)
+        shot(q, QRectF(0, 0, w, h), 0)
+        q.setOpacity(t)
+        shot(q, QRectF(0, 0, w, h), 1)
+        q.end()
+        k = max(1, int(1 + 11 * (1 - abs(2 * t - 1))))
+        small = layer.scaled(max(1, w // k), max(1, h // k), Qt.AspectRatioMode.IgnoreAspectRatio,
+                             Qt.TransformationMode.SmoothTransformation)
+        p.drawImage(r, small.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                    Qt.TransformationMode.SmoothTransformation))
     elif kind in transitions.BLENDS:             # both shots, each at its level, added / the lighter kept
         a, b = transitions.blend_levels(t)
         shot(p, r, 0)

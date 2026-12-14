@@ -33,14 +33,16 @@ KINDS = {"dissolve": "Cross Dissolve", "dip": "Dip to Color", "edge": "Edge Wipe
          "iris": "Iris", "barn": "Barn Door", "push": "Push", "slide": "Slide",
          "center": "Center Wipe", "venetian": "Venetian Blind", "band": "Band Wipe", "spiral": "Spiral Wipe",
          "x": "X Wipe", "diamond": "Diamond Iris", "box": "Box", "star": "Star", "heart": "Heart",
+         "radial": "Radial Wipe", "blur": "Blur Dissolve",
          "arrow": "Arrow Iris", "cross": "Cross Iris", "eye": "Eye Iris", "hexagon": "Hexagon Iris",
          "oval": "Oval Iris", "pentagon": "Pentagon Iris", "square": "Square Iris", "triangle": "Triangle Iris",
          "additive": "Additive Dissolve", "nonadditive": "Non-Additive Dissolve"}
 AUDIO_KINDS = {"+3": "Cross Fade +3 dB", "0": "Cross Fade 0 dB", "-3": "Cross Fade -3 dB"}
 WIPES = ("edge", "clock", "iris", "barn", "center", "venetian", "band", "spiral", "x", "diamond", "box", "star",
-         "heart", "arrow", "cross", "eye", "hexagon", "oval", "pentagon", "square", "triangle")
-NO_ANGLE = ("iris", "barn", "x", "diamond", "box", "star", "heart", "cross", "eye", "hexagon", "oval", "pentagon",
+         "heart", "radial", "arrow", "cross", "eye", "hexagon", "oval", "pentagon", "square", "triangle")
+NO_ANGLE = ("blur", "iris", "barn", "x", "diamond", "box", "star", "heart", "cross", "eye", "hexagon", "oval", "pentagon",
             "square", "triangle")
+BLUR = 0.04             # Blur Dissolve: the blur's radius at its strongest, as a share of the frame's height
 POLYGONS = {"triangle": 3, "pentagon": 5, "hexagon": 6}    # regular, one corner up   # shapes that open from the centre
 BLINDS = 8                        # Venetian Blind's slats and Band Wipe's bands
 MOVES = ("push", "slide")
@@ -105,6 +107,11 @@ def _shape(kind: str, angle: float, w: int, h: int) -> np.ndarray:
     elif kind == "iris":                          # a circle opening from the centre
         r = np.hypot(x * 16 / 9, y)
         v = r / r.max()
+    elif kind == "radial":                        # a hand sweeping from the top-left corner, top edge to left edge
+        sweep = np.degrees(np.arctan2(y + 0.5, (x + 0.5) * 16 / 9))
+        v = sweep / 90.0
+        if angle % 180 >= 90:                     # 90 / 270: from the left edge round to the top instead
+            v = 1.0 - v
     elif kind == "barn":                          # two doors opening from the middle
         v = np.abs(x) / 0.5
     elif kind in ("center", "venetian", "band"):
