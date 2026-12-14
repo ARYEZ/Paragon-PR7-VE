@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.171.0
+
+- Workspace > Viewer Mode > **Enhanced Viewer** hides the media pool and the inspector so the viewer grows across the
+  EDIT page, and **Full Screen Viewer (Shift+F)** hides the timeline too, leaving the viewer and its transport, as in
+  DaVinci Resolve. Choosing the mode that's on goes back to the normal layout; from another page it opens EDIT.
+
 ## 0.170.0
 
 - **Set / Clear Poster Frame** (media pool right-click), as in Resolve: a clip's thumbnail can show the frame you

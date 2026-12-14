@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Viewer modes (0.171.0): `VIEWER_MODES`, `MainWindow.viewer_mode` (class default "normal"), `toggle_viewer_mode` /
+  `set_viewer_mode` hide `pool_frame` + `insp_frame` (enhanced) and `tl_frame` too (full); actions "enhancedviewer"
+  (no key: Alt+F is Find in Media Pool) / "fullviewer" (Shift+F), checkable. tests/test_viewer_modes.py.
 - Poster frame (0.170.0): `Media.poster` (file frame, -1 = auto); `pool.Analyser` reads the thumbnail there and keeps
   `posters` (what each thumbnail was read for); `edits.set_poster(p, ids, frame | None)` (video files / subclips,
   clamped; EditError); window `poster_frame` (pool.hover's fraction, else the source viewer's playhead), `set_poster`,

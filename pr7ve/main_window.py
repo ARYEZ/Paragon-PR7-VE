@@ -131,6 +131,7 @@ class _SceneBridge(QObject):
     progress = Signal(int, int)
 
 
+VIEWER_MODES = ("normal", "enhanced", "full")
 PLAY_RES = {"full": "Full", "half": "Half", "quarter": "Quarter"}     # Playback > Timeline Proxy Resolution
 PLAY_DIVISOR = {"full": 1, "half": 2, "quarter": 4}
 
@@ -226,14 +227,17 @@ class MainWindow(QMainWindow):
         v.setSpacing(8)
         top = QHBoxLayout()
         top.setSpacing(8)
-        top.addWidget(self._pool_panel())
+        self.pool_frame = self._pool_panel()
+        top.addWidget(self.pool_frame)
         self.viewer_panel = self._viewer_panel()
         self.edit_viewer_slot = QVBoxLayout()
         self.edit_viewer_slot.addWidget(self.viewer_panel)
         top.addLayout(self.edit_viewer_slot, 1)
-        top.addWidget(self._inspector_panel())
+        self.insp_frame = self._inspector_panel()
+        top.addWidget(self.insp_frame)
         v.addLayout(top, 11)
-        v.addWidget(self._timeline_panel(), 9)
+        self.tl_frame = self._timeline_panel()
+        v.addWidget(self.tl_frame, 9)
         self.pages.addWidget(body)
         holder = QWidget()
         hv = QVBoxLayout(holder)
@@ -1091,6 +1095,10 @@ class MainWindow(QMainWindow):
             a.setEnabled(built)
         vm = m.addMenu("Viewer Mode")                 # Resolve's Workspace > Viewer Mode
         self._act(vm, "Cinema Viewer", self.toggle_cinema, ["P", "Ctrl+F"], "cinema")
+        a = self._act(vm, "Enhanced Viewer", lambda: self.toggle_viewer_mode("enhanced"), None, "enhancedviewer")
+        a.setCheckable(True)
+        a = self._act(vm, "Full Screen Viewer", lambda: self.toggle_viewer_mode("full"), "Shift+F", "fullviewer")
+        a.setCheckable(True)
         self._act(m, "Edit Index", lambda: self.show_left("INDEX"), None, "editindex")
         self._act(m, "Data Burn-In…", self.data_burnin, None, "databurnin")
         m.addSeparator()
@@ -4567,6 +4575,26 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.cinema.set_image(self.viewer.image)
         self.cinema.viewer.guides = set(self.viewer.guides)
         self.cinema.open()
+
+    viewer_mode = "normal"                            # Resolve's Viewer Mode on the EDIT page
+
+    def toggle_viewer_mode(self, mode: str):
+        """Workspace > Viewer Mode: Enhanced Viewer hides the media pool and inspector so the viewer grows across the
+        page; Full Screen Viewer (Shift+F) also hides the timeline, leaving the viewer and its transport. Choosing the
+        mode that's on goes back to normal, as Resolve's toggles do."""
+        self.set_viewer_mode("normal" if self.viewer_mode == mode else mode)
+
+    def set_viewer_mode(self, mode: str):
+        if mode not in VIEWER_MODES:
+            mode = "normal"
+        self.viewer_mode = mode
+        if mode != "normal" and self.page != "EDIT":
+            self.show_page("EDIT")
+        self.pool_frame.setVisible(mode == "normal")
+        self.insp_frame.setVisible(mode == "normal")
+        self.tl_frame.setVisible(mode != "full")
+        self.acts["enhancedviewer"].setChecked(mode == "enhanced")
+        self.acts["fullviewer"].setChecked(mode == "full")
 
     def set_play_res(self, key: str):
         """Resolve's Timeline Proxy Resolution: frames read for the viewer (and the cinema viewer) at most this
