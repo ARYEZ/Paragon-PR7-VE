@@ -757,6 +757,11 @@ class NodeStrip(QWidget):
                 p.setPen(QColor(ORANGE))
                 p.setFont(font(9, True))
                 p.drawText(r.adjusted(0, 2, 0, 0), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, "SHARED")
+            if len(rest) > 2 and rest[2]:          # an outside node: OUTSIDE at the bottom
+                p.setPen(QColor(PEACH))
+                p.setFont(font(9, True))
+                p.drawText(r.adjusted(0, 0, 0, -2), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom,
+                           "OUTSIDE")
             if windowed:
                 p.setPen(QPen(QColor(PEACH), 1.4))
                 p.setBrush(Qt.BrushStyle.NoBrush)
@@ -1693,7 +1698,8 @@ class ColorPage(QWidget):
         else:
             self.version_key.setText("VERSION 1")
         self.node_strip.set_items([(n["on"], not grade.neutral(n["grade"]), n["window"] is not None,
-                                    bool(n.get("parallel")), bool(n.get("shared"))) for n in chain],
+                                    bool(n.get("parallel")), bool(n.get("shared")), bool(n.get("outside")))
+                                   for n in chain],
                                   self.node)
         g = chain[self.node]["grade"]
         self._fill_window(chain[self.node]["window"])
@@ -1829,6 +1835,20 @@ class ColorPage(QWidget):
             self.fill()
             self.win._sync()
 
+    def add_outside(self, index: int | None = None):
+        """Alt+O: a node grading everything outside the current node's window or qualifier (Resolve's Add Outside
+        Node); it follows that node's key."""
+        made = {}
+        at = self.node if index is None else index
+
+        def fn(clip):
+            props, made["index"] = nodes.add_outside(clip, at)
+            return props
+        if self._clip_edit(fn, "Add outside node"):
+            self.node = made["index"]
+            self.fill()
+            self.win._sync()
+
     def make_serial(self, index: int | None = None):
         index = self.node if index is None else index
         if self._clip_edit(lambda c: nodes.make_serial(c, index), "Make node serial"):
@@ -1861,6 +1881,8 @@ class ColorPage(QWidget):
             self.reset_node(index)
         elif what == "add":
             self.add_node()
+        elif what == "outside":
+            self.add_outside(index)
         elif what == "parallel":
             self.add_parallel(index)
         elif what == "serial":

@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Outside Node (0.202.0): an extra node's `"outside": True`; `nodes.chain` gives it `outside_key(the node before)`
+  (window or qualifier with invert flipped; a source with both keeps its window only); `add_outside` (refused with no
+  key, with both, on parallel nodes), `is_outside` (set_window / set_qualifier refuse it), `delete_node(0)` keeps the
+  key an outside node 02 showed. NodeStrip items[5] -> OUTSIDE; ColorPage `add_outside`; window `alt_o` (one QAction
+  "clearout": COLOR -> outside node, else Clear Out), Color menu "addoutside", node menu "outside".
+  tests/test_outside_node.py.
 - Lens Flare (0.201.0): fx kind "lens_flare" (x / y as `_spin_zoom`, size, brightness) -> (`fx.OVERLAY`, params);
   `overlays.lens_flare` (numpy RGBA: core FLARE_CORE + halo FLARE_HALO round the light, FLARE_GHOSTS discs on the line
   light -> centre -> beyond), `overlays.DRAW` by `e["kind"]` (grid / lens_flare; VERSION 2); the tile is the real

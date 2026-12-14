@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.202.0
+
+- **Add Outside Node** (Alt+O on the COLOR page, also in the Color menu and the node's right-click menu), as in
+  Resolve: a new node that grades everything *outside* the current node's window or qualifier, e.g. brighten a face in
+  node 01's circle, then darken the rest in the outside node. It follows that node's key: move or reshape the window and
+  the outside moves with it. The node is marked OUTSIDE. Alt+O on the EDIT page is still Clear Out.
+- An outside node takes one key: a node with both a window and a qualifier is refused, with the reason (put the
+  qualifier in a node of its own first).
+
 ## 0.201.0
 
 - **Lens Flare** in the EFFECTS tab, as Resolve's: a light's glow with its halo and reflections ("ghosts") along the

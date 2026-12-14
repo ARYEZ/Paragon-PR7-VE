@@ -175,8 +175,49 @@ def chain(clip) -> list[dict]:
         out.append({"grade": grade.normal(n.get("grade") or {}), "window": window_of(n.get("window")),
                     "on": bool(n.get("on", True)), "label": str(n.get("label") or ""),
                     "parallel": bool(n.get("parallel")), "shared": str(n.get("shared") or ""),
-                    "qualifier": qualifier_of(n.get("qualifier"))})
+                    "qualifier": qualifier_of(n.get("qualifier")), "outside": bool(n.get("outside"))})
+        if out[-1]["outside"]:                       # Resolve's outside node: the node before's key, turned over
+            out[-1]["window"], out[-1]["qualifier"] = outside_key(out[-2])
     return out
+
+
+def outside_key(source: dict) -> tuple[dict | None, dict | None]:
+    """(window, qualifier) of an outside node fed by `source`: its window or its qualifier inverted, so the node grades
+    everything the source doesn't. A source with both keeps only its window here: the complement of "window and
+    qualifier" is "outside the window or outside the colour", which MLT's one mask can't hold (Alt+O refuses it)."""
+    w, q = source.get("window"), source.get("qualifier")
+    if w is not None:
+        return {**w, "invert": not w["invert"]}, None
+    if q is not None:
+        return None, {**q, "invert": not q["invert"]}
+    return None, None
+
+
+def add_outside(clip, index: int) -> tuple[dict, int]:
+    """Resolve's Add Outside Node (Alt+O): a node after `index` that grades everything outside that node's window or
+    qualifier. It follows the node before it: change that one's key and the outside moves with it."""
+    ch = chain(clip)
+    if not 0 <= index < len(ch):
+        raise EditError("There's no such node.")
+    src = ch[index]
+    if src["window"] is None and src.get("qualifier") is None:
+        raise EditError(f"Node {index + 1:02d} has no window or qualifier, so it has no outside.")
+    if src["window"] is not None and src.get("qualifier") is not None:
+        raise EditError(f"Node {index + 1:02d} has a window and a qualifier: an outside node here takes one of them. "
+                        "Put the qualifier in a node of its own first.")
+    if in_parallel(clip, index):
+        raise EditError("Parallel nodes mix colour only: an outside node needs a serial node with a key.")
+    nodes = _extra(clip)
+    if len(nodes) + 1 >= MAX_NODES:
+        raise EditError(f"A clip can have up to {MAX_NODES} nodes.")
+    n = new_node()
+    n["outside"] = True
+    nodes.insert(index, n)
+    return {"nodes": nodes}, index + 1
+
+
+def is_outside(clip, index: int) -> bool:
+    return index > 0 and bool(chain(clip)[index].get("outside"))
 
 
 def groups(clip) -> list[list[int]]:
@@ -278,6 +319,8 @@ def node_grade(clip, index: int) -> dict:
 def set_window(clip, index: int, window) -> dict:
     """Props for node `index`'s window (None removes it)."""
     w = window_of(window)
+    if is_outside(clip, index):
+        raise EditError("An outside node follows the node before it: change that node's window.")
     if w is not None and in_parallel(clip, index):
         raise EditError("Parallel nodes mix colour only: make this node serial to give it a window.")
     if index == 0:
@@ -306,6 +349,8 @@ def delete_node(clip, index: int) -> dict:
         if not nodes:
             return {**dict(GRADE), "window": None, "qualifier": None}
         first = nodes.pop(0)
+        if first.get("outside"):                     # its key came from node 01: it keeps that key as its own
+            first["window"], first["qualifier"] = chain(clip)[1]["window"], chain(clip)[1]["qualifier"]
         return {**grade.normal(first.get("grade") or {}), "window": window_of(first.get("window")),
                 "qualifier": qualifier_of(first.get("qualifier")), "nodes": nodes}
     if not 0 < index <= len(nodes):
@@ -376,6 +421,8 @@ def reset_node(clip, index: int) -> dict:
 def set_qualifier(clip, index: int, qualifier) -> dict:
     """Props for node `index`'s qualifier (None removes it)."""
     q = qualifier_of(qualifier)
+    if is_outside(clip, index):
+        raise EditError("An outside node follows the node before it: change that node's qualifier.")
     if q is not None and in_parallel(clip, index):
         raise EditError("Parallel nodes mix colour only: make this node serial to give it a qualifier.")
     if index == 0:

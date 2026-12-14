@@ -981,7 +981,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Go to In", lambda: self.go_mark(0), "Shift+I", "goin")
         self._act(m, "Go to Out", lambda: self.go_mark(1), "Shift+O", "goout")
         self._act(m, "Clear In", lambda: self.clear_mark(0), "Alt+I", "clearin")
-        self._act(m, "Clear Out", lambda: self.clear_mark(1), "Alt+O", "clearout")
+        self._act(m, "Clear Out", self.alt_o, "Alt+O", "clearout")
         self._act(m, "Clear In and Out", self.clear_marks, "Alt+X", "clearmarks")
         self._act(m, "Play In to Out", self.play_in_to_out, "Alt+/", "playinout")
         self._act(m, "Go to Timecode…", lambda: self.start_tc_entry(""), None, "gototimecode")
@@ -1047,6 +1047,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Add Serial Node", lambda: self.page == "COLOR" and self.color.add_node(), "Alt+S", "addnode")
         self._act(m, "Add Parallel Node", lambda: self.page == "COLOR" and self.color.add_parallel(), "Alt+P",
                   "addparallel")
+        self._act(m, "Add Outside Node\tAlt+O", lambda: self.page == "COLOR" and self.color.add_outside(), None,
+                  "addoutside")
         self._act(m, "Add Shared Node…", lambda: self.page == "COLOR" and self.color.add_shared_node(), None,
                   "addshared")
         self._act(m, "Save Current Node as Shared Node", lambda: self.page == "COLOR" and self.color.share_node(),
@@ -2477,6 +2479,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             for i in ids:
                 render_place.decompose(q, i)
         self.edit(apply, "Decompose to original")
+
+    def alt_o(self):
+        """Resolve's Alt+O: Clear Out on EDIT, Add Outside Node on COLOR (one QAction, as Ctrl+D)."""
+        if self.page == "COLOR":
+            self.color.add_outside()
+        else:
+            self.clear_mark(1)
 
     def ctrl_d(self):
         """Resolve's Ctrl+D: Change Clip Duration on the EDIT page, Enable / Disable Current Node on COLOR (one QAction:
@@ -5402,7 +5411,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from PySide6.QtGui import QCursor
             from PySide6.QtWidgets import QMenu
             menu = QMenu(self)
-            acts = {menu.addAction("ADD SERIAL NODE"): "add", menu.addAction("ADD PARALLEL NODE"): "parallel"}
+            acts = {menu.addAction("ADD SERIAL NODE"): "add", menu.addAction("ADD PARALLEL NODE"): "parallel",
+                    menu.addAction("ADD OUTSIDE NODE"): "outside"}
             clip = self.color.current()
             s = menu.addAction("MAKE NODE SERIAL")
             s.setEnabled(bool(clip is not None and payload and nodes.chain(clip)[payload].get("parallel")))
