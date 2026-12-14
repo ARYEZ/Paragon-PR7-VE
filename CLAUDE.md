@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Stereo Width (0.159.0): audio fx kind "width" (0..200 %) -> `avfilter.extrastereo` m = width / 100 (left out at
+  100). FFmpeg's stereotools / SoX's remix don't work through MLT 7.22 (remix: "too few input channels"); SoX
+  equalizer notches at hum frequencies are unreliable (a De-Hummer was tried and dropped). tests/test_audio_width.py.
 - Embedded timecode (0.158.0): `deliver.timecode_props(s, project, first)` = {"meta.attr.timecode.markup":
   `starttc.at(project, first)`} for TIMECODE_FORMATS (mov / mp4 / mxf; video only, not sequences): MLT hands it to
   FFmpeg as file metadata and the muxer writes its timecode (MOV / MP4 a tmcd track). The plain `timecode` consumer

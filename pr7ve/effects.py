@@ -161,6 +161,9 @@ def audio_picture(p: QPainter, r: QRectF, kind: str):
         p.setPen(QPen(QColor("#F5A07A"), 2))
         for y in (mid - h * 0.27, mid + h * 0.27):
             p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
+    elif kind == "width":
+        wave(lambda u: 0.45, "#F5A07A", width=0.7)
+        wave(lambda u: 0.45 + 0.45 * u, "#FF7A1A")
     elif kind == "gate":
         wave(lambda u: 0.95 if 0.3 <= u < 0.7 else 0.0, "#FF7A1A")
         p.setPen(QPen(QColor("#F5A07A"), 2, Qt.PenStyle.DashLine))

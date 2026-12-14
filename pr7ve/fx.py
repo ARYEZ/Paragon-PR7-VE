@@ -118,6 +118,8 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "colour": ("Colour", 0.0, 100.0, 20.0, 1.0),
                                   "output": ("Output dB", -30.0, 0.0, -12.0, 0.5)},
                    "Overdriven, crunchy sound"),
+    "width": ("Stereo Width", {"width": ("Width %", 0.0, 200.0, 100.0, 1.0)},
+              "0 % = mono, 100 % = as recorded, 200 % = twice as wide (the left / right difference scaled)"),
 }
 AUDIO_ORDER = list(AUDIO_EFFECTS)
 ALL = {**EFFECTS, **AUDIO_EFFECTS}
@@ -301,6 +303,10 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
             if e["drive"] > 0:
                 out.append(("sox", f"overdrive {e['drive']:g} {e['colour']:g}", {}))
                 out.append(("sox", f"gain {e['output']:g}", {}))
+        elif k == "width":
+            # FFmpeg's extrastereo: L / R = mid +- side x m (m 1 = untouched), clipped to full scale
+            if abs(e["width"] - 100) > 1e-6:
+                out.append(("avfilter.extrastereo", None, {"av.m": f"{e['width'] / 100:g}"}))
     return out
 
 

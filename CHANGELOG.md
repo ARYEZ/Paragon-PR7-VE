@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.159.0
+
+- **Stereo Width** (AUDIO FX, as Fairlight's): 0 % plays a clip in mono, 100 % as recorded, 200 % twice as wide. It
+  scales the difference between left and right, so what's in the middle (a voice) stays where it is.
+
 ## 0.158.0
 
 - **Timecode in rendered files** (DELIVER): as Resolve does, MOV, MP4 and MXF renders carry the timeline's timecode of

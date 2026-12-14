@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Stereo Width** (AUDIO FX): from mono to twice as wide.
 - **Timecode in rendered files** (DELIVER): MOV, MP4 and MXF carry the timecode of their first frame.
 - **Cropping Softness** (inspector): cropped edges fade inward over a set number of pixels, as in Resolve.
 - **Key frames, frame reordering, encoding profile** (DELIVER): H.264 / H.265's advanced settings.
