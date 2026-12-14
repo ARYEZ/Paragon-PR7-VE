@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.260.0
+
+- **Pan automation** on the AUDIO page, as Fairlight's: with AUTO · TOUCH chosen, moving a track's pan while playing writes it along the timeline (the old pan comes back when you let go), and stopped it changes the pan written under the playhead. AUTO · READ plays it back and won't let a drag undo it by accident; the pan knob turns with the playhead. The track's menu has Clear Pan Automation. Each touch is one Undo step.
+
 ## 0.259.0
 
 - **Automation curves** on the AUDIO page, as Fairlight shows them: the new CURVES key above the timeline draws each track's fader automation across its lane (a dashed line at the fader's level on a track without any). Drag a point to change its level and move it in time (it stays between its neighbours), Alt+click the line for a new point, double-click a point to remove it; each is one Undo step and plays at once. The track head shows the level at the playhead and AUTO when the track is automated.

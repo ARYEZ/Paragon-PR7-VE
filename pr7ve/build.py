@@ -24,6 +24,8 @@ from pathlib import Path
 from . import audio, automation, clipattrs, dynzoom, fx, grade, gradekeys, hwdecode, keys, mlt, nodes, overlays, retime, scaling, speed, transitions
 from .project import COMPOSITE_MODES, GROUP_GRADE, MATTE_MODES, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
+PAN_END = 10 ** 7                  # pan automation's last panner runs to here (any timeline is shorter)
+
 STILL_SERVICES = {"qimage", "pixbuf"}
 TRACK_TAIL = 150                  # frames of map past a tracked clip's end (a transition's tail plays there)
 PICTURES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".tga", ".exr", ".dpx"}
@@ -1422,7 +1424,12 @@ class Timeline:
             out.append(eng.filter("volume", level=auto))
         elif track.get("fader") != MIX["fader"]:
             out.append(eng.filter("volume", level=f"{track.get('fader'):g}"))
-        if track.get("pan") != MIX["pan"]:
+        spans = automation.pan_spans(track, PAN_END)
+        if spans:                                       # pan automation: one panner per stretch between keys
+            for a, b, v0, v1 in spans:
+                out.append(eng.filter("panner", channel=-1, start=f"{(v0 + 1) / 2:g}", end=f"{(v1 + 1) / 2:g}",
+                                      **{"in": a, "out": b}))
+        elif track.get("pan") != MIX["pan"]:
             out.append(eng.filter("panner", channel=-1, start=f"{(track.get('pan') + 1) / 2:g}"))
         out.append(eng.filter("audiolevel", dbpeak=1, iec_scale=0))
         out.extend(self.bus_filters(track))

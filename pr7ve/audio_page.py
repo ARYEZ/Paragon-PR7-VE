@@ -517,8 +517,8 @@ class Strip(QWidget):
             if self.page.fader_begin(self.target):
                 self._drag = ("fader", pos.y(), float(self.get("fader")))
         elif self.pan_hit(pos):
-            self.page.begin()
-            self._drag = ("pan", pos.y(), float(self.get("pan")))
+            if self.page.fader_begin(self.target, param="pan"):
+                self._drag = ("pan", pos.y(), float(self.get("pan")))
         else:
             self.page.choose(self.target)
 
@@ -536,7 +536,7 @@ class Strip(QWidget):
             self.page.set_value(self.target, "pan", round(max(-1.0, min(1.0, v0 - dy * fine / 100)), 2))
 
     def mouseReleaseEvent(self, _e):
-        if self._drag is not None and self._drag[0] == "fader":
+        if self._drag is not None:
             self.page.fader_end(self.target)
         self._drag = None
 
@@ -547,8 +547,9 @@ class Strip(QWidget):
                 self.page.set_value(self.target, "fader", 0.0)
                 self.page.fader_end(self.target)
         elif self.pan_hit(pos):
-            self.page.begin()
-            self.page.set_value(self.target, "pan", 0.0)
+            if self.page.fader_begin(self.target, param="pan"):
+                self.page.set_value(self.target, "pan", 0.0)
+                self.page.fader_end(self.target)
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -1256,8 +1257,8 @@ class AudioPage(QWidget):
         self.auto_key = QPushButton()             # Fairlight's automation mode: READ plays the keys, TOUCH writes
         self.auto_key.setObjectName("split")
         self.auto_key.setCheckable(True)
-        self.auto_key.setToolTip("Fader automation: READ plays the written levels, TOUCH writes a fader move "
-                                 "while playing (the old level comes back when you let go)")
+        self.auto_key.setToolTip("Fader and pan automation: READ plays what's written, TOUCH writes a fader or "
+                                 "pan move while playing (the old value comes back when you let go)")
         self.auto_key.clicked.connect(lambda: self.set_auto_mode("read" if self.auto_mode == "touch" else "touch"))
         row.addWidget(self.auto_key)
         self.set_auto_mode(self.auto_mode)
@@ -1289,12 +1290,12 @@ class AudioPage(QWidget):
         if target == "main":
             return self.win.project.main_get(key)
         t = self.win.project.track(target)
-        if key == "fader":
+        if key in automation.KEYS:
             touch = getattr(self, "_touch", {}).get(target)
-            if touch is not None and touch["value"] is not None:
+            if touch is not None and touch["param"] == key and touch["value"] is not None:
                 return touch["value"]
-            if automation.active(t):
-                return round(automation.value_at(t, self.win._tl_frame()), 1)
+            if automation.active(t, key):
+                return round(automation.value_at(t, self.win._tl_frame(), key), 1 if key == "fader" else 2)
         return t.get(key)
 
     show_curves = False
@@ -1315,19 +1316,19 @@ class AudioPage(QWidget):
         self.auto_key.setText(f"AUTO · {self.auto_mode.upper()}")
         self.auto_key.setMinimumWidth(self.auto_key.sizeHint().width())
 
-    def fader_begin(self, target: str, playing: bool | None = None) -> bool:
-        """A fader drag starts (False: refused, and said why). READ on an automated track refuses; TOUCH while playing
-        writes keys over what it passes, stopped it changes the key under the playhead (or, without keys, the static
-        fader as ever)."""
+    def fader_begin(self, target: str, playing: bool | None = None, param: str = "fader") -> bool:
+        """A fader (or pan, `param`) drag starts (False: refused, and said why). READ on an automated control refuses;
+        TOUCH while playing writes keys over what it passes, stopped it changes the key under the playhead (or, without
+        keys, the static control as ever)."""
         self.begin()
         if target == "main":
             return True
         t = self.win.project.track(target)
-        has = automation.active(t)
+        has = automation.active(t, param)
         if self.auto_mode == "read":
             if has:
-                self.win._say("info", f"{t.name}'s fader is automated. Choose AUTO · TOUCH (above the mixer) to write over it, "
-                                      "or Clear Fader Automation in the track's menu.")
+                self.win._say("info", f"{t.name}'s {param} is automated. Choose AUTO · TOUCH (above the mixer) to write "
+                                      f"over it, or Clear {param.capitalize()} Automation in the track's menu.")
                 return False
             return True
         playing = self.win.player.playing if playing is None else playing
@@ -1335,8 +1336,8 @@ class AudioPage(QWidget):
             return True                           # nothing written and nothing moving: the plain fader
         if not hasattr(self, "_touch"):
             self._touch = {}
-        self._touch[target] = {"old": automation.keys(t), "base": float(t.get("fader")), "take": [],
-                               "guard": playing, "value": None}
+        self._touch[target] = {"old": automation.keys(t, param), "base": float(t.get(param)), "take": [],
+                               "guard": playing, "value": None, "param": param}
         return True
 
     def fader_end(self, target: str):
@@ -1365,11 +1366,11 @@ class AudioPage(QWidget):
 
     def set_value(self, target: str, key: str, value):
         touch = getattr(self, "_touch", {}).get(target)
-        if key == "fader" and touch is not None:
+        if touch is not None and key == touch["param"]:
             touch["take"].append((self.win._tl_frame(), float(value)))
             touch["value"] = float(value)
-            keys = automation.record(touch["old"], touch["base"], touch["take"], touch["guard"])
-            self.win.project.set_track_props(target, auto_fader=keys)
+            keys = automation.record(touch["old"], touch["base"], touch["take"], touch["guard"], key)
+            self.win.project.set_track_props(target, **{automation.KEYS[key]: keys})
             self.refresh()
             if not self.win._grade_timer.isActive():  # rebuilt while moving (heard as you go), not on every move
                 self.win._grade_timer.start()
@@ -1536,7 +1537,7 @@ class AudioPage(QWidget):
         for tid, s in self.strips.items():        # automated faders move with the playhead
             if tid != "main":
                 try:
-                    if automation.active(self.win.project.track(tid)):
+                    if automation.any_active(self.win.project.track(tid)):
                         s.update()
                 except KeyError:
                     pass

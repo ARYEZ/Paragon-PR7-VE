@@ -5445,6 +5445,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from . import automation
             if automation.active(t):
                 self.edit(lambda p: p.track(track_id).props.pop(automation.KEY, None), "Clear Fader Automation")
+        elif what == "clear_pan_automation":
+            from . import automation
+            if automation.active(t, "pan"):
+                self.edit(lambda p: p.track(track_id).props.pop(automation.KEYS["pan"], None), "Clear Pan Automation")
         elif what == "track_fx":
             effects = self._ask("track_fx", (t.name, fx.of(t)))
             if effects is not None and effects != fx.of(t):
@@ -6403,6 +6407,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 from . import automation
                 if automation.active(t):
                     choices[menu.addAction("Clear Fader Automation")] = "clear_automation"
+                if automation.active(t, "pan"):
+                    choices[menu.addAction("Clear Pan Automation")] = "clear_pan_automation"
                 from . import busses                  # Resolve's Bus Assign: MAIN or one submix bus
                 bm = menu.addMenu("Bus")
                 now_bus = busses.of(self.project, t)

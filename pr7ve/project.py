@@ -76,7 +76,8 @@ MIX = {"fader": 0.0, "pan": 0.0, "solo": False,
        "duck_source": "", "duck_threshold": -30.0, "duck_depth": 12.0, "duck_attack": 50.0, "duck_hold": 200.0,
        "duck_release": 500.0,
        # automation.py (Fairlight fader automation): [[timeline frame, dB], ...]; with keys the static fader isn't used
-       "auto_fader": ()}
+       "auto_fader": (),
+       "auto_pan": ()}                 # pan automation (0.260.0): [[timeline frame, pan -1..1], ...]
 # the MAIN bus: fader dB, the limiter (its ceiling in dBFS) and the loudness target (LUFS) NORMALIZE aims for
 MAIN = {"fader": 0.0, "limiter": False, "ceiling": -1.0, "target": -14.0}
 # the COLOR page's grade (grade.py explains each value; grade.DEFAULT is this table)
