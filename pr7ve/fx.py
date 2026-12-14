@@ -107,6 +107,11 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                     "Every frame held for a few: the jerky look of animation shot on twos and fours"),
     "emboss": ("Emboss", {"strength": ("Strength", 0.0, 100.0, 50.0, 1.0)},
                "Grey relief: edges raised and lit from the top left"),
+    "drop_shadow": ("Drop Shadow", {"strength": ("Strength", 0.0, 100.0, 70.0, 1.0),
+                                    "distance": ("Distance", 0.0, 100.0, 25.0, 1.0),
+                                    "angle": ("Angle", -180.0, 180.0, -45.0, 1.0),
+                                    "softness": ("Softness", 0.0, 100.0, 30.0, 1.0)},
+                    "A soft shadow behind a resized, moved or cropped picture, on what's under it"),
     "glow": ("Glow", {"threshold": ("Threshold", 0.0, 99.0, 70.0, 1.0),
                       "spread": ("Spread", 1.0, 100.0, 20.0, 1.0),
                       "gain": ("Gain", 0.0, 300.0, 100.0, 1.0)},
@@ -522,6 +527,10 @@ def pin_window(e: dict) -> dict:
 
 
 TILT = "pr7ve.tilt_shift"
+SHADOW = "pr7ve.drop_shadow"  # build.py lays it on after the clip's transform (the picture's outline is known there)
+SHADOW_REACH = 0.2          # Distance 100: the shadow falls this share of the frame height away
+SHADOW_SOFT = 0.1           # Softness 100: its edge spreads over this share of the frame height
+SHADOW_RINGS = (8, 8)       # samples on the half-radius and the full-radius ring (plus the middle one)
 BLANK_FILL = "pr7ve.blanking_fill"
 BLANK_SIGMA = 0.12   # Blanking Fill's Blur 100 = a Gaussian sigma of this share of the frame's height
 
@@ -925,6 +934,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(light_rays(e))
         elif k == "halation":
             out.extend(halation(e, scale))
+        elif k == "drop_shadow":
+            if e["strength"] > 0:
+                out.append((SHADOW, dict(e)))           # build.py: after the transform
         elif k == "blanking_fill":
             out.append((BLANK_FILL, dict(e)))           # build.py: it needs the clip's picture shape
         elif k in WARPS:
@@ -1089,3 +1101,32 @@ def gamut_exprs(e) -> dict:
     c = f"clip(val,{128 - s:.3f},{128 + s:.3f})"
     return {"av.y": f"clip(val,{lo:.3f},{hi:.3f})", "av.u": c, "av.v": c}
 
+
+
+def shadow_offset(e: dict) -> tuple[float, float]:
+    """Where the shadow falls, in frame heights (Y down): Angle 0 = to the right, 90 = up (anticlockwise, as the
+    Inspector's rotation)."""
+    d = e["distance"] / 100 * SHADOW_REACH
+    a = math.radians(e["angle"])
+    return d * math.cos(a), -d * math.sin(a)
+
+
+def shadow_points(e: dict) -> list[tuple[float, float]]:
+    """The sample offsets (frame heights) averaged for the shadow's soft edge: the middle and two rings."""
+    radius = e["softness"] / 100 * SHADOW_SOFT
+    pts = [(0.0, 0.0)]
+    if radius > 0:
+        for ring, (n, r) in enumerate(zip(SHADOW_RINGS, (radius / 2, radius))):
+            turn = math.pi / n * ring                 # the outer ring between the inner one's samples
+            pts += [(r * math.cos(2 * math.pi * k / n + turn), r * math.sin(2 * math.pi * k / n + turn))
+                    for k in range(n)]
+    return pts
+
+
+def shadow_alpha(e: dict) -> str:
+    """geq's alpha for the shadow: the picture's own alpha moved by the offset and averaged over `shadow_points`,
+    times Strength, and none where the picture itself is (so the copy kept by mask_start shows there)."""
+    dx, dy = shadow_offset(e)
+    pts = shadow_points(e)
+    taps = "+".join(f"alpha(X-({dx + ox:.5f})*H,Y-({dy + oy:.5f})*H)" for ox, oy in pts)
+    return f"{e['strength'] / 100:.4f}*({taps})/{len(pts)}*(255-alpha(X,Y))/255"

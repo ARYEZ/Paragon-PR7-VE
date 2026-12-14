@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.212.0
+
+- **Drop Shadow** in the EFFECTS tab, as Resolve's: a clip that's been made smaller, moved, rotated or cropped casts
+  a soft shadow on what's under it. STRENGTH sets how dark, DISTANCE how far it falls, ANGLE which way (0 = right,
+  90 = up; it starts down and to the right) and SOFTNESS how soft its edge is. The shadow follows the clip's
+  keyframed moves and fades out with it; a clip that fills the frame has nothing to cast it on.
+
 ## 0.211.0
 
 - **Blanking Fill** in the EFFECTS tab, as Resolve's: a picture of another shape (a phone's upright video in a wide

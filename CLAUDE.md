@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Drop Shadow (0.212.0): fx kind "drop_shadow" (strength / distance / angle / softness) -> (`fx.SHADOW`, params);
+  build.py keeps it aside in the fx loop and `shadow_filters` runs it after the transform's affine (before opacity
+  and fades): mask_start (brightness 1 = the picture kept) + one geq (black; alpha = `fx.shadow_alpha`: the picture's
+  alpha moved by `shadow_offset` (frame heights, SHADOW_REACH) and averaged over `shadow_points` (the middle + two
+  rings, SHADOW_SOFT), x Strength, x (1 - its own alpha)) + mask_apply: the shadow over the kept picture shows only
+  round it. No gblur: it would blur the cut-out too. tests/test_fx_drop_shadow.py.
 - Blanking Fill (0.211.0): fx kind "blanking_fill" (blur / brightness) -> (`fx.BLANK_FILL`, params) on a Fit file /
   subclip with bars (`fx.fill_bars`, `Timeline.blank_fill`); `stretch_for` then gives it the stretched producer and
   `blank_fill_filters` = one geq (inside the box: the fit sample; outside: the cover sample) + a mask pair (gblur,

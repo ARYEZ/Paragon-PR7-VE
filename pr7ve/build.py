@@ -548,6 +548,7 @@ class Timeline:
         if kind == "video":
             # the clip's effects (fx.py) first, on its own picture, so they move and scale with it
             scale = self.engine.width / (self.project.width or self.engine.width)
+            shadows = []
             for service, props in fx.filters(clip, scale):
                 if service == fx.SHAKE:
                     out.append(self.shake_filter(clip, props, head))
@@ -560,6 +561,9 @@ class Timeline:
                     continue
                 if service == fx.BLANK_FILL:
                     out.extend(self.blank_fill_filters(clip, props))
+                    continue
+                if service == fx.SHADOW:
+                    shadows.append(props)               # laid on after the transform, below
                     continue
                 if service == fx.PIN:
                     out.extend(self.pin_filters(props))
@@ -603,6 +607,9 @@ class Timeline:
                 f["transition.fill"] = 1
                 f["transition.repeat_off"] = 1        # after the last key: stay (MLT's default plays the keys back)
                 out.append(f)
+            if not adjust:
+                for props in shadows:                   # Drop Shadow: on the transformed picture's outline
+                    out.extend(self.shadow_filters(props))
             if adjust:
                 pass
             elif keys.animated(clip, "opacity"):
@@ -721,6 +728,17 @@ class Timeline:
                               int(self.project.height or eng.height), long=0)
         return [eng.filter("avfilter.perspective", **props),
                 eng.filter("shape", resource=path, **{k.split(".", 1)[1]: v for k, v in nodes.SHAPE.items()})]
+
+    def shadow_filters(self, e: dict) -> list:
+        """Drop Shadow: mask_start keeps the picture; geq turns the frame into the shadow (black, alpha = the
+        picture's moved and softened, none where the picture is: fx.shadow_alpha); mask_apply lays it over the kept
+        picture, so the shadow shows only round it. gblur isn't used for the edge: it would also blur the cut-out and
+        darken the picture's own edges."""
+        eng = self.engine
+        return [eng.filter("mask_start", filter="brightness", **{"filter.level": 1}),
+                eng.filter("avfilter.geq", **{"av.lum_expr": "16", "av.cb_expr": "128", "av.cr_expr": "128",
+                                              "av.a": fx.shadow_alpha(e)}),
+                eng.filter("mask_apply", transition="affine")]
 
     def tilt_filters(self, e: dict, scale: float, clip=None) -> list:
         """Tilt-Shift Blur: the grade windows' mask pair (mask_start with the band's inverted map, FFmpeg's gblur,

@@ -354,6 +354,22 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
                     acc[1] += c.green()
                     acc[2] += c.blue()
                 img.setPixel(x, y, QColor(acc[0] // n, acc[1] // n, acc[2] // n).rgb())
+    elif kind == "drop_shadow":
+        # the shot at two thirds size, a soft dark shadow down and to the right of it, over the panel colour
+        small = img.scaled(max(1, w * 2 // 3), max(1, h * 2 // 3), Qt.AspectRatioMode.IgnoreAspectRatio,
+                           Qt.TransformationMode.SmoothTransformation)
+        img = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(QColor("#3A2E33"))
+        q = QPainter(img)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        x0, y0 = (w - small.width()) / 2, (h - small.height()) / 2
+        q.setPen(Qt.PenStyle.NoPen)
+        for k in range(6, 0, -1):                     # a soft edge: wider, fainter rectangles
+            q.setBrush(QColor(0, 0, 0, 40))
+            q.drawRoundedRect(QRectF(x0 + h * 0.06 - k, y0 + h * 0.06 - k, small.width() + 2 * k,
+                                     small.height() + 2 * k), k, k)
+        q.drawImage(QPointF(x0, y0), small)
+        q.end()
     elif kind == "blanking_fill":
         # a tall shot in the middle, the bars beside it filled with its own picture blown up, blurred and dimmed
         tall = img.scaled(max(1, w * 2 // 5), h, Qt.AspectRatioMode.IgnoreAspectRatio,
