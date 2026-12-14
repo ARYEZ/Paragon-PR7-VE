@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.267.0
+
+- **Dual viewer** (Resolve's): Workspace > Single Viewer Mode, when unticked, shows two viewers side by side, the source viewer on the left and the timeline's on the right. Click a viewer (or press Q) to make it the live one: it plays, scrubs and takes the transport keys and marks, while the other keeps showing the last frame it had, so you can compare the shot you're about to cut in with the timeline at the playhead. An edit from the source (F9 to F12, Shift+F12, a drag) refreshes the timeline's picture at its new playhead. Drags out of the source start from the left viewer. PR7-VE remembers which mode you used; Single Viewer Mode stays on until you untick it.
+
 ## 0.266.0
 
 - **Replace Selected Clip** and **Reveal in File Explorer** in the media pool's right-click menu (Resolve's). Replace points a clip at another file and keeps every edit made with it: positions, trims, effects, grades and keyframes stay, and the timeline plays the new file at the same source frames. It refuses a file that is too short for the frames the timelines use (and says how many), one with no picture where the clip has one, or no sound where its sound is used. The clip's subclips follow it; a name that was the old file's name becomes the new one's. Reveal opens File Explorer with the file chosen.

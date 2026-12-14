@@ -149,6 +149,7 @@ class MainWindow(QMainWindow):
     stacked = False          # Timeline View Options > Stacked Timelines (Resolve's): the tabs over the timeline
     transform_overlay = False  # View > On-Screen Transform (Resolve's Transform overlay): see `_xform_box`
     crop_overlay = False       # View > On-Screen Crop (Resolve's Crop overlay); one of the two at a time
+    dual_viewer = False      # Workspace > Single Viewer Mode off (Resolve's dual viewer): see `set_dual_viewer`
     follow_playhead = False  # Timeline > Selection Follows Playhead (Resolve's): see `_follow_selection`
     play_res = "full"        # Playback > Timeline Proxy Resolution (Resolve's): see `_frame_size`
     hw_mode = "auto"         # Playback > Hardware Decoding (hwdecode.MODES; setting `hw_decode`)
@@ -204,6 +205,8 @@ class MainWindow(QMainWindow):
             self.set_crop_overlay(True, save=False)
         if settings.get_bool("ripple_markers", False):     # Ripple Timeline Markers was left on
             self.set_ripple_markers(True)
+        if not settings.get_bool("single_viewer", True):     # the dual viewer was left on
+            self.set_dual_viewer(True)
         if settings.get_bool("follow_playhead", False):    # Selection Follows Playhead was left on
             self.set_follow_playhead(True)
         if settings.get("render_cache", "none") == "user":    # Render Cache as it was left
@@ -422,7 +425,7 @@ class MainWindow(QMainWindow):
         v.addLayout(row)
         self.cinema = None                            # the Cinema Viewer window while it's open
         self.viewer = Viewer()
-        self.viewer.drag_data = lambda part: self.source_mime(part)
+        self.viewer.drag_data = lambda part: None if self.dual_viewer else self.source_mime(part)
         self.viewer.resized.connect(self._viewer_resized)
         self.viewer.zoom_changed.connect(
             lambda z: self.zoom_combo.setCurrentIndex(max(0, self.zoom_combo.findData(z)) if z is not None else 0))
@@ -430,12 +433,30 @@ class MainWindow(QMainWindow):
         self.viewer.xform_begin.connect(self._xform_begin)
         self.viewer.xform_moved.connect(self._xform_moved)
         self.viewer.box_moved.connect(self._box_moved)
+        self.viewer.pressed.connect(lambda: self.dual_viewer and self.viewing == "source"
+                                    and self.show_viewer("timeline"))
         pair = QHBoxLayout()
         pair.setSpacing(8)
         self.angle_grid = AngleGrid()
         self.angle_grid.chosen.connect(self.cut_angle)
         self.angle_grid.hide()
         pair.addWidget(self.angle_grid, 1)
+        # Resolve's dual viewer (Workspace > Single Viewer Mode off): the source viewer on the left, the timeline's
+        # on the right; the side that plays is the one last clicked (or Q), the other keeps its last frame
+        self.source_box = QWidget()
+        sv = QVBoxLayout(self.source_box)
+        sv.setContentsMargins(0, 0, 0, 0)
+        sv.setSpacing(4)
+        self.source_label = heading("Source")
+        sv.addWidget(self.source_label)
+        self.source_viewer = Viewer()
+        self.source_viewer.safe = False
+        self.source_viewer.drag_data = lambda part: self.source_mime(part)
+        self.source_viewer.pressed.connect(lambda: self.source is not None and self.viewing != "source"
+                                           and self.show_viewer("source"))
+        sv.addWidget(self.source_viewer, 1)
+        self.source_box.hide()
+        pair.addWidget(self.source_box, 1)
         pair.addWidget(self.viewer, 1)
         v.addLayout(pair, 1)
         self.scrubber = Scrubber()
@@ -1174,6 +1195,10 @@ class MainWindow(QMainWindow):
         a.setCheckable(True)
         a = self._act(vm, "Full Screen Viewer", lambda: self.toggle_viewer_mode("full"), "Shift+F", "fullviewer")
         a.setCheckable(True)
+        a = self._act(m, "Single Viewer Mode", lambda: self.set_dual_viewer(not self.acts["singleviewer"].isChecked()),
+                      None, "singleviewer")
+        a.setCheckable(True)
+        a.setChecked(True)
         self._act(m, "Edit Index", lambda: self.show_left("INDEX"), None, "editindex")
         a = self._act(m, "Video Scopes", self.toggle_scopes, "Ctrl+Shift+W", "videoscopes")
         a.setCheckable(True)
@@ -1380,6 +1405,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.player.play(playing)
         else:
             self.player.show_current()
+            if self.dual_viewer and self.viewing == "source":   # an edit from the source: the timeline's frame anew
+                self._timeline_still()
         self._sync()
         self._cache_next()
 
@@ -3550,6 +3577,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self._tl_pos = end
                 self.tl.playhead = end
                 self.tl.update()
+                if self.dual_viewer:
+                    self._timeline_still()
             else:
                 self.seek(end)
         self._selection_changed()
@@ -5303,13 +5332,72 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not self.player.playing and self.timeline is not None:
             self.player.show_current()
 
+    def set_dual_viewer(self, on: bool):
+        """Workspace > Single Viewer Mode (Resolve's): off = two viewers side by side, the source on the left and the
+        timeline on the right. One player plays the live side (the one last clicked, or Q); the other viewer keeps
+        the last frame it showed, so a source frame and the timeline's frame can be seen together (remembered)."""
+        on = bool(on)
+        if on == self.dual_viewer:
+            self.acts["singleviewer"].setChecked(not on)
+            return
+        self.dual_viewer = on
+        self.acts["singleviewer"].setChecked(not on)
+        settings.set("single_viewer", "0" if on else "1")
+        self.source_box.setVisible(on)
+        if on:
+            if self.viewing == "source":               # the source moves to its own viewer; the timeline's frame back
+                self.source_viewer.set_image(self.viewer.image)
+                self._timeline_still()
+            else:
+                self._source_still()
+        else:
+            self.source_viewer.set_image(QImage())
+        self._viewer_titles()
+        if self.timeline is not None:
+            self.player.show_current()
+
+    def _viewer_titles(self):
+        side = self.viewing
+        if self.dual_viewer:                          # both titles stay; the live side's is the bright one
+            self.viewer_title.setText("TIMELINE VIEWER")
+            self.source_label.setText(self._source_title())
+            self.source_label.setEnabled(side == "source")
+            self.viewer_title.setEnabled(side != "source")
+        else:
+            self.viewer_title.setText(self._source_title() if side == "source" else "TIMELINE VIEWER")
+            self.viewer_title.setEnabled(True)
+
+    def _still(self, producer, at, length):
+        """A frame of a side that isn't playing, read while the player is stopped (MLT: one thread at a time)."""
+        if producer is None or length <= 0 or self.player.playing:
+            return None
+        p = self.project
+        w = max(2, self.viewer.width() // 2 * 2) or 640
+        h = max(2, int(round(w / max(0.05, p.width / p.height))) // 2 * 2)
+        pic = producer.picture(max(0, min(at, length - 1)), w, h)
+        return QImage(pic.rgba, pic.width, pic.height, QImage.Format.Format_RGBA8888).copy()
+
+    def _timeline_still(self):
+        if self.timeline is not None:
+            img = self._still(self.timeline.producer, self._tl_pos, self.project.length)
+            if img is not None:
+                self.viewer.set_image(img)
+
+    def _source_still(self):
+        if self.source is not None and self.source_tl is not None:
+            img = self._still(self.source_tl.producer, self.source["pos"], self.source["length"])
+            if img is not None:
+                self.source_viewer.set_image(img)
+        else:
+            self.source_viewer.set_image(QImage())
+
     def _shown(self, img, position):
         if self.viewing == "source":                  # a media file: only the viewer, its timecode and marks follow
             self.source["pos"] = position
             self.viewer.set_strokes([])                # annotations belong to the timeline's markers
             self._scopes_follow(img)
             img = self._viewer_picture(img)
-            self.viewer.set_image(img)
+            (self.source_viewer if self.dual_viewer else self.viewer).set_image(img)
             if self.cinema is not None:
                 self.cinema.set_image(img)
             self.tc.setText(timecode(position, self.project.rate))
@@ -5722,6 +5810,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     def _drop_source(self):
         if self.viewing == "source":
             self.show_viewer("timeline")
+        self.source_viewer.set_image(QImage())
         if self.source_tl is not None:
             self.source_tl.close()
         self.source_tl, self.source = None, None
@@ -5751,7 +5840,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.player.show_current()
         for s, k in self.side_keys.items():
             k.setChecked(s == side)
-        self.viewer_title.setText(self._source_title() if side == "source" else "TIMELINE VIEWER")
+        self._viewer_titles()
         self._part_keys()
         self._sync()
 

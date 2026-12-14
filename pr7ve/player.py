@@ -276,6 +276,7 @@ class Viewer(QWidget):
     window_moved = Signal(int, float, float) # ... (-1 = the window, n = polygon point n) by frame fractions since the press
     picked = Signal(float, float)            # the qualifier's picker: a click while `picking`, as frame fractions
     stroke_done = Signal(list)               # Annotations: a line drawn on the picture, [[x, y], ...] frame fractions
+    pressed = Signal()                       # any mouse press (the dual viewer makes the clicked side the live one)
     zoom_changed = Signal(object)            # Resolve's viewer zoom: None = fit, else 1.0 = one project pixel a screen pixel
     ZOOMS = (0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0)
 
@@ -430,6 +431,7 @@ class Viewer(QWidget):
                       self.box.height() * k)
 
     def mousePressEvent(self, e):
+        self.pressed.emit()
         if e.button() == Qt.MouseButton.MiddleButton and self.zoom is not None:   # Resolve: middle drag pans
             self._pan_from = (e.position(), QPointF(self.pan))
             self.setCursor(Qt.CursorShape.ClosedHandCursor)

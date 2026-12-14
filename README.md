@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Dual viewer**: untick Workspace > Single Viewer Mode to see the source and the timeline side by side.
 - **Replace Selected Clip** (swap a clip's file and keep the edit) and **Reveal in File Explorer** in the media pool's menu.
 - **Source Tape** on the CUT page: every clip in the bin as one long tape to scrub through and edit from.
 - **Invert Polarity (Ø)** on every audio track: the Ø key on the AUDIO page strip, or the track menu.
