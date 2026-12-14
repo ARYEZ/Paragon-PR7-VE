@@ -556,6 +556,9 @@ class Timeline:
                 if service == fx.FLICKER:
                     out.append(self.flicker_filter(clip, props, head))
                     continue
+                if service == fx.DAMAGE:
+                    out.extend(self.damage_filters(props, clip))
+                    continue
                 if service == fx.EDGES:
                     out.extend(self.edge_filters(props, clip))
                     continue
@@ -734,6 +737,23 @@ class Timeline:
                               int(self.project.height or eng.height), long=0)
         return [eng.filter("avfilter.perspective", **props),
                 eng.filter("shape", resource=path, **{k.split(".", 1)[1]: v for k, v in nodes.SHAPE.items()})]
+
+    def damage_filters(self, e: dict, clip) -> list:
+        """Film Damage's marks: per kind a mask pair: mask_start keeps the picture, colorlevels turns the frame white
+        (scratches) or black (dust), geq leaves it and sets alpha to the marks (fx.damage_alpha), mask_apply lays them
+        over the kept picture. Done this way because geq's own colour sums would differ in RGB and YUV frames."""
+        eng = self.engine
+        out = []
+        for part, levels in (("scratches", {"av.romin": 1, "av.gomin": 1, "av.bomin": 1}),
+                             ("dust", {"av.romax": 0, "av.gomax": 0, "av.bomax": 0})):
+            if e[part] <= 0:
+                continue
+            out += [eng.filter("mask_start", filter="brightness", **{"filter.level": 1}),
+                    eng.filter("avfilter.colorlevels", **levels),
+                    eng.filter("avfilter.geq", **{"av.lum_expr": "p(X,Y)",
+                                                  "av.a": fx.damage_alpha(e, part, eng.height)}),
+                    eng.filter("mask_apply", transition="affine", **self.mask_apply(clip))]
+        return out
 
     def edge_filters(self, e: dict, clip) -> list:
         """Sharpen Edges: mask_start keeps the picture as it is; unsharp sharpens the frame; geq leaves its picture and

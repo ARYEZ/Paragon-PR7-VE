@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.216.0
+
+- **Film Damage** in the EFFECTS tab, as Resolve's: makes a shot look like an old film print. SCRATCHES draws thin
+  light lines that jump to a new place many times a second, DUST adds dark specks, AGE fades the colours towards a
+  warm brown print, and SOFTNESS takes the edge off the picture. The marks are the same each time you play a frame
+  again, so a render matches what you saw.
+
 ## 0.215.0
 
 - **Sharpen Edges** in the EFFECTS tab, as Resolve's: sharpens only where the picture has edges, so flat areas,

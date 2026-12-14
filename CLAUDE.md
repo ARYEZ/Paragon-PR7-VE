@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Film Damage (0.216.0): fx kind "film_damage" (scratches / dust / age / softness) -> gblur (DAMAGE_SIGMA x scale),
+  `avfilter.colorchannelmixer` (`fx.aged`: mixed towards SEPIA), then (`fx.DAMAGE`, params) -> build.py
+  `damage_filters`: per kind a mask pair (colorlevels omin 1 = white for scratches, omax 0 = black for dust; geq `av.a`
+  = `fx.damage_alpha`: hashes of floor(T x DAMAGE_RATE) so a frame repeats on a seek; never geq colour sums, which
+  differ between RGB and YUV frames). tests/test_fx_film_damage.py.
 - Sharpen Edges (0.215.0): fx kind "sharpen_edges" (amount / radius / threshold) -> (`fx.EDGES`, params); build.py
   `edge_filters` = mask_start (brightness 1: the picture kept) + `avfilter.unsharp` (`fx.unsharp`, Sharpen's) + geq
   (lum p(X,Y), `av.a` = `fx.edge_alpha`: the sharpened luma's slope EDGE_STEP px each way (at 540 lines) minus

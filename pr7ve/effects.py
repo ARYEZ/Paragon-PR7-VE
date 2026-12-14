@@ -605,6 +605,18 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         for i, a in enumerate((70, 0, 150, 30, 110)):
             band = QRectF(r.left() + r.width() * i / 5, r.top(), r.width() / 5 + 1, r.height())
             p.fillRect(band, QColor(0, 0, 0, a) if i % 2 == 0 else QColor(255, 255, 255, 40 + a))
+    elif kind == "film_damage":                       # a warm faded print with scratches and dust
+        p.fillRect(r, QColor(140, 90, 50, 90))
+        rnd = random.Random(5)
+        for fx_ in (0.18, 0.57, 0.83):
+            x = r.left() + r.width() * fx_
+            p.setPen(QPen(QColor(255, 255, 255, 190), 1.5))
+            p.drawLine(QPointF(x, r.top()), QPointF(x + rnd.uniform(-3, 3), r.bottom()))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 200))
+        for _ in range(26):
+            d = rnd.uniform(1.5, 3.5)
+            p.drawEllipse(QPointF(r.left() + rnd.random() * r.width(), r.top() + rnd.random() * r.height()), d, d)
     elif kind == "grain":
         rnd = random.Random(7)
         for _ in range(int(r.width() * r.height() / 18)):

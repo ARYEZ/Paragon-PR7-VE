@@ -46,6 +46,11 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "mosaic": ("Mosaic", {"size": ("Block size", 2.0, 200.0, 24.0, 1.0)}, "Square blocks, e.g. to hide a face"),
     "vignette": ("Vignette", {"amount": ("Amount", 0.0, 100.0, 50.0, 1.0)}, "Darker corners"),
     "grain": ("Film Grain", {"amount": ("Amount", 0.0, 100.0, 20.0, 1.0)}, "Moving grain"),
+    "film_damage": ("Film Damage", {"scratches": ("Scratches", 0.0, 100.0, 40.0, 1.0),
+                                    "dust": ("Dust", 0.0, 100.0, 30.0, 1.0),
+                                    "age": ("Age", 0.0, 100.0, 50.0, 1.0),
+                                    "softness": ("Softness", 0.0, 100.0, 20.0, 1.0)},
+                    "Old film: scratches that jump about, dust, a faded warm print and a softer picture"),
     "denoise": ("Noise Reduction", {"spatial": ("Spatial", 0.0, 20.0, 4.0, 0.5),
                                     "temporal": ("Temporal", 0.0, 20.0, 6.0, 0.5)},
                 "Smooths sensor noise within a frame and across frames"),
@@ -535,6 +540,12 @@ def pin_window(e: dict) -> dict:
 
 
 MATTE_REACH = 0.02          # Alpha Matte Shrink and Grow at +-100: the edge moves this share of the frame height
+DAMAGE = "pr7ve.film_damage"  # build.py: scratches (white) and dust (black), each a mask pair with fx.damage_alpha
+DAMAGE_SIGMA = 3.0           # Softness 100: gblur's sigma at the project's size (x the engine's scale)
+DAMAGE_RATE = 12             # the marks jump this many times a second (film's damage changes every frame or two)
+DAMAGE_SCRATCHES = 3         # Scratches 100: up to this many lines, each on a share of the frames
+DAMAGE_DUST = 0.004          # Dust 100: this share of the grid's squares hold a speck
+SEPIA = ((0.393, 0.769, 0.189), (0.349, 0.686, 0.168), (0.272, 0.534, 0.131))   # the classic sepia print
 EDGES = "pr7ve.sharpen_edges"  # build.py: a mask pair, the sharpened picture kept only on edges (fx.edge_alpha)
 EDGE_STEP = 2               # pixels each side the edge measure looks (at 540 lines; scaled with the picture)
 EDGE_LEVELS = 2             # Threshold 100 = a 200-level slope: above what Sharpen leaves even on a hard edge
@@ -867,6 +878,14 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
         elif k == "vignette":
             if e["amount"] > 0:
                 out.append(("avfilter.vignette", {"av.angle": f"{e['amount'] / 100 * math.pi / 2:.4f}"}))
+        elif k == "film_damage":
+            if e["softness"] > 0:
+                out.append(("avfilter.gblur", {"av.sigma": f"{e['softness'] / 100 * DAMAGE_SIGMA * scale:g}",
+                                               "av.steps": 2}))
+            if e["age"] > 0:
+                out.append(("avfilter.colorchannelmixer", aged(e["age"] / 100)))
+            if e["scratches"] > 0 or e["dust"] > 0:
+                out.append((DAMAGE, dict(e)))
         elif k == "grain":
             if e["amount"] > 0:
                 out.append(("avfilter.noise", {"av.alls": round(e["amount"]), "av.allf": "t+u"}))
@@ -1164,6 +1183,39 @@ def lens_points(e: dict) -> list[tuple[float, float]]:
         turn = math.pi / n * ring
         pts += [(r * math.cos(2 * math.pi * k / n + turn), r * math.sin(2 * math.pi * k / n + turn)) for k in range(n)]
     return pts
+
+
+def aged(t: float) -> dict:
+    """colorchannelmixer's settings for Film Damage's Age: the picture mixed t of the way to SEPIA (warm, faded)."""
+    out = {}
+    for i, row in enumerate("rgb"):
+        for j, col in enumerate("rgb"):
+            out[f"av.{row}{col}"] = f"{(1 - t) * (i == j) + t * SEPIA[i][j]:.4f}"
+    return out
+
+
+def _hash(v: str) -> str:
+    """A repeatable 0..1 'random' number of v, as a geq expression (the same frame gives the same marks on a seek)."""
+    return f"mod(abs(sin({v})*43758.5453),1)"
+
+
+def damage_alpha(e: dict, part: str, height: int) -> str:
+    """geq's alpha for Film Damage's marks (the alpha plane is full size: X / Y are pixels). Scratches: up to
+    DAMAGE_SCRATCHES upright lines, each shown on a Scratches share of the DAMAGE_RATE steps a second at a place
+    picked from the step's number; Dust: squares of a grid lit on a Dust share; both new each step."""
+    step = f"floor(T*{DAMAGE_RATE})"
+    if part == "scratches":
+        width = max(1.0, height / 360)
+        share = e["scratches"] / 100
+        lines = []
+        for i in range(DAMAGE_SCRATCHES):
+            x = f"(W*{_hash(f'({step}+{i * 7.31 + 1:g})*12.9898')})"
+            on = f"lt({_hash(f'({step}+{i * 3.77 + 0.5:g})*78.233')},{share:g})"
+            lines.append(f"{on}*clip(1.5-abs(X-{x})/{width:g},0,1)")
+        return f"255*clip({'+'.join(lines)},0,1)"
+    size = max(2, round(height / 90))
+    cell = f"floor(X/{size})*1.37+floor(Y/{size})*7.91+{step}*13.3"
+    return f"255*lt({_hash(cell)},{e['dust'] / 100 * DAMAGE_DUST:g})"
 
 
 def unsharp(e: dict) -> dict:
