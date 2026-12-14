@@ -20,7 +20,7 @@ import os
 import numpy as np
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialGradient
-from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout,
+from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout,
                                QWidget)
 
 from . import (build, gallery, grade, groups, lightbox, mlt, nodes, powergrades, settings, splitscreen, theme, tracker,
@@ -224,6 +224,127 @@ class Wheel(QWidget):
 
 
 # ------------------------------------------------------------------------------------------------- scrubbed values
+class WarperMesh(QWidget):
+    """Resolve's Color Warper (Hue - Saturation): the colour wheel as a polar mesh of WARP_HUES spokes and WARP_RINGS
+    rings. Drag a point to turn the colours around it (round the wheel) or change their saturation (in / out);
+    double-click a point to put it back. Hues are named by letter (the family's colours only on the page)."""
+
+    begin = Signal()
+    change = Signal(str, tuple)
+    HUE_NAMES = (("R", 0.0), ("YL", 1 / 6), ("G", 2 / 6), ("CY", 3 / 6), ("B", 4 / 6), ("MG", 5 / 6))
+    GRAB = 9                       # px: how near a point the pointer must be
+
+    def __init__(self):
+        super().__init__()
+        self.points: tuple = ()
+        self.chosen: tuple | None = None        # (hue column, ring) being dragged / last touched
+        self.setMinimumSize(120, 120)
+
+    def set_points(self, points):
+        self.points = grade.warp_points(points)
+        self.update()
+
+    def disc(self) -> QRectF:
+        side = min(self.width(), self.height()) - 36
+        return QRectF((self.width() - side) / 2, (self.height() - side) / 2, side, side)
+
+    def where(self, h: int, r: int, moved: bool = True) -> QPointF:
+        """A mesh point's place on screen (R at the top, hues running clockwise, as Resolve draws it)."""
+        d = self.disc()
+        dh, ds = 0.0, 0.0
+        if moved:
+            for ph, pr, mh, ms in self.points:
+                if (ph, pr) == (h, r):
+                    dh, ds = mh, ms
+        turn = h / grade.WARP_HUES + dh
+        rad = max(0.0, min(1.0, r / grade.WARP_RINGS + ds)) * d.width() / 2
+        a = 2 * math.pi * turn
+        return QPointF(d.center().x() + rad * math.sin(a), d.center().y() - rad * math.cos(a))
+
+    def at(self, pos: QPointF):
+        best, near = None, self.GRAB
+        for h in range(grade.WARP_HUES):
+            for r in range(1, grade.WARP_RINGS + 1):
+                p = self.where(h, r)
+                dist = math.hypot(p.x() - pos.x(), p.y() - pos.y())
+                if dist <= near:
+                    best, near = (h, r), dist
+        return best
+
+    def moved_to(self, h: int, r: int, pos: QPointF) -> tuple:
+        """The `warper` value with point (h, r) dragged to `pos`."""
+        d = self.disc()
+        x, y = pos.x() - d.center().x(), d.center().y() - pos.y()
+        turn = math.atan2(x, y) / (2 * math.pi)
+        dh = (turn - h / grade.WARP_HUES + 0.5) % 1.0 - 0.5
+        ds = min(1.0, math.hypot(x, y) / (d.width() / 2)) - r / grade.WARP_RINGS
+        rest = [p for p in self.points if (p[0], p[1]) != (h, r)]
+        return grade.warp_points(rest + [(h, r, dh, ds)])
+
+    def mousePressEvent(self, e):
+        hit = self.at(e.position())
+        self.chosen = hit
+        if hit is not None:
+            self.begin.emit()
+        self.update()
+
+    def mouseMoveEvent(self, e):
+        if self.chosen is None or not e.buttons() & Qt.MouseButton.LeftButton:
+            return
+        self.points = self.moved_to(*self.chosen, e.position())
+        self.change.emit("warper", self.points)
+        self.update()
+
+    def mouseReleaseEvent(self, _e):
+        self.update()
+
+    def mouseDoubleClickEvent(self, e):
+        hit = self.at(e.position())
+        if hit is None:
+            return
+        self.begin.emit()
+        self.points = grade.warp_points([p for p in self.points if (p[0], p[1]) != hit])
+        self.change.emit("warper", self.points)
+        self.update()
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        d = self.disc()
+        c = d.center()
+        p.setPen(QPen(QColor(theme.PANEL_EDGE), 1))
+        for r in range(1, grade.WARP_RINGS + 1):           # the rings and spokes where they started
+            rad = r / grade.WARP_RINGS * d.width() / 2
+            p.drawEllipse(c, rad, rad)
+        for h in range(grade.WARP_HUES):
+            p.drawLine(c, self.where(h, grade.WARP_RINGS, moved=False))
+        p.setPen(QPen(QColor(theme.TEXT_DIM), 1))
+        p.setFont(font(9, bold=True))
+        for name, turn in self.HUE_NAMES:
+            a = 2 * math.pi * turn
+            rad = d.width() / 2 + 11
+            q = QPointF(c.x() + rad * math.sin(a), c.y() - rad * math.cos(a))
+            p.drawText(QRectF(q.x() - 12, q.y() - 7, 24, 14), Qt.AlignmentFlag.AlignCenter, name)
+        moved = {(h, r) for h, r, _dh, _ds in self.points}
+        p.setPen(QPen(QColor(ORANGE), 1.2))                  # the warped mesh: rings joined through moved points
+        for r in range(1, grade.WARP_RINGS + 1):
+            path = QPainterPath(self.where(0, r))
+            for h in range(1, grade.WARP_HUES + 1):
+                path.lineTo(self.where(h % grade.WARP_HUES, r))
+            if any(pr == r for _ph, pr in moved):
+                p.drawPath(path)
+        order = [(h, r) for h in range(grade.WARP_HUES) for r in range(1, grade.WARP_RINGS + 1)]
+        order.sort(key=lambda hr: (hr in moved, hr == self.chosen))     # moved points over the rest
+        for h, r in order:
+            q = self.where(h, r)
+            on = (h, r) in moved
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(theme.ACCENT if on else theme.TEXT_DIM))
+            rad = 5.0 if (h, r) == self.chosen else (4.0 if on else 2.6)
+            p.drawEllipse(q, rad, rad)
+        p.end()
+
+
 class Scrub(QWidget):
     """A label and an orange number you drag left / right (Resolve's scrubbed fields); double-click resets."""
 
@@ -1063,10 +1184,13 @@ class ColorPage(QWidget):
         v.setContentsMargins(14, 10, 14, 10)
         row = QHBoxLayout()
         self.wheel_heading = heading("Primaries · wheels")
+        # The heading may shorten (the tabs say the same): with seven tabs its full width would widen the window.
+        self.wheel_heading.setMinimumWidth(0)
+        self.wheel_heading.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         row.addWidget(self.wheel_heading)
         self.wheel_tabs = {}
-        for name in ("primaries", "log", "hdr", "mixer", "slice", "blur"):   # Resolve's Primaries / Log / HDR, RGB
-            #                                                                      Mixer, Color Slice, Blur
+        for name in ("primaries", "log", "hdr", "mixer", "slice", "warper", "blur"):   # Resolve's Primaries / Log /
+            #                                                                HDR, RGB Mixer, Color Slice, Warper, Blur
             b = QPushButton("RGB MIXER" if name == "mixer" else name.upper())
             b.setObjectName("tab")
             b.setCheckable(True)
@@ -1141,6 +1265,7 @@ class ColorPage(QWidget):
         self.wheel_pages.addWidget(self._blur_page())
         self.wheel_pages.addWidget(self._slice_page())
         self.wheel_pages.addWidget(self._hdr_page())
+        self.wheel_pages.addWidget(self._warper_page())
         v.addWidget(self.wheel_pages, 1)
         return f
 
@@ -1260,6 +1385,38 @@ class ColorPage(QWidget):
         box.addStretch(1)
         return page
 
+    def _warper_page(self):
+        """Resolve's Color Warper (Hue - Saturation): the mesh, RESET, and what a drag does. It goes into the node's
+        LUT, like Color Slice."""
+        page = QWidget()
+        box = QHBoxLayout(page)
+        box.setContentsMargins(0, 6, 0, 0)
+        self.warper = WarperMesh()
+        self.warper.begin.connect(self.win._knob_begin)
+        self.warper.change.connect(self.set_value)
+        box.addWidget(self.warper, 1)
+        side = QVBoxLayout()
+        self.warper_reset = QPushButton("RESET")
+        self.warper_reset.setToolTip("Put every point back")
+        self.warper_reset.clicked.connect(self.reset_warper)
+        side.addWidget(self.warper_reset)
+        note = QLabel("DRAG A POINT ROUND THE WHEEL TO TURN ITS COLOURS, IN OR OUT TO CHANGE THEIR SATURATION. "
+                      "DOUBLE-CLICK PUTS IT BACK.")
+        note.setWordWrap(True)
+        note.setMaximumWidth(170)
+        note.setStyleSheet(f"color: {theme.TEXT_DIM}; font-size: 11px;")
+        side.addWidget(note)
+        side.addStretch(1)
+        box.addLayout(side)
+        return page
+
+    def reset_warper(self):
+        clip = self.current()
+        if clip is None or not nodes.node_grade(clip, self.node).get("warper"):
+            return
+        self.win._knob_begin("Reset warper")
+        self.set_value("warper", ())
+
     def show_hdr(self, index: int):
         for k, name in enumerate(self.HDR_NAMES):
             self.hdr_keys[name].setChecked(k == index)
@@ -1314,10 +1471,11 @@ class ColorPage(QWidget):
         """PRIMARIES (lift / gamma / gain / offset) or LOG (shadow / midtone / highlight with their ranges)."""
         for n, b in self.wheel_tabs.items():
             b.setChecked(n == name)
-        self.wheel_pages.setCurrentIndex({"primaries": 0, "log": 1, "mixer": 2, "blur": 3, "slice": 4, "hdr": 5}[name])
+        self.wheel_pages.setCurrentIndex({"primaries": 0, "log": 1, "mixer": 2, "blur": 3, "slice": 4, "hdr": 5,
+                                          "warper": 6}[name])
         self.wheel_heading.setText({"primaries": "PRIMARIES · WHEELS", "log": "LOG · WHEELS",
                                     "mixer": "RGB MIXER", "blur": "BLUR", "slice": "COLOR SLICE",
-                                    "hdr": "HDR · ZONES"}[name])
+                                    "hdr": "HDR · ZONES", "warper": "COLOR WARPER · HUE - SAT"}[name])
 
     def _curves_panel(self):
         f = panel("curves")
@@ -1498,7 +1656,8 @@ class ColorPage(QWidget):
 
     def controls_enabled(self, on: bool):
         for w in (*self.wheels.values(), *self.scrubs.values(), self.curves, self.curve_mode, self.lut_combo,
-                  self.cst_combo, self.tone_combo, self.reset_key, *self.mix_keys.values(),
+                  self.cst_combo, self.tone_combo, self.reset_key, *self.mix_keys.values(), self.warper,
+                  self.warper_reset,
                   self.add_node_key, self.node_strip, self.invert_key, *self.shape_keys.values(),
                   *self.window_scrubs.values(), *self.qual_keys.values(), *self.qual_scrubs.values()):
             w.setEnabled(on)
@@ -1541,6 +1700,8 @@ class ColorPage(QWidget):
             s.set_value(g[k])
         self._mark_slices(g)
         self._mark_hdr(g)
+        self.warper.set_points(g["warper"])
+        self.wheel_tabs["warper"].setText("WARPER" + (" •" if g["warper"] else ""))
         for k, b in self.mix_keys.items():
             b.setChecked(bool(g[k]))
         self.curves.set_points(g)

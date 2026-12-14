@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.181.0
+
+- **Color Warper** (COLOR page, the new WARPER tab, as Resolve's Hue - Saturation warper): the colour wheel as a
+  mesh of 12 spokes and 4 rings. Drag a point round the wheel to turn the colours near it, in or out to change their
+  saturation; double-click puts a point back and RESET clears them all. Neighbouring colours follow smoothly, greys
+  and far colours aren't touched, and brightness is kept. It goes into the node's LUT, so it plays, renders, sits
+  inside windows and qualifiers, and is copied with the grade. The tab shows a dot while the node has a warp.
+
 ## 0.180.0
 
 - **Append Node Graph** (the COLOR page's Gallery, right-click a still, as Resolve's): the still's nodes are added

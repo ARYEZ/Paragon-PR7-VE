@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Color Warper (0.181.0): GRADE `warper` = ((hue column, ring 1..WARP_RINGS, turn, sat change), ...) (`grade.
+  warp_points` tidies it: wrap, clamp, unmoved dropped; `normal` uses it; project.from_dict makes tuples);
+  `warp_field` / `warp_at` (bilinear over the WARP_HUES x WARP_RINGS polar mesh, ring 0 = the fixed centre),
+  `color_warper` runs after `color_slice` in `run` (HSV turn + saturation, luma kept as `rotate_hue`, unmoved pixels
+  exact). ColorPage wheel tab "warper" (`_warper_page`: `WarperMesh` (where / at / moved_to; drag = `begin` then
+  `change("warper", points)`, double-click resets a point), `warper_reset` -> `reset_warper`). tests/test_color_warper.py.
 - Append Node Graph (0.180.0): `nodes.graph_nodes(graph)` (a `grade_props` dict -> node dicts, node 01 first),
   `append_graph(clip, graph)` -> {"nodes": own + the still's} (the first appended node loses "parallel"; EditError past
   MAX_NODES); `gallery.append_grade(p, grade, ids)`; ColorPage `apply_still(sid, append=True)`, still menu "append".

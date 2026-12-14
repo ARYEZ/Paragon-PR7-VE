@@ -45,6 +45,8 @@ def normal(values: dict) -> dict:
         v = values.get(k, d)
         if k in CURVES or k in FLAT:
             v = tuple(sorted((float(x), float(y)) for x, y in (v or ())))
+        elif k == "warper":
+            v = warp_points(v)
         elif isinstance(d, tuple):
             v = tuple(float(x) for x in v)
         elif isinstance(d, float):
@@ -447,10 +449,81 @@ def run(g: dict, rgb: np.ndarray) -> np.ndarray:
     for c, key in enumerate(("curve_r", "curve_g", "curve_b")):
         if not is_straight(g[key]):
             v[..., c] = _lookup(curve_table(g[key]), v[..., c])
-    v = np.clip(soft_clip(g, color_slice(g, flat_curves(g, v))), 0, 1)
+    v = np.clip(soft_clip(g, color_warper(g, color_slice(g, flat_curves(g, v)))), 0, 1)
     if g["lut"]:
         v = np.clip(_user_lut(g["lut"])(v), 0, 1)
     return v.astype(np.float32)
+
+
+# Resolve's Color Warper (Hue - Saturation): a polar mesh over the HSV colour wheel. Points sit on WARP_HUES spokes
+# (hue i / WARP_HUES, R first) and WARP_RINGS rings (saturation r / WARP_RINGS); the centre is fixed (a grey has no
+# colour to move). A moved point carries (hue turn, saturation change); every colour moves by the bilinear mix of the
+# four points around it, so a move fades out over the neighbouring cells.
+WARP_HUES = 12
+WARP_RINGS = 4
+WARP_TURN = 0.5                # a point's hue may turn this far either way (half the wheel)
+
+
+def warp_points(points) -> tuple:
+    """The `warper` value tidied: (hue column, ring 1..WARP_RINGS, turn, saturation change) for each moved point,
+    columns wrapped, values clamped, unmoved points and repeats dropped (the last one wins), sorted."""
+    out = {}
+    for item in points or ():
+        h, r, dh, ds = item
+        h, r = int(h) % WARP_HUES, int(r)
+        if not 1 <= r <= WARP_RINGS:
+            continue
+        dh = round(max(-WARP_TURN, min(WARP_TURN, float(dh))), 5)
+        ds = round(max(-1.0, min(1.0, float(ds))), 5)
+        if abs(dh) < 1e-6 and abs(ds) < 1e-6:
+            out.pop((h, r), None)
+        else:
+            out[(h, r)] = (h, r, dh, ds)
+    return tuple(out[k] for k in sorted(out))
+
+
+def warp_field(points) -> np.ndarray:
+    """Every mesh point's (turn, saturation change): (WARP_HUES, WARP_RINGS + 1, 2), ring 0 = the fixed centre."""
+    d = np.zeros((WARP_HUES, WARP_RINGS + 1, 2), np.float32)
+    for h, r, dh, ds in warp_points(points):
+        d[h, r] = (dh, ds)
+    return d
+
+
+def warp_at(points, hue: np.ndarray, sat: np.ndarray) -> np.ndarray:
+    """The (turn, saturation change) the mesh gives colours of these HSV hues / saturations (..., 2)."""
+    d = warp_field(points)
+    fh = (hue % 1.0) * WARP_HUES
+    h0 = np.floor(fh).astype(int) % WARP_HUES
+    h1 = (h0 + 1) % WARP_HUES
+    th = (fh - np.floor(fh))[..., None]
+    fr = np.clip(sat, 0.0, 1.0) * WARP_RINGS
+    r0 = np.clip(np.floor(fr).astype(int), 0, WARP_RINGS - 1)
+    r1 = r0 + 1
+    tr = np.clip(fr - r0, 0.0, 1.0)[..., None]
+    inner = d[h0, r0] * (1 - th) + d[h1, r0] * th
+    outer = d[h0, r1] * (1 - th) + d[h1, r1] * th
+    return (inner * (1 - tr) + outer * tr).astype(np.float32)
+
+
+def color_warper(g: dict, v: np.ndarray) -> np.ndarray:
+    """Resolve's Color Warper (in the LUT): each colour's HSV hue turned and saturation changed by `warp_at`, then
+    scaled back to its Rec. 709 luma (as `rotate_hue`), so moving a point shifts colour, not brightness. Colours the
+    mesh doesn't move are left exactly as they were."""
+    pts = g.get("warper") or ()
+    if not pts:
+        return v
+    x = np.clip(v, 0, 1)
+    hue, sat = hsv_parts(x)
+    d = warp_at(pts, hue, sat)
+    moved = (np.abs(d) > 1e-7).any(axis=-1)
+    if not moved.any():
+        return v
+    out = hsv_rgb(hue + d[..., 0], np.clip(sat + d[..., 1], 0.0, 1.0), x.max(axis=-1))
+    y0 = (x * LUMA).sum(axis=-1, keepdims=True)
+    y1 = (out * LUMA).sum(axis=-1, keepdims=True)
+    out = out * np.where(y1 > 1e-6, y0 / np.where(y1 > 1e-6, y1, 1.0), 1.0)
+    return np.where(moved[..., None], out, v).astype(np.float32)
 
 
 def soft_clip(g: dict, v: np.ndarray) -> np.ndarray:

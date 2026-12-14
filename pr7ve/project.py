@@ -145,6 +145,9 @@ GRADE = {"lift": (0.0, 0.0, 0.0), "gamma": (1.0, 1.0, 1.0), "gain": (1.0, 1.0, 1
          # Resolve's HDR palette (grade.hdr_zones): per brightness zone EXPOSURE (stops) and SAT (-1..1), and GLOBAL
          **{f"hdr_{zone}_{part}": 0.0 for zone in ("global", "black", "dark", "shadow", "light", "highlight",
                                                    "specular") for part in ("exp", "sat")},
+         # Resolve's Color Warper (grade.color_warper): the hue / saturation mesh's moved points,
+         # (hue column, ring, hue turn, saturation change); an empty tuple = no warp
+         "warper": (),
          "lut": ""}
 
 
@@ -965,7 +968,7 @@ def track_from(t: dict) -> Track:
             if k in props:
                 props[k] = tuple(props[k])
         for k in ("points", "curve_y", "curve_r", "curve_g", "curve_b", "curve_hue_hue", "curve_hue_sat",
-                  "curve_hue_lum", "curve_lum_sat", "curve_sat_sat", "curve_sat_lum"):
+                  "curve_hue_lum", "curve_lum_sat", "curve_sat_sat", "curve_sat_lum", "warper"):
             if k in props:
                 props[k] = tuple(tuple(x) for x in props[k])
         if "retime" in props:
