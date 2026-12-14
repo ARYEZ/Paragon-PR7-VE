@@ -96,6 +96,9 @@ TITLE = {"kind": "text", "text": "Title", "font": "Inter", "style": "SemiBold", 
          # Resolve's Write On: the letters appear one after another over this many frames from the clip's start
          # (0 = all at once); the layout is the whole text's, so nothing moves as letters arrive
          "write_on": 0,
+         # Fusion's Follower (titles.follow_*): each letter arrives on its own ("" = off; fade / rise / drop / grow),
+         # over `follow_frames`, the next one `follow_delay` frames later; the layout is the whole text's
+         "follow": "", "follow_frames": 10, "follow_delay": 2,
          # Resolve's animated Text+ templates (titleanim.py): how the title arrives and leaves ("" = it just appears),
          # each over its own number of frames
          "anim_in": "", "anim_out": "", "anim_in_frames": 15, "anim_out_frames": 15,

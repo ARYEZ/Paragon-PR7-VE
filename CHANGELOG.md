@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.253.0
+
+Letter animation (Fusion's Text+ Follower): a title's ANIMATION section has a new LETTERS choice. With Fade in, Rise, Drop or Grow each letter arrives on its own, one after another from the first: it fades in while rising from below, dropping from above or growing from its middle, and slows as it lands exactly where it sits in the finished title. LETTER LENGTH is how long each letter takes and LETTER DELAY how many frames the next one starts after it, so a short delay ripples the word in and a long one types it out. It works with the title's In / Out animation, fades, stroke and shadow; after the last letter lands the title is one still picture again.
+
 ## 0.252.0
 
 Shape Mask keyframes (Fusion's animated masks): a Shape Mask's Center X / Y, Width, Height, Angle and Softness now have ◀ ◆ ▶ keys in the inspector, so a mask can move across the picture, grow from nothing, turn or soften over a shot, with the same easing and KEYFRAMES lane rows as any key. The mask is drawn for every frame of the clip and held at the first and last keys outside them; a tracked mask moves by its tracking on top of the keys.

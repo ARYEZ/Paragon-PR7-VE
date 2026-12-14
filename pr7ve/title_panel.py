@@ -283,6 +283,14 @@ class TitlePanel(QWidget):
             self.anim_boxes[side] = box
             v.addLayout(row(label, box))
             knob(f"anim_{side}_frames", f"{label} length", 1.0, 125.0, lambda x: f"{x:.0f} F")
+        # Fusion's Follower (titles.follow_*): the letters one by one
+        self.follow_box = QComboBox()
+        for k in titles.FOLLOW_KINDS:
+            self.follow_box.addItem(titles.FOLLOW_NAMES[k], k)
+        self.follow_box.currentIndexChanged.connect(lambda _=0: self._set("follow", self.follow_box.currentData()))
+        v.addLayout(row("Letters", self.follow_box))
+        knob("follow_frames", "Letter length", 1.0, 60.0, lambda x: f"{x:.0f} F")
+        knob("follow_delay", "Letter delay", 0.0, 30.0, lambda x: f"{x:.0f} F")
         v.addStretch(1)
 
     # ------------------------------------------------------------------ showing a clip
@@ -308,6 +316,10 @@ class TitlePanel(QWidget):
                 kind = str(values.get(f"anim_{side}") or "")
                 box.setCurrentIndex(max(0, box.findData(kind)))
                 self.knobs[f"anim_{side}_frames"].setVisible(bool(kind))
+            follow = str(values.get("follow") or "")
+            self.follow_box.setCurrentIndex(max(0, self.follow_box.findData(follow)))
+            for key in ("follow_frames", "follow_delay"):
+                self.knobs[key].setVisible(bool(follow))
             for key in ("title_in", "title_out", "write_on", "anim_in_frames", "anim_out_frames"):
                 self.knobs[key].high = float(max(1, frames))
             for key, k in self.knobs.items():

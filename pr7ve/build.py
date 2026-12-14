@@ -285,6 +285,17 @@ class Timeline:
             wrap = self.engine.playlist()
             if v["scroll"]:
                 wrap.append(self.scroll(v, n), 0, n - 1)
+            elif titles.follow_span(v) > 0:
+                # the Follower: a picture per frame while the letters arrive (counted from the clip's start; a
+                # transition's head frames before it show the first frame's), then the whole title
+                runs = titles.follow_steps(v, n - head)
+                if head:
+                    runs = [(0, head)] + runs
+                p = self.project
+                for at, length in runs:
+                    look = v if at is None else dict(v, follow_at=at)
+                    path = titles.image_file(look, self.engine.width, self.engine.height, p.width, p.height)
+                    wrap.append(self.picture(path), 0, length - 1)
             elif int(v.get("write_on") or 0) > 0 and titles.letters(v):
                 # Write On: one picture per number of letters shown, each held for its run of frames (counted from
                 # the clip's start; a transition's head frames before it show none yet)

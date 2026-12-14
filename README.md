@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+**Letter animation**: letters arrive one by one (fade, rise, drop, grow), Fusion's Follower.
 **Shape Mask keyframes**: animate a mask's position, size, angle and softness.
 **Matte composite modes**: Alpha, Inverted Alpha, Lum and Inverted Lum cut the picture below with a clip (video inside text).
 **Effect keyframes**: key effect settings (blur, glow, keys, denoise ...) over a clip, with the same ◀ ◆ ▶ and KEYFRAMES lane as Transform.

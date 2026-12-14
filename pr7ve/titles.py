@@ -151,6 +151,10 @@ def _text(p: QPainter, lay: Layout, v: dict, dy: float = 0.0, colour: QColor | N
     y = lay.block.top() + dy
     spacing = float(v["line_spacing"])
     left = v.get("chars")                         # Write On: only the first `chars` letters (None = all)
+    at = v.get("follow_at")                       # the Follower: this frame of the letters' arrival (None = all in)
+    if at is not None and follow_kind(v):
+        _follow(p, lay, v, y, spacing, pen, colour, float(at))
+        return
     for ln in lay.lines:
         text = ln.text
         if left is not None:
@@ -163,6 +167,75 @@ def _text(p: QPainter, lay: Layout, v: dict, dy: float = 0.0, colour: QColor | N
             if pen is not None:
                 p.strokePath(path, pen)
             p.fillPath(path, colour or QColor(ln.colour))
+        y += ln.height * spacing
+
+
+FOLLOW_KINDS = ("", "fade", "rise", "drop", "grow")
+FOLLOW_NAMES = {"": "None", "fade": "Fade in", "rise": "Rise", "drop": "Drop", "grow": "Grow"}
+FOLLOW_TRAVEL = 0.6       # Rise / Drop: a letter starts this share of its line's height away
+
+
+def follow_kind(v: dict) -> str:
+    k = str(v.get("follow") or "")
+    return k if k in FOLLOW_KINDS else ""
+
+
+def follow_span(v: dict) -> int:
+    """Frames from the first letter starting to the last one in place."""
+    n = letters(v)
+    if not follow_kind(v) or n <= 0 or v.get("scroll"):
+        return 0
+    return max(1, int(v.get("follow_frames") or 1)) + max(0, int(v.get("follow_delay") or 0)) * (n - 1)
+
+
+def follow_progress(v: dict, index: int, at: float) -> float:
+    """How far letter `index` has arrived at frame `at` of the title, 0 .. 1, eased out (it slows as it lands)."""
+    length = max(1, int(v.get("follow_frames") or 1))
+    t = (at + 1 - index * max(0, int(v.get("follow_delay") or 0))) / length
+    t = max(0.0, min(1.0, t))
+    return 1 - (1 - t) ** 3
+
+
+def follow_steps(v: dict, frames: int) -> list[tuple[int | None, int]]:
+    """The Follower as (frame of the arrival or None = every letter in, frames) runs over a title `frames` long: a
+    picture per frame while letters arrive, then the whole title (a title cut short shows it all on its last frame)."""
+    span = min(follow_span(v), frames)
+    if span <= 1:
+        return [(None, frames)]
+    return [(t, 1) for t in range(span - 1)] + [(None, frames - span + 1)]
+
+
+def _follow(p: QPainter, lay, v: dict, y: float, spacing: float, pen, colour, at: float):
+    """The lines letter by letter, each at its own stage of arriving: placed where it sits in the whole line (so it
+    lands exactly there), faded in, and moved up / down or grown about its middle by what's left of its way."""
+    from PySide6.QtGui import QFontMetricsF
+    kind = follow_kind(v)
+    index = 0
+    for ln in lay.lines:
+        x0 = lay.block.left() if v["align"] == "left" else lay.block.right() - ln.width \
+            if v["align"] == "right" else lay.block.center().x() - ln.width / 2
+        fm = QFontMetricsF(ln.font)
+        for i, ch in enumerate(ln.text):
+            e = follow_progress(v, index, at)
+            index += 1
+            if e <= 0 or ch.isspace():
+                continue
+            x = x0 + fm.horizontalAdvance(ln.text[:i])
+            path = QPainterPath()
+            path.addText(QPointF(x, y + ln.ascent), ln.font, ch)
+            p.save()
+            p.setOpacity(e)
+            if kind in ("rise", "drop"):
+                p.translate(0, (1 - e) * FOLLOW_TRAVEL * ln.height * (1 if kind == "rise" else -1))
+            elif kind == "grow":
+                c = path.boundingRect().center()
+                p.translate(c)
+                p.scale(max(0.01, e), max(0.01, e))
+                p.translate(-c)
+            if pen is not None:
+                p.strokePath(path, pen)
+            p.fillPath(path, colour or QColor(ln.colour))
+            p.restore()
         y += ln.height * spacing
 
 
