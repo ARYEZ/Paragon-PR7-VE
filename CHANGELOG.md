@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.160.0
+
+- **On-screen Transform** (View > On-Screen Transform, as Resolve's viewer overlay): the chosen video clip's box is
+  drawn over the viewer, turned with its Rotation. Drag inside it to move the clip, drag a corner handle to scale it
+  about its middle. Each drag is one Undo step, the inspector follows, and on an animated value the drag sets a key at
+  the playhead, as the inspector does. Titles keep their own box; the switch is remembered.
+
 ## 0.159.0
 
 - **Stereo Width** (AUDIO FX, as Fairlight's): 0 % plays a clip in mono, 100 % as recorded, 200 % twice as wide. It

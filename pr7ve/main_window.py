@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, blanking, guides, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry
+from . import archive, blanking, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import RECENT_LUTS, REBUILD_MS, ColorPage
@@ -139,6 +139,7 @@ VIDEO_VIEWS = (("filmstrip", "Video: Filmstrip"), ("thumbnail", "Video: Thumbnai
 class MainWindow(QMainWindow):
     position_lock = False   # Timeline > Position Lock (Resolve's): see `edit`
     stacked = False          # Timeline View Options > Stacked Timelines (Resolve's): the tabs over the timeline
+    transform_overlay = False  # View > On-Screen Transform (Resolve's Transform overlay): see `_xform_box`
     follow_playhead = False  # Timeline > Selection Follows Playhead (Resolve's): see `_follow_selection`
     play_res = "full"        # Playback > Timeline Proxy Resolution (Resolve's): see `_frame_size`
     render_cache = "none"    # Playback > Render Cache (Resolve's): "none" | "user" (rendercache.py)
@@ -187,6 +188,7 @@ class MainWindow(QMainWindow):
             self.set_stacked(True)
         self.acts["livepreview"].setChecked(self.pool.hover_scrub)     # Live Media Preview as it was left
         self.set_guides(guides.normal(settings.get("viewer_guides", "")), save=False)
+        self.set_transform_overlay(settings.get("onscreen_transform", "0") == "1", save=False)
         if settings.get_bool("follow_playhead", False):    # Selection Follows Playhead was left on
             self.set_follow_playhead(True)
         if settings.get("render_cache", "none") == "user":    # Render Cache as it was left
@@ -384,6 +386,8 @@ class MainWindow(QMainWindow):
         self.viewer.zoom_changed.connect(
             lambda z: self.zoom_combo.setCurrentIndex(max(0, self.zoom_combo.findData(z)) if z is not None else 0))
         self.viewer.box_begin.connect(self._box_begin)
+        self.viewer.xform_begin.connect(self._xform_begin)
+        self.viewer.xform_moved.connect(self._xform_moved)
         self.viewer.box_moved.connect(self._box_moved)
         pair = QHBoxLayout()
         pair.setSpacing(8)
@@ -1088,6 +1092,8 @@ class MainWindow(QMainWindow):
             a = self._act(fm, name.upper(), lambda n=name: self.set_finish(n), checkable=True)
             group.addAction(a)
             self.finish_acts[name] = a
+        self._act(m, "On-Screen Transform", lambda: self.set_transform_overlay(self.acts["onscreen"].isChecked()),
+                  None, "onscreen", True)
         sm = m.addMenu("Safe Area")                  # Resolve's View > Safe Area / Grid: guides over the viewer
         for kind, title in guides.KINDS.items():
             self._act(sm, title, lambda k=kind: self.toggle_guide(k), None, "guide_" + kind, True)
@@ -2074,6 +2080,56 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.acts["guide_" + kind].setChecked(kind in shown)
         if save:
             settings.set("viewer_guides", guides.text(shown))
+
+    def set_transform_overlay(self, on: bool, save: bool = True):
+        """Resolve's on-screen Transform control in the viewer (remembered as `onscreen_transform`)."""
+        self.transform_overlay = bool(on)
+        self.acts["onscreen"].setChecked(self.transform_overlay)
+        self._xform_box()
+        if save:
+            settings.set("onscreen_transform", "1" if on else "0")
+
+    def _xform_clip(self):
+        """The clip the on-screen Transform shows: the chosen video clip under the playhead on EDIT (not a title,
+        which has its own box, nor an adjustment clip or one Dynamic Zoom drives)."""
+        if (not self.transform_overlay or getattr(self, "page", None) != "EDIT"
+                or getattr(self, "viewing", "timeline") != "timeline" or not hasattr(self, "tl")):
+            return None
+        video, _audio = self._selected_pair()
+        if (video is None or video is self.selected_title() or self.project.is_adjustment(video)
+                or not onscreen.shown(video)):
+            return None
+        pos = self._tl_frame()
+        return video if video.start <= pos < video.end else None
+
+    def _xform_box(self):
+        clip = self._xform_clip()
+        p = self.project
+        corners = onscreen.box(clip, self._tl_frame(), p.width, p.height)[0] if clip is not None else None
+        self.viewer.set_xform(corners, (p.width, p.height))
+
+    def _xform_begin(self, part: str, x: float, y: float):
+        clip = self._xform_clip()
+        if clip is None:
+            return
+        self._knob_begin("Transform")
+        f = max(0, min(clip.frames - 1, self._tl_frame() - clip.start))
+        p = self.project
+        self._xform_from = {"id": clip.id, "part": part, "press": (x, y),
+                            "centre": onscreen.box(clip, self._tl_frame(), p.width, p.height)[1],
+                            "start": {k: keyframes.value_at(clip, k, f) for k in ("zoom", "x", "y")}}
+
+    def _xform_moved(self, dx: float, dy: float):
+        d = getattr(self, "_xform_from", None)
+        if not d or self.project.find(d["id"]) is None:
+            return
+        values = onscreen.dragged(d["start"], d["part"], d["press"], (dx, dy), d["centre"])
+        for key, v in values.items():
+            self.project.set_value([d["id"]], key, v, self._tl_frame())
+        self.inspector.update_values(self._tl_frame())
+        self._motion_path()
+        self._xform_box()
+        self._knob_timer.start()
 
     def toggle_guide(self, kind: str):
         self.set_guides(guides.toggle(self.viewer.guides, kind))
@@ -3924,6 +3980,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         clip = video or audio
         self.insp_name.setText(self.clip_name(clip) if clip else "")
         self._title_box()
+        self._xform_box()
         self._speed_info()
         if self.tl.tr_selected is not None:
             self._transition_info()
@@ -4479,6 +4536,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._follow_selection(position)
         if self.selected_title() is not None:
             self._title_box()
+        if self.transform_overlay:
+            self._xform_box()
         if self.tl.selected and not self.player.playing:
             self.inspector.update_values(position)
             self._motion_path()
@@ -4923,6 +4982,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         slots[name].addWidget(self.viewer_panel)      # adding it elsewhere takes it out of the old slot
         self.pages.setCurrentIndex({"EDIT": 0, "DELIVER": 1, "COLOR": 2, "AUDIO": 3}[name])
         self.color.split_key.setVisible(name == "COLOR")
+        self._xform_box()
         if name != "COLOR":
             self.viewer.split = None
             self.viewer.set_window(None)

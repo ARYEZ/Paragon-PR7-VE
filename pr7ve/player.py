@@ -270,6 +270,8 @@ class Viewer(QWidget):
     resized = Signal(int, int)
     box_begin = Signal()                     # a drag of the title's box starts (one Undo step)
     box_moved = Signal(float, float)         # ... and moves: by so many project pixels (right, down) since the press
+    xform_begin = Signal(str, float, float)  # the on-screen Transform: a press on "move" / "corner<n>" at (project px)
+    xform_moved = Signal(float, float)       # ... and a drag: by so many project pixels (right, down) since the press
     window_begin = Signal()                  # the COLOR page's power window: a drag starts (one Undo step)
     window_moved = Signal(int, float, float) # ... (-1 = the window, n = polygon point n) by frame fractions since the press
     picked = Signal(float, float)            # the qualifier's picker: a click while `picking`, as frame fractions
@@ -283,6 +285,8 @@ class Viewer(QWidget):
         self.split: float | None = None      # the COLOR page's before / after: where the line is (0..1), None = off
         self.split_label = ""                # the left side's name ("" = BEFORE; the gallery's wipe names its still)
         self.box: QRectF | None = None       # the selected title's box in project pixels (dashed, dragged to move)
+        self.xform = None                    # the on-screen Transform: the clip's four corners in project pixels
+        self._xform_press = None             # the press position while an on-screen Transform drag runs
         self.project_size = (1920, 1080)
         self.path = None                     # the motion path: centre points per frame (project pixels), see set_path
         self.window = None                   # the power window: (points, closed, handles, centre) in frame fractions
@@ -395,6 +399,21 @@ class Viewer(QWidget):
         self.box, self.project_size = box, project_size
         self.update()
 
+    def set_xform(self, corners=None, project_size=(1920, 1080)):
+        """Resolve's on-screen Transform control: the chosen clip's box (corners in project pixels) or None."""
+        self.xform, self.project_size = (list(corners) if corners else None), project_size
+        self.update()
+
+    def to_project(self, pos: QPointF) -> tuple[float, float]:
+        r = self.picture_rect()
+        k = self.project_size[0] / max(1.0, r.width())
+        return (pos.x() - r.left()) * k, (pos.y() - r.top()) * k
+
+    def from_project(self, x: float, y: float) -> QPointF:
+        r = self.picture_rect()
+        k = r.width() / max(1, self.project_size[0])
+        return QPointF(r.left() + x * k, r.top() + y * k)
+
     def box_on_screen(self) -> QRectF | None:
         if self.box is None:
             return None
@@ -419,6 +438,15 @@ class Viewer(QWidget):
             self.window_begin.emit()
             self.setCursor(Qt.CursorShape.SizeAllCursor)
             return
+        if self.xform is not None and e.button() == Qt.MouseButton.LeftButton:
+            from . import onscreen
+            at = self.to_project(e.position())
+            part = onscreen.hit(self.xform, at, self.project_size[0] / max(1.0, self.picture_rect().width()))
+            if part is not None:
+                self._xform_press = e.position()
+                self.xform_begin.emit(part, *at)
+                self.setCursor(Qt.CursorShape.SizeAllCursor if part == "move" else Qt.CursorShape.SizeFDiagCursor)
+                return
         b = self.box_on_screen()
         if b is not None and e.button() == Qt.MouseButton.LeftButton and b.adjusted(-6, -6, 6, 6).contains(e.position()):
             self._press = e.position()
@@ -433,6 +461,11 @@ class Viewer(QWidget):
             self.pan = pan + (e.position() - at)
             self._clamp_pan()
             self.update()
+            return
+        if self._xform_press is not None:
+            k = self.project_size[0] / max(1.0, self.picture_rect().width())
+            d = e.position() - self._xform_press
+            self.xform_moved.emit(d.x() * k, d.y() * k)
             return
         if self._window_press is not None:
             which, at = self._window_press
@@ -456,6 +489,9 @@ class Viewer(QWidget):
             self.unsetCursor()
             return
         self._drag_from = None
+        if self._xform_press is not None:
+            self._xform_press = None
+            self.unsetCursor()
         if self._window_press is not None:
             self._window_press = None
             self.unsetCursor()
@@ -525,6 +561,20 @@ class Viewer(QWidget):
             p.setBrush(QColor("#FF7A1A"))
             for c in (b.topLeft(), b.topRight(), b.bottomLeft(), b.bottomRight()):
                 p.drawRect(QRectF(c.x() - 3, c.y() - 3, 6, 6))
+        if self.xform is not None:           # the on-screen Transform: the clip's box, square corner handles
+            pts = [self.from_project(x, y) for x, y in self.xform]
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for colour, width in ((QColor(0, 0, 0, 140), 3.0), (QColor("#FFFFFF"), 1.2)):
+                p.setPen(QPen(colour, width))
+                p.drawPolygon(QPolygonF(pts))
+            p.setPen(QPen(QColor(0, 0, 0, 160), 1))
+            p.setBrush(QColor("#FF7A1A"))
+            for c in pts:
+                p.drawRect(QRectF(c.x() - 4, c.y() - 4, 8, 8))
+            mid = QPointF(sum(c.x() for c in pts) / 4, sum(c.y() for c in pts) / 4)
+            p.setPen(QPen(QColor("#FFFFFF"), 1.2))
+            p.drawLine(QPointF(mid.x() - 6, mid.y()), QPointF(mid.x() + 6, mid.y()))
+            p.drawLine(QPointF(mid.x(), mid.y() - 6), QPointF(mid.x(), mid.y() + 6))
         if self.window is not None:          # the power window: a white outline, orange handles and centre
             points, closed, handles, centre = self.window
             pts = [self._on_screen(q) for q in points]

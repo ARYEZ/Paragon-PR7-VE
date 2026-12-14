@@ -320,6 +320,15 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- On-screen Transform (0.160.0): `onscreen.py` (no Qt: `box(clip, frame, w, h)` = corners + centre in project px,
+  Y down, the frame box after zoom / x / y / rotation as build.py's `rect` (anchor and scaling boxes ignored);
+  `hit` (corner<n> / move), `dragged` -> {x, y} or {zoom} (ZOOM_MIN..MAX)); `Viewer.xform` / `set_xform`,
+  `to_project` / `from_project`, signals `xform_begin(part, x, y)` / `xform_moved(dx, dy)`; window
+  `transform_overlay` (class default False, setting `onscreen_transform`, View action "onscreen"), `_xform_clip`
+  (EDIT, timeline showing, chosen video clip under the playhead, not titles / adjustment / Dynamic Zoom),
+  `_xform_box` (from `_selection_changed`, `_shown`, `show_page`), `_xform_begin` (`_knob_begin("Transform")`) /
+  `_xform_moved` (`project.set_value` at the playhead). Undo swaps in a new Project: tests re-find clips after it.
+  tests/test_onscreen.py.
 - Stereo Width (0.159.0): audio fx kind "width" (0..200 %) -> `avfilter.extrastereo` m = width / 100 (left out at
   100). FFmpeg's stereotools / SoX's remix don't work through MLT 7.22 (remix: "too few input channels"); SoX
   equalizer notches at hum frequencies are unreliable (a De-Hummer was tried and dropped). tests/test_audio_width.py.
