@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.209.0
+
+- **Bounce Mix to Track** (Timeline menu), as Resolve's Fairlight command: the chosen audio tracks' mix (their clip
+  levels, EQ, dynamics, Track FX, faders and pans, and MAIN's level and limiter) is rendered to a 24-bit WAV and laid on
+  a new audio track where it began, so a finished mix becomes one clip. With In and Out set only that stretch is
+  bounced. The bounced tracks are muted afterwards unless you untick it (playing both would double the sound). The WAV
+  goes to a Bounces folder beside the saved project, or a folder you choose. One Undo step.
+
 ## 0.208.0
 
 - **Color Compressor** in the EFFECTS tab, as Resolve's: colours near one hue are drawn together onto it, e.g. to

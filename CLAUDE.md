@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Bounce Mix to Track (0.209.0): `bounce.py` (no Qt: `candidates` (audio tracks with playing clips), `job` (a copy
+  with only the chosen tracks soloed, wav / pcm, In..Out when both set, as `deliver.stem_jobs`; refused with a compound
+  open), `name_for` "<timeline> Bounce <n>", `place` (new audio track at the render's first frame, mutes = hidden)).
+  Window `bounce_mix` (`_ask("bounce", {tracks [(id, name, ticked)], folder, mute})`, settings bounce_mute /
+  bounce_folder) on `run_job`; an edit to the audio tracks meanwhile -> media pool only. tests/test_bounce.py.
 - Color Compressor (0.208.0): fx kind "color_compressor" (hue / range / strength) -> `avfilter.lut3d` (tetrahedral)
   on `fx.compressor_lut(e)` (a 33^3 .cube in `grade.lut_folder`, kept by the settings, "cc2" in the key);
   `compressor_table`: HSV hue distance in turns, weight 1 in the inner half of Range then a raised cosine,

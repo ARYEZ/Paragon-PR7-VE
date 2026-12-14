@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialo
 from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
-from . import archive, blanking, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry
+from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import HIGHLIGHT_MODES, RECENT_LUTS, REBUILD_MS, ColorPage
@@ -918,6 +918,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Open in Timeline", self.open_compound, None, "opencompound")
         self._act(m, "Decompose in Place", self.decompose_compound, None, "decompose")
         self._act(m, "Render in Place…", self.render_in_place, None, "renderinplace")
+        self._act(m, "Bounce Mix to Track…", self.bounce_mix, None, "bounce")
         self._act(m, "Render Cache Clip Output", self.toggle_cache_output, None, "cacheclip")
         self._act(m, "Delete Empty Tracks", self.delete_empty_tracks, None, "deleteemptytracks")
         self._act(m, "Decompose to Original", self.decompose_original, None, "decomposeoriginal")
@@ -2471,6 +2472,61 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self._say("info", "The clips were edited during the render, so they were left as they were.")
 
         self.run_job("RENDERING IN PLACE", work, done)
+
+    def bounce_mix(self):
+        """Resolve's Bounce Mix to Track: the chosen audio tracks' mix (In..Out when both are set) rendered to a WAV on
+        a thread, then laid on a new audio track where the render began, the bounced tracks muted if asked; one Undo
+        step."""
+        p = self.project
+        tracks = bounce.candidates(p)
+        if not tracks:
+            return self._say("info", "There's no sound on the timeline to bounce.")
+        chosen = {p.find(i)[0].id for i in self._chosen_clips() if p.find(i)[0].kind == "audio"}
+        a = self._ask("bounce", {"tracks": [(tid, name, not chosen or tid in chosen) for tid, name in tracks],
+                                 "folder": str(self._bounce_folder()),
+                                 "mute": settings.get_bool("bounce_mute", True)})
+        if not a or not a.get("tracks"):
+            return
+        settings.set("bounce_mute", bool(a["mute"]))
+        folder = Path(a["folder"])
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            job = bounce.job(p, a["tracks"], folder, tuple(self.marks))
+        except (EditError, OSError) as e:
+            return self._say("warning", str(e))
+        before = {t.id: repr(t.clips) for t in p.audio_tracks()}
+
+        def work(eng, progress, stop):
+            deliver.render(job, stop, (lambda j: progress(j.done, j.frames)) if progress else None)
+            if job.state == "stopped":
+                return None
+            if job.state != "done":
+                return {"error": job.note or "the render failed"}
+            return {"path": str(job.settings.path), "info": build.probe(eng, str(job.settings.path))}
+
+        def done(got):
+            if got is None:
+                return self._say("info", "Bounce stopped: nothing was changed.")
+            if "error" in got:
+                return self._say("warning", "Couldn't bounce the mix: " + got["error"])
+            if {t.id: repr(t.clips) for t in self.project.audio_tracks()} != before:
+                self._say("info", "The sound was edited during the bounce; the bounced file is in the media pool "
+                                  "only.")
+                return self.edit(lambda q: q.add_media(got["path"], got["info"]), "Bounce mix")
+            if self.edit(lambda q: bounce.place(q, got["path"], got["info"], job.first, a["tracks"], a["mute"]),
+                         "Bounce mix to track"):
+                self._say("info", f"Bounced the mix to {Path(got['path']).name}.")
+
+        self.run_job("BOUNCING THE MIX", work, done)
+
+    def _bounce_folder(self) -> Path:
+        """Where bounces go: the folder chosen before, else "Bounces" beside the saved project, else the data folder."""
+        chosen = settings.get("bounce_folder", "")
+        if chosen:
+            return Path(chosen)
+        if self.path is not None and proxies.writable(Path(self.path).parent):
+            return Path(self.path).parent / "Bounces"
+        return proxies.fallback_dir().parent / "Bounces"
 
     def decompose_original(self):
         p = self.project
@@ -5984,6 +6040,39 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if not d.exec() or not where.text().strip():
                 return None
             return {"preset": group.checkedButton().text(), "path": where.text().strip()}
+        if kind == "bounce":                        # Resolve's Bounce Mix to Track box
+            from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit
+            d = QDialog(self)
+            d.setWindowTitle("Bounce Mix to Track")
+            form = QFormLayout(d)
+            boxes = []
+            for tid, name, on in payload["tracks"]:
+                b = QCheckBox(name)
+                b.setChecked(on)
+                boxes.append((tid, b))
+                form.addRow("TRACK" if len(boxes) == 1 else "", b)
+            mute = QCheckBox("Mute the bounced tracks")
+            mute.setChecked(payload["mute"])
+            form.addRow("", mute)
+            row = QHBoxLayout()
+            where = QLineEdit(payload["folder"])
+            pick = QPushButton("BROWSE")
+            pick.clicked.connect(lambda: where.setText(
+                QFileDialog.getExistingDirectory(d, "Bounce to", where.text()) or where.text()))
+            row.addWidget(where, 1)
+            row.addWidget(pick)
+            form.addRow("BOUNCE TO", row)
+            keys = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            keys.button(QDialogButtonBox.StandardButton.Ok).setText("BOUNCE")
+            keys.accepted.connect(d.accept)
+            keys.rejected.connect(d.reject)
+            form.addRow(keys)
+            if not d.exec():
+                return None
+            if where.text() != payload["folder"]:
+                settings.set("bounce_folder", where.text())
+            return {"tracks": [tid for tid, b in boxes if b.isChecked()], "mute": mute.isChecked(),
+                    "folder": where.text()}
         if kind == "render_in_place":               # Resolve's Render in Place box
             from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit
             d = QDialog(self)
