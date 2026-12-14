@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.194.0
+
+- **False Color**, as in Resolve, in View > False Color: the viewer shows the picture's brightness as bands instead
+  of the picture, so exposure is easy to judge. Crushed blacks are deep pink, middle grey pink, one stop over (light
+  skin) peach, bright highlights orange and clipping red; everything else is grey. Resolve uses blue, green and purple
+  here, which the family's colours don't allow. Only the viewer changes: the scopes, renders and your clips don't.
+
 ## 0.193.0
 
 - **Video Scopes window**, as in Resolve: Workspace > Video Scopes (Ctrl+Shift+W) opens the scopes in a window of

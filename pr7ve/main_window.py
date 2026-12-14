@@ -1124,6 +1124,8 @@ class MainWindow(QMainWindow):
             a = self._act(fm, name.upper(), lambda n=name: self.set_finish(n), checkable=True)
             group.addAction(a)
             self.finish_acts[name] = a
+        self._act(m, "False Color", lambda: self.set_false_color(self.acts["falsecolor"].isChecked()), None,
+                  "falsecolor", True)
         self._act(m, "On-Screen Transform", lambda: self.set_transform_overlay(self.acts["onscreen"].isChecked()),
                   None, "onscreen", True)
         self._act(m, "On-Screen Crop", lambda: self.set_crop_overlay(self.acts["onscreen_crop"].isChecked()),
@@ -1429,6 +1431,21 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
 
     history_window = None
     scopes_window = None
+    false_color = False
+
+    def set_false_color(self, on: bool):
+        """View > False Color: the viewer (and the Cinema Viewer) show brightness bands instead of the picture; the
+        scopes, renders and the picture itself are untouched."""
+        self.false_color = bool(on)
+        self.acts["falsecolor"].setChecked(self.false_color)
+        self.player.show_current()
+
+    def _viewer_picture(self, img):
+        if self.false_color and isinstance(img, QImage) and not img.isNull():
+            from . import falsecolor
+            from .color_page import as_array, as_image
+            return as_image(falsecolor.apply(as_array(img)))
+        return img
 
     def toggle_scopes(self):
         """Workspace > Video Scopes (Ctrl+Shift+W): the scopes in a window of their own, following the viewer on any
@@ -4737,8 +4754,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.viewing == "source":                  # a media file: only the viewer, its timecode and marks follow
             self.source["pos"] = position
             self.viewer.set_strokes([])                # annotations belong to the timeline's markers
-            self.viewer.set_image(img)
             self._scopes_follow(img)
+            img = self._viewer_picture(img)
+            self.viewer.set_image(img)
             if self.cinema is not None:
                 self.cinema.set_image(img)
             self.tc.setText(timecode(position, self.project.rate))
@@ -4758,8 +4776,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.inspector.update_values(position)
         if self.page == "COLOR":
             img = self.color.shown(img, position)
-        self.viewer.set_image(img)
         self._scopes_follow(img)
+        img = self._viewer_picture(img)
+        self.viewer.set_image(img)
         if self.cinema is not None:
             self.cinema.set_image(img)
         self.tc.setText(starttc.at(self.project, position))

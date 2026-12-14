@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- False Color (0.194.0): `falsecolor.py` (no Qt: BANDS of Rec. 709 luma in family colours, `apply`, `band_of`);
+  window `false_color` (class default False; View "falsecolor"), `set_false_color` (re-shows the frame),
+  `_viewer_picture` in both `_shown` branches **after** `_scopes_follow` (the scopes see the picture). tests/test_false_color.py.
 - Video Scopes (0.193.0): `scopes_window.ScopesWindow` (color_page.Scopes, MODES keys, setting `video_scopes_mode`,
   PLAYING_GAP throttle); window `toggle_scopes` (Workspace "videoscopes", Ctrl+Shift+W, checkable), `_scopes_follow` from
   both branches of `_shown` (after COLOR's `shown`). tests/test_video_scopes.py.
