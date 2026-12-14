@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Stacked mask pairs (0.225.0): MLT's mask_apply returns its picture through `mlt_frame_set_image` without the frame's
+  format and defaults `mlt_image_format` to "rgba", so a second pair on one producer read the first's result wrongly (a
+  cairoblend Screen laid the plain picture over itself). `mlt.Producer.attach` counts mask_apply filters (`masks`) and
+  sets STACKED_MASK_FORMAT "yuv422" from the second on (rgb gave white; the first pair keeps "rgba", bit-identical).
+  tests/test_fx_stacked_masks.py.
 - Soften & Sharpen (0.224.0): fx kind "soften_sharpen" (small / medium / large, -100..100) -> `fx.soften_sharpen`:
   one `avfilter.unsharp` per non-zero size, largest first, matrix SS_SIZES project px x scale (odd, 3..UNSHARP_MAX),
   amount SS_AMOUNT x v / 100 (negative = unsharp's blur). tests/test_fx_soften_sharpen.py.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.225.0
+
+- **Fixed: light effects stacked on one clip.** A Glow, Halation, Light Rays or Lens Reflections placed after another
+  effect that works on part of the picture (Tilt-Shift Blur, Sharpen Edges, Film Damage, another Glow ...) lit the
+  whole shot grey instead of adding its light: MLT handed the second effect the first one's picture in the wrong
+  format. Each now adds its own light, and an effect used alone renders exactly as before.
+
 ## 0.224.0
 
 - **Soften & Sharpen** in the EFFECTS tab, as Resolve FX's: SMALL, MEDIUM and LARGE TEXTURE each sharpen (above 0)

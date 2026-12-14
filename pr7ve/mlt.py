@@ -259,6 +259,9 @@ class Engine:
             self.profile = None
 
 
+STACKED_MASK_FORMAT = "yuv422"   # mask_apply's format from the second pair on a producer
+
+
 class Service:
     def __init__(self, props, handle, close):
         self.props, self.handle, self._close = props, handle, close
@@ -285,12 +288,21 @@ class Producer(Service):
         super().__init__(_lib.mlt_producer_properties(handle), owner or handle, close or _lib.mlt_producer_close)
         self.keep = []
         self.levels: dict = {}
+        self.masks = 0                      # mask_apply filters attached so far (see attach)
 
     @property
     def length(self) -> int:
         return _lib.mlt_producer_get_playtime(self.producer_handle)
 
     def attach(self, f: Service):
+        if f["mlt_service"] == "mask_apply":
+            # MLT's mask_apply hands its picture back without the frame's format, so a second pair on one producer
+            # read the first pair's result in the wrong format: a Screen blend (Glow, Halation ...) after another
+            # mask pair laid the plain picture over itself. A YUV format from the second pair on fixes it and leaves
+            # a single pair exactly as before (mask_apply's own default is "rgba", which is what goes wrong).
+            if self.masks:
+                f["mlt_image_format"] = STACKED_MASK_FORMAT
+            self.masks += 1
         _lib.mlt_producer_attach(self.producer_handle, f.handle)
         self.keep.append(f)
 
