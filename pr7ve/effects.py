@@ -197,6 +197,13 @@ def audio_picture(p: QPainter, r: QRectF, kind: str):
     elif kind == "leveler":                         # quiet then loud before (peach), one level after (orange)
         wave(lambda u: 0.25 if u < 0.5 else 0.95, "#F5A07A", width=0.7)
         wave(lambda u: 0.6, "#FF7A1A")
+    elif kind == "multiband":                         # three bands, each held under its own line
+        loud = lambda u: (0.95, 0.55, 0.75)[min(2, int(u * 3))] * abs(math.sin(u * math.pi * 6))
+        wave(loud, "#F5A07A", width=0.7)
+        wave(lambda u: min((0.45, 0.4, 0.35)[min(2, int(u * 3))], loud(u)), "#FF7A1A")
+        p.setPen(QPen(QColor(255, 255, 255, 120), 1, Qt.PenStyle.DashLine))
+        for u in (0.33, 0.66):
+            p.drawLine(QPointF(r.left() + r.width() * u, r.top()), QPointF(r.left() + r.width() * u, r.bottom()))
     elif kind == "vibrato":                           # a steady tone whose waves bunch up and spread out
         path = QPainterPath()
         for i in range(steps + 1):

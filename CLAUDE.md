@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Multiband Compressor (0.221.0): audio fx kind "multiband" (low / mid / high threshold dB, ratio, low_cross /
+  high_cross Hz) -> `avfilter.mcompand` with `fx.multiband_args` (per band "attack,decay knee -90/-90,T/T,0/top
+  crossover", " | " between; MB_ATTACK 1 ms as Vocal Channel; the last band's crossover MB_TOP); left out at ratio 1 or
+  every threshold 0. Tests measure RMS (each MLT frame's first moments pass before the attack). tests/test_audio_multiband.py.
 - Patch Replacer (0.220.0): fx kind "patch" (x / y target, size, src_x / src_y, softness; % of the frame, Y up) ->
   one geq `fx.patch_expr` (inside the disc the sample moved by source - target, weight clipped over Softness x the
   radius; plane-relative via SW / SH) with `fx.alpha_of` (regex: only p( samples become alpha(; use it for every geq

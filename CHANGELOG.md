@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.221.0
+
+- **Multiband Compressor** in the AUDIO FX tab, Fairlight's: the sound is split into LOW, MID and HIGH bands at
+  the two crossovers and each band has its own threshold, so a boomy low end or harsh top comes down without
+  squashing the voice in the middle. RATIO is shared by the three bands.
+
 ## 0.220.0
 
 - **Patch Replacer** in the EFFECTS tab, as Resolve's Resolve FX Revival: a round patch copied from a clean SOURCE

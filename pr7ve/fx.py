@@ -234,6 +234,13 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
                                      "floor": ("Silence below dBFS", -80.0, -20.0, -50.0, 1.0),
                                      "smooth": ("Smoothing ms", 0.0, 2000.0, 300.0, 10.0)},
                 "Quiet words up and loud ones down towards one level"),
+    "multiband": ("Multiband Compressor", {"low_threshold": ("Low dB", -60.0, 0.0, -20.0, 0.5),
+                                           "mid_threshold": ("Mid dB", -60.0, 0.0, -20.0, 0.5),
+                                           "high_threshold": ("High dB", -60.0, 0.0, -20.0, 0.5),
+                                           "ratio": ("Ratio", 1.0, 20.0, 3.0, 0.1),
+                                           "low_cross": ("Low / Mid Hz", 40.0, 1000.0, 200.0, 10.0),
+                                           "high_cross": ("Mid / High Hz", 1000.0, 12000.0, 3000.0, 50.0)},
+                  "Three compressors, one per band (low, mid, high), so a boomy low end comes down without the voice"),
     "vibrato": ("Vibrato", {"rate": ("Rate Hz", 0.5, 20.0, 5.0, 0.5),
                             "depth": ("Depth %", 0.0, 100.0, 30.0, 1.0)},
                 "The pitch wavers up and down, as a singer's or a worn tape's"),
@@ -396,6 +403,23 @@ def _rgb(color: str) -> str:
     return "0x" + color.lstrip("#")[:6].upper()
 
 
+MB_ATTACK = 0.001       # s: slower attacks barely act through MLT (Vocal Channel's lesson: each frame starts afresh)
+MB_DECAY = 0.1
+MB_KNEE = 6.0           # dB
+MB_TOP = 23000          # Hz: the last band's crossover (mcompand wants one per band)
+
+
+def multiband_args(e: dict) -> str:
+    """FFmpeg's mcompand bands "attack,decay knee in/out,... crossover", joined by " | ": each band a transfer curve
+    that is 1 : 1 up to its threshold and Ratio : 1 above it."""
+    def band(t: float, cross: float) -> str:
+        top = t + (0 - t) / e["ratio"]
+        return f"{MB_ATTACK},{MB_DECAY} {MB_KNEE:g} -90/-90,{t:.1f}/{t:.1f},0/{top:.2f} {cross:.0f}"
+    low = min(e["low_cross"], e["high_cross"] - 100)
+    return " | ".join((band(e["low_threshold"], low), band(e["mid_threshold"], e["high_cross"]),
+                       band(e["high_threshold"], MB_TOP)))
+
+
 def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
     """The sound clip's audio effects that are on, in order, as (MLT service, resource, properties): a SoX effect line
     is the `sox` filter's resource."""
@@ -416,6 +440,9 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
         elif k == "tremolo":
             if e["depth"] > 0:
                 out.append(("sox", f"tremolo {e['speed']:g} {e['depth']:g}", {}))
+        elif k == "multiband":
+            if e["ratio"] > 1 and min(e["low_threshold"], e["mid_threshold"], e["high_threshold"]) < 0:
+                out.append(("avfilter.mcompand", None, {"av.args": multiband_args(e)}))
         elif k == "vibrato":                          # FFmpeg's vibrato: d is the pitch swing's depth, 0..1
             if e["depth"] > 0:
                 out.append(("avfilter.vibrato", None, {"av.f": f"{e['rate']:g}", "av.d": f"{e['depth'] / 100:.4f}"}))
