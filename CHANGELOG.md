@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.199.0
+
+- **Analog Damage** in the EFFECTS tab, as Resolve's: an old videotape look. NOISE adds moving noise, COLOUR BLEED lets
+  red run to the right of edges, TAPE SOFTNESS blurs sideways only, and SCAN LINES darkens every third row.
+
 ## 0.198.0
 
 - **Gamut Limiter** in the EFFECTS tab, as Resolve's: WHITE % holds the brightest parts down, BLACK % lifts the

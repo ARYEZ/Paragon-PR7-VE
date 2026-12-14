@@ -37,6 +37,11 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                 "Smooths sensor noise within a frame and across frames"),
     "lens": ("Lens Distortion", {"amount": ("Amount", -100.0, 100.0, -20.0, 1.0)},
              "Bends straight lines: minus straightens a wide lens' barrel, plus adds it"),
+    "analog": ("Analog Damage", {"noise": ("Noise", 0.0, 100.0, 20.0, 1.0),
+                                 "bleed": ("Colour bleed px", 0.0, 20.0, 4.0, 0.5),
+                                 "soften": ("Tape softness px", 0.0, 20.0, 2.0, 0.5),
+                                 "lines": ("Scan lines", 0.0, 100.0, 30.0, 1.0)},
+               "An old tape: soft picture, colour running sideways, noise and scan lines"),
     "gamut_limit": ("Gamut Limiter", {"low": ("Black %", 0.0, 50.0, 0.0, 0.5),
                                       "high": ("White %", 50.0, 100.0, 100.0, 0.5),
                                       "saturation": ("Saturation %", 0.0, 100.0, 100.0, 1.0)},
@@ -716,6 +721,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             args = scanlines(e, scale)
             if args:
                 out.append(("avfilter.drawgrid", args))
+        elif k == "analog":
+            out.extend(analog(e, scale))
         elif k == "box_blur":
             for args in box_blur(e, scale):
                 out.append(("avfilter.avgblur", args))
@@ -884,6 +891,31 @@ def scanlines(e: dict, scale: float = 1.0) -> dict | None:
     t = max(1, min(gap - 1, round(e["thickness"] * scale)))
     # w 0 = cells as wide as the picture (no upright lines); x / y 0 = the first line at the top
     return {"av.x": 0, "av.y": 0, "av.w": 0, "av.h": gap, "av.t": t, "av.color": f"black@{a:.3f}"}
+
+
+def analog(e: dict, scale: float = 1.0) -> list:
+    """Analog Damage as a chain of filters that run through MLT: a sideways-only box blur (tape softness), red
+    shifted right (colour bleed: chroma runs after the luma on tape), moving noise, then dim scan lines every
+    ANALOG_LINE_GAP rows. Each step is left out at 0."""
+    out = []
+    soft = round(e["soften"] * scale)
+    if soft > 0:
+        out.append(("avfilter.avgblur", {"av.sizeX": soft, "av.sizeY": 1}))
+    bleed = round(e["bleed"] * scale)
+    if bleed:
+        out.append(("avfilter.rgbashift", {"av.rh": bleed, "av.edge": "smear"}))
+    if e["noise"] > 0:
+        out.append(("avfilter.noise", {"av.alls": round(e["noise"] * ANALOG_NOISE), "av.allf": "t+u"}))
+    lines = scanlines({"strength": e["lines"] * ANALOG_LINE_STRENGTH, "spacing": ANALOG_LINE_GAP, "thickness": 1},
+                      scale)
+    if lines:
+        out.append(("avfilter.drawgrid", lines))
+    return out
+
+
+ANALOG_NOISE = 0.6              # the Noise slider's 100 = FFmpeg noise strength 60
+ANALOG_LINE_GAP = 3             # project rows between scan lines
+ANALOG_LINE_STRENGTH = 0.5      # the Scan lines slider's 100 = lines half see-through
 
 
 def gamut_exprs(e) -> dict:

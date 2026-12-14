@@ -501,6 +501,16 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             path = QPainterPath(QPointF(x, r.top()))
             path.quadTo(QPointF(x + bow, r.center().y()), QPointF(x, r.bottom()))
             p.drawPath(path)
+    elif kind == "analog":                            # an orange shape with a pink ghost to its right and dark lines
+        p.fillRect(r, QColor(42, 36, 40))
+        box = QRectF(r.left() + r.width() * 0.25, r.top() + r.height() * 0.25, r.width() * 0.4, r.height() * 0.5)
+        p.fillRect(box.translated(r.width() * 0.06, 0), QColor(240, 56, 140, 150))
+        p.fillRect(box, QColor(255, 122, 26, 220))
+        p.setPen(QPen(QColor(0, 0, 0, 110), 1))
+        y = r.top()
+        while y < r.bottom():
+            p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
+            y += 3
     elif kind == "gamut_limit":                       # a bright sweep with its top held flat under a dashed limit
         from PySide6.QtGui import QLinearGradient
         g = QLinearGradient(r.left(), 0, r.right(), 0)

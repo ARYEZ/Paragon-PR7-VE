@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Analog Damage (0.199.0): fx kind "analog" (noise / bleed / soften / lines) -> `fx.analog`: avgblur sizeX (sizeY 1),
+  rgbashift rh, noise (ANALOG_NOISE), drawgrid via `scanlines` (ANALOG_LINE_GAP / _STRENGTH); each left out at 0.
+  tests/test_fx_analog.py.
 - Gamut Limiter (0.198.0): fx kind "gamut_limit" (low / high / saturation %) -> `avfilter.lutyuv` with
   `fx.gamut_exprs` (Y clipped in 16 + 219 x %, U / V within 128 +- 112 x %). tests/test_fx_gamut_limit.py.
 - Limiter (0.197.0): audio fx kind "limiter" (ceiling / gain / release) -> `avfilter.alimiter` (limit, level_in,
