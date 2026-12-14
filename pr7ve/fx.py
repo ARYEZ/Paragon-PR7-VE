@@ -65,6 +65,8 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "directional": ("Directional Blur", {"length": ("Length", 0.0, 100.0, 20.0, 1.0),
                                          "angle": ("Angle", -180.0, 180.0, 0.0, 1.0)},
                     "Motion blur along one direction (0 = sideways, 90 = up and down)"),
+    "lens_blur": ("Lens Blur", {"radius": ("Radius", 0.0, 100.0, 30.0, 1.0)},
+                  "A camera's out-of-focus blur: each point spreads into a round disc, not a soft cloud"),
     "box_blur": ("Box Blur", {"strength": ("Strength", 0.0, 100.0, 10.0, 1.0),
                               "iterations": ("Iterations", 1.0, 5.0, 2.0, 1.0),
                               "ratio": ("Horizontal / Vertical", -100.0, 100.0, 0.0, 1.0)},
@@ -526,6 +528,10 @@ def pin_window(e: dict) -> dict:
     return corners_window(pin_corners(e))
 
 
+LENS = "pr7ve.lens_blur"     # build.py: a small gblur (fills between the samples), then the disc average (geq)
+LENS_REACH = 0.06           # Radius 100: the disc is this share of the frame height across each way from the point
+LENS_RINGS = (6, 12)        # samples on the half-radius and the full-radius ring (plus the middle one)
+LENS_FILL = 0.25            # the gblur's sigma as a share of the disc's radius
 TILT = "pr7ve.tilt_shift"
 SHADOW = "pr7ve.drop_shadow"  # build.py lays it on after the clip's transform (the picture's outline is known there)
 SHADOW_REACH = 0.2          # Distance 100: the shadow falls this share of the frame height away
@@ -925,6 +931,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                     conv.update({f"av.{plane}m": EMBOSS, f"av.{plane}rdiv": f"{e['strength'] / 100:.4f}",
                                  f"av.{plane}bias": 128})
                 out.append(("avfilter.convolution", conv))
+        elif k == "lens_blur":
+            if e["radius"] > 0:
+                out.append((LENS, dict(e)))             # build.py: the pre-blur needs the engine's height
         elif k == "tilt_shift":
             if e["blur"] > 0:
                 out.append((TILT, dict(e)))             # build.py draws the band's map at the engine's size
@@ -1130,3 +1139,22 @@ def shadow_alpha(e: dict) -> str:
     pts = shadow_points(e)
     taps = "+".join(f"alpha(X-({dx + ox:.5f})*H,Y-({dy + oy:.5f})*H)" for ox, oy in pts)
     return f"{e['strength'] / 100:.4f}*({taps})/{len(pts)}*(255-alpha(X,Y))/255"
+
+
+def lens_points(e: dict) -> list[tuple[float, float]]:
+    """Lens Blur's sample offsets (frame heights): the middle and LENS_RINGS rings out to the disc's edge, so every
+    point spreads into a flat round disc (a Gaussian spreads into a cloud that fades from its middle)."""
+    radius = e["radius"] / 100 * LENS_REACH
+    pts = [(0.0, 0.0)]
+    for ring, (n, r) in enumerate(zip(LENS_RINGS, (radius / 2, radius))):
+        turn = math.pi / n * ring
+        pts += [(r * math.cos(2 * math.pi * k / n + turn), r * math.sin(2 * math.pi * k / n + turn)) for k in range(n)]
+    return pts
+
+
+def lens_expr(e: dict) -> str:
+    """geq's sum for Lens Blur on any plane: offsets in frame heights times the plane's own scale (SW / SH: the
+    colour planes can be smaller than the picture). The caller swaps p( for alpha( so the edges stay solid."""
+    pts = lens_points(e)
+    taps = "+".join(f"p(X+({ox:.5f})*H*SW,Y+({oy:.5f})*H*SH)" for ox, oy in pts)
+    return f"({taps})/{len(pts)}"

@@ -354,6 +354,23 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
                     acc[1] += c.green()
                     acc[2] += c.blue()
                 img.setPixel(x, y, QColor(acc[0] // n, acc[1] // n, acc[2] // n).rgb())
+    elif kind == "lens_blur":
+        # shot B out of focus, with a few round highlights (bokeh discs) in pearl and peach
+        soft = img.scaled(max(1, w // 14), max(1, h // 14), Qt.AspectRatioMode.IgnoreAspectRatio,
+                          Qt.TransformationMode.SmoothTransformation).scaled(
+            w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        img = soft
+        q = QPainter(img)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        q.setPen(Qt.PenStyle.NoPen)
+        for fx_, fy, size, colour in ((0.22, 0.30, 0.16, "#F6EEEA"), (0.40, 0.18, 0.11, "#F4B49A"),
+                                      (0.70, 0.34, 0.14, "#F6EEEA"), (0.82, 0.16, 0.09, "#F4B49A"),
+                                      (0.56, 0.42, 0.08, "#F6EEEA")):
+            c = QColor(colour)
+            c.setAlpha(120)
+            q.setBrush(c)
+            q.drawEllipse(QPointF(w * fx_, h * fy), h * size, h * size)
+        q.end()
     elif kind == "drop_shadow":
         # the shot at two thirds size, a soft dark shadow down and to the right of it, over the panel colour
         small = img.scaled(max(1, w * 2 // 3), max(1, h * 2 // 3), Qt.AspectRatioMode.IgnoreAspectRatio,

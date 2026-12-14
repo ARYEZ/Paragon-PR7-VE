@@ -556,6 +556,9 @@ class Timeline:
                 if service == fx.FLICKER:
                     out.append(self.flicker_filter(clip, props, head))
                     continue
+                if service == fx.LENS:
+                    out.extend(self.lens_filters(props))
+                    continue
                 if service == fx.TILT:
                     out.extend(self.tilt_filters(props, scale, clip))
                     continue
@@ -728,6 +731,18 @@ class Timeline:
                               int(self.project.height or eng.height), long=0)
         return [eng.filter("avfilter.perspective", **props),
                 eng.filter("shape", resource=path, **{k.split(".", 1)[1]: v for k, v in nodes.SHAPE.items()})]
+
+    def lens_filters(self, e: dict) -> list:
+        """Lens Blur: a small gblur first (it fills between fx.lens_points, which alone would show the picture several
+        times over at a large radius), then geq's average over the disc."""
+        eng = self.engine
+        sigma = e["radius"] / 100 * fx.LENS_REACH * fx.LENS_FILL * eng.height
+        out = []
+        if sigma >= 0.5:
+            out.append(eng.filter("avfilter.gblur", **{"av.sigma": f"{sigma:.3f}", "av.steps": 2}))
+        expr = fx.lens_expr(e)
+        out.append(eng.filter("avfilter.geq", **{"av.lum_expr": expr, "av.a": expr.replace("p(", "alpha(")}))
+        return out
 
     def shadow_filters(self, e: dict) -> list:
         """Drop Shadow: mask_start keeps the picture; geq turns the frame into the shadow (black, alpha = the

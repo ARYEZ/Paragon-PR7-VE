@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.213.0
+
+- **Lens Blur** in the EFFECTS tab, as Resolve's: a camera's out-of-focus look. Each point spreads into a flat round
+  disc (as a lens does), not the soft cloud of the ordinary Blur, so lights turn into round highlights. RADIUS sets
+  the disc's size.
+
 ## 0.212.0
 
 - **Drop Shadow** in the EFFECTS tab, as Resolve's: a clip that's been made smaller, moved, rotated or cropped casts

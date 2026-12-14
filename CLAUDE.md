@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Lens Blur (0.213.0): fx kind "lens_blur" (radius) -> (`fx.LENS`, params); build.py `lens_filters` = a small
+  `avfilter.gblur` (sigma LENS_FILL x the disc's radius: fills between the samples) then geq `fx.lens_expr` (the mean
+  over `lens_points`: the middle + LENS_RINGS rings out to LENS_REACH x Radius / 100 frame heights; offsets x H x SW /
+  SH so the smaller colour planes move alike; alpha averaged too). tests/test_fx_lens_blur.py (a point's flat disc
+  against the Gaussian Blur's peak).
 - Drop Shadow (0.212.0): fx kind "drop_shadow" (strength / distance / angle / softness) -> (`fx.SHADOW`, params);
   build.py keeps it aside in the fx loop and `shadow_filters` runs it after the transform's affine (before opacity
   and fades): mask_start (brightness 1 = the picture kept) + one geq (black; alpha = `fx.shadow_alpha`: the picture's
