@@ -116,7 +116,6 @@ def apply_grade(p, grade: dict, clip_ids) -> int:
 
 def append_grade(p, grade: dict, clip_ids) -> int:
     """Append Node Graph: the still's nodes after each video clip's own; returns how many changed."""
-    from . import nodes
     done = 0
     for cid in clip_ids:
         try:

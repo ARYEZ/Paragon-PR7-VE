@@ -76,6 +76,29 @@ def free_windows():
 
 
 @pytest.fixture(autouse=True)
+def no_real_dialogs(monkeypatch):
+    """Tests answer questions through `window.answers`; a real dialog or menu would wait for a click forever
+    (offscreen), so opening one fails the test at once. Windows close without asking about unsaved changes or a running
+    render unless a test says otherwise (0.258.0: before it, those boxes failed with an error and closed anyway)."""
+    from PySide6.QtWidgets import QDialog, QMenu, QMessageBox
+
+    def refuse(self, *a, **k):
+        raise RuntimeError(f"a real {type(self).__name__} opened in a test: answer it with window.answers")
+
+    for cls in (QDialog, QMessageBox, QMenu):
+        monkeypatch.setattr(cls, "exec", refuse)
+    from pr7ve import main_window as mw
+    init = mw.MainWindow.__init__
+
+    def answered(self, *a, **k):
+        init(self, *a, **k)
+        self.answers.setdefault("unsaved", "discard")
+        self.answers.setdefault("rendering", "stop")
+
+    monkeypatch.setattr(mw.MainWindow, "__init__", answered)
+
+
+@pytest.fixture(autouse=True)
 def own_data(tmp_path_factory, monkeypatch):
     """Power bins live outside projects (<data>/powerbins.json): each test starts with none of its own, never the
     real ones (a folder of its own: some tests count what's in tmp_path)."""

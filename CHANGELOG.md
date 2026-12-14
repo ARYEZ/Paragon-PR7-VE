@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.258.0
+
+- **Fixed: question boxes failed instead of opening** (since 0.125.0). Closing PR7-VE or opening another project with unsaved changes, closing while a render runs, Delete Render Cache, removing clips that are in use, making proxies again, deleting a power bin, New Multicam Clip and several other boxes stopped with an error instead of asking, because one of the questions (the Clone Tool's) loaded the box's code in a way that hid it from all the others. Every question now opens as it should. A new test checks that no part of PR7-VE can repeat this, and opens the real Save / Don't Save box.
+
 ## 0.257.0
 
 - **Fader automation** on the AUDIO page, as Resolve's Fairlight Touch mode: the new AUTO key above the mixer switches between READ and TOUCH. In TOUCH, move a track's fader while the timeline plays and the moves are written as keyframes on that track; when you let go, the level goes back to what it was before, so only the stretch you touched changes. Stopped, a fader move on an automated track changes the key under the playhead. In READ the track plays its written levels and its fader moves on its own with the playhead; a drag on it is refused (with a note) so nothing is overwritten by accident. A whole touch is one Undo step, the keys are saved with the project, and the track's menu has Clear Fader Automation.

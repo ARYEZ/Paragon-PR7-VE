@@ -598,7 +598,7 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             p.fillRect(r.translated(dx, 0), colour)
         p.fillRect(r, QColor(246, 238, 234, 40))
     elif kind == "lens_flare":                          # the real flare, drawn by overlays.py, laid over the shot
-        from . import fx, overlays
+        from . import overlays
         a = overlays.lens_flare(fx.new("lens_flare"), w, h)
         tile = QImage(a.tobytes(), a.shape[1], a.shape[0], a.shape[1] * 4, QImage.Format.Format_RGBA8888)
         p.drawImage(r, tile.copy())

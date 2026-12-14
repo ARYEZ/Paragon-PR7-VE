@@ -696,7 +696,6 @@ def compressor_table(e: dict, size: int = 33):
     (grade.rotate_hue),
     greys untouched (they have no hue)."""
     import numpy as np
-    from . import grade
     axis = np.linspace(0.0, 1.0, size, dtype=np.float32)
     b, g, r = np.meshgrid(axis, axis, axis, indexing="ij")
     v = np.stack([r, g, b], axis=-1)
@@ -724,7 +723,6 @@ def gamut_table(e: dict, size: int = 33):
     """Gamut Mapping as a 3D table [b, g, r, 3]: each colour's HSV saturation through `gamut_saturation`, hue kept,
     scaled back to its Rec. 709 luma (as grade.rotate_hue); greys untouched."""
     import numpy as np
-    from . import grade
     axis = np.linspace(0.0, 1.0, size, dtype=np.float32)
     b, g, r = np.meshgrid(axis, axis, axis, indexing="ij")
     v = np.stack([r, g, b], axis=-1)
@@ -738,9 +736,7 @@ def gamut_table(e: dict, size: int = 33):
 
 def gamut_lut(e: dict) -> str:
     """The table as a .cube in the LUT folder, kept by its settings."""
-    import hashlib
     import os
-    from . import grade
     k = hashlib.sha1(f"gm1|{e['limit']:g}|{e['knee']:g}".encode()).hexdigest()[:20]
     folder = grade.lut_folder()
     path = os.path.join(folder, f"gamut-{k}.cube")
@@ -803,9 +799,7 @@ def adaptation_table(e: dict, size: int = 33):
 
 def adaptation_lut(e: dict) -> str:
     """Chromatic Adaptation's table as a .cube in the LUT folder, kept by its settings."""
-    import hashlib
     import os
-    from . import grade
     k = hashlib.sha1(f"ca1|{e['source']:g}|{e['target']:g}|{e['strength']:g}".encode()).hexdigest()[:20]
     folder = grade.lut_folder()
     path = os.path.join(folder, f"adapt-{k}.cube")
@@ -822,9 +816,7 @@ def adaptation_lut(e: dict) -> str:
 
 def compressor_lut(e: dict) -> str:
     """The table as a .cube in the LUT folder, kept by its settings."""
-    import hashlib
     import os
-    from . import grade
     k = hashlib.sha1(f"cc2|{e['hue']:g}|{e['range']:g}|{e['strength']:g}".encode()).hexdigest()[:20]
     folder = grade.lut_folder()
     path = os.path.join(folder, f"compress-{k}.cube")
@@ -868,7 +860,6 @@ def view_corners(pitch: float, yaw: float, w: float, h: float) -> list[tuple[flo
     """Resolve's Pitch / Yaw: the picture's corners (perspective's order) as frame fractions after turning it about
     its middle, yaw about the up axis (positive: the right edge goes away) then pitch about the across axis (positive:
     the top goes away), seen from VIEW_DISTANCE widths."""
-    import math
     py, yy = math.radians(pitch), math.radians(yaw)
     f = VIEW_DISTANCE * w
     out = []

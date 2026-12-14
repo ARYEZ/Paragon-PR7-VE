@@ -148,7 +148,6 @@ def _text(p: QPainter, lay: Layout, v: dict, dy: float = 0.0, colour: QColor | N
     stroke = float(v.get("stroke") or 0.0) * lay.scale
     pen = None
     if stroke > 0:
-        from PySide6.QtGui import QPen
         pen = QPen(colour or QColor(str(v.get("stroke_color") or "#1A1214")), 2 * stroke)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -215,7 +214,6 @@ def follow_steps(v: dict, frames: int) -> list[tuple[int | None, int]]:
 def _follow(p: QPainter, lay, v: dict, y: float, spacing: float, pen, colour, at: float):
     """The lines letter by letter, each at its own stage of arriving: placed where it sits in the whole line (so it
     lands exactly there), faded in, and moved up / down or grown about its middle by what's left of its way."""
-    from PySide6.QtGui import QFontMetricsF
     kind = follow_kind(v)
     index = 0
     for ln in lay.lines:
@@ -322,7 +320,6 @@ def pattern(p: QPainter, v: dict, w: int, h: int):
     else:
         a, b, angle = QColor(str(v["card"] or "#000000")), QColor(str(v.get("card_end") or "#FFFFFF")), \
             float(v.get("angle") or 0.0)
-    import math
     dx, dy = math.cos(math.radians(angle)), -math.sin(math.radians(angle))
     half = (abs(dx) * w + abs(dy) * h) / 2                  # the frame's corners land on the gradient's ends
     cx, cy = w / 2, h / 2

@@ -1050,7 +1050,7 @@ def duplicate_frames(p: Project) -> dict:
     source frames are also used by another video clip (the same file, overlapping In..Out). Each file with duplicates
     gets its own colour (markers.COLORS in turn), so the two uses show as a pair. Switched-off, retimed, still, title
     and nested clips are left out (their frames aren't a file's frames one to one)."""
-    from . import markers, speed
+    from . import speed
     uses: dict = {}
     for t in p.video_tracks():
         for c in t.clips:

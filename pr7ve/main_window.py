@@ -94,7 +94,7 @@ class PageKey(QWidget):
 
     def paintEvent(self, _):
         from PySide6.QtCore import QRectF
-        from PySide6.QtGui import QColor, QPainter
+        from PySide6.QtGui import QPainter
         from .timeline_view import font
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -2033,7 +2033,6 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         """Resolve's File > Export > Current Frame as Still: the frame in the viewer (the timeline's, or the source
         viewer's file) at the project's full size, graded as shown, as PNG / JPEG / TIFF / BMP (by the name's ending;
         PNG when it has none of them)."""
-        from PySide6.QtGui import QImage
         p = self.project
         if self.viewing == "source" and self.source is not None and self.source_tl is not None:
             producer, at, length, name = self.source_tl.producer, self.source["pos"], self.source["length"], \
@@ -3420,7 +3419,6 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     def find_in_pool(self):
         """Resolve's Find in Media Pool (Alt+F): the chosen clips' media (else the clip under the playhead's) chosen
         in the media pool, in their bin. Titles, captions and generators have no pool item."""
-        from . import edits
         clips = [self.project.find(i)[1] for i in self._chosen_clips()]
         if not clips:
             c = edits.clip_under(self.project, self._tl_frame(), self.shown_tl().selected)
@@ -6025,7 +6023,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             acts[menu.addAction("DELETE")] = "delete"
             return acts.get(menu.exec(payload["where"]))
         if kind == "multicam":                       # Resolve's New Multicam Clip: name and angle sync
-            from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QLineEdit, QVBoxLayout
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox
             d = QDialog(self)
             d.setWindowTitle("New multicam clip")
             lay = QVBoxLayout(d)
@@ -6180,7 +6178,6 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if kind == "relink_folder":
             return QFileDialog.getExistingDirectory(self, "Find the offline files in", folder)
         if kind == "clone":                          # the card, then one destination after another
-            from PySide6.QtWidgets import QMessageBox
             source = QFileDialog.getExistingDirectory(self, "Clone this card or folder", folder)
             if not source:
                 return None
@@ -6480,7 +6477,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             d = BurninDialog(self, payload)
             return d.value() if d.exec() else None
         if kind == "quick_export":                  # Resolve's Quick Export box
-            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout
             d = QDialog(self)
             d.setWindowTitle("Quick Export")
             form = QFormLayout(d)
@@ -6516,7 +6513,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 return None
             return {"preset": group.checkedButton().text(), "path": where.text().strip()}
         if kind == "bounce":                        # Resolve's Bounce Mix to Track box
-            from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit
+            from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QFormLayout
             d = QDialog(self)
             d.setWindowTitle("Bounce Mix to Track")
             form = QFormLayout(d)
@@ -6549,7 +6546,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return {"tracks": [tid for tid, b in boxes if b.isChecked()], "mute": mute.isChecked(),
                     "folder": where.text()}
         if kind == "render_in_place":               # Resolve's Render in Place box
-            from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout
             d = QDialog(self)
             d.setWindowTitle("Render in Place")
             form = QFormLayout(d)
@@ -6577,7 +6574,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 settings.set("render_place_folder", where.text())
             return {"format": fmt.currentData(), "folder": where.text()}
         if kind == "clip_duration":                 # Resolve's Change Clip Duration box
-            from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QLineEdit
+            from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QFormLayout
             from .speed_dialog import parse_timecode
             d = QDialog(self)
             d.setWindowTitle("Change Clip Duration")
@@ -6600,7 +6597,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self._say("warning", "Type the duration as HH:MM:SS:FF, for example 00:00:05:00.")
             return None
         if kind == "gap_duration":                  # Resolve's Insert Gap box
-            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLineEdit
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout
             from .speed_dialog import parse_timecode
             d = QDialog(self)
             d.setWindowTitle("Insert Gap")
@@ -6631,8 +6628,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             d = SubtitlesDialog(self, payload)
             return d.values() if d.exec() else None
         if kind == "normalize_audio":               # Resolve's Normalize Audio Levels box
-            from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
-                                           QLabel)
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
             d = QDialog(self)
             d.setWindowTitle("Normalize Audio Levels")
             form = QFormLayout(d)
@@ -6690,7 +6686,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             name, ok = QInputDialog.getItem(self, "Colour group", "ADD TO GROUP", names, 0, False)
             return dict((n, g) for g, n in payload).get(name) if ok else None
         if kind == "render_timelines":               # DELIVER's ADD TIMELINES…: [(id, name, frames, open)] -> ids
-            from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QLabel, QVBoxLayout
+            from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox
             dlg = QDialog(self)
             dlg.setWindowTitle("Add Timelines")
             v = QVBoxLayout(dlg)

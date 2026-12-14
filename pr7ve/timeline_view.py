@@ -176,7 +176,6 @@ class TimelineView(QWidget):
         self.refresh_dups()
 
     def refresh_dups(self):
-        from . import edits
         self.dups = edits.duplicate_frames(self.project) if self.show_dups and self.project else {}
         self.update()
 
@@ -214,7 +213,6 @@ class TimelineView(QWidget):
         """The rows the clip's lane shows: (label, params) with keys."""
         rows = [(label, ps) for label, ps in KEY_ROWS[t.kind] if any(keyframes.animated(c, x) for x in ps)]
         if t.kind == "video":
-            from . import fx
             effects = fx.of(c)
             for name in keyframes.effect_keys(c):
                 i, setting = keyframes.effect_key(name)
