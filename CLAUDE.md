@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Submix busses (0.184.0): `busses.py` (no Qt: `project.busses` = [{id "bus<n>", name, level dB, mute}], an audio
+  track's `props["bus"]`; `add` / `change` / `remove` (routing cleared in the open timeline, compounds and stack) /
+  `route` / `of` ("" = MAIN) / `members` / `replace` (Bus Format's answer)). build.py `bus_filters(track)` in `mixer`
+  after the track's audiolevel (not nested): a volume per member track (planting one on a bus track had no effect in
+  MLT 7.22). Window: track head menu Bus submenu (`bus_main` / `bus_<id>` / `bus_new` -> `route_to_bus`), Timeline >
+  Bus Format… ("busformat") -> `_ask("bus_format")` = `bus_dialog.BusDialog`. tests/test_busses.py.
 - Halation (0.183.0): fx kind "halation" (threshold / spread / amount / hue 0..60); `fx.halation_levels` = Glow's bright
   pass with per-channel omax (red 1, green hue / 60, blue 0), `fx.halation` = the same mask_start / gblur / cairoblend
   Screen pair as Glow. tests/test_fx_halation.py (white light, red fringe).

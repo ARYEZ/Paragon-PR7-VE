@@ -252,6 +252,7 @@ class Project:
         # Resolve's colour groups (groups.py): id -> {"name", "pre": props, "post": props}; a clip's props["group"]
         # names its group. Pre-Clip runs before the clip's own grade, Post-Clip after it.
         self.groups: dict[str, dict] = {}
+        self.busses: list[dict] = []           # Fairlight submix busses (busses.py); a track's props["bus"] routes it
         self.tracks: list[Track] = [Track("v1", "video", "V1"), Track("a1", "audio", "A1")]
         self.markers: dict[int, str] = {}
         self.main: dict = {}                       # the MAIN bus (MAIN's keys; missing = the default)
@@ -908,7 +909,7 @@ class Project:
                 "fps": list(self.fps), "bins": list(self.bins), "smart_bins": copy.deepcopy(self.smart_bins),
                 "stills": copy.deepcopy(self.stills),
                 "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "start_tc": self.start_tc, "burnin": copy.deepcopy(self.burnin),
-                "groups": copy.deepcopy(self.groups),
+                "groups": copy.deepcopy(self.groups), "busses": copy.deepcopy(self.busses),
                 "markers": {str(k): v for k, v in self.markers.items()},
                 "main": dict(self.main),
                 "media": [asdict(m) for m in self.media.values()],
@@ -930,6 +931,7 @@ class Project:
         p.start_tc = max(0, int(d.get("start_tc", 0) or 0))
         p.burnin = dict(d.get("burnin") or {})
         p.groups = copy.deepcopy(d.get("groups", {}))
+        p.busses = copy.deepcopy(d.get("busses", []))
         p.markers = {int(k): v for k, v in d.get("markers", {}).items()}
         p.media = {m["id"]: Media(**m) for m in d["media"]}
         p.tracks = [track_from(t) for t in d["tracks"]]

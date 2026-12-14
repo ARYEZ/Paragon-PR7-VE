@@ -888,6 +888,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Starting Timecode…", self.starting_timecode, None, "starttimecode")
         self._act(m, "Normalize Audio Levels…", self.normalize_audio, None, "normalizeaudio")
         self._act(m, "Enable / Disable Clip", self.toggle_enabled, "D", "enableclip")
+        self._act(m, "Bus Format…", self.bus_format, None, "busformat")     # Resolve's Fairlight > Bus Format
         lv = m.addMenu("Audio Level")                 # Resolve's Clip > Audio level keys
         for db, key, name in ((1, "Ctrl+Alt+=", "levelup1"), (-1, "Ctrl+Alt+-", "leveldown1"),
                               (3, "Ctrl+Alt+Shift+=", "levelup3"), (-3, "Ctrl+Alt+Shift+-", "leveldown3")):
@@ -4891,11 +4892,44 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 return
             if values != ducking.settings(t):
                 self.edit(lambda p: p.track(track_id).props.update(values), "Ducking")
+        elif what.startswith("bus_"):
+            self.route_to_bus(track_id, what[len("bus_"):])
         elif what.startswith("color_"):
             color = what[len("color_"):]
             color = None if color == "none" else color
             if color != t.get("track_color"):
                 self.edit(lambda p: edits.set_track_color(p, track_id, color), "Track Color")
+
+    def route_to_bus(self, track_id: str, bus: str):
+        """Send an audio track to MAIN ("main"), a bus (its id) or a new one ("new": asks for its name)."""
+        from . import busses
+        t = self.project.track(track_id)
+        if bus == "new":
+            name = self._ask("bus_name", f"Bus {len(self.project.busses) + 1}")
+            if not name:
+                return
+
+            def made(p):
+                b = busses.add(p, name)
+                busses.route(p, track_id, b["id"])
+            self.edit(made, "New Bus")
+            return
+        bus = "" if bus == "main" else bus
+        if bus != busses.of(self.project, t):
+            self.edit(lambda p: busses.route(p, track_id, bus), "Bus Assign")
+
+    def bus_format(self):
+        """Resolve's Fairlight Bus Format: name, level and mute of every submix bus; add and remove them."""
+        from . import busses
+        rows = self._ask("bus_format", [dict(b) for b in self.project.busses])
+        if rows is None:
+            return
+        clean = [{"id": r.get("id"), "name": r.get("name", ""), "level": float(r.get("level", 0.0)),
+                  "mute": bool(r.get("mute"))} for r in rows]
+        if [(r["id"], r["name"], r["level"], r["mute"]) for r in clean] == \
+                [(b["id"], b["name"], b["level"], b["mute"]) for b in self.project.busses]:
+            return
+        self.edit(lambda p: busses.replace(p, clean), "Bus Format")
 
     def match_frame(self):
         """F (Resolve's Match Frame): on the timeline, the clip's file into the source viewer at the frame shown; in
@@ -5723,6 +5757,14 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from .fx_panel import TrackFxDialog
             d = TrackFxDialog(self, *payload)
             return d.effects if d.exec() else None
+        if kind == "bus_name":
+            from PySide6.QtWidgets import QInputDialog
+            text, ok = QInputDialog.getText(self, "New Bus", "NAME", text=payload)
+            return text.strip() if ok and text.strip() else None
+        if kind == "bus_format":
+            from .bus_dialog import BusDialog
+            d = BusDialog(self, payload)
+            return d.rows() if d.exec() else None
         if kind == "track_menu":                    # a track head's right-click menu
             from PySide6.QtWidgets import QMenu
             t, at = payload
@@ -5744,6 +5786,16 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 choices[duck] = "ducking"
                 n = len(t.props.get("fx") or ())
                 choices[menu.addAction(f"Track FX ({n})…" if n else "Track FX…")] = "track_fx"
+                from . import busses                  # Resolve's Bus Assign: MAIN or one submix bus
+                bm = menu.addMenu("Bus")
+                now_bus = busses.of(self.project, t)
+                for bid, label in [("main", "MAIN")] + [(b["id"], b["name"]) for b in self.project.busses]:
+                    a = bm.addAction(label)
+                    a.setCheckable(True)
+                    a.setChecked(bid == (now_bus or "main"))
+                    choices[a] = "bus_" + bid
+                bm.addSeparator()
+                choices[bm.addAction("New Bus…")] = "bus_new"
             colors = menu.addMenu("Change Track Color")
             now = t.get("track_color")
             for name in (None,) + edits.CLIP_COLORS:

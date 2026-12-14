@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.184.0
+
+- **Submix busses** (Resolve's Fairlight Bus Format and Bus Assign). Timeline > Bus Format… lists the busses: name,
+  level (dB) and mute, with ADD BUS and remove. Right-click an audio track's head > Bus to send it to MAIN, to a bus or
+  to a New Bus…. A bus's level and mute act on every track sent to it; each track's own meter still shows the track
+  before the bus, MAIN hears the result. Removing a bus sends its tracks back to MAIN. Saved in the project, one Undo
+  step each.
+
 ## 0.183.0
 
 - Halation (Effects library > EFFECTS): film's red-orange fringe around the brightest parts of the picture, as

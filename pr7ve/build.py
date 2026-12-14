@@ -1032,6 +1032,7 @@ class Timeline:
         if track.get("pan") != MIX["pan"]:
             out.append(eng.filter("panner", channel=-1, start=f"{(track.get('pan') + 1) / 2:g}"))
         out.append(eng.filter("audiolevel", dbpeak=1, iec_scale=0))
+        out.extend(self.bus_filters(track))
         return out
 
     def duck_level(self, track) -> str | None:
@@ -1054,6 +1055,22 @@ class Timeline:
                     got = None
             env[c.media] = got
         return ducking.curve(p, track, env, max(p.length, self.min_length))
+
+    def bus_filters(self, track) -> list:
+        """The submix bus the track feeds (busses.py): its level (dB) or mute, after the track's own strip and meter.
+        A bus is a sum, so its level applied to each of its tracks is the same sound; MLT 7.22's field doesn't run an
+        audio filter planted on a track of its own (tried: no effect). Compound clips' insides mix straight down."""
+        from . import busses
+        if self.nested:
+            return []
+        bus = busses.find(self.project, busses.of(self.project, track))
+        if bus is None:
+            return []
+        if bus.get("mute"):
+            return [self.engine.filter("volume", gain="0")]
+        if float(bus.get("level", 0.0)):
+            return [self.engine.filter("volume", level=f"{float(bus['level']):g}")]
+        return []
 
     def main(self, tractor: mlt.Producer):
         """The MAIN bus on the tractor's mixed sound."""
