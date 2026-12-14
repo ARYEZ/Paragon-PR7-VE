@@ -11,7 +11,8 @@ from .timeline_view import RULER, TimelineView
 
 DETAIL_PPF = 6.0               # the lower timeline's pixels per frame (Resolve's is zoomed in this far)
 OVERVIEW_H = 150               # the upper timeline's height in pixels
-KEYS = (("smart", "SMART INSERT", "Insert at the edit nearest the playhead"),
+KEYS = (("tape", "SOURCE TAPE", "Every clip in the bin end to end in the viewer: scrub the whole shoot"),
+        ("smart", "SMART INSERT", "Insert at the edit nearest the playhead"),
         ("append", "APPEND", "Put the source clip at the end of the timeline (Shift+F12)"),
         ("ripple", "RIPPLE OVERWRITE", "Replace the clip under the playhead, the timeline moves (Shift+F10)"),
         ("closeup", "CLOSE UP", "Over the clip under the playhead, zoomed in"),

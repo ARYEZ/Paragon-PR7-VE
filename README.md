@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Source Tape** on the CUT page: every clip in the bin as one long tape to scrub through and edit from.
 - **Invert Polarity (Ø)** on every audio track: the Ø key on the AUDIO page strip, or the track menu.
 - **Sound Library**: your sound effect folders, searched by name, previewed and edited in from MEDIA STORAGE's SOUNDS.
 - **Film Look Creator**: fade, halation, bloom, grain, vignette and gate weave in one effect.

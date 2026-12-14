@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.265.0
+
+- **Source Tape** on the CUT page (Resolve's): the SOURCE TAPE key lays every clip in the media pool's bin end to end in the viewer, so you scrub the whole shoot as one long tape instead of opening clips one by one. Mark In and Out anywhere on it: an edit (SMART INSERT, APPEND, the F keys, a drag onto the timeline) takes the one clip under the In mark, or under the playhead, with its own frames; an Out on a different clip is ignored. F on the tape finds that frame on the timeline. Removing a clip that is on the tape closes it.
+
 ## 0.264.0
 
 - **Invert Polarity** (Fairlight's input Ø): each AUDIO page strip has a Ø key beside M and S, and the track menu has Invert Polarity (Ø). It turns the track's wave over before EQ and everything else, so two microphones that cancel each other add up again, and an inverted twin of a sound cancels it. Each switch is one Undo step. Fairlight's track delay is not offered: neither SoX's delay nor FFmpeg's adelay runs through this MLT.

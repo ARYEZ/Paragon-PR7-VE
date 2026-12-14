@@ -25,7 +25,7 @@ from . import (__version__, audio, build, transcribe, backups, compound, dynzoom
 from . import keys as keyframes
 from . import transcripts
 from . import matchmove, tracker
-from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry
+from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import HIGHLIGHT_MODES, RECENT_LUTS, REBUILD_MS, ColorPage
@@ -2139,9 +2139,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     def append_selected(self):
         """Shift+F12: the source viewer's clip (its In / Out), else every clip chosen in the media pool."""
         if self.source is not None:
-            mid = self.take_power(self.source["media"])
+            picked = self._source_pick()
+            if picked is None:
+                return
+            mid = self.take_power(picked[0])
             if mid is not None:
-                self.append_media(mid, tuple(self.source["marks"]))
+                self.append_media(mid, picked[1])
             return
         for m in self.pool.selected():
             mid, source = subclips.resolve(self.project, m.id)
@@ -3514,7 +3517,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         the marks are cleared."""
         source = (None, None)
         if self.source is not None:                       # the source viewer's clip and its In / Out (Resolve's)
-            chosen_id, source = self.source["media"], tuple(self.source["marks"])
+            picked = self._source_pick()
+            if picked is None:
+                return
+            chosen_id, source = picked
         else:
             chosen = self.pool.selected()
             if not chosen:
@@ -3979,7 +3985,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
 
     def _remove(self, ids, label: str) -> bool:
         ids = poolclean.check(self.project, ids)
-        if self.source is not None and self.source.get("media") in ids:
+        if self.source is not None and (self.source.get("media") in ids or any(
+                e[0] in ids for e in self.source.get("tape") or ())):
             self._drop_source()
         done = self.edit(lambda p: poolclean.remove(p, ids), label)
         return done is not False
@@ -5513,7 +5520,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         """F (Resolve's Match Frame): on the timeline, the clip's file into the source viewer at the frame shown; in
         the source viewer, the timeline at the first place showing this frame."""
         if self.viewing == "source":
-            found = edits.matching_frames(self.project, self.source["media"], self.player.position)
+            mid, at = self.source["media"], self.player.position
+            if self.source.get("tape") is not None:            # the source tape: the file under the playhead
+                hit = sourcetape.at(self.source["tape"], at)
+                if hit is None:
+                    return
+                mid, at = hit[0], hit[1]
+            found = edits.matching_frames(self.project, mid, at)
             if not found:
                 self._say("info", f"This frame of {self.source['name']} isn't in {self._timeline_name()}.")
                 return
@@ -5611,12 +5624,58 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.viewing == "source":                    # another file in the source viewer: swap it in place
             self.player.set_producer(self.source_tl.producer, self.source["length"])
             self.player.seek(self.source["pos"])
-            self.viewer_title.setText("SOURCE VIEWER")
+            self.viewer_title.setText(self._source_title())
             self._part_keys()
             self._sync()
         else:
             self.show_viewer("source")
         return True
+
+    def _source_pick(self):
+        """(media id, (In, Out) in its own frames) the edit keys, append and drags take from the source viewer: its file
+        and marks, or on the source tape the file under the In mark / playhead (sourcetape.pick). None: nothing there."""
+        s = self.source
+        if s is None:
+            return None
+        if s.get("tape") is None:
+            return s["media"], tuple(s["marks"])
+        pos = self.player.position if self.viewing == "source" else s["pos"]
+        picked = sourcetape.pick(s["tape"], s["marks"], pos)
+        if picked is None:
+            self._say("info", "The source tape's playhead is past its last clip.")
+        return picked
+
+    def load_tape(self) -> bool:
+        """The CUT page's SOURCE TAPE (Resolve's): every file in the media pool's bin end to end in the source viewer,
+        one playhead and one In / Out for the lot; an edit takes the file under the In mark (else the playhead)."""
+        media = [m for m in self.pool._shown() if m.id in self.project.media and os.path.exists(m.path)]
+        try:
+            one, lay = sourcetape.project(self.project, media)
+        except EditError as e:
+            self._say("info", str(e))
+            return False
+        self.player.stop()
+        old = self.source_tl
+        self.source_tl = build.Timeline(self.engine, one, self.source_sources, proxies=self.proxy.in_use())
+        if old is not None:
+            old.close()
+        build.prune(self.source_sources, self.source_tl)
+        same = self.source is not None and self.source.get("tape") == lay
+        self.source = {"media": sourcetape.TAPE, "name": "Source tape", "length": one.length, "tape": lay,
+                       "pos": self.source["pos"] if same else 0,
+                       "marks": self.source["marks"] if same else [None, None]}
+        if self.viewing == "source":
+            self.player.set_producer(self.source_tl.producer, self.source["length"])
+            self.player.seek(self.source["pos"])
+            self.viewer_title.setText(self._source_title())
+            self._part_keys()
+            self._sync()
+        else:
+            self.show_viewer("source")
+        return True
+
+    def _source_title(self) -> str:
+        return "SOURCE TAPE" if self.source is not None and self.source.get("tape") is not None else "SOURCE VIEWER"
 
     def _drop_source(self):
         if self.viewing == "source":
@@ -5650,7 +5709,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.player.show_current()
         for s, k in self.side_keys.items():
             k.setChecked(s == side)
-        self.viewer_title.setText("SOURCE VIEWER" if side == "source" else "TIMELINE VIEWER")
+        self.viewer_title.setText(self._source_title() if side == "source" else "TIMELINE VIEWER")
         self._part_keys()
         self._sync()
 
@@ -5668,8 +5727,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         from PySide6.QtCore import QMimeData
         from .timeline_view import MEDIA_MIME, SOURCE_MIME
         md = QMimeData()
-        md.setData(MEDIA_MIME, self.source["media"].encode())
-        a, b = self.source["marks"]
+        picked = self._source_pick()
+        if picked is None:
+            return None
+        md.setData(MEDIA_MIME, picked[0].encode())
+        a, b = picked[1]
         md.setData(SOURCE_MIME, json.dumps({"in": a, "out": b, "part": part}).encode())
         return md
 
@@ -5680,6 +5742,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         """The CUT page's keys: SMART INSERT (an insert at the edit nearest the timeline's playhead, which moves there
         first), APPEND, RIPPLE OVERWRITE, CLOSE UP, PLACE ON TOP: the source viewer's clip and marks, else the media
         pool's chosen clip, as the EDIT page's keys."""
+        if how == "tape":
+            self.load_tape()
+            return
         if how == "append":
             self.append_selected()
             return
