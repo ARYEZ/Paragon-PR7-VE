@@ -436,7 +436,11 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         q.drawEllipse(QPointF(img.width() * 0.6, img.height() * 0.38), img.height() * 0.15, img.height() * 0.15)
         q.end()
     p.drawImage(r, img)
-    if kind == "vignette":
+    if kind == "contrast_pop":                        # flat and grey on the left, crisp on the right
+        p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(128, 128, 128, 110))
+        p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
+        p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
+    elif kind == "vignette":
         from PySide6.QtGui import QRadialGradient
         g = QRadialGradient(r.center(), max(r.width(), r.height()) * 0.62)
         g.setColorAt(0.45, QColor(0, 0, 0, 0))

@@ -13,7 +13,7 @@ def test_maths():
     assert grade.midtone_detail({"midtone_detail": 1.0}) == grade.MD_MAX
     assert not grade.neutral({"midtone_detail": 0.4})               # counts as a grade ...
     assert grade.lut_file({"midtone_detail": 0.4}) is None           # ... but makes no LUT
-    assert grade.md_size(1080) == 23 and grade.md_size(180) == 5 and grade.md_size(10) == 3
+    assert grade.md_size(1080) == grade.UNSHARP_MAX and grade.md_size(180) == 5 and grade.md_size(10) == 3
 
 
 def test_render_adds_and_takes_away_detail(eng, stripes):

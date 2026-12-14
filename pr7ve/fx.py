@@ -11,6 +11,7 @@ import hashlib
 import math
 import random
 
+from . import grade
 from .project import EditError
 
 # kind: (name, {param: (label, low, high, default, step)}, the Effects library's hint)
@@ -18,6 +19,9 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "blur": ("Gaussian Blur", {"strength": ("Strength", 0.0, 100.0, 10.0, 1.0)}, "Softens the picture"),
     "sharpen": ("Sharpen", {"amount": ("Amount", 0.0, 3.0, 1.0, 0.1), "radius": ("Radius", 1.0, 11.0, 5.0, 2.0)},
                 "Crisper edges"),
+    "contrast_pop": ("Contrast Pop", {"amount": ("Amount", 0.0, 100.0, 50.0, 1.0),
+                                      "size": ("Size", 0.0, 100.0, 50.0, 1.0)},
+                     "More local contrast and texture, flat areas kept"),
     "mosaic": ("Mosaic", {"size": ("Block size", 2.0, 200.0, 24.0, 1.0)}, "Square blocks, e.g. to hide a face"),
     "vignette": ("Vignette", {"amount": ("Amount", 0.0, 100.0, 50.0, 1.0)}, "Darker corners"),
     "grain": ("Film Grain", {"amount": ("Amount", 0.0, 100.0, 20.0, 1.0)}, "Moving grain"),
@@ -482,6 +486,17 @@ def warp_expr(e: dict) -> str | None:
             f"p(X+ld(3)*ld(0)/ld(2)/({aspect})*W,Y+ld(3)*ld(1)/ld(2)*H)")
 
 
+POP_AMOUNT = 1.5         # Contrast Pop at 100 = unsharp's luma amount
+POP_MIN, POP_MAX = 5, 25    # the mask's size in project pixels, capped at FFmpeg's grade.UNSHARP_MAX
+
+
+def pop_size(size: float, scale: float) -> int:
+    """Contrast Pop's Size 0..100 -> unsharp's odd matrix size: 5..25 project pixels, scaled to the engine, never
+    past grade.UNSHARP_MAX."""
+    px = (POP_MIN + (POP_MAX - POP_MIN) * min(max(size, 0.0), 100.0) / 100) * scale
+    return max(3, min(grade.UNSHARP_MAX, int(round(px)) | 1))
+
+
 RAYS_REACH = 0.8         # Light Rays at length 100: a ray reaches back this share of the way to the centre
 
 
@@ -604,10 +619,17 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             if sigma > 0:
                 out.append(("avfilter.gblur", {"av.sigma": f"{sigma:g}", "av.steps": 2}))
         elif k == "sharpen":
-            size = int(e["radius"]) | 1                       # the matrix is odd-sized, 3..23
-            size = max(3, min(23, size))
+            size = int(e["radius"]) | 1                       # the matrix is odd-sized, 3..13 (FFmpeg's limit)
+            size = max(3, min(grade.UNSHARP_MAX, size))
             out.append(("avfilter.unsharp", {"av.luma_msize_x": size, "av.luma_msize_y": size,
                                               "av.luma_amount": f"{e['amount']:g}"}))
+        elif k == "contrast_pop":
+            if e["amount"] > 0:
+                # a wide unsharp mask on the light only: each pixel pushed away from its surroundings' average, so
+                # textures and shapes stand out while flat areas (whose average is themselves) don't change
+                size = pop_size(e["size"], scale)
+                out.append(("avfilter.unsharp", {"av.luma_msize_x": size, "av.luma_msize_y": size,
+                                                  "av.luma_amount": f"{e['amount'] / 100 * POP_AMOUNT:.3f}"}))
         elif k == "mosaic":
             n = max(1, round(e["size"] * scale))
             out.append(("avfilter.pixelize", {"av.width": n, "av.height": n}))

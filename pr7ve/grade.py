@@ -730,7 +730,9 @@ def key(g: dict) -> str:
 
 SPATIAL = ("blur_radius", "midtone_detail")   # keys that act on neighbouring pixels: filters of their own, not the LUT
 MD_MAX = 1.0                      # MIDTONE DETAIL +100: a wide unsharp mask of amount 1 (-100: amount -1, softer)
-MD_SIZE = 0.03                    # its matrix: 3 % of the frame height (odd, 3..23 pixels: FFmpeg's limit)
+MD_SIZE = 0.03                    # its matrix: 3 % of the frame height (odd, 3..UNSHARP_MAX pixels)
+UNSHARP_MAX = 13                  # FFmpeg's unsharp refuses (x / 2 + y / 2) * 2 > 25, i.e. a square over 13 x 13 (and
+                                  # MLT then plays the clip without it: 23 left Midtone Detail off above ~430 lines)
 BLUR_MAX = 0.02                   # RADIUS 1.0: a Gaussian sigma of 2 % of the frame height
 SHARPEN_MAX = 2.0                 # RADIUS 0.0: unsharp mask amount 2
 SHARPEN_SIZE = 0.005              # the unsharp mask's matrix: 0.5 % of the frame height (odd, 3..23 pixels)
@@ -784,7 +786,7 @@ def midtone_detail(g: dict) -> float:
 
 
 def md_size(height: int) -> int:
-    return max(3, min(23, int(round(height * MD_SIZE)) | 1))
+    return max(3, min(UNSHARP_MAX, int(round(height * MD_SIZE)) | 1))
 
 
 def gaussian(rgb: np.ndarray, sigma: float) -> np.ndarray:
@@ -828,7 +830,7 @@ def apply_spatial(rgb8: np.ndarray, g: dict) -> np.ndarray:
 
 
 def sharpen_size(height: int) -> int:
-    return max(3, min(23, int(round(height * SHARPEN_SIZE)) | 1))
+    return max(3, min(UNSHARP_MAX, int(round(height * SHARPEN_SIZE)) | 1))
 
 
 def lut_file(g: dict) -> str | None:

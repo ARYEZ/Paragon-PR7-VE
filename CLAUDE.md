@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Contrast Pop (0.191.0): fx kind "contrast_pop" (amount / size) = `avfilter.unsharp` (`pop_size`, POP_AMOUNT).
+  **FFmpeg's unsharp refuses (x / 2 + y / 2) * 2 > 25 (a square over 13) and MLT then plays the clip without the
+  filter**: every unsharp size is capped at `grade.UNSHARP_MAX` (Midtone Detail had 23 and did nothing above ~430 lines
+  until then). tests/test_fx_contrast_pop.py renders at 1080p.
 - Light Rays (0.190.0): fx kind "light_rays" (threshold / length / brightness / x / y); `fx.light_rays` = Glow's mask
   pair: mask_start (glow_levels bright pass), geq `_spin_zoom(reach=length x RAYS_REACH)` (each pixel averages towards
   the centre), **brightness through colorlevels, never inside geq** (geq's expression runs on every plane: scaling U / V

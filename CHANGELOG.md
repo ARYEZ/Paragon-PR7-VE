@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.191.0
+
+- **Contrast Pop**, as in Resolve: an effect that adds local contrast, so textures and shapes stand out while flat
+  areas stay as they were. AMOUNT sets how strong it is, SIZE how wide an area each pixel is compared with.
+- **Fixed: Midtone Detail did nothing at HD sizes.** It used a sharpening mask wider than FFmpeg accepts above about
+  430 lines, and MLT then quietly played the clip without it (so 720p and 1080p projects were never affected). The
+  mask is now capped at FFmpeg's limit, and a new test renders at 1080p to catch this.
+
 ## 0.190.0
 
 - **Light Rays**, as in Resolve: an effect that sends rays of light streaming from the bright parts of the picture,
