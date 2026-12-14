@@ -671,6 +671,15 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             p.setBrush(col)
             p.drawEllipse(QPointF(r.left() + r.width() * (0.18 + 0.12 * i), r.center().y()), r.height() * 0.16,
                           r.height() * 0.16)
+    elif kind == "collage":                           # a 3 x 2 grid, every other cell filled
+        p.setPen(Qt.PenStyle.NoPen)
+        cw, ch, g = r.width() * 0.26, r.height() * 0.36, r.width() * 0.04
+        x0 = r.center().x() - (3 * cw + 2 * g) / 2
+        y0 = r.center().y() - (2 * ch + g) / 2
+        for i in range(6):
+            col, row = i % 3, i // 3
+            p.setBrush(QColor("#F6EEEA" if (col + row) % 2 == 0 else "#1A1214"))
+            p.drawRect(QRectF(x0 + col * (cw + g), y0 + row * (ch + g), cw, ch))
     elif kind == "ca_removal":                        # a white bar: fringed above, clean below
         p.setPen(Qt.PenStyle.NoPen)
         top, low = r.top() + r.height() * 0.2, r.top() + r.height() * 0.58

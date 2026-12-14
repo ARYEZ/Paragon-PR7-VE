@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.237.0
+
+Video Collage (Resolve FX): the clip shrinks into one cell of a grid. COLUMNS and ROWS set the grid (up to 8 x 8), COLUMN and ROW pick the cell counted from the top left, and GAP leaves space between the cells and round the edge. The picture fills its cell without being squashed (its sides are trimmed when the cell is narrower), and the tracks below show round it, so clips on several tracks with different cells make a collage.
+
 ## 0.236.0
 
 Chromatic Aberration Removal (Resolve FX): when a lens draws red or blue slightly larger or smaller than green, coloured fringes grow towards the edges of the picture. RED / CYAN and BLUE / YELLOW scale those two colours back about the middle of the frame (up to 5 % each way) so they sit on green again; green and the middle of the picture are untouched.

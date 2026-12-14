@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+**Video Collage**: each clip fills one cell of a grid, so clips on several tracks make a collage.
 **Chromatic Aberration Removal**: scales red and blue back onto green to clear a lens's colour fringes.
 **Motion Trails**: fading copies of whatever moves, from the clip's own earlier frames (the same after any seek).
 - **Dehaze** video effect.

@@ -532,6 +532,19 @@ class Timeline:
         return [self.engine.filter("shape", **{k.split(".", 1)[1]: v for k, v in nodes.SHAPE.items()},
                                    resource=path)]
 
+    def collage_filters(self, e: dict) -> list:
+        """Video Collage (fx.collage): the affine that makes the picture cover its cell (MLT's fill keeps the aspect
+        by covering, so a tall cell gets a picture wider than itself), then `shape` with the cell as a crop window
+        (nodes.crop_window at the project's size): the spill outside the cell becomes see-through."""
+        eng = self.engine
+        out = [eng.filter("affine", **props) for _, props in fx.collage(e)]
+        x, y, w, h = (v / 100 for v in fx.collage_cell(e))
+        pw, ph = float(self.project.width or eng.width), float(self.project.height or eng.height)
+        path = nodes.map_file(nodes.crop_window(x, max(0.0, 1 - x - w), y, max(0.0, 1 - y - h), 0.0, pw / ph),
+                              int(pw), int(ph), long=0)
+        out.append(eng.filter("shape", **{k.split(".", 1)[1]: v for k, v in nodes.SHAPE.items()}, resource=path))
+        return out
+
     def composite(self, tractor, track, index: int) -> None:
         """Track `index` composited onto the result below: the affine transition (a clip's own alpha honoured), and
         over a clip with a composite mode, frei0r's cairoblend in that mode for the clip's frames only."""
@@ -625,6 +638,9 @@ class Timeline:
                     continue
                 if service == fx.SHADOW:
                     shadows.append(props)               # laid on after the transform, below
+                    continue
+                if service == fx.COLLAGE:
+                    out.extend(self.collage_filters(props))
                     continue
                 if service == fx.PIN:
                     out.extend(self.pin_filters(props))

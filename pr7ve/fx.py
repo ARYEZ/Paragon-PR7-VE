@@ -91,6 +91,12 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "motion_trails": ("Motion Trails", {"length": ("Trail frames", 2.0, 48.0, 12.0, 1.0),
                                         "strength": ("Strength", 0.0, 100.0, 70.0, 1.0)},
                       "Moving things leave fading copies of themselves behind"),
+    "collage": ("Video Collage", {"columns": ("Columns", 1.0, 8.0, 2.0, 1.0),
+                                  "rows": ("Rows", 1.0, 8.0, 2.0, 1.0),
+                                  "column": ("Column", 1.0, 8.0, 1.0, 1.0),
+                                  "row": ("Row", 1.0, 8.0, 1.0, 1.0),
+                                  "gap": ("Gap", 0.0, 20.0, 2.0, 0.5)},
+                "Shrinks the clip into one cell of a grid: clips on several tracks make a collage"),
     "ca_removal": ("Chromatic Aberration Removal", {"red": ("Red / cyan", -5.0, 5.0, 0.0, 0.1),
                                                     "blue": ("Blue / yellow", -5.0, 5.0, 0.0, 0.1)},
                    "Puts red and blue back on green where a lens drew them larger or smaller"),
@@ -1312,6 +1318,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(lens_reflections(e, scale))
         elif k == "watercolor":
             out.extend(watercolor(e, scale))
+        elif k == "collage":
+            if collage(e):
+                out.append((COLLAGE, e))
         elif k == "ca_removal":
             out.extend(ca_removal(e))
         elif k == "dehaze":
@@ -1697,6 +1706,33 @@ def edge_detect(e: dict) -> list:
     if e["blend"] >= 100:
         return []
     return [(MIX, {"filters": [edges], "amount": 1 - e["blend"] / 100})]
+
+
+def collage_cell(e: dict) -> tuple:
+    """Video Collage's cell as (x, y, w, h) in % of the frame: COLUMNS x ROWS cells with GAP % of the frame's width
+    (between columns and round the edge) and of its height (between rows); COLUMN / ROW counted from 1 at the top
+    left, clamped to the grid."""
+    cols, rows = max(1, round(e["columns"])), max(1, round(e["rows"]))
+    col = min(cols, max(1, round(e["column"]))) - 1
+    row = min(rows, max(1, round(e["row"]))) - 1
+    g = e["gap"]
+    w = (100 - g * (cols + 1)) / cols
+    h = (100 - g * (rows + 1)) / rows
+    return g + col * (w + g), g + row * (h + g), w, h
+
+
+COLLAGE = "pr7ve.collage"   # Video Collage: build.py's collage_filters (the affine below, then the cell's mask)
+
+
+def collage(e: dict) -> list:
+    """Resolve FX Video Collage: the picture scaled to cover its cell (`collage_cell`, aspect kept, centred) by an
+    affine filter over a see-through background, so the tracks below show round it; build.py then cuts what spills
+    past the cell with a `shape` mask. [] for one cell with no gap."""
+    x, y, w, h = collage_cell(e)
+    if w >= 100 and h >= 100:
+        return []
+    return [("affine", {"background": "color:#00000000", "transition.rect": f"{x:.4f}% {y:.4f}% {w:.4f}% {h:.4f}% 1",
+                        "transition.distort": 0, "transition.fill": 1})]
 
 
 def ca_removal(e: dict) -> list:
