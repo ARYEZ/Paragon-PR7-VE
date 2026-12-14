@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Deflicker (0.217.0): fx kind "deflicker" (strength / smooth) -> (`fx.DEFLICKER`, params); `deflicker.py` (no Qt:
+  `brightness` = mean Rec. 709 luma per frame read at SIZE through MLT, `cached` per path + size + mtime + fps,
+  `clip_means` (retimed clips read their source frames), `gains` (running mean / own, clamped to GAIN, Strength of the
+  way, DARK frames left), `level` keys); build.py `deflicker_filter` = MLT `brightness` level keyed per frame (files /
+  subclips with video; None for stills). FFmpeg's deflicker fails through MLT 7.22. tests/test_fx_deflicker.py.
 - Film Damage (0.216.0): fx kind "film_damage" (scratches / dust / age / softness) -> gblur (DAMAGE_SIGMA x scale),
   `avfilter.colorchannelmixer` (`fx.aged`: mixed towards SEPIA), then (`fx.DAMAGE`, params) -> build.py
   `damage_filters`: per kind a mask pair (colorlevels omin 1 = white for scratches, omax 0 = black for dust; geq `av.a`

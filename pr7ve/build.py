@@ -556,6 +556,11 @@ class Timeline:
                 if service == fx.FLICKER:
                     out.append(self.flicker_filter(clip, props, head))
                     continue
+                if service == fx.DEFLICKER:
+                    f = self.deflicker_filter(clip, props, head)
+                    if f is not None:
+                        out.append(f)
+                    continue
                 if service == fx.DAMAGE:
                     out.extend(self.damage_filters(props, clip))
                     continue
@@ -965,6 +970,20 @@ class Timeline:
         n = head + clip.frames + int(4 * rate)
         levels = fx.flicker_levels(e, fx.shake_seed(clip), [(g - head) / rate for g in range(n)])
         return eng.filter("brightness", level=";".join(f"{g}={v:.4f}" for g, v in enumerate(levels)))
+
+    def deflicker_filter(self, clip, e: dict, head: int = 0):
+        """Deflicker (deflicker.py): `brightness` keyed per frame from the file's measured brightness; files and
+        subclips only (None for anything else, or when nothing changes)."""
+        from . import deflicker
+        m = self.project.media.get(clip.media)
+        if m is None or m.kind not in ("file", "subclip") or not m.video or m.still:
+            return None
+        try:
+            means = deflicker.cached(self.engine, self.path(clip.media, "video"))
+        except OSError:
+            return None
+        keys = deflicker.level(deflicker.gains(deflicker.clip_means(clip, means), e), head)
+        return None if keys is None else self.engine.filter("brightness", level=keys)
 
     def rect(self, clip, head: int = 0) -> str:
         """The affine filter's rect for a clip's zoom and position, keyframed when they're animated. One rect holds

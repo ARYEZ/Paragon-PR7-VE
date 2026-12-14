@@ -601,6 +601,13 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         g.setColorAt(0.45, QColor(0, 0, 0, 0))
         g.setColorAt(1.0, QColor(0, 0, 0, 235))
         p.fillRect(r, g)
+    elif kind == "deflicker":                         # wavering bands on the left, evened out on the right
+        for i, a in enumerate((70, 0, 150, 30, 110)):
+            band = QRectF(r.left() + r.width() * i / 10, r.top(), r.width() / 10 + 1, r.height())
+            p.fillRect(band, QColor(0, 0, 0, a) if i % 2 == 0 else QColor(255, 255, 255, 40 + a))
+        p.fillRect(QRectF(r.center().x(), r.top(), r.width() / 2, r.height()), QColor(0, 0, 0, 60))
+        p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
+        p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
     elif kind == "flicker":                           # bands of the picture brighter and darker, like flicker frames
         for i, a in enumerate((70, 0, 150, 30, 110)):
             band = QRectF(r.left() + r.width() * i / 5, r.top(), r.width() / 5 + 1, r.height())

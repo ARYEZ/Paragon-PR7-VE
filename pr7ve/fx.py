@@ -113,6 +113,9 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                "speed": ("Speed", 1.0, 100.0, 40.0, 1.0),
                                "rotation": ("Rotation", 0.0, 100.0, 20.0, 1.0)},
               "A hand-held wobble: the picture drifts and turns a little, zoomed in so no edge shows"),
+    "deflicker": ("Deflicker", {"strength": ("Strength", 0.0, 100.0, 100.0, 1.0),
+                                "smooth": ("Smoothing", 3.0, 49.0, 9.0, 2.0)},
+                  "Evens out brightness that jumps from frame to frame (lamps, time-lapses)"),
     "flicker": ("Flicker Addition", {"amount": ("Amount", 0.0, 100.0, 30.0, 1.0),
                                      "speed": ("Speed", 1.0, 100.0, 60.0, 1.0)},
                 "Brightness that wavers like old film or a failing lamp"),
@@ -540,6 +543,7 @@ def pin_window(e: dict) -> dict:
 
 
 MATTE_REACH = 0.02          # Alpha Matte Shrink and Grow at +-100: the edge moves this share of the frame height
+DEFLICKER = "pr7ve.deflicker"   # build.py: brightness keyed per frame from deflicker.py's measurements
 DAMAGE = "pr7ve.film_damage"  # build.py: scratches (white) and dust (black), each a mask pair with fx.damage_alpha
 DAMAGE_SIGMA = 3.0           # Softness 100: gblur's sigma at the project's size (x the engine's scale)
 DAMAGE_RATE = 12             # the marks jump this many times a second (film's damage changes every frame or two)
@@ -878,6 +882,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
         elif k == "vignette":
             if e["amount"] > 0:
                 out.append(("avfilter.vignette", {"av.angle": f"{e['amount'] / 100 * math.pi / 2:.4f}"}))
+        elif k == "deflicker":
+            if e["strength"] > 0:
+                out.append((DEFLICKER, dict(e)))
         elif k == "film_damage":
             if e["softness"] > 0:
                 out.append(("avfilter.gblur", {"av.sigma": f"{e['softness'] / 100 * DAMAGE_SIGMA * scale:g}",

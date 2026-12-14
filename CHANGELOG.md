@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.217.0
+
+- **Deflicker** in the EFFECTS tab, as Resolve's: evens out brightness that jumps from frame to frame, from
+  flickering lamps or time-lapses. PR7-VE measures every frame of the file once (the first time takes a moment on long
+  files) and brightens or darkens each frame towards the average of its neighbours. SMOOTHING sets how many frames are
+  averaged; STRENGTH how far each frame is moved.
+
 ## 0.216.0
 
 - **Film Damage** in the EFFECTS tab, as Resolve's: makes a shot look like an old film print. SCRATCHES draws thin
