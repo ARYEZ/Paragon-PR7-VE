@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Chromatic Adaptation (0.223.0): fx kind "chromatic" (source / target K, strength %) -> `avfilter.lut3d` on
+  `fx.adaptation_lut` (a 33^3 .cube in `grade.lut_folder`, "ca1" in the key): `kelvin_xy` (Kim et al.'s Planckian fit),
+  `adaptation` (Rec. 709 -> XYZ, Bradford between the two whites (Y = 1), back; mixed with the identity by Strength),
+  `adaptation_table` (CA_GAMMA 2.4 undone, matrix, clipped, re-encoded); left out at equal temperatures or Strength 0.
+  tests/test_fx_chromatic.py.
 - Ring Modulator (0.222.0): audio fx kind "ring" (frequency Hz / mix %) -> `avfilter.aeval` exprs
   `val(ch)*(dry + wet*sin(2*PI*f*t))`, channel_layout same (t runs on across frames and seeks); left out at mix 0.
   A prototype that wraps `fx.audio_filters` must add its trial filter to clips only: the track's mixer calls it too.

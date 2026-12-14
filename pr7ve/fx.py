@@ -30,6 +30,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "pencil": ("Pencil Sketch", {"lines": ("Line strength", 0.0, 100.0, 40.0, 1.0),
                                  "smooth": ("Ignore texture", 0.0, 100.0, 20.0, 1.0)},
                "The shot's edges drawn in pencil on white paper"),
+    "chromatic": ("Chromatic Adaptation", {"source": ("Source K", 2000.0, 12000.0, 3200.0, 50.0),
+                                           "target": ("Target K", 2000.0, 12000.0, 6500.0, 50.0),
+                                           "strength": ("Strength %", 0.0, 100.0, 100.0, 1.0)},
+                  "White balance the way the eye adapts: light shot at the Source temperature shown as if at the Target"),
     "color_compressor": ("Color Compressor", {"hue": ("Hue", 0.0, 360.0, 25.0, 1.0),
                                               "range": ("Range", 5.0, 90.0, 30.0, 1.0),
                                               "strength": ("Compress", 0.0, 100.0, 50.0, 1.0)},
@@ -540,6 +544,71 @@ def compressor_table(e: dict, size: int = 33):
     return np.clip(grade.rotate_hue(v, -d * w * e["strength"] / 100.0), 0.0, 1.0)
 
 
+CA_GAMMA = 2.4                   # Rec. 709 / sRGB display encoding, undone before adapting (as grade.py does)
+BRADFORD = ((0.8951, 0.2664, -0.1614), (-0.7502, 1.7135, 0.0367), (0.0389, -0.0685, 1.0296))
+RGB_XYZ = ((0.4124, 0.3576, 0.1805), (0.2126, 0.7152, 0.0722), (0.0193, 0.1192, 0.9505))   # Rec. 709, D65
+
+
+def kelvin_xy(k: float) -> tuple[float, float]:
+    """The Planckian locus's xy for a colour temperature (Kim et al.'s cubic fit, 1667 - 25000 K)."""
+    t = min(25000.0, max(1667.0, k))
+    if t <= 4000:
+        x = -0.2661239e9 / t ** 3 - 0.2343589e6 / t ** 2 + 0.8776956e3 / t + 0.179910
+    else:
+        x = -3.0258469e9 / t ** 3 + 2.1070379e6 / t ** 2 + 0.2226347e3 / t + 0.240390
+    if t <= 2222:
+        y = -1.1063814 * x ** 3 - 1.34811020 * x ** 2 + 2.18555832 * x - 0.20219683
+    elif t <= 4000:
+        y = -0.9549476 * x ** 3 - 1.37418593 * x ** 2 + 2.09137015 * x - 0.16748867
+    else:
+        y = 3.0817580 * x ** 3 - 5.87338670 * x ** 2 + 3.75112997 * x - 0.37001483
+    return x, y
+
+
+def adaptation(e: dict):
+    """Chromatic Adaptation's 3 x 3 matrix on linear Rec. 709: RGB -> XYZ, Bradford from the source illuminant's
+    white to the target's, -> RGB."""
+    import numpy as np
+    def white(k):
+        x, y = kelvin_xy(k)
+        return np.array([x / y, 1.0, (1 - x - y) / y])
+    b = np.array(BRADFORD)
+    src, dst = b @ white(e["source"]), b @ white(e["target"])
+    m = np.linalg.inv(b) @ np.diag(dst / src) @ b
+    to_xyz = np.array(RGB_XYZ)
+    full = np.linalg.inv(to_xyz) @ m @ to_xyz
+    s = e["strength"] / 100
+    return np.eye(3) * (1 - s) + full * s
+
+
+def adaptation_table(e: dict, size: int = 33):
+    import numpy as np
+    g = np.linspace(0, 1, size)
+    b, gg, r = np.meshgrid(g, g, g, indexing="ij")              # .cube order: red fastest
+    rgb = np.stack([r, gg, b], -1) ** CA_GAMMA
+    out = np.clip(rgb @ adaptation(e).T, 0, 1) ** (1 / CA_GAMMA)
+    return out
+
+
+def adaptation_lut(e: dict) -> str:
+    """Chromatic Adaptation's table as a .cube in the LUT folder, kept by its settings."""
+    import hashlib
+    import os
+    from . import grade
+    k = hashlib.sha1(f"ca1|{e['source']:g}|{e['target']:g}|{e['strength']:g}".encode()).hexdigest()[:20]
+    folder = grade.lut_folder()
+    path = os.path.join(folder, f"adapt-{k}.cube")
+    if not os.path.exists(path):
+        os.makedirs(folder, exist_ok=True)
+        rows = adaptation_table(e).reshape(-1, 3)
+        body = "\n".join(f"{x:.6f} {y:.6f} {z:.6f}" for x, y, z in rows.tolist())
+        part = f"{path}.{os.getpid()}.part"
+        with open(part, "w", encoding="ascii", newline="\n") as fh:
+            fh.write(f"TITLE \"PR7-VE Chromatic Adaptation\"\nLUT_3D_SIZE 33\n{body}\n")
+        os.replace(part, path)
+    return path
+
+
 def compressor_lut(e: dict) -> str:
     """The table as a .cube in the LUT folder, kept by its settings."""
     import hashlib
@@ -920,6 +989,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.append(("avfilter.kirsch", {"av.scale": f"{PENCIL_SCALE[0] + e['lines'] / 100 * (PENCIL_SCALE[1] - PENCIL_SCALE[0]):.3f}",
                                             "av.planes": 7}))
             out.append(("avfilter.negate", {}))
+        elif k == "chromatic":
+            if e["strength"] > 0 and e["source"] != e["target"]:
+                out.append(("avfilter.lut3d", {"av.file": adaptation_lut(e), "av.interp": "tetrahedral"}))
         elif k == "color_compressor":
             if e["strength"] > 0:
                 out.append(("avfilter.lut3d", {"av.file": compressor_lut(e), "av.interp": "tetrahedral"}))

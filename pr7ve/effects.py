@@ -593,6 +593,11 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         bgra = np.dstack([out, np.full((h, w), 255, np.uint8)]).astype(np.uint8)
         tile = QImage(bgra.tobytes(), w, h, w * 4, QImage.Format.Format_ARGB32)
         p.drawImage(r, tile.copy())
+    elif kind == "chromatic":                         # a warm tungsten cast on the left, neutral pearl on the right
+        p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(255, 140, 40, 120))
+        p.fillRect(QRectF(r.center().x(), r.top(), r.width() / 2, r.height()), QColor(246, 238, 234, 70))
+        p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
+        p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
     elif kind == "color_compressor":                    # scattered pinks, reds and oranges drawn into one band
         for i, (c, x) in enumerate((("#E8264A", 0.12), ("#F04A5A", 0.3), ("#FF7A1A", 0.5), ("#F5A07A", 0.7))):
             p.fillRect(QRectF(r.left() + r.width() * x, r.top() + r.height() * 0.2, r.width() * 0.14, r.height() * 0.25),

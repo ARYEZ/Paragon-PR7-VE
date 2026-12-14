@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.223.0
+
+- **Chromatic Adaptation** in the EFFECTS tab, as Resolve FX's: white balance the way the eye adapts. Light shot at
+  the SOURCE colour temperature (3200 K tungsten, say) is shown as if lit at the TARGET's (6500 K daylight), worked out
+  in linear light with the Bradford transform, so colours shift together instead of being tinted. STRENGTH mixes it in.
+
 ## 0.222.0
 
 - **Ring Modulator** in the AUDIO FX tab, Fairlight's: the sound is multiplied by a tone at FREQUENCY, giving metallic,
