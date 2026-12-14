@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.242.0
+
+Create Subtitles from Audio (Resolve 18.5's): Timeline > Create Subtitles from Audio… listens to the timeline as it plays (In to Out when both are set) and writes what is said as captions on a new subtitle track, one Undo step. Choose the language (or Auto), CHARACTERS PER LINE (42 as Resolve), single or double lines and a gap between subtitles; a caption ends at a sentence end or a pause. The speech engine is OpenAI's Whisper (faster-whisper), run on your NVIDIA card when it can, else on the processor. Its models aren't installed with PR7-VE: the one you choose (Tiny 75 MB ... Large 3 GB, Small by default) downloads once from Hugging Face the first time and is used from your computer afterwards; the dialog shows which still need downloading.
+
 ## 0.241.0
 
 Hardware decoding (Resolve's Decode Options): Playback > Hardware Decoding chooses which decoder reads your video files for the viewer and for DELIVER's renders. AUTOMATIC (the default) uses the NVIDIA card when it can (NVDEC: H.264, H.265, AV1 ...), then on Windows Direct3D 11 (any graphics card), else the processor; NVIDIA uses only the NVIDIA card; OFF always uses the processor. Each decoder is tried once in a separate process when PR7-VE starts, so a driver problem can never take the window down, and if the card can't decode a file, the processor does: a frame is never lost.

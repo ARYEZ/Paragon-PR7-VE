@@ -20,7 +20,7 @@ from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import (__version__, audio, build, backups, compound, dynzoom, edits, finish, fx, hwdecode, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
+from . import (__version__, audio, build, transcribe, backups, compound, dynzoom, edits, finish, fx, hwdecode, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry
@@ -918,6 +918,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Add Subtitle Track", lambda: self.edit(lambda p: p.add_track("subtitle"), "Add track"), None,
                   "addsubtitletrack")
         self._act(m, "Add Subtitle", self.add_caption, None, "addsubtitle")
+        self._act(m, "Create Subtitles from Audio…", self.create_subtitles, None, "subtitlesfromaudio")
         m.addSeparator()
         self._act(m, "New Compound Clip…", self.new_compound, None, "newcompound")
         self._act(m, "Open in Timeline", self.open_compound, None, "opencompound")
@@ -2350,6 +2351,66 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not ids:
             return self._say("info", "Choose the clips to link or unlink first.")
         self.edit(lambda p: edits.link_clips(p, ids), "Link clips")
+
+    transcriber = None       # stands in for the speech model in tests (transcribe.transcribe's `backend`)
+
+    def create_subtitles(self):
+        """Resolve's Timeline > Create Subtitles from Audio: the timeline's sound as it plays (In to Out when both
+        are set) through Whisper on a thread, cut into captions on a new subtitle track (one Undo step)."""
+        p = self.project
+        if not any(c for t in p.audio_tracks() for c in t.clips):
+            self._say("subtitles", "There's no sound on this timeline to make subtitles from.")
+            return
+        if self.transcriber is None and not transcribe.available():
+            self._say("subtitles", "The speech engine isn't in this build of PR7-VE.")
+            return
+        fps = p.fps[0] / p.fps[1]
+        a = self._ask("create_subtitles", {
+            "language": settings.get("transcribe_language", "auto"),
+            "model": settings.get("whisper_model", transcribe.DEFAULT_MODEL),
+            "chars": int(settings.get("subtitle_chars", transcribe.CHARS)),
+            "lines": int(settings.get("subtitle_lines", transcribe.LINES)),
+            "gap": int(settings.get("subtitle_gap", 0)),
+            "downloaded": {m: transcribe.downloaded(m) for m in transcribe.MODELS}})
+        if not a:
+            return
+        for key, name in (("language", "transcribe_language"), ("model", "whisper_model"),
+                          ("chars", "subtitle_chars"), ("lines", "subtitle_lines"), ("gap", "subtitle_gap")):
+            settings.set(name, a[key])
+        a_in, a_out = self.marks                  # the timeline's In / Out (the source viewer keeps its own)
+        first, last = (a_in, a_out) if a_in is not None and a_out is not None and a_out >= a_in else (0, p.length - 1)
+        snapshot = p.to_dict()
+        backend = self.transcriber
+
+        def work(eng, progress, stop):
+            q = Project.from_dict(snapshot)
+            tl = build.Timeline(eng, q, subtitles=False)
+            try:
+                samples = transcribe.read_sound(tl.producer, first, last, progress, stop)
+            finally:
+                tl.close()
+                for s in tl.sources.values():
+                    s.close()
+            if samples is None:
+                return None
+            segs = transcribe.transcribe(samples, a["model"], a["language"], progress, stop, backend=backend)
+            if segs is None:
+                return None
+            return {"cues": transcribe.captions(segs, a["chars"], a["lines"], a["gap"] / fps, offset=first / fps)}
+
+        def done(result):
+            if result is None:
+                return
+            if "error" in result:
+                self._say("subtitles", f"Subtitles couldn't be made: {result['error']}")
+                return
+            if not result["cues"]:
+                self._say("subtitles", "No speech was found.")
+                return
+            text = subtitles.to_srt(result["cues"])
+            self.edit(lambda q: subtitles.import_srt(q, text), "Create subtitles from audio")
+            self._say("subtitles", f"{len(result['cues'])} subtitles made from the audio.")
+        self.run_job("Creating subtitles", work, done)
 
     def run_job(self, label: str, work, done):
         """A long reading job on a thread: `work(engine, progress, stop)` gets its own small engine at the project's
@@ -6190,6 +6251,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                     return n
                 self._say("warning", "Type the duration as HH:MM:SS:FF, for example 00:00:01:00.")
             return None
+        if kind == "create_subtitles":              # Resolve's Create Subtitles from Audio box
+            from .transcribe_dialog import SubtitlesDialog
+            d = SubtitlesDialog(self, payload)
+            return d.values() if d.exec() else None
         if kind == "normalize_audio":               # Resolve's Normalize Audio Levels box
             from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
                                            QLabel)

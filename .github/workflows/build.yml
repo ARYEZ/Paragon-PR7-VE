@@ -81,6 +81,7 @@ jobs:
           PR7VE_MLT: ${{ github.workspace }}\engine
           QT_QPA_PLATFORM: offscreen
           PYTHONFAULTHANDLER: "1"
+          PR7VE_LIVE_WHISPER: "1"         # the real tiny speech model, downloaded from Hugging Face
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'msys' }) -join ';'
           python tools/run_tests.py --chunks 6 -v -rs --timeout=600

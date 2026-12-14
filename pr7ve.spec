@@ -30,6 +30,8 @@ if sys.platform == "win32":  # version resources exist only in Windows programs
             StringStruct("ProductVersion", version)])]),
               VarFileInfo([VarStruct("Translation", [1033, 1200])])])
 
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
+
 engine = root / "engine"
 if sys.platform == "win32" and not (engine / "bin").is_dir():
     raise SystemExit("engine/ is missing: run tools/stage_engine.sh engine in MSYS2's UCRT64 shell first")
@@ -38,10 +40,12 @@ a = Analysis(
     [str(root / "tools" / "launcher.py")],
     pathex=[str(root)],
     datas=[(str(root / "pr7ve" / "fonts"), "pr7ve/fonts"), (str(root / "pr7ve" / "icons"), "pr7ve/icons")]
-          + ([(str(engine), "engine")] if engine.is_dir() else []),
+          + ([(str(engine), "engine")] if engine.is_dir() else [])
+          + collect_data_files("faster_whisper"),                 # its voice detector (Silero VAD, ONNX)
+    binaries=collect_dynamic_libs("ctranslate2"),                 # Whisper's engine (CUDA used when it's there)
     # QtNetwork's local socket brings the running PR7-VE to the front when it's started again; QtMultimedia plays
     # the viewer's sound.
-    hiddenimports=["PySide6.QtNetwork", "PySide6.QtMultimedia"],
+    hiddenimports=["PySide6.QtNetwork", "PySide6.QtMultimedia", "faster_whisper", "ctranslate2"],
     excludes=["tkinter", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtQml", "PySide6.QtQuick",
               "PySide6.QtPdf", "PySide6.QtPdfWidgets", "PySide6.Qt3DCore", "PIL"],
 )
