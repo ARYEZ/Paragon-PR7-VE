@@ -37,6 +37,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                 "Smooths sensor noise within a frame and across frames"),
     "lens": ("Lens Distortion", {"amount": ("Amount", -100.0, 100.0, -20.0, 1.0)},
              "Bends straight lines: minus straightens a wide lens' barrel, plus adds it"),
+    "gamut_limit": ("Gamut Limiter", {"low": ("Black %", 0.0, 50.0, 0.0, 0.5),
+                                      "high": ("White %", 50.0, 100.0, 100.0, 0.5),
+                                      "saturation": ("Saturation %", 0.0, 100.0, 100.0, 1.0)},
+                    "Keeps levels and colour inside limits (broadcast safe)"),
     "deband": ("Deband", {"strength": ("Strength", 0.0, 100.0, 30.0, 1.0)}, "Smooths steps in skies and gradients"),
     "directional": ("Directional Blur", {"length": ("Length", 0.0, 100.0, 20.0, 1.0),
                                          "angle": ("Angle", -180.0, 180.0, 0.0, 1.0)},
@@ -695,6 +699,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 k1 = e["amount"] / 100 * 0.3
                 out.append(("avfilter.lenscorrection", {"av.k1": f"{k1:.4f}", "av.k2": "0",
                                                          "av.i": "bilinear"}))
+        elif k == "gamut_limit":
+            if e["low"] > 0 or e["high"] < 100 or e["saturation"] < 100:
+                out.append(("avfilter.lutyuv", gamut_exprs(e)))
         elif k == "deband":
             if e["strength"] > 0:
                 th = 0.005 + e["strength"] / 100 * 0.045
@@ -877,3 +884,15 @@ def scanlines(e: dict, scale: float = 1.0) -> dict | None:
     t = max(1, min(gap - 1, round(e["thickness"] * scale)))
     # w 0 = cells as wide as the picture (no upright lines); x / y 0 = the first line at the top
     return {"av.x": 0, "av.y": 0, "av.w": 0, "av.h": gap, "av.t": t, "av.color": f"black@{a:.3f}"}
+
+
+def gamut_exprs(e) -> dict:
+    """FFmpeg lutyuv expressions for the Gamut Limiter: luma held between Black % and White % of the video range
+    (16..235, where MLT's pictures live), each chroma plane's distance from neutral held to Saturation % of its
+    range (a box, as a broadcast-safe clip does)."""
+    lo = 16 + 219 * e["low"] / 100
+    hi = 16 + 219 * e["high"] / 100
+    s = 112 * e["saturation"] / 100
+    c = f"clip(val,{128 - s:.3f},{128 + s:.3f})"
+    return {"av.y": f"clip(val,{lo:.3f},{hi:.3f})", "av.u": c, "av.v": c}
+

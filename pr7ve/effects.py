@@ -501,6 +501,15 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             path = QPainterPath(QPointF(x, r.top()))
             path.quadTo(QPointF(x + bow, r.center().y()), QPointF(x, r.bottom()))
             p.drawPath(path)
+    elif kind == "gamut_limit":                       # a bright sweep with its top held flat under a dashed limit
+        from PySide6.QtGui import QLinearGradient
+        g = QLinearGradient(r.left(), 0, r.right(), 0)
+        g.setColorAt(0, QColor(42, 36, 40))
+        g.setColorAt(1, QColor(255, 122, 26))
+        top = r.top() + r.height() * 0.3
+        p.fillRect(QRectF(r.left(), top, r.width(), r.bottom() - top), g)
+        p.setPen(QPen(QColor("#F6EEEA"), 1.5, Qt.PenStyle.DashLine))
+        p.drawLine(QPointF(r.left(), top), QPointF(r.right(), top))
     elif kind == "deband":                            # steps above, a smooth sweep below
         steps = 6
         for i in range(steps):

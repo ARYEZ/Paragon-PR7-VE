@@ -320,6 +320,8 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Gamut Limiter (0.198.0): fx kind "gamut_limit" (low / high / saturation %) -> `avfilter.lutyuv` with
+  `fx.gamut_exprs` (Y clipped in 16 + 219 x %, U / V within 128 +- 112 x %). tests/test_fx_gamut_limit.py.
 - Limiter (0.197.0): audio fx kind "limiter" (ceiling / gain / release) -> `avfilter.alimiter` (limit, level_in,
   level 0 as MAIN's); tile in effects.audio_picture. tests/test_audio_limiter.py (peaks of a -6 dBFS tone).
 - Shared Nodes (0.196.0): `shared.py` (no Qt): an extra node's `"shared": sid` ("sn<n>"); `make` (not node 01),

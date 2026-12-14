@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.198.0
+
+- **Gamut Limiter** in the EFFECTS tab, as Resolve's: WHITE % holds the brightest parts down, BLACK % lifts the
+  darkest, and SATURATION % holds colour in, so a clip stays inside broadcast limits. At its defaults it does nothing.
+
 ## 0.197.0
 
 - **Limiter** in the AUDIO FX tab, as Fairlight's: drop it on a clip, or add it to a track's Track FX. Peaks never
