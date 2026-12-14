@@ -1257,9 +1257,10 @@ class AudioPage(QWidget):
         self.auto_key = QPushButton()             # Fairlight's automation mode: READ plays the keys, TOUCH writes
         self.auto_key.setObjectName("split")
         self.auto_key.setCheckable(True)
-        self.auto_key.setToolTip("Fader and pan automation: READ plays what's written, TOUCH writes a fader or "
-                                 "pan move while playing (the old value comes back when you let go)")
-        self.auto_key.clicked.connect(lambda: self.set_auto_mode("read" if self.auto_mode == "touch" else "touch"))
+        self.auto_key.setToolTip("Fader and pan automation (click for the next mode): READ plays what's written, "
+                                 "TOUCH writes a fader or pan move while playing (the old value comes back when you let "
+                                 "go), LATCH keeps writing where you let go until playback stops")
+        self.auto_key.clicked.connect(self.next_auto_mode)
         row.addWidget(self.auto_key)
         self.set_auto_mode(self.auto_mode)
         row.addSpacing(8)
@@ -1310,9 +1311,16 @@ class AudioPage(QWidget):
         self.win.project.set_track_props(track_id, auto_fader=[[int(f), float(v)] for f, v in sorted(keys)] or ())
         self.changed()
 
+    def next_auto_mode(self):
+        """The AUTO key: READ -> TOUCH -> LATCH -> READ."""
+        modes = automation.MODES
+        self.set_auto_mode(modes[(modes.index(self.auto_mode) + 1) % len(modes)])
+
     def set_auto_mode(self, mode: str):
+        if getattr(self, "_touch", None) and mode != self.auto_mode:
+            self.latch_follow(0, False)              # leaving LATCH: what it was holding is written
         self.auto_mode = mode if mode in automation.MODES else "read"
-        self.auto_key.setChecked(self.auto_mode == "touch")
+        self.auto_key.setChecked(self.auto_mode != "read")
         self.auto_key.setText(f"AUTO · {self.auto_mode.upper()}")
         self.auto_key.setMinimumWidth(self.auto_key.sizeHint().width())
 
@@ -1320,6 +1328,10 @@ class AudioPage(QWidget):
         """A fader (or pan, `param`) drag starts (False: refused, and said why). READ on an automated control refuses;
         TOUCH while playing writes keys over what it passes, stopped it changes the key under the playhead (or, without
         keys, the static control as ever)."""
+        held = getattr(self, "_touch", {}).get(target)
+        if held is not None and held.get("latched") and held["param"] == param:
+            held["latched"] = False                  # a latched control taken again: the same write (one Undo step)
+            return True
         self.begin()
         if target == "main":
             return True
@@ -1341,10 +1353,15 @@ class AudioPage(QWidget):
         return True
 
     def fader_end(self, target: str):
-        """The fader is let go: the keys stay, the rebuild plays them."""
-        touch = getattr(self, "_touch", {}).pop(target, None)
+        """The fader is let go: the keys stay, the rebuild plays them. In LATCH while playing the last value keeps being
+        written (`latch_follow`) until playback stops."""
+        touch = getattr(self, "_touch", {}).get(target)
         if touch is None:
             return
+        if self.auto_mode == "latch" and touch["guard"] and touch["value"] is not None:
+            touch["latched"] = True
+            return
+        self._touch.pop(target, None)
         self.win._grade_timer.stop()
         self.win._rebuild()
 
@@ -1369,14 +1386,31 @@ class AudioPage(QWidget):
         if touch is not None and key == touch["param"]:
             touch["take"].append((self.win._tl_frame(), float(value)))
             touch["value"] = float(value)
-            keys = automation.record(touch["old"], touch["base"], touch["take"], touch["guard"], key)
-            self.win.project.set_track_props(target, **{automation.KEYS[key]: keys})
-            self.refresh()
-            if not self.win._grade_timer.isActive():  # rebuilt while moving (heard as you go), not on every move
-                self.win._grade_timer.start()
-            self.win._sync()
+            self._write_touch(target, touch)
             return
         self.set_values(target, {key: value})
+
+    def _write_touch(self, target: str, touch: dict):
+        keys = automation.record(touch["old"], touch["base"], touch["take"], touch["guard"], touch["param"])
+        self.win.project.set_track_props(target, **{automation.KEYS[touch["param"]]: keys})
+        self.refresh()
+        if not self.win._grade_timer.isActive():      # rebuilt while moving (heard as you go), not on every move
+            self.win._grade_timer.start()
+        self.win._sync()
+
+    def latch_follow(self, position: int, playing: bool):
+        """LATCH: a control let go keeps writing its last value at each frame played; when playback stops the write
+        ends there (the old value comes back after it, as Touch's guard) and the track is rebuilt."""
+        for target, touch in list(getattr(self, "_touch", {}).items()):
+            if not touch.get("latched"):
+                continue
+            if playing:
+                touch["take"].append((int(position), touch["value"]))
+                self._write_touch(target, touch)
+            else:
+                self._touch.pop(target, None)
+                self.win._grade_timer.stop()
+                self.win._rebuild()
 
     def set_clip(self, clip_id: str, **props):
         try:
@@ -1534,6 +1568,8 @@ class AudioPage(QWidget):
         self.fill()
 
     def shown(self, position: int):
+        if getattr(self, "_touch", None):
+            self.latch_follow(position, self.win.player.playing)
         for tid, s in self.strips.items():        # automated faders move with the playhead
             if tid != "main":
                 try:

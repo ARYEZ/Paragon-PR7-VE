@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Latch automation**: a third automation mode that holds the value you let go at until playback stops.
 - **Pan automation**: write pan moves while playing, as with the fader.
 - **Automation curves**: see and edit the fader automation on the AUDIO timeline.
 - **Fader automation**: write fader moves while playing (AUTO · TOUCH) and play them back (READ).

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.261.0
+
+- **Latch automation** on the AUDIO page, Fairlight's third mode: the AUTO key now steps READ, TOUCH, LATCH. In LATCH a fader or pan you let go while playing keeps writing the value you left it at until playback stops (Touch puts the old value back at once); take it again and the same write carries on. Stopped, it changes the value under the playhead as Touch does. One Undo step takes the whole write back.
+
 ## 0.260.0
 
 - **Pan automation** on the AUDIO page, as Fairlight's: with AUTO · TOUCH chosen, moving a track's pan while playing writes it along the timeline (the old pan comes back when you let go), and stopped it changes the pan written under the playhead. AUTO · READ plays it back and won't let a drag undo it by accident; the pan knob turns with the playhead. The track's menu has Clear Pan Automation. Each touch is one Undo step.

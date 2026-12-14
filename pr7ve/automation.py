@@ -12,7 +12,8 @@ between keys (it moves from `start` to `end` across its own in..out), as build.p
 from __future__ import annotations
 
 KEY = "auto_fader"
-MODES = ("read", "touch")          # the AUDIO page's AUTOMATION key: READ plays the keys, TOUCH writes them
+MODES = ("read", "touch", "latch")  # the AUDIO page's AUTOMATION key: READ plays the keys, TOUCH / LATCH write them
+# LATCH (0.261.0) = Touch that keeps writing the last value after you let go, until playback stops
 THIN_DB = 0.1                      # a written key is dropped when the line through its neighbours is this close
 LOW, HIGH = -60.0, 12.0            # the fader's range
 THIN_PAN = 0.01                    # pan's `thin` tolerance (pan runs -1..1)
