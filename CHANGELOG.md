@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.166.0
+
+- **Iris transitions**, Resolve's full set: Arrow, Cross, Eye, Hexagon, Oval, Pentagon, Square and Triangle Iris join
+  Iris and Diamond Iris in the Effects library's TRANSITIONS tab. Each opens the new shot from the centre in its shape;
+  Arrow Iris points the way its ANGLE says (0 = to the right). Ease, Reverse and Feather work as for the other wipes.
+
 ## 0.165.0
 
 - **Zoom X / Zoom Y** (Inspector > Transform), as in Resolve: the zoom is now two values with a link key between them.

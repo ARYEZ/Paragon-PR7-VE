@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Iris shapes (0.166.0): transitions.KINDS / WIPES arrow, cross, eye, hexagon, oval, pentagon, square, triangle;
+  `_shape`: oval / square in picture units (the frame's shape), `POLYGONS` (n sides, a corner up: r cos(off) /
+  apothem, no halving), cross = the nearer of two bars, eye / arrow through `_inside` + `_grow` (arrow turned by the
+  angle; the rest are in NO_ANGLE). Tiles come from the luma map. tests/test_transitions_more.py.
 - Zoom X / Y (0.165.0): TRANSFORM `zoom_y` + `zoom_unlinked`; `keys.zoom_xy(clip, f)` (Y = zoom while linked: a stored
   zoom_y is ignored) and `zoom_key` (a Zoom Y control writes `zoom` while linked); build.py `rect.at` / `anchor_shift`
   use both, `distort` 1 when unlinked; `onscreen.box` / `dragged` (both grow alike). `edits.set_zoom_link` (unlink

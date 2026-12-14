@@ -33,11 +33,15 @@ KINDS = {"dissolve": "Cross Dissolve", "dip": "Dip to Color", "edge": "Edge Wipe
          "iris": "Iris", "barn": "Barn Door", "push": "Push", "slide": "Slide",
          "center": "Center Wipe", "venetian": "Venetian Blind", "band": "Band Wipe", "spiral": "Spiral Wipe",
          "x": "X Wipe", "diamond": "Diamond Iris", "box": "Box", "star": "Star", "heart": "Heart",
+         "arrow": "Arrow Iris", "cross": "Cross Iris", "eye": "Eye Iris", "hexagon": "Hexagon Iris",
+         "oval": "Oval Iris", "pentagon": "Pentagon Iris", "square": "Square Iris", "triangle": "Triangle Iris",
          "additive": "Additive Dissolve", "nonadditive": "Non-Additive Dissolve"}
 AUDIO_KINDS = {"+3": "Cross Fade +3 dB", "0": "Cross Fade 0 dB", "-3": "Cross Fade -3 dB"}
 WIPES = ("edge", "clock", "iris", "barn", "center", "venetian", "band", "spiral", "x", "diamond", "box", "star",
-         "heart")
-NO_ANGLE = ("iris", "barn", "x", "diamond", "box", "star", "heart")   # shapes that open from the centre
+         "heart", "arrow", "cross", "eye", "hexagon", "oval", "pentagon", "square", "triangle")
+NO_ANGLE = ("iris", "barn", "x", "diamond", "box", "star", "heart", "cross", "eye", "hexagon", "oval", "pentagon",
+            "square", "triangle")
+POLYGONS = {"triangle": 3, "pentagon": 5, "hexagon": 6}    # regular, one corner up   # shapes that open from the centre
 BLINDS = 8                        # Venetian Blind's slats and Band Wipe's bands
 MOVES = ("push", "slide")
 # Resolve's Additive / Non-Additive Dissolve: A stays full for the first half then fades to black, B rises from black
@@ -123,6 +127,25 @@ def _shape(kind: str, angle: float, w: int, h: int) -> np.ndarray:
         theta = ((np.degrees(np.arctan2(x, -y)) - angle) % 360) / 360
         v = np.floor(r * turns - theta) + theta + 1
         v = (v - v.min()) / (v.max() - v.min())
+    elif kind in ("oval", "square"):              # the frame's own shape opening from the centre
+        v = np.hypot(x, y) if kind == "oval" else np.maximum(np.abs(x), np.abs(y))
+        v = v / v.max()
+    elif kind in POLYGONS or kind in ("cross", "eye", "arrow"):
+        ax, ay = x * 16 / 9, -y                   # square units, y up
+        if kind in POLYGONS:                      # the scale whose polygon reaches a pixel: r cos(off) / apothem
+            n = POLYGONS[kind]
+            sector = 2 * np.pi / n
+            phi = np.arctan2(ax, ay) % sector     # from a corner (straight up), clockwise
+            v = np.hypot(ax, ay) * np.cos(phi - sector / 2) / math.cos(math.pi / n)
+        elif kind == "cross":                     # a plus: two bars ARM thick, the nearer one decides
+            arm = 0.3
+            v = np.minimum(np.maximum(np.abs(ax), np.abs(ay) / arm), np.maximum(np.abs(ax) / arm, np.abs(ay)))
+        else:
+            if kind == "arrow":                   # pointing towards `angle` (0 = to the right)
+                a = math.radians(angle)
+                ax, ay = ax * math.cos(a) + ay * math.sin(a), -ax * math.sin(a) + ay * math.cos(a)
+            v = _grow(kind, ax, ay)
+        v = v / v.max()
     elif kind in ("x", "diamond", "box", "star", "heart"):
         ax, ay = x * 16 / 9, -y                   # square units, y up
         if kind == "x":                           # out from the two diagonals
@@ -140,6 +163,12 @@ def _shape(kind: str, angle: float, w: int, h: int) -> np.ndarray:
 
 
 def _inside(kind: str, x, y):
+    if kind == "eye":                             # two circles' overlap: an almond, 2 wide, 2 (sqrt 2 - 1) tall
+        return (x * x + (y - 1) ** 2 <= 2) & (x * x + (y + 1) ** 2 <= 2)
+    if kind == "arrow":                           # a shaft (x -1 .. 0.2, |y| <= 0.35) and a head to x 1
+        shaft = (x >= -1) & (x <= 0.2) & (np.abs(y) <= 0.35)
+        head = (x >= 0.2) & (x <= 1) & (np.abs(y) <= 0.8 * (1 - x) / 0.8)
+        return shaft | head
     if kind == "heart":                           # (x^2 + y^2 - 1)^3 - x^2 y^3 <= 0, a little above centre
         yy = y + 0.25
         return (x * x + yy * yy - 1) ** 3 - x * x * yy ** 3 <= 0

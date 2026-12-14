@@ -7,7 +7,8 @@ from test_transitions import RED, cut, proj  # noqa: F401
 
 from pr7ve import build, transitions
 
-NEW = ("center", "venetian", "band", "spiral", "x", "diamond", "box", "star", "heart")
+NEW = ("center", "venetian", "band", "spiral", "x", "diamond", "box", "star", "heart",
+       "arrow", "cross", "eye", "hexagon", "oval", "pentagon", "square", "triangle")
 
 
 def test_every_new_map_runs_from_0_to_1():
