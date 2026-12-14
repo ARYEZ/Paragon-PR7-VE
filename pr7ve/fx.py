@@ -161,6 +161,10 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "release": ("Release ms", 10.0, 1000.0, 250.0, 10.0),
                                   "makeup": ("Make-up dB", 0.0, 24.0, 0.0, 0.5)},
                    "Evens out loud and quiet parts"),
+    "limiter": ("Limiter", {"ceiling": ("Ceiling dB", -30.0, 0.0, -1.0, 0.5),
+                            "gain": ("Input gain dB", 0.0, 24.0, 0.0, 0.5),
+                            "release": ("Release ms", 1.0, 1000.0, 50.0, 1.0)},
+                "Never louder than the ceiling: peaks are held down"),
     "chorus": ("Chorus", {"depth": ("Depth ms", 1.0, 10.0, 2.0, 0.5),
                           "speed": ("Speed Hz", 0.1, 5.0, 0.25, 0.05),
                           "mix": ("Wet", 0.0, 100.0, 40.0, 1.0)}, "A fuller sound, as if doubled"),
@@ -347,6 +351,11 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
                     "av.threshold": f"{10 ** (e['threshold'] / 20):.6g}", "av.ratio": f"{e['ratio']:g}",
                     "av.attack": f"{e['attack']:g}", "av.release": f"{e['release']:g}",
                     "av.makeup": f"{10 ** (e['makeup'] / 20):.6g}"}))
+        elif k == "limiter":                          # level 0: alimiter would otherwise turn it up to the ceiling
+            out.append(("avfilter.alimiter", None, {
+                "av.limit": f"{max(0.0625, 10 ** (e['ceiling'] / 20)):.6g}",
+                "av.level_in": f"{10 ** (e['gain'] / 20):.6g}", "av.level": 0,
+                "av.attack": 5, "av.release": f"{e['release']:g}"}))
         elif k == "chorus":                           # gain-in gain-out delay decay speed depth -t
             if e["mix"] > 0:
                 out.append(("sox", f"chorus 0.7 0.9 40 {e['mix'] / 100:.3g} {e['speed']:g} {e['depth']:g} -t", {}))

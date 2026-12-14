@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.197.0
+
+- **Limiter** in the AUDIO FX tab, as Fairlight's: drop it on a clip, or add it to a track's Track FX. Peaks never
+  pass the CEILING (default -1 dB); INPUT GAIN turns a quiet clip up into it, and RELEASE sets how fast it lets go.
+
 ## 0.196.0
 
 - **Shared Nodes** (COLOR page), as in Resolve: right-click a node (02 or later) and choose SAVE AS SHARED NODE,

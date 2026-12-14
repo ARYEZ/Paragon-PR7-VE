@@ -189,6 +189,12 @@ def audio_picture(p: QPainter, r: QRectF, kind: str):
     elif kind == "compressor":
         wave(lambda u: 0.95 if 0.15 <= u < 0.45 else 0.35 if u >= 0.45 else 0.0, "#F5A07A")
         wave(lambda u: 0.55 if 0.15 <= u < 0.45 else 0.35 if u >= 0.45 else 0.0, "#FF7A1A")
+    elif kind == "limiter":
+        wave(lambda u: 0.95 * abs(math.sin(u * math.pi * 3)) + 0.05, "#F5A07A")
+        wave(lambda u: min(0.55, 0.95 * abs(math.sin(u * math.pi * 3)) + 0.05), "#FF7A1A")
+        p.setPen(QPen(QColor("#DE0639"), 1.5, Qt.PenStyle.DashLine))
+        for y in (mid - h * 0.5 * 0.55, mid + h * 0.5 * 0.55):
+            p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
     elif kind in ("chorus", "flanger", "phaser"):
         wave(lambda u: 0.8, "#F5A07A", width=0.7)
         n = {"chorus": 2, "flanger": 5, "phaser": 3}[kind]
