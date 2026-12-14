@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.190.0
+
+- **Light Rays**, as in Resolve: an effect that sends rays of light streaming from the bright parts of the picture,
+  away from a centre you choose. THRESHOLD picks how bright a part must be to shine, RAY LENGTH how far the rays reach,
+  BRIGHTNESS how strong they are, and CENTRE X / Y where they come from. Dark parts and the side of a light facing the
+  centre stay as they were.
+
 ## 0.189.0
 
 - Zoom Blur and Radial Blur, from Resolve's Blur effects: Zoom Blur streaks the picture towards a point, as a fast zoom

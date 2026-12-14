@@ -92,6 +92,12 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                 "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
                                 "y": ("Centre Y", -50.0, 50.0, 0.0, 1.0)},
                   "Streaks the picture towards a point, as a fast zoom during the exposure"),
+    "light_rays": ("Light Rays", {"threshold": ("Threshold", 0.0, 99.0, 70.0, 1.0),
+                                  "length": ("Ray length", 0.0, 100.0, 50.0, 1.0),
+                                  "brightness": ("Brightness", 0.0, 400.0, 150.0, 1.0),
+                                  "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
+                                  "y": ("Centre Y", -50.0, 50.0, 0.0, 1.0)},
+                   "Rays of light streaming from the bright parts, away from a point"),
     "radial_blur": ("Radial Blur", {"angle": ("Angle", 0.0, 45.0, 10.0, 0.5),
                                     "x": ("Centre X", -50.0, 50.0, 0.0, 1.0),
                                     "y": ("Centre Y", -50.0, 50.0, 0.0, 1.0)},
@@ -476,7 +482,31 @@ def warp_expr(e: dict) -> str | None:
             f"p(X+ld(3)*ld(0)/ld(2)/({aspect})*W,Y+ld(3)*ld(1)/ld(2)*H)")
 
 
-def _spin_zoom(e: dict) -> str | None:
+RAYS_REACH = 0.8         # Light Rays at length 100: a ray reaches back this share of the way to the centre
+
+
+def light_rays(e: dict) -> list[tuple[str, dict]]:
+    """Resolve's Light Rays as Glow's mask pair: mask_start keeps the picture and runs the bright pass (Glow's levels,
+    so below Threshold is black) on a copy, geq smears that copy outwards from the centre (each pixel averages the bright
+    pass along its line back towards the centre, so light streams away from it) and scales it by Brightness, and
+    mask_apply lays it over the kept picture with cairoblend's Screen (only ever lighter)."""
+    reach = float(e["length"]) / 100 * RAYS_REACH
+    gain = float(e["brightness"]) / 100
+    if reach <= 0 or gain <= 0:
+        return []
+    ray = {"kind": "zoom_blur", "x": e["x"], "y": e["y"]}
+    expr = _spin_zoom(ray, reach=reach)
+    # Brightness through colorlevels after the smear, not inside geq: geq runs its expression on every plane, and MLT
+    # may hand it Y / U / V, where scaling the colour planes turns grey magenta
+    level = {f"av.{c}imax": f"{min(1 / gain, 1.0):.4f}" for c in "rgb"}
+    level.update({f"av.{c}omax": f"{min(gain, 1.0):.4f}" for c in "rgb"})
+    return [("mask_start", {"filter": "avfilter.colorlevels", **glow_levels(e["threshold"], 100.0)}),
+            ("avfilter.geq", {"av.lum_expr": expr, "av.a": expr.replace("p(", "alpha(")}),
+            ("avfilter.colorlevels", level),
+            ("mask_apply", {"transition": "frei0r.cairoblend", "transition.1": "screen"})]
+
+
+def _spin_zoom(e: dict, reach: float | None = None) -> str | None:
     """Zoom / Radial Blur: the mean of BLUR_SAMPLES points between the pixel and a scaled (towards the centre by up to
     ZOOM_REACH x Amount) or turned (by up to Angle, both ways) copy of it. geq's p() clamps at the edges; alpha() is
     averaged alike (the caller swaps p( for alpha()."""
@@ -485,7 +515,8 @@ def _spin_zoom(e: dict) -> str | None:
     n = BLUR_SAMPLES
     head = f"st(0,(X/W-{cx:.5f})*{aspect});st(1,Y/H-{cy:.5f});"   # the offset from the centre, in heights
     if e["kind"] == "zoom_blur":
-        reach = float(e.get("amount", 0.0)) / 100 * ZOOM_REACH
+        if reach is None:
+            reach = float(e.get("amount", 0.0)) / 100 * ZOOM_REACH
         if reach <= 0:
             return None
         parts = [f"p(({cx:.5f}+ld(0)*{1 - reach * k / (n - 1):.6f}/({aspect}))*W,"
@@ -653,6 +684,8 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 out.append((TILT, dict(e)))             # build.py draws the band's map at the engine's size
         elif k == "glow":
             out.extend(glow(e, scale))
+        elif k == "light_rays":
+            out.extend(light_rays(e))
         elif k == "halation":
             out.extend(halation(e, scale))
         elif k in WARPS:

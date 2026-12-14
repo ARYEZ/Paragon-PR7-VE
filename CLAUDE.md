@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Light Rays (0.190.0): fx kind "light_rays" (threshold / length / brightness / x / y); `fx.light_rays` = Glow's mask
+  pair: mask_start (glow_levels bright pass), geq `_spin_zoom(reach=length x RAYS_REACH)` (each pixel averages towards
+  the centre), **brightness through colorlevels, never inside geq** (geq's expression runs on every plane: scaling U / V
+  turned grey magenta), mask_apply Screen. tests/test_fx_light_rays.py.
 - Zoom / Radial Blur (0.189.0): fx kinds "zoom_blur" (amount / x / y) and "radial_blur" (angle / x / y) in `fx.WARPS`;
   `_spin_zoom` = the mean of BLUR_SAMPLES p() points scaled towards the centre (up to ZOOM_REACH x amount) or turned
   +-angle about it; the geq pair averages alpha alike. tests/test_fx_warp.py (`soft` counts part-grey pixels).

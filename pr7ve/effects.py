@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import QAbstractListModel, QMimeData, QModelIndex, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListView, QPushButton, QStyle, QStyledItemDelegate,
                                QVBoxLayout, QWidget)
 
@@ -377,6 +377,25 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             q.drawEllipse(c, h * 0.08 + i * h * 0.03, h * 0.08 + i * h * 0.03)
         q.setBrush(QColor("#F6EEEA"))
         q.drawEllipse(c, h * 0.08, h * 0.08)
+        q.end()
+    elif kind == "light_rays":
+        # a lamp with peach rays fanning out from it over onyx
+        img.fill(QColor("#1A1214"))
+        q = QPainter(img)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        q.setPen(Qt.PenStyle.NoPen)
+        c = QPointF(w * 0.5, h * 0.4)
+        for i in range(16):
+            a = math.radians(i * 22.5 + 6)
+            far = QPointF(c.x() + math.cos(a) * w, c.y() + math.sin(a) * w)
+            side = QPointF(c.x() + math.cos(a + 0.09) * w, c.y() + math.sin(a + 0.09) * w)
+            g = QLinearGradient(c, far)
+            g.setColorAt(0, QColor(255, 196, 160, 170))
+            g.setColorAt(0.6, QColor(255, 196, 160, 0))
+            q.setBrush(g)
+            q.drawPolygon(QPolygonF([c, far, side]))
+        q.setBrush(QColor("#F6EEEA"))
+        q.drawEllipse(c, h * 0.07, h * 0.07)
         q.end()
     elif kind == "glow":
         # a night shot: a lamp and its soft halo (rings of the family's peach fading into onyx)
