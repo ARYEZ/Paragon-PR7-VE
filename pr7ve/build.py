@@ -779,7 +779,7 @@ class Timeline:
         if sigma >= 0.5:
             out.append(eng.filter("avfilter.gblur", **{"av.sigma": f"{sigma:.3f}", "av.steps": 2}))
         expr = fx.lens_expr(e)
-        out.append(eng.filter("avfilter.geq", **{"av.lum_expr": expr, "av.a": expr.replace("p(", "alpha(")}))
+        out.append(eng.filter("avfilter.geq", **{"av.lum_expr": expr, "av.a": fx.alpha_of(expr)}))
         return out
 
     def shadow_filters(self, e: dict) -> list:

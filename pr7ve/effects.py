@@ -623,6 +623,25 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         for i, a in enumerate((70, 0, 150, 30, 110)):
             band = QRectF(r.left() + r.width() * i / 5, r.top(), r.width() / 5 + 1, r.height())
             p.fillRect(band, QColor(0, 0, 0, a) if i % 2 == 0 else QColor(255, 255, 255, 40 + a))
+    elif kind == "patch":                             # a dashed source circle, an arrow, the covered target
+        rad = r.height() * 0.16
+        src = QPointF(r.left() + r.width() * 0.30, r.top() + r.height() * 0.55)
+        dst = QPointF(r.left() + r.width() * 0.70, r.top() + r.height() * 0.45)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 90))
+        p.drawEllipse(dst, rad * 1.05, rad * 1.05)
+        p.setBrush(QColor(255, 255, 255, 70))
+        p.drawEllipse(dst, rad, rad)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(255, 255, 255, 200), 1.6, Qt.PenStyle.DashLine))
+        p.drawEllipse(src, rad, rad)
+        p.setPen(QPen(QColor("#FFFFFF"), 1.8))
+        p.drawEllipse(dst, rad, rad)
+        a = QPointF(src.x() + rad * 1.1, src.y() - rad * 0.25)
+        b = QPointF(dst.x() - rad * 1.1, dst.y() + rad * 0.25)
+        p.drawLine(a, b)
+        p.drawLine(b, QPointF(b.x() - 6, b.y() - 1))
+        p.drawLine(b, QPointF(b.x() - 3, b.y() + 5))
     elif kind == "film_damage":                       # a warm faded print with scratches and dust
         p.fillRect(r, QColor(140, 90, 50, 90))
         rnd = random.Random(5)

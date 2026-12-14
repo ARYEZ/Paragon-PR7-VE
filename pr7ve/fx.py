@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import math
 import random
+import re
 
 from . import grade
 from .project import EditError
@@ -109,6 +110,13 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                  "Makes one brightness see-through: 0 keys out black (Luma), 100 white"),
     "matte": ("Alpha Matte Shrink and Grow", {"amount": ("Amount", -100.0, 100.0, -20.0, 1.0)},
               "After a keyer: pulls the see-through edge in (below 0) to lose a fringe, or pushes it out (above 0)"),
+    "patch": ("Patch Replacer", {"x": ("Target X", -50.0, 50.0, 0.0, 0.5),
+                                 "y": ("Target Y", -50.0, 50.0, 0.0, 0.5),
+                                 "size": ("Size", 1.0, 50.0, 12.0, 0.5),
+                                 "src_x": ("Source X", -50.0, 50.0, 15.0, 0.5),
+                                 "src_y": ("Source Y", -50.0, 50.0, 0.0, 0.5),
+                                 "softness": ("Softness", 0.0, 100.0, 30.0, 1.0)},
+              "Covers a blemish, a sign or a sensor spot with a round patch copied from a clean place nearby"),
     "shake": ("Camera Shake", {"amount": ("Amount", 0.0, 100.0, 30.0, 1.0),
                                "speed": ("Speed", 1.0, 100.0, 40.0, 1.0),
                                "rotation": ("Rotation", 0.0, 100.0, 20.0, 1.0)},
@@ -732,7 +740,7 @@ def light_rays(e: dict) -> list[tuple[str, dict]]:
     level = {f"av.{c}imax": f"{min(1 / gain, 1.0):.4f}" for c in "rgb"}
     level.update({f"av.{c}omax": f"{min(gain, 1.0):.4f}" for c in "rgb"})
     return [("mask_start", {"filter": "avfilter.colorlevels", **glow_levels(e["threshold"], 100.0)}),
-            ("avfilter.geq", {"av.lum_expr": expr, "av.a": expr.replace("p(", "alpha(")}),
+            ("avfilter.geq", {"av.lum_expr": expr, "av.a": alpha_of(expr)}),
             ("avfilter.colorlevels", level),
             ("mask_apply", {"transition": "frei0r.cairoblend", "transition.1": "screen"})]
 
@@ -1006,10 +1014,13 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             if expr:
                 # alpha moved with the picture (geq's option "a"): left out, the timeline (which works with alpha)
                 # got a see-through clip, i.e. black
-                out.append(("avfilter.geq", {"av.lum_expr": expr, "av.a": expr.replace("p(", "alpha(")}))
+                out.append(("avfilter.geq", {"av.lum_expr": expr, "av.a": alpha_of(expr)}))
         elif k == "corner_pin":
             if any(e[key] for key in EFFECTS["corner_pin"][1]):
                 out.append((PIN, dict(e)))              # build.py: perspective, then the outline's alpha
+        elif k == "patch":
+            expr = patch_expr(e)
+            out.append(("avfilter.geq", {"av.lum_expr": expr, "av.a": alpha_of(expr)}))
         elif k == "matte":
             if e["amount"]:
                 out.append(("avfilter.geq", {"av.lum_expr": "p(X,Y)", "av.a": matte_alpha(e)}))
@@ -1262,6 +1273,27 @@ def lens_expr(e: dict) -> str:
     pts = lens_points(e)
     taps = "+".join(f"p(X+({ox:.5f})*H*SW,Y+({oy:.5f})*H*SH)" for ox, oy in pts)
     return f"({taps})/{len(pts)}"
+
+
+def alpha_of(expr: str) -> str:
+    """The same geq expression on the alpha plane: every p( sample becomes alpha( (clip( and other names ending in
+    p are left alone)."""
+    return re.sub(r"(?<![A-Za-z_])p\(", "alpha(", expr)
+
+
+def patch_expr(e: dict) -> str:
+    """geq's expression for Patch Replacer: inside a disc of Size % of the frame height round the Target (X / Y in %
+    of the frame from the middle, Y up) the picture is taken from the same spot moved to the Source; Softness % of the
+    radius fades the edge. X / Y / W / H are the plane's own and SW / SH its share of the frame, so the colour planes
+    (smaller in 4:2:0 / 4:2:2) get the same disc."""
+    tx = f"(0.5+({e['x'] / 100:.5f}))*W"
+    ty = f"(0.5-({e['y'] / 100:.5f}))*H"
+    ox = f"({(e['src_x'] - e['x']) / 100:.5f})*W"
+    oy = f"({-(e['src_y'] - e['y']) / 100:.5f})*H"
+    rad = f"({e['size'] / 100:.5f})*H/SH"                       # frame pixels
+    soft = e["softness"] / 100
+    weight = f"clip(({rad}-hypot((X-{tx})/SW,(Y-{ty})/SH))/({rad}*{soft:.4f}+1),0,1)"
+    return f"p(X,Y)+(p(X+{ox},Y+{oy})-p(X,Y))*{weight}"
 
 
 def matte_alpha(e: dict) -> str:

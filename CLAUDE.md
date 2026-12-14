@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Patch Replacer (0.220.0): fx kind "patch" (x / y target, size, src_x / src_y, softness; % of the frame, Y up) ->
+  one geq `fx.patch_expr` (inside the disc the sample moved by source - target, weight clipped over Softness x the
+  radius; plane-relative via SW / SH) with `fx.alpha_of` (regex: only p( samples become alpha(; use it for every geq
+  alpha). tests/test_fx_patch_replacer.py.
 - Vibrato (0.219.0): audio fx kind "vibrato" (rate Hz / depth %) -> `avfilter.vibrato` f / d = depth / 100; left
   out at depth 0. tests/test_audio_vibrato.py (energy leaves the narrow band round a 440 Hz tone, loudness kept).
 - Soft Clipper (0.218.0): audio fx kind "soft_clip" (threshold / output dB) -> `avfilter.asoftclip` type tanh,

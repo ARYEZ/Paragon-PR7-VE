@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.220.0
+
+- **Patch Replacer** in the EFFECTS tab, as Resolve's Resolve FX Revival: a round patch copied from a clean SOURCE
+  place covers the TARGET place (a blemish, a logo, a sensor spot); SIZE sets the patch, SOFTNESS feathers its edge.
+- Fixed on the way: geq's alpha expression is made from the picture's by swapping its p( samples; a plain text swap
+  would also have broken clip( (no earlier effect used it, so nothing played wrongly).
+
 ## 0.219.0
 
 - **Vibrato** in the AUDIO FX tab, Fairlight's Modulation: the pitch wavers up and down at RATE, by DEPTH, like a
