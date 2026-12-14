@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.182.0
+
+- Zoom transition (Resolve's Motion group): the outgoing shot grows about the middle as it fades while the
+  incoming one settles to full size from smaller, as if the camera flies forward. REVERSE pulls back instead. Ease
+  and duration work as for every transition; the tile is in the Effects library's TRANSITIONS.
+
 ## 0.181.0
 
 - **Color Warper** (COLOR page, the new WARPER tab, as Resolve's Hue - Saturation warper): the colour wheel as a

@@ -151,7 +151,7 @@ class TransitionPanel(QWidget):
             self.feather.set_value(float(info["feather"]))
             self.colour_row.setVisible(kind == "dip")
             self.colour.set_colour(info["color"])
-            self.reverse_row.setVisible(kind in transitions.WIPES + transitions.MOVES)
+            self.reverse_row.setVisible(kind in transitions.WIPES + transitions.MOVES + transitions.ZOOMS)
             self.reverse.set_on(bool(info["reverse"]))
         finally:
             self._filling = False

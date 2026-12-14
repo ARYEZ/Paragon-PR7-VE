@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Zoom transition (0.182.0): transitions.KINDS "zoom", `ZOOMS`, `zoom_scales(reverse)` (A 1 -> ZOOM_OUT, B ZOOM_IN -> 1;
+  reversed A -> ZOOM_IN, B from ZOOM_OUT); build.py `_scaled(s)`, `mix_transition` = a dissolve (eased like "dissolve"),
+  `out_filters` / `in_filters` affines over black keyed between the scales; the panel's REVERSE shows for ZOOMS.
+  tests/test_transition_zoom.py.
 - Color Warper (0.181.0): GRADE `warper` = ((hue column, ring 1..WARP_RINGS, turn, sat change), ...) (`grade.
   warp_points` tidies it: wrap, clamp, unmoved dropped; `normal` uses it; project.from_dict makes tuples);
   `warp_field` / `warp_at` (bilinear over the WARP_HUES x WARP_RINGS polar mesh, ring 0 = the fixed centre),

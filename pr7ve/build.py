@@ -913,6 +913,11 @@ class Timeline:
     def _rect(self, x: float = 0.0, y: float = 0.0, o: float = 1.0) -> str:
         return f"{x:g} {y:g} {self.engine.width} {self.engine.height} {o:g}"
 
+    def _scaled(self, s: float) -> str:
+        """The whole frame scaled by s about its middle, as an affine rect."""
+        w, h = self.engine.width * s, self.engine.height * s
+        return f"{(self.engine.width - w) / 2:g} {(self.engine.height - h) / 2:g} {w:g} {h:g} 1"
+
     def _affine(self, background: str, rect: str):
         f = self.engine.filter("affine", background=background)
         f["transition.rect"] = rect
@@ -943,7 +948,7 @@ class Timeline:
                 self.problems.append(f"{transitions.KINDS[kind]} needs frei0r's cairoblend, which this engine "
                                      "lacks: it plays as a dissolve")
                 return eng.transition("luma")
-        if kind in ("dissolve", "blur") and how != "linear":  # luma's dissolve is a straight line: fade B in
+        if kind in ("dissolve", "blur") + transitions.ZOOMS and how != "linear":  # luma's dissolve is a straight line: fade B in
             rect = f"0{op}={self._rect(o=0)};{n - 1}={self._rect()}"
             return eng.transition("affine", rect=rect, fill=1, distort=0, repeat_off=1)
         return eng.transition("luma")
@@ -964,6 +969,10 @@ class Timeline:
             r = transitions.BLUR * eng.height
             radius = f"{first}{op}=0;{first + n - 1}={r:g}"
             return [eng.filter("box_blur", hradius=radius, vradius=radius)]
+        if kind in transitions.ZOOMS:                   # A grows (or shrinks) about the middle as it fades
+            (a0, a1), _b = transitions.zoom_scales(bool(c.get("tr_reverse")))
+            rect = f"{first}{op}={self._scaled(a0)};{first + n - 1}={self._scaled(a1)}"
+            return [self._affine("color:#000000", rect)]
         if kind == "push":
             angle = c.get("tr_angle") + (180 if c.get("tr_reverse") else 0)
             dx, dy = transitions.offset(angle)
@@ -984,6 +993,10 @@ class Timeline:
             op = keys.MLT_OP.get(c.get("tr_ease"), "")
             radius = f"0{op}={transitions.BLUR * eng.height:g};{n - 1}=0"
             return [eng.filter("box_blur", hradius=radius, vradius=radius)]
+        if kind in transitions.ZOOMS:                   # B settles to full size from smaller (or larger)
+            op = keys.MLT_OP.get(c.get("tr_ease"), "")
+            _a, (b0, b1) = transitions.zoom_scales(bool(c.get("tr_reverse")))
+            return [self._affine("color:#000000", f"0{op}={self._scaled(b0)};{n - 1}={self._scaled(b1)}")]
         if kind in transitions.BLENDS:                   # up from black over the first half, then full
             op = keys.MLT_OP.get(c.get("tr_ease"), "")
             return [self._affine("color:#000000", f"0{op}={self._rect(o=0)};{n // 2}={self._rect()}")]

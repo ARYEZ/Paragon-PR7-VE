@@ -36,7 +36,7 @@ KINDS = {"dissolve": "Cross Dissolve", "dip": "Dip to Color", "edge": "Edge Wipe
          "radial": "Radial Wipe", "blur": "Blur Dissolve",
          "arrow": "Arrow Iris", "cross": "Cross Iris", "eye": "Eye Iris", "hexagon": "Hexagon Iris",
          "oval": "Oval Iris", "pentagon": "Pentagon Iris", "square": "Square Iris", "triangle": "Triangle Iris",
-         "additive": "Additive Dissolve", "nonadditive": "Non-Additive Dissolve"}
+         "additive": "Additive Dissolve", "nonadditive": "Non-Additive Dissolve", "zoom": "Zoom"}
 AUDIO_KINDS = {"+3": "Cross Fade +3 dB", "0": "Cross Fade 0 dB", "-3": "Cross Fade -3 dB"}
 WIPES = ("edge", "clock", "iris", "barn", "center", "venetian", "band", "spiral", "x", "diamond", "box", "star",
          "heart", "radial", "arrow", "cross", "eye", "hexagon", "oval", "pentagon", "square", "triangle")
@@ -46,6 +46,18 @@ BLUR = 0.04             # Blur Dissolve: the blur's radius at its strongest, as 
 POLYGONS = {"triangle": 3, "pentagon": 5, "hexagon": 6}    # regular, one corner up   # shapes that open from the centre
 BLINDS = 8                        # Venetian Blind's slats and Band Wipe's bands
 MOVES = ("push", "slide")
+# Resolve's Zoom (Motion): a dissolve while the camera seems to fly forward: A grows from full size to ZOOM_OUT about
+# the middle as it fades, B grows from ZOOM_IN to full size; reversed, the camera pulls back (A shrinks, B shrinks in)
+ZOOMS = ("zoom",)
+ZOOM_OUT = 1.6
+ZOOM_IN = 0.6
+
+
+def zoom_scales(reverse: bool) -> tuple[tuple[float, float], tuple[float, float]]:
+    """((A's first, last scale), (B's first, last scale)) for the Zoom transition."""
+    if reverse:
+        return (1.0, ZOOM_IN), (ZOOM_OUT, 1.0)
+    return (1.0, ZOOM_OUT), (ZOOM_IN, 1.0)
 # Resolve's Additive / Non-Additive Dissolve: A stays full for the first half then fades to black, B rises from black
 # over the first half then stays full (`blend_levels`); the two are mixed by cairoblend in this mode: added (the
 # middle is both at full, brighter), or the lighter of the two per pixel (the bright parts of each show first)

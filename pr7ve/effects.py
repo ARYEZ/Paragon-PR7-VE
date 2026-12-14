@@ -104,6 +104,17 @@ def transition_picture(p: QPainter, r: QRectF, kind: str, t: float):
     elif kind == "push":
         shot(p, r.translated(-r.width() * t, 0), 0)
         shot(p, r.translated(r.width() * (1 - t), 0), 1)
+    elif kind in transitions.ZOOMS:              # A flies past as B settles in from the distance
+        (a0, a1), (b0, b1) = transitions.zoom_scales(False)
+
+        def scaled(s):
+            w, h = r.width() * s, r.height() * s
+            return QRectF(r.center().x() - w / 2, r.center().y() - h / 2, w, h)
+        p.fillRect(r, QColor(0, 0, 0))
+        shot(p, scaled(a0 + (a1 - a0) * t), 0)
+        p.setOpacity(t)
+        p.fillRect(r, QColor(0, 0, 0))
+        shot(p, scaled(b0 + (b1 - b0) * t), 1)
     elif kind == "slide":
         shot(p, r, 0)
         shot(p, r.translated(r.width() * (1 - t), 0), 1)
