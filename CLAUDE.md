@@ -320,6 +320,16 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Window tracker (0.178.0): a window's `track` = ((clip frame, dx, dy), ...) frame fractions (`nodes.track_of`,
+  `track_offset` (lines between, held at the ends), `at_frame(w, at)` (moved, points too, track dropped), `tracked`,
+  `set_track(clip, index, points, replace=(first, last))`, `clear_track`); `map_file` ignores track. build.py
+  `grade_filters(clip, span=(head, count))` (only the clip's own grade passes it; TRACK_TAIL) uses `nodes.track_maps` =
+  a numbered PGM sequence (TRACK_LONG) as the `shape` resource: **shape reads its resource as a producer at the
+  filter's own position = the clip wrapper's frame (head first)**. `tracker.py` (no Qt, no MLT: `grey`, `step` = SSD of
+  the mean-removed patch over +-SEARCH px + a parabola, `track(read, window, start, end, base, stop, progress)`).
+  ColorPage `track_keys` / `track_label`, `clip_frame()`, `track_window(way)` (win.run_job; its own
+  mlt.Engine(tracker.WIDTH, ..., project fps), `build.Timeline(ungraded=build.ALL)`), `clear_track`; previews,
+  Highlight and the outline use `at=clip_frame()`; `shown` redraws a tracked outline. tests/test_window_tracking.py.
 - Join Clip (0.177.0): `edits.join_at(p, frame, track_ids)` = `Project.glue(linked=False)` on each track's clip ending
   at the frame when `_glue_partner` allows (EditError when none); window `join_clip` (Alt+\\, "joinclip", the chosen
   clips' tracks like `split`). tests/test_join_clip.py.

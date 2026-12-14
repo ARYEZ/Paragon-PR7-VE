@@ -25,6 +25,7 @@ from . import audio, clipattrs, dynzoom, fx, grade, keys, mlt, nodes, retime, sc
 from .project import COMPOSITE_MODES, GROUP_GRADE, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
+TRACK_TAIL = 150                  # frames of map past a tracked clip's end (a transition's tail plays there)
 PICTURES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".tga", ".exr", ".dpx"}
 STILL_FRAMES = 25 * 60 * 60          # how long a picture can be on the timeline (an hour at 25 fps)
 
@@ -592,7 +593,8 @@ class Timeline:
             if group is not None and f"{GROUP_GRADE}pre:{clip.props['group']}" not in self.ungraded:
                 out += self.grade_filters(self.project.group_clip(clip.props["group"], "pre"))     # Pre-Clip
             if clip.id not in self.ungraded:
-                out += self.grade_filters(clip)
+                # a tracked window's maps count the wrapper's frames: the head, the clip, room for a tail
+                out += self.grade_filters(clip, (head, head + clip.frames + TRACK_TAIL))
             if group is not None and f"{GROUP_GRADE}post:{clip.props['group']}" not in self.ungraded:
                 out += self.grade_filters(self.project.group_clip(clip.props["group"], "post"))    # Post-Clip
         else:
@@ -626,7 +628,7 @@ class Timeline:
                 out.append(eng.filter("panner", channel=-1, start=f"{(pan + 1) / 2:g}"))
         return out
 
-    def grade_filters(self, clip) -> list:
+    def grade_filters(self, clip, span: tuple[int, int] | None = None) -> list:
         """The clip's COLOR nodes (nodes.py): each node's grade as one 3D LUT (grade.py), and a node with a power window
         limited to it: mask_start runs `shape` with the window's map (its luma becomes the alpha), the LUT changes the
         picture, and mask_apply lays the changed picture over the snapshot through that alpha (`affine`)."""
@@ -656,7 +658,10 @@ class Timeline:
                 continue
             sel = nodes.select0r_params(q) if q is not None else None
             if n["window"] is not None:
-                path = nodes.map_file(n["window"], eng.width, eng.height)
+                if span is not None and nodes.tracked(n["window"]):     # the tracker's window: a map per frame
+                    path = nodes.track_maps(n["window"], eng.width, eng.height, *span)
+                else:
+                    path = nodes.map_file(nodes.at_frame(n["window"], None), eng.width, eng.height)
                 out.append(eng.filter("mask_start", filter="shape", **{"filter.resource": path, **nodes.SHAPE}))
                 if sel is not None:              # the qualifier's matte on the same picture, keeping the smaller alpha
                     out.append(eng.filter("frei0r.select0r", **{**sel, "9": 0.5}))

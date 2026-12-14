@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.178.0
+
+- COLOR page: Resolve's window tracker. Under the window shapes, TRACK ▶ and ◀ TRACK follow what's inside the current
+  node's window from the playhead to the end (or the start) of the clip, and the window moves with it on every frame:
+  in the viewer, the scopes and the render. Tracking again over part of the clip replaces that part, CLEAR TRACK forgets
+  it, and each run is one Undo step. It follows pan and tilt (not zoom or rotation), reads the ungraded picture, and
+  stops where the subject leaves the picture, keeping what it found.
+
 ## 0.177.0
 
 - Timeline > Join Clip (Alt+\\), as in Resolve: puts back a through edit at the playhead (a cut where both sides come

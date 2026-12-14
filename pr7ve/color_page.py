@@ -23,9 +23,10 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialG
 from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from . import build, gallery, grade, groups, lightbox, nodes, powergrades, settings, splitscreen, theme, versions, widgets
+from . import (build, gallery, grade, groups, lightbox, mlt, nodes, powergrades, settings, splitscreen, theme, tracker,
+               versions, widgets)
 from .player import to_image
-from .project import GRADE, EditError
+from .project import GRADE, EditError, Project
 from .timeline_view import ORANGE, PEACH, font, timecode
 
 REBUILD_MS = 250
@@ -974,6 +975,24 @@ class ColorPage(QWidget):
             row.addWidget(b)
         row.addStretch(1)
         v.addLayout(row)
+        row = QHBoxLayout()
+        row.setSpacing(4)
+        self.track_keys = {}
+        for what, text, tip in (("back", "◀ TRACK", "Track the window backward from the playhead"),
+                                ("forward", "TRACK ▶", "Track the window forward from the playhead"),
+                                ("clear", "CLEAR TRACK", "Forget the window's tracking")):
+            b = QPushButton(text)
+            b.setObjectName("tab")
+            b.setToolTip(tip)
+            b.clicked.connect(lambda _c, w=what: self.clear_track() if w == "clear"
+                              else self.track_window(1 if w == "forward" else -1))
+            self.track_keys[what] = b
+            row.addWidget(b)
+        self.track_label = QLabel("")
+        self.track_label.setObjectName("dim")
+        row.addWidget(self.track_label)
+        row.addStretch(1)
+        v.addLayout(row)
         W = nodes.WINDOW
         self.window_scrubs = {
             "x": Scrub("x", "PAN", -0.5, 1.5, 0.002, lambda x: f"{x * 100:.1f}", default=W["x"]),
@@ -1541,10 +1560,11 @@ class ColorPage(QWidget):
             self._thumbs[k] = self.through_nodes(base, clip)
         return self._thumbs[k]
 
-    def through_nodes(self, img: QImage, clip) -> QImage:
-        """A picture through the clip's nodes (the render's result, worked out in numpy for the preview)."""
+    def through_nodes(self, img: QImage, clip, at: int | None = None) -> QImage:
+        """A picture through the clip's nodes (the render's result, worked out in numpy for the preview); `at` = the
+        frame in the clip (where a tracked window is)."""
         a = as_array(img)
-        a[..., :3] = nodes.preview(a[..., :3].copy(), clip, self._tables)
+        a[..., :3] = nodes.preview(a[..., :3].copy(), clip, self._tables, at=at)
         return as_image(a)
 
     # ------------------------------------------------------------------ nodes
@@ -1682,6 +1702,71 @@ class ColorPage(QWidget):
             self.make_serial(index)
 
     # ------------------------------------------------------------------ the current node's window
+    def clip_frame(self) -> int | None:
+        """The playhead's frame in the current clip (tracked windows move with it), None on group / timeline grades."""
+        clip = self.current()
+        if clip is None or self.level != "clip":
+            return None
+        return self.win._tl_frame() - clip.start
+
+    def track_window(self, way: int):
+        """Resolve's window tracker (pan): follows what's in the current node's window from the playhead to the
+        clip's end (way 1) or start (-1) on the ungraded picture, on a thread; the result is one Undo step."""
+        clip, w = self.current(), self.window()
+        if clip is None or w is None or self.level != "clip":
+            return self.win._say("info", "Give the clip's node a window first, then track it.")
+        at = self.clip_frame()
+        end = clip.frames - 1 if way > 0 else 0
+        if not 0 <= at < clip.frames or at == end:
+            return self.win._say("info", "Move the playhead into the clip, before its end (or after its start).")
+        index, cid, start = self.node, clip.id, clip.start
+        snap = self.win.project.to_dict()
+        pw, ph = self.win.project.width, self.win.project.height
+        tw = tracker.WIDTH
+        th = max(2, int(round(tw * ph / pw / 2)) * 2)
+        fps = self.win.project.fps
+
+        def work(eng, progress, stop):
+            e2 = mlt.Engine(tw, th, fps)
+            tl = None
+            try:
+                tl = build.Timeline(e2, Project.from_dict(snap), ungraded=build.ALL)
+
+                def read(f):
+                    pic = tl.producer.picture(start + f, tw, th)
+                    return tracker.grey(pic.rgba, pic.width, pic.height)
+                return {"points": tracker.track(read, w, at, end, nodes.track_offset(w, at), stop, progress)}
+            finally:
+                if tl is not None:
+                    tl.close()
+                e2.close()
+
+        def done(result):
+            if result is None:
+                return
+            if "error" in result:
+                return self.win._say("warning", "Tracking stopped: " + result["error"])
+            pts = result["points"]
+            if len(pts) < 2:
+                return self.win._say("info", "The tracker lost the window straight away: make it cover something "
+                                             "with detail, away from the picture's edge.")
+            span = (min(pts), max(pts))
+            try:
+                self.win.edit(lambda p: p.set_props([cid], **nodes.set_track(p.find(cid)[1], index, pts, span)),
+                              "Track window")
+            except EditError as e:
+                self.win._say("warning", str(e))
+                return
+            if span[1] - span[0] < abs(end - at):
+                self.win._say("info", f"The tracker lost the window at frame {span[1] if way > 0 else span[0]} of "
+                                      "the clip; it stays where tracking stopped.")
+        if not self.win.run_job("Tracking window", work, done):
+            self.win._say("info", "Another job is still running.")
+
+    def clear_track(self):
+        index = self.node
+        self._clip_edit(lambda c: nodes.clear_track(c, index), "Clear tracking")
+
     def window(self):
         clip = self.current()
         return nodes.chain(clip)[self.node]["window"] if clip is not None else None
@@ -1692,6 +1777,10 @@ class ColorPage(QWidget):
         self.invert_key.setChecked(bool(w and w["invert"]))
         self.invert_key.setEnabled(w is not None and self.current() is not None)
         shown = w or nodes.WINDOW
+        can = w is not None and self.level == "clip" and self.current() is not None
+        for k, b in self.track_keys.items():
+            b.setEnabled(can and (k != "clear" or bool(w["track"])))
+        self.track_label.setText(f"TRACKED · {len(w['track'])} FRAMES" if w and w["track"] else "")
         for k, s in self.window_scrubs.items():
             s.set_value(shown[k])
             s.setEnabled(w is not None and self.current() is not None
@@ -1776,7 +1865,8 @@ class ColorPage(QWidget):
         clip, before = self.current(), self.before_image()
         if clip is None or before is None or before.isNull():
             return None
-        return nodes.preview(as_array(before)[..., :3].copy(), clip, self._tables, upto=self.node)
+        return nodes.preview(as_array(before)[..., :3].copy(), clip, self._tables, upto=self.node,
+                             at=self.clip_frame())
 
     def pick_at(self, fx: float, fy: float):
         """The picker's click: the colour there (in what this node gets) becomes the qualifier's key."""
@@ -1829,6 +1919,8 @@ class ColorPage(QWidget):
         rgb = self.node_input()
         if rgb is None or (n["window"] is None and n.get("qualifier") is None):
             return img
+        if n["window"] is not None:
+            n = dict(n, window=nodes.at_frame(n["window"], self.clip_frame()))
         m = nodes.node_matte(rgb, n)
         a = as_array(img)
         if a.shape[:2] != rgb.shape[:2]:
@@ -1845,6 +1937,7 @@ class ColorPage(QWidget):
             v.set_window(None)
             return
         pw, ph = self.win.project.width, self.win.project.height
+        w = nodes.at_frame(w, self.clip_frame())          # where the tracker has it on this frame
         pts = nodes.outline(w, pw, ph)
         v.set_window(pts, closed=w["shape"] != "gradient",
                      handles=list(w["points"]) if w["shape"] == "polygon" else [], centre=(w["x"], w["y"]))
@@ -1921,7 +2014,8 @@ class ColorPage(QWidget):
         if before is None or before.isNull():
             return
         # Bypass Color Grades: the viewer stays ungraded while the controls change the grade
-        self.preview = before if getattr(self.win, "bypass_grades", False) else self.through_nodes(before, clip)
+        self.preview = before if getattr(self.win, "bypass_grades", False) else \
+            self.through_nodes(before, clip, self.clip_frame())
         self.last_after = self.preview
         self.win.viewer.set_image(self.compose(self.preview, before))
         self.scopes.set_image(self.preview)
@@ -2064,6 +2158,10 @@ class ColorPage(QWidget):
         if self.level != "timeline" and (here is None or here.id != before_id):
             self.fill()
             self.win._sync()
+        else:
+            w = self.window()
+            if w is not None and w["track"]:
+                self.show_outline()                  # a tracked window's outline follows the playhead
         self.scopes.set_image(img)
         self.last_after = img
         return self.compose(img)

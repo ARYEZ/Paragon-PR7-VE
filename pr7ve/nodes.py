@@ -44,7 +44,8 @@ from .project import GRADE, EditError
 
 SHAPES = {"circle": "Circle", "linear": "Linear", "polygon": "Polygon", "gradient": "Gradient"}
 WINDOW = {"shape": "circle", "x": 0.5, "y": 0.5, "w": 0.4, "h": 0.4, "angle": 0.0, "soft": 0.05, "invert": False,
-          "points": ()}
+          "points": (), "track": ()}
+TRACK_LONG = 320                # a tracked window's maps (one per frame): smaller, its edges are soft anyway
 POLYGON = ((0.35, 0.3), (0.65, 0.3), (0.7, 0.7), (0.3, 0.7))
 MAP_LONG = 640                  # the longer side of a window map (MLT scales it to the frame; edges are soft anyway)
 MAP_VERSION = 2
@@ -82,7 +83,70 @@ def window_of(value) -> dict | None:
     w["points"] = tuple((float(x), float(y)) for x, y in (w["points"] or ()))
     if w["shape"] == "polygon" and len(w["points"]) < 3:
         w["points"] = POLYGON
+    w["track"] = track_of(w["track"])
     return w
+
+
+def track_of(value) -> tuple:
+    """A window's tracking data, normalised: ((frame in the clip, dx, dy), ...) sorted by frame, one per frame; the
+    offsets are frame fractions added to the window's x / y."""
+    out = {}
+    for item in value or ():
+        try:
+            f, dx, dy = item
+            out[int(f)] = (float(dx), float(dy))
+        except (TypeError, ValueError):
+            continue
+    return tuple((f, *out[f]) for f in sorted(out))
+
+
+def track_offset(window, at: int) -> tuple[float, float]:
+    """Where the tracker moved the window at frame `at` of the clip: straight lines between tracked frames, held
+    before the first and after the last (Resolve's tracked window stays where tracking stopped)."""
+    t = track_of((window or {}).get("track"))
+    if not t:
+        return 0.0, 0.0
+    if at <= t[0][0]:
+        return t[0][1], t[0][2]
+    if at >= t[-1][0]:
+        return t[-1][1], t[-1][2]
+    for (f0, x0, y0), (f1, x1, y1) in zip(t, t[1:]):
+        if f0 <= at <= f1:
+            k = (at - f0) / (f1 - f0)
+            return x0 + (x1 - x0) * k, y0 + (y1 - y0) * k
+    return 0.0, 0.0
+
+
+def at_frame(window, at: int | None) -> dict | None:
+    """The window as it is at frame `at` of the clip (moved by its tracking; points too), without tracking data."""
+    w = window_of(window)
+    if w is None:
+        return None
+    dx, dy = track_offset(w, at) if at is not None else (0.0, 0.0)
+    return dict(w, x=w["x"] + dx, y=w["y"] + dy, points=tuple((x + dx, y + dy) for x, y in w["points"]), track=())
+
+
+def tracked(window) -> bool:
+    return bool(window and track_of(window.get("track")))
+
+
+def set_track(clip, index: int, points: dict, replace: tuple[int, int] | None = None) -> dict:
+    """The node's window with tracking `points` ({frame: (dx, dy)}) merged in: tracked frames inside `replace`
+    (first, last) are dropped first, so tracking again over a stretch replaces it. Returns props (node_props)."""
+    w = chain(clip)[index]["window"]
+    if w is None:
+        raise EditError("this node has no window to track")
+    keep = {f: (dx, dy) for f, dx, dy in w["track"]
+            if replace is None or not (replace[0] <= f <= replace[1])}
+    keep.update({int(f): (float(d[0]), float(d[1])) for f, d in points.items()})
+    return set_window(clip, index, dict(w, track=tuple((f, *keep[f]) for f in sorted(keep))))
+
+
+def clear_track(clip, index: int) -> dict:
+    w = chain(clip)[index]["window"]
+    if w is None or not w["track"]:
+        raise EditError("this node's window isn't tracked")
+    return set_window(clip, index, dict(w, track=()))
 
 
 def qualifier_of(value) -> dict | None:
@@ -408,20 +472,41 @@ def _cache_dir() -> str:
 def map_file(window, width: int, height: int, long: int = MAP_LONG) -> str:
     """The window as a 16-bit PGM at the frame's shape (MLT's `shape` filter stretches it over the frame), kept by what
     it holds. `long` = 0 keeps the frame's own size (crops: edges on whole pixels)."""
-    w = window_of(window)
+    w = dict(window_of(window), track=())
     mw, mh = map_size(width, height, long)
     key = json.dumps([MAP_VERSION, w, mw, mh], sort_keys=True)
     path = os.path.join(_cache_dir(), "window-" + hashlib.sha1(key.encode()).hexdigest()[:16] + ".pgm")
     if not os.path.exists(path):
-        t = np.interp(1.0 - mask(w, mw, mh), _S3, _T)           # the inverse of the filter's smoothstep
-        v = np.clip((LO + t * (HI - LO)) / A_PER_V, 0.0, 1.0)
-        data = np.round(v * 65535).astype(">u2")
-        tmp = path + f".{os.getpid()}.part"
-        with open(tmp, "wb") as f:
-            f.write(f"P5\n{mw} {mh}\n65535\n".encode("ascii"))
-            f.write(data.tobytes())
-        os.replace(tmp, path)
+        _write_map(path, w, mw, mh)
     return path
+
+
+def _write_map(path: str, w: dict, mw: int, mh: int):
+    t = np.interp(1.0 - mask(w, mw, mh), _S3, _T)           # the inverse of the filter's smoothstep
+    v = np.clip((LO + t * (HI - LO)) / A_PER_V, 0.0, 1.0)
+    data = np.round(v * 65535).astype(">u2")
+    tmp = path + f".{os.getpid()}.part"
+    with open(tmp, "wb") as f:
+        f.write(f"P5\n{mw} {mh}\n65535\n".encode("ascii"))
+        f.write(data.tobytes())
+    os.replace(tmp, path)
+
+
+def track_maps(window, width: int, height: int, head: int, count: int, long: int = TRACK_LONG) -> str:
+    """A tracked window as a numbered map sequence (m00000.pgm ...): map i is the window at clip frame i - head (the
+    clip's wrapper counts a transition's head frames first). MLT's `shape` filter reads its resource as a producer
+    and takes the frame at its own position, so the mask moves frame by frame. Returns FFmpeg's pattern path."""
+    w = window_of(window)
+    mw, mh = map_size(width, height, long)
+    key = json.dumps([MAP_VERSION, w, mw, mh, head, count], sort_keys=True)
+    folder = os.path.join(_cache_dir(), "track-" + hashlib.sha1(key.encode()).hexdigest()[:16])
+    done = os.path.join(folder, "done")
+    if not os.path.exists(done):
+        os.makedirs(folder, exist_ok=True)
+        for i in range(count):
+            _write_map(os.path.join(folder, f"m{i:05d}.pgm"), at_frame(w, i - head), mw, mh)
+        open(done, "w").close()
+    return os.path.join(folder, "m%05d.pgm")
 
 
 # ------------------------------------------------------------------------------------------------------ previewing
@@ -437,9 +522,11 @@ def node_matte(rgb8: np.ndarray, node: dict) -> np.ndarray | None:
     return m
 
 
-def preview(rgb8: np.ndarray, clip, tables: dict | None = None, upto: int | None = None) -> np.ndarray:
+def preview(rgb8: np.ndarray, clip, tables: dict | None = None, upto: int | None = None,
+            at: int | None = None) -> np.ndarray:
     """A picture (h, w, 3 uint8) through the clip's nodes, as the render does: each node's LUT, blended through its
-    window / qualifier. `tables` caches grade.table by grade.key; `upto` stops before that node (what it gets)."""
+    window / qualifier. `tables` caches grade.table by grade.key; `upto` stops before that node (what it gets); `at`
+    = the frame in the clip (where tracked windows are)."""
     out = rgb8
     chain_ = chain(clip)
     for grp in groups(clip):
@@ -468,6 +555,8 @@ def preview(rgb8: np.ndarray, clip, tables: dict | None = None, upto: int | None
             if tables is not None:
                 tables[k] = tbl
         done = grade.apply(grade.apply_spatial(out, n["grade"]), tbl)
+        if n["window"] is not None and at is not None:
+            n = dict(n, window=at_frame(n["window"], at))
         m = node_matte(out, n)
         if m is None:
             out = done
