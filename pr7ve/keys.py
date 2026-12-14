@@ -10,6 +10,7 @@ shown in both places, always straight lines in dB (no easing)."""
 from __future__ import annotations
 
 import math
+import re
 
 PARAMS = {"video": ("zoom", "x", "y", "rotation", "opacity"), "audio": ("volume", "pan")}
 NAMES = {"zoom": "Zoom", "x": "Position X", "y": "Position Y", "rotation": "Rotation", "opacity": "Opacity",
@@ -38,6 +39,44 @@ def of(clip, param: str) -> tuple:
     return tuple(clip.props.get("keys", {}).get(param, ()))
 
 
+EFFECT_KEY = re.compile(r"fx(\d+)\.(\w+)")
+
+
+def effect_key(param) -> tuple[int, str] | None:
+    """An effect setting's key name "fx<index in the clip's effects>.<setting>" -> (index, setting), else None."""
+    m = EFFECT_KEY.fullmatch(str(param))
+    return (int(m.group(1)), m.group(2)) if m else None
+
+
+def effect_name(index: int, setting: str) -> str:
+    return f"fx{index}.{setting}"
+
+
+def effect_keys(clip) -> list[str]:
+    """The clip's keyed effect settings, in effect order."""
+    return sorted((k for k in clip.props.get("keys") or {} if effect_key(k)), key=lambda k: effect_key(k))
+
+
+def _effect_value(clip, param: str) -> float:
+    from . import fx                                 # fx imports project, which imports this module
+    i, setting = effect_key(param)
+    effects = fx.of(clip)
+    return float(effects[i][setting]) if i < len(effects) and setting in effects[i] else 0.0
+
+
+def _set_effect_value(clip, param: str, value: float) -> None:
+    i, setting = effect_key(param)
+    effects = [dict(e) for e in clip.props.get("fx") or ()]
+    if i < len(effects):
+        effects[i][setting] = float(value)
+        clip.props["fx"] = effects
+
+
+def all_params(clip, kind: str) -> tuple:
+    """Every value of the clip that can hold keys: the transform's / sound's and its keyed effect settings."""
+    return tuple(PARAMS[kind]) + (tuple(effect_keys(clip)) if kind == "video" else ())
+
+
 def animated(clip, param: str) -> bool:
     return bool(of(clip, param))
 
@@ -53,7 +92,7 @@ def params_with_keys(clip, kind: str) -> list[str]:
 def value_at(clip, param: str, frame: float) -> float:
     ks = of(clip, param)
     if not ks:
-        return float(clip.get(param))
+        return _effect_value(clip, param) if effect_key(param) else float(clip.get(param))
     return _interp(ks, frame)
 
 
@@ -129,7 +168,9 @@ def remove(clip, param: str, frame: int) -> None:
     if k is None:
         return
     rest = [x for x in ks if x[0] != frame]
-    if not rest and param != "volume":
+    if not rest and effect_key(param):
+        _set_effect_value(clip, param, k[1])
+    elif not rest and param != "volume":
         clip.props[param] = k[1]
     elif not rest:
         clip.props["volume"] = k[1]

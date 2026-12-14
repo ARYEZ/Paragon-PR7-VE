@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.250.0
+
+Keyframes on effect settings (Resolve's keyframes on Resolve FX): settings of the inspector's EFFECTS that can change smoothly over time now have the same ◀ ◆ ▶ keys as Transform. Press ◆ to key a setting at the playhead; once it has a key, changing it at another frame makes another key, so a blur can grow, a glow can swell or a key can open up over a shot. ◀ and ▶ jump between its keys, [ and ] include them, and the timeline's KEYFRAMES lane shows each keyed setting as its own row named after the effect, with the easing menu as for any key. The keys follow their effect when you reorder or remove effects, and Paste / Remove Attributes carry them. Settings that are switches, colours or effects that draw their own pictures can't be keyed; every setting that can was rendered with keys and checked against the same value set by hand.
+
 ## 0.249.0
 
 Track Shape Mask (Fusion's tracker on a mask): put a Shape Mask over something that moves, for example a face or a sign, choose the clip, park the playhead on a frame where the mask sits right and use Timeline > Track Shape Mask. PR7-VE follows what is inside the mask through the whole clip, forwards to its end and back to its start, and the mask moves with it when the clip plays and renders. The tracker reads the clip's own picture, so other tracks and the clip's effects don't confuse it. Tracking again replaces the frames it covers; Timeline > Clear Shape Mask Tracking puts the mask back where you placed it. Both are one Undo step. With Invert and a blurred copy of the clip under it, this blurs a moving face or number plate.

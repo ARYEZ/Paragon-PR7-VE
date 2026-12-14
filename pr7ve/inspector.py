@@ -528,6 +528,8 @@ class Inspector(QWidget):
             if clip is None:
                 continue
             rel = None if at is None else at - clip.start
+            if kind == "video":
+                self.fx.show_at(clip, rel)
             for (k, shown), knob in self.knobs.items():
                 if k != kind:
                     continue

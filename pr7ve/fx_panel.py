@@ -1,6 +1,6 @@
 """The inspector's EFFECTS section (Resolve's Effects tab in the inspector): the chosen video clip's effects, top to
 bottom in the order they run. Each has its name, an ON key, ▲ / ▼ to change its place, ✕ to take it off, and a slim
-slider per setting (inspector.Knob, without keyframes). A drag is one Undo step (`begin`, then `change`), as with the
+slider per setting (inspector.Knob; ◀ ◆ ▶ keyframes on the settings `fx.animatable` allows). A drag is one Undo step (`begin`, then `change`), as with the
 transform; a chroma key's colour is a swatch that asks for a colour (`pick_color`)."""
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from . import fx
+from . import keys as keyframes
 
 
 def fmt_for(step: float):
@@ -23,6 +24,8 @@ class FxPanel(QWidget):
     remove = Signal(int)
     move = Signal(int, int)                 # from, to
     pick_color = Signal(int)
+    key = Signal(int, str)                  # ◆ on a setting
+    key_step = Signal(int, str, int)        # ◀ (-1) / ▶ (1)
 
     def __init__(self, title: str = "EFFECTS", empty: str = "Drag an effect from the Effects library onto the clip."):
         super().__init__()
@@ -44,6 +47,8 @@ class FxPanel(QWidget):
         self.knobs: dict[tuple[int, str], object] = {}
         self.keys: dict[tuple[int, str], QPushButton] = {}
         self._shown: list | None = None
+        self._clip = None
+        self._rel: int | None = None
 
     def _clear(self):
         while self.rows.count():
@@ -57,6 +62,7 @@ class FxPanel(QWidget):
     def show_clip(self, clip):
         """The clip's effects (None: nothing chosen). Rebuilt only when the list or a setting changed elsewhere."""
         effects = fx.of(clip) if clip is not None else []
+        self._clip = clip
         # rebuilt when the list, an ON state or a colour differs; slider values are only set
         shape = [(e["kind"], e["on"], tuple(v for v in e.values() if isinstance(v, str))) for e in effects]
         if self._shown == shape:
@@ -102,20 +108,41 @@ class FxPanel(QWidget):
                     bl.addWidget(sw)
                     self.keys[(i, key)] = sw
                     continue
-                k = Knob(label, lo, hi, default, fmt_for(step), keys=False)
+                k = Knob(label, lo, hi, default, fmt_for(step), keys=fx.animatable(e["kind"], key))
+                k.key.connect(lambda i=i, key=key: self.key.emit(i, key))
+                k.step.connect(lambda s, i=i, key=key: self.key_step.emit(i, key, s))
                 k.begin.connect(self.begin)
                 k.change.connect(lambda val, i=i, key=key, step=step:
                                  self.change.emit(i, key, round(val) if step >= 1 else val))
-                k.set_value(float(e[key]))
                 bl.addWidget(k)
                 self.knobs[(i, key)] = k
             self.rows.addWidget(box)
         self.none.setVisible(not effects)
+        self._values(effects)
+
+    def show_at(self, clip, rel: int | None):
+        """The values playing at the clip's frame `rel` and the ◀ ◆ ▶ states (the playhead moved)."""
+        self._rel = rel
+        if clip is self._clip and clip is not None:
+            self._values(fx.of(clip))
 
     def _values(self, effects):
+        c, rel = self._clip, self._rel
         for (i, key), k in self.knobs.items():
-            if i < len(effects):
+            if i >= len(effects):
+                continue
+            name = keyframes.effect_name(i, key)
+            if c is None or not keyframes.animated(c, name):
                 k.set_value(float(effects[i][key]))
+                k.set_keys("off", False, False)
+                continue
+            r = 0 if rel is None else rel
+            k.set_value(keyframes.value_at(c, name, r))
+            if rel is None:
+                k.set_keys(keyframes.state(c, name, -1), False, False)
+            else:
+                k.set_keys(keyframes.state(c, name, r), keyframes.neighbour(c, [name], r, -1) is not None,
+                           keyframes.neighbour(c, [name], r, 1) is not None)
 
 
 class _Holder:

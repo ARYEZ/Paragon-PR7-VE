@@ -21,6 +21,14 @@ from dataclasses import dataclass, field
 
 from .project import GRADE, TITLE, TITLE_MEDIA, Clip, EditError, Project, Track
 from . import markers
+from . import keys as keyframes
+
+
+def _group_params(g: str, params, *clips) -> tuple:
+    """A group's keyed values; Effects' are the keyed effect settings of the clips involved."""
+    if g != "fx":
+        return tuple(params)
+    return tuple(sorted({k for c in clips for k in c.props.get("keys") or {} if keyframes.effect_key(k)}))
 
 STILL_SECONDS = 5                  # a picture's length when nothing says otherwise (Resolve's standard still duration)
 
@@ -201,7 +209,7 @@ def paste_attributes(p: Project, copied: Copied, clip_ids, groups, stretch: bool
                         c.props[k] = v
                 else:
                     c.props.pop(k, None)               # the copied clip has the standard value: so does this one
-            for param in params:
+            for param in _group_params(g, params, src, c):
                 theirs = src.props.get("keys", {}).get(param)
                 if theirs:
                     keys[param] = (_stretched(theirs, src.frames, c.frames) if stretch
@@ -250,7 +258,7 @@ def remove_attributes(p: Project, clip_ids, groups) -> int:
             _name, _kind, props, params = GROUPS[g]
             for k in props:
                 c.props.pop(k, None)
-            for param in params:
+            for param in _group_params(g, params, c):
                 keys.pop(param, None)
         if keys:
             c.props["keys"] = keys

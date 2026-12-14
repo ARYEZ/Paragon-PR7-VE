@@ -524,6 +524,8 @@ class MainWindow(QMainWindow):
             fxp.move.connect(lambda a, b, s=side: self._fx_edit(lambda p, cid: fx.move(p, cid, a, b),
                                                                 "Move effect", s))
         self.inspector.fx.pick_color.connect(self._fx_color)
+        self.inspector.fx.key.connect(self.fx_key)
+        self.inspector.fx.key_step.connect(lambda i, k, s: self.jump_key(s, [keyframes.effect_name(i, k)], "video"))
         dz = self.inspector.dynzoom
         dz.begin.connect(self._knob_begin)
         dz.change.connect(self._dynzoom_change)
@@ -4687,13 +4689,29 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         clip = self._fx_clip(side)
         if clip is None:
             return
+        name = keyframes.effect_name(index, key)
         try:
-            fx.change(self.project, clip.id, index, **{key: value})
-        except EditError as e:
+            if side == "video" and keyframes.animated(clip, name):
+                # an animated setting gets a key at the playhead (made, or moved to the new value: Resolve's)
+                lo, hi = fx.params(fx.of(clip)[index]["kind"])[key][1:3]
+                self.project.set_value([clip.id], name, max(lo, min(hi, float(value))), self._tl_frame())
+            else:
+                fx.change(self.project, clip.id, index, **{key: value})
+        except (EditError, IndexError, KeyError) as e:
             self._say("warning", str(e))
             return
         self.tl.update()
         self._knob_timer.start()
+
+    def fx_key(self, index: int, key: str):
+        """◆ on an effect setting: a key at the playhead (the value playing there), or take the one there away."""
+        clip = self._fx_clip("video")
+        if clip is None:
+            return
+        at = self._tl_frame()
+        if not clip.start <= at < clip.end:
+            return self._say("warning", "Move the playhead onto the clip to add a keyframe.")
+        self.edit(lambda p: p.toggle_key(clip.id, keyframes.effect_name(index, key), at), "Keyframe")
 
     def _fx_color(self, index: int):
         clip = self._fx_clip()
@@ -4880,7 +4898,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         for k, clip in zip(("video", "audio"), self._selected_pair()):
             if clip is None or (kind is not None and k != kind):
                 continue
-            n = keyframes.neighbour(clip, params or keyframes.PARAMS[k], here - clip.start, step)
+            n = keyframes.neighbour(clip, params or keyframes.all_params(clip, k), here - clip.start, step)
             if n is not None:
                 found.append(clip.start + n)
         if found:

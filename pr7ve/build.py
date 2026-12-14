@@ -624,7 +624,7 @@ class Timeline:
             # the clip's effects (fx.py) first, on its own picture, so they move and scale with it
             scale = self.engine.width / (self.project.width or self.engine.width)
             shadows = []
-            for service, props in fx.filters(clip, scale):
+            for service, props in fx.filters(clip, scale, head):
                 if service == fx.SHAKE:
                     out.append(self.shake_filter(clip, props, head))
                     continue

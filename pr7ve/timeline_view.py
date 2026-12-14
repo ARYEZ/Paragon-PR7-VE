@@ -212,7 +212,16 @@ class TimelineView(QWidget):
 
     def key_rows(self, t, c) -> list:
         """The rows the clip's lane shows: (label, params) with keys."""
-        return [(label, ps) for label, ps in KEY_ROWS[t.kind] if any(keyframes.animated(c, x) for x in ps)]
+        rows = [(label, ps) for label, ps in KEY_ROWS[t.kind] if any(keyframes.animated(c, x) for x in ps)]
+        if t.kind == "video":
+            from . import fx
+            effects = fx.of(c)
+            for name in keyframes.effect_keys(c):
+                i, setting = keyframes.effect_key(name)
+                if i < len(effects) and setting in fx.params(effects[i]["kind"]):
+                    rows.append((f"{fx.name(effects[i]['kind'])} {fx.params(effects[i]['kind'])[setting][0]}"
+                                 .upper(), (name,)))
+        return rows
 
     def _rows_h(self) -> float:
         """The open KEYFRAMES lane's height (0 when closed)."""

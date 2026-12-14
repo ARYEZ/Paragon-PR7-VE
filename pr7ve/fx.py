@@ -464,6 +464,7 @@ def remove(p, clip_id: str, index: int) -> None:
         c.props["fx"] = fx
     else:
         c.props.pop("fx", None)
+    _renumber_keys(c, {i: (i if i < index else i - 1) for i in range(len(fx) + 1) if i != index})
 
 
 def move(p, clip_id: str, index: int, to: int) -> None:
@@ -472,9 +473,31 @@ def move(p, clip_id: str, index: int, to: int) -> None:
     fx = list(c.props.get("fx") or ())
     if not 0 <= index < len(fx):
         raise EditError("That effect isn't on the clip any more.")
+    order = list(range(len(fx)))
     e = fx.pop(index)
-    fx.insert(max(0, min(len(fx), to)), e)
+    o = order.pop(index)
+    to = max(0, min(len(fx), to))
+    fx.insert(to, e)
+    order.insert(to, o)
     c.props["fx"] = fx
+    _renumber_keys(c, {old: new for new, old in enumerate(order)})
+
+
+def _renumber_keys(c, mapping: dict) -> None:
+    """Effect keys follow their effect when the list changes: `mapping` = old index -> new (missing = gone)."""
+    from . import keys
+    ks = dict(c.props.get("keys") or {})
+    out = {}
+    for name, v in ks.items():
+        k = keys.effect_key(name)
+        if k is None:
+            out[name] = v
+        elif k[0] in mapping:
+            out[keys.effect_name(mapping[k[0]], k[1])] = v
+    if out:
+        c.props["keys"] = out
+    else:
+        c.props.pop("keys", None)
 
 
 # ------------------------------------------------------------------ what build.py runs
@@ -1239,8 +1262,205 @@ def stop_runs(first: int, last: int, hold: int, anchor: int) -> list[tuple[int, 
     return out
 
 
-def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
-    """(MLT service, properties) per video effect that's on; `scale` = engine width / project width."""
+class _One:
+    """A clip seen with one effect (and no keys): what `_static_filters` turns into filters for that effect alone."""
+
+    def __init__(self, clip, e: dict):
+        self._clip = clip
+        self.props = {k: v for k, v in dict(getattr(clip, "props", {}) or {}).items() if k != "keys"}
+        self.props["fx"] = [e]
+
+    def __getattr__(self, name):
+        return getattr(self._clip, name)
+
+    def get(self, key, default=None):
+        if key in self.props:
+            return self.props[key]
+        getter = getattr(self._clip, "get", None)
+        return getter(key, default) if getter else default
+
+
+_ANIMATABLE: dict = {}
+# measured with keys against the value set by hand (tests/test_fx_keys.py): FFmpeg's vignette angle is an expression
+# string MLT doesn't animate; Pencil Sketch's edges magnify the keyed blur's small differences
+NOT_ANIMATED = {("vignette", "amount"), ("pencil", "smooth")}
+
+
+def _shape(fl) -> tuple:
+    return tuple((svc, tuple(sorted(props))) for svc, props in fl)
+
+
+def _number(v):
+    if isinstance(v, bool):
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def animatable(kind: str, setting: str) -> bool:
+    """Whether a setting can hold keyframes: it changes only numbers on real MLT / FFmpeg filters, the same filters at
+    every value (MLT animates such numbers; an FFmpeg expression or a list of filters that changes can't be), so
+    switches (0 / 1), colours and effects drawn by build.py's own code (pr7ve.*) can't."""
+    if (kind, setting) in _ANIMATABLE:
+        return _ANIMATABLE[(kind, setting)]
+    ok = False
+    spec = params(kind).get(setting) if kind in EFFECTS else None
+    if spec is not None and (kind, setting) not in NOT_ANIMATED and not isinstance(spec[3], str) and not (spec[1] == 0 and spec[2] == 1 and spec[4] >= 1):
+        lo, hi = float(spec[1]), float(spec[2])
+        d = (hi - lo) * 1e-3
+        base = new(kind)
+        try:
+            lists = [_static_filters(_One(_Probe(), {**base, setting: v}), 1.0)
+                     for v in (lo + d, float(spec[3]), (lo + hi) / 2, hi - d)]
+            shapes = {_shape(fl) for fl in lists}
+            if len(shapes) == 1 and lists[0] and not any(svc.startswith("pr7ve.") for svc, _ in lists[0]):
+                ok = True
+                differs = False
+                for j, (_svc, props) in enumerate(lists[0]):
+                    for k in props:
+                        vals = [fl[j][1][k] for fl in lists]
+                        if any(v != vals[0] for v in vals):
+                            differs = True
+                            nums = [_number(v) for v in vals]
+                            if any(n is None for n in nums):
+                                ok = False
+                            elif all(isinstance(v, int) or float(n).is_integer() for v, n in zip(vals, nums)):
+                                ok = False           # rounded (a kernel size, a count): FFmpeg wants whole numbers
+                ok = ok and differs
+        except Exception:
+            ok = False
+    _ANIMATABLE[(kind, setting)] = ok
+    return ok
+
+
+class _Probe:
+    """A stand-in clip for `animatable`'s trial runs."""
+    id, start, frames, media = "probe", 0, 100, ""
+    props: dict = {}
+
+    def get(self, key, default=None):
+        return default
+
+
+def _fmt(v: float) -> str:
+    return f"{v:.6g}"
+
+
+def _animated(clip, index: int, e: dict, settings: list, scale: float, head: int) -> list:
+    """One effect with keyed settings: its filters with MLT keyframe strings for every number that changes. Each
+    stretch between keys is one MLT key with the key's ease when the numbers follow the setting in a straight line
+    (checked a third of the way), else a key on every frame of it; a value where the effect leaves a filter out (0 for
+    many) is nudged by a thousandth of the range so the filters stay the same."""
+    from . import keys
+    ks = {s: keys.of(clip, keys.effect_name(index, s)) for s in settings}
+    spec = params(e["kind"])
+
+    def value(s, f):
+        return keys._interp(ks[s], f)
+
+    def at(vals: dict):
+        fl = _static_filters(_One(clip, {**e, **vals}), scale)
+        return fl
+
+    want = None
+
+    def sample(vals: dict):
+        fl = at(vals)
+        if want is not None and _shape(fl) != want:
+            for nudge in (1e-3, 1e-2):
+                moved = {}
+                for s, v in vals.items():
+                    lo, hi = float(spec[s][1]), float(spec[s][2])
+                    mid = (lo + hi) / 2
+                    moved[s] = v + (hi - lo) * nudge * (1 if v < mid else -1)
+                fl = at(moved)
+                if _shape(fl) == want:
+                    break
+        return fl
+
+    mids = {s: (float(spec[s][1]) + float(spec[s][2])) / 2 for s in settings}
+    want = _shape(at(mids))
+    frames = sorted({f for s in settings for f, _v, _e in ks[s]})
+    rows = {f: sample({s: value(s, f) for s in settings}) for f in frames}
+    ops = {}
+    extra = []
+    for a, b in zip(frames, frames[1:]):
+        varying = [s for s in settings if value(s, a) != value(s, b) or any(a < f < b for f, _v, _e in ks[s])]
+        op = ""
+        if varying:
+            eases = set()
+            simple = True
+            for s in varying:
+                fs = {f: ease for f, _v, ease in ks[s]}
+                if a not in fs or b not in fs or any(a < f < b for f in fs):
+                    simple = False
+                    break
+                eases.add(fs[a])
+            if simple and len(eases) == 1:
+                t = 1 / 3
+                third = sample({s: value(s, a) + (value(s, b) - value(s, a)) * t for s in settings})
+                if _shape(third) == want == _shape(rows[a]) == _shape(rows[b]):
+                    for j, (_svc, props) in enumerate(third):
+                        for k, v in props.items():
+                            va, vb, vm = (_number(rows[a][j][1][k]), _number(rows[b][j][1][k]), _number(v))
+                            if None in (va, vb, vm):
+                                simple = simple and rows[a][j][1][k] == v == rows[b][j][1][k]
+                            elif abs(vm - (va + (vb - va) * t)) > 1e-4 * (1 + abs(vm)):
+                                simple = False
+                else:
+                    simple = False
+            if simple and len(eases) == 1:
+                op = keys.MLT_OP[eases.pop()]
+            else:
+                extra += list(range(a + 1, b))
+        ops[a] = op
+    for f in extra:
+        rows[f] = sample({s: value(s, f) for s in settings})
+        ops[f] = ""
+    order = sorted(rows)
+    first = rows[order[0]]
+    if any(_shape(rows[f]) != _shape(first) for f in order):
+        return first                             # the filters change with the value: played as at the first key
+    out = []
+    for j, (svc, props) in enumerate(first):
+        merged = {}
+        for k, v in props.items():
+            vals = [rows[f][j][1][k] for f in order]
+            if all(x == vals[0] for x in vals) or any(_number(x) is None for x in vals):
+                merged[k] = v
+            else:
+                merged[k] = ";".join(f"{f + head}{ops.get(f, '')}={_fmt(_number(x))}" for f, x in zip(order, vals))
+        out.append((svc, merged))
+    return out
+
+
+def filters(clip, scale: float = 1.0, head: int = 0) -> list[tuple[str, dict]]:
+    """(MLT service, properties) per video effect that's on; `scale` = engine width / project width. Keyed settings
+    (keys named "fx<index>.<setting>" among the clip's keys) become MLT keyframe strings counted from the clip
+    wrapper's first frame (`head` = a transition's frames before the clip)."""
+    from . import keys
+    keyed: dict[int, list[str]] = {}
+    for name in (getattr(clip, "props", {}) or {}).get("keys") or {}:
+        k = keys.effect_key(name)
+        if k is not None:
+            keyed.setdefault(k[0], []).append(k[1])
+    if not keyed:
+        return _static_filters(clip, scale)
+    out = []
+    for i, e in enumerate(of(clip)):
+        settings = [s for s in keyed.get(i, ()) if s in e and animatable(e["kind"], s)]
+        if not settings or not e["on"] or is_audio(e["kind"]):
+            out.extend(_static_filters(_One(clip, e), scale))
+        else:
+            out.extend(_animated(clip, i, e, settings, scale, head))
+    return out
+
+
+def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
+    """(MLT service, properties) per video effect that's on, at its set values; `scale` = engine width / project
+    width."""
     out = []
     for e in of(clip):
         if not e["on"] or is_audio(e["kind"]):
