@@ -38,6 +38,9 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                               "range": ("Range", 5.0, 90.0, 30.0, 1.0),
                                               "strength": ("Compress", 0.0, 100.0, 50.0, 1.0)},
                          "Hues near one hue pulled towards it: even skin tones, one sky colour"),
+    "gamut_map": ("Gamut Mapping", {"limit": ("Saturation limit", 30.0, 100.0, 85.0, 1.0),
+                                    "knee": ("Knee", 0.0, 100.0, 80.0, 1.0)},
+                  "Colours past the limit pulled back inside it, softly from the knee: hue and light kept"),
     "beauty": ("Beauty", {"amount": ("Amount", 0.0, 100.0, 60.0, 1.0),
                           "smoothing": ("Smoothing", 1.0, 20.0, 8.0, 0.5),
                           "threshold": ("Edge Threshold", 1.0, 50.0, 12.0, 0.5)},
@@ -705,6 +708,51 @@ def compressor_table(e: dict, size: int = 33):
     w = np.where(np.abs(d) < reach, w, 0.0)
     w = np.where(sat > 1e-6, w, 0.0)
     return np.clip(grade.rotate_hue(v, -d * w * e["strength"] / 100.0), 0.0, 1.0)
+
+
+def gamut_saturation(s, limit: float, knee: float):
+    """Gamut Mapping's saturation curve: unchanged below Knee % of the limit, then eased towards the limit (an
+    exponential shoulder whose slope starts at 1), never past it."""
+    import numpy as np
+    top = limit / 100.0
+    k = top * knee / 100.0
+    room = max(top - k, 1e-6)
+    return np.where(s <= k, s, k + room * (1.0 - np.exp(-(s - k) / room)))
+
+
+def gamut_table(e: dict, size: int = 33):
+    """Gamut Mapping as a 3D table [b, g, r, 3]: each colour's HSV saturation through `gamut_saturation`, hue kept,
+    scaled back to its Rec. 709 luma (as grade.rotate_hue); greys untouched."""
+    import numpy as np
+    from . import grade
+    axis = np.linspace(0.0, 1.0, size, dtype=np.float32)
+    b, g, r = np.meshgrid(axis, axis, axis, indexing="ij")
+    v = np.stack([r, g, b], axis=-1)
+    hue, sat = grade.hsv_parts(v)
+    out = grade.hsv_rgb(hue, gamut_saturation(sat, e["limit"], e["knee"]).astype(np.float32), v.max(axis=-1))
+    y0 = (v * grade.LUMA).sum(axis=-1, keepdims=True)
+    y1 = (out * grade.LUMA).sum(axis=-1, keepdims=True)
+    out = out * np.where(y1 > 1e-6, y0 / np.where(y1 > 1e-6, y1, 1.0), 1.0)
+    return np.clip(out, 0.0, 1.0)
+
+
+def gamut_lut(e: dict) -> str:
+    """The table as a .cube in the LUT folder, kept by its settings."""
+    import hashlib
+    import os
+    from . import grade
+    k = hashlib.sha1(f"gm1|{e['limit']:g}|{e['knee']:g}".encode()).hexdigest()[:20]
+    folder = grade.lut_folder()
+    path = os.path.join(folder, f"gamut-{k}.cube")
+    if not os.path.exists(path):
+        os.makedirs(folder, exist_ok=True)
+        rows = gamut_table(e).reshape(-1, 3)
+        body = "\n".join(f"{x:.6f} {y:.6f} {z:.6f}" for x, y, z in rows.tolist())
+        part = f"{path}.{os.getpid()}.part"
+        with open(part, "w", encoding="ascii", newline="\n") as fh:
+            fh.write(f"TITLE \"PR7-VE Gamut Mapping\"\nLUT_3D_SIZE 33\n{body}\n")
+        os.replace(part, path)
+    return path
 
 
 CA_GAMMA = 2.4                   # Rec. 709 / sRGB display encoding, undone before adapting (as grade.py does)
@@ -1511,6 +1559,9 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
         elif k == "chromatic":
             if e["strength"] > 0 and e["source"] != e["target"]:
                 out.append(("avfilter.lut3d", {"av.file": adaptation_lut(e), "av.interp": "tetrahedral"}))
+        elif k == "gamut_map":
+            if e["limit"] < 100 or e["knee"] < 100:
+                out.append(("avfilter.lut3d", {"av.file": gamut_lut(e), "av.interp": "tetrahedral"}))
         elif k == "color_compressor":
             if e["strength"] > 0:
                 out.append(("avfilter.lut3d", {"av.file": compressor_lut(e), "av.interp": "tetrahedral"}))

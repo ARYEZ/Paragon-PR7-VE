@@ -647,6 +647,13 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         p.fillRect(QRectF(r.center().x(), r.top(), r.width() / 2, r.height()), QColor(246, 238, 234, 70))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
+    elif kind == "gamut_map":                          # loud colours on the left, the same tamed on the right
+        for i, c in enumerate(("#FF0030", "#FF6A00")):
+            y = r.top() + r.height() * (0.15 + 0.4 * i)
+            p.fillRect(QRectF(r.left() + r.width() * 0.08, y, r.width() * 0.38, r.height() * 0.3), QColor(c))
+        for i, c in enumerate(("#D84A5E", "#D88A50")):
+            y = r.top() + r.height() * (0.15 + 0.4 * i)
+            p.fillRect(QRectF(r.left() + r.width() * 0.54, y, r.width() * 0.38, r.height() * 0.3), QColor(c))
     elif kind == "color_compressor":                    # scattered pinks, reds and oranges drawn into one band
         for i, (c, x) in enumerate((("#E8264A", 0.12), ("#F04A5A", 0.3), ("#FF7A1A", 0.5), ("#F5A07A", 0.7))):
             p.fillRect(QRectF(r.left() + r.width() * x, r.top() + r.height() * 0.2, r.width() * 0.14, r.height() * 0.25),

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.254.0
+
+- **Gamut Mapping** in the EFFECTS tab, as Resolve's: colours more saturated than SATURATION LIMIT are eased back inside it, starting softly at KNEE (a share of the limit), so loud reds and oranges stay legal for broadcast or simply calmer. Hue, brightness, gentle colours and greys stay exactly as they were.
+
 ## 0.253.0
 
 Letter animation (Fusion's Text+ Follower): a title's ANIMATION section has a new LETTERS choice. With Fade in, Rise, Drop or Grow each letter arrives on its own, one after another from the first: it fades in while rising from below, dropping from above or growing from its middle, and slows as it lands exactly where it sits in the finished title. LETTER LENGTH is how long each letter takes and LETTER DELAY how many frames the next one starts after it, so a short delay ripples the word in and a long one types it out. It works with the title's In / Out animation, fades, stroke and shadow; after the last letter lands the title is one still picture again.
