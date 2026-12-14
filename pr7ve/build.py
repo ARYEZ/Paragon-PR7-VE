@@ -21,7 +21,7 @@ import math
 import os
 from pathlib import Path
 
-from . import audio, clipattrs, dynzoom, fx, grade, hwdecode, keys, mlt, nodes, overlays, retime, scaling, speed, transitions
+from . import audio, clipattrs, dynzoom, fx, grade, gradekeys, hwdecode, keys, mlt, nodes, overlays, retime, scaling, speed, transitions
 from .project import COMPOSITE_MODES, GROUP_GRADE, MATTE_MODES, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
 STILL_SERVICES = {"qimage", "pixbuf"}
@@ -324,25 +324,82 @@ class Timeline:
             first, last = 0, clip.frames + head + tail - 1
         else:
             first, last = clip.src_in - head, clip.src_out + tail
+
+        def fill(wrap):
+            if retime.blends(clip, track.kind, m.still) and m.kind in ("file", "subclip"):
+                self.blended(wrap, clip, first, last)
+            elif speed.retimed(clip) and not m.still:
+                self.retimed(wrap, track.kind, clip, first, last)
+            elif track.kind == "video" and not m.still and m.kind in ("file", "subclip") and fx.trails(clip):
+                self.trailed(wrap, clip, src, first, last)
+            elif track.kind == "video" and not m.still and m.kind in ("file", "subclip") and fx.stop_motion(clip) > 1:
+                for frame, run in fx.stop_runs(first, last, fx.stop_motion(clip), clip.src_in):     # Stop Motion
+                    wrap.append(src, frame, frame)
+                    if run > 1:
+                        wrap.repeat(wrap.count - 1, run)
+            else:
+                wrap.append(src, first, last)
+
         wrap = self.engine.playlist()
-        if retime.blends(clip, track.kind, m.still) and m.kind in ("file", "subclip"):
-            self.blended(wrap, clip, first, last)
-        elif speed.retimed(clip) and not m.still:
-            self.retimed(wrap, track.kind, clip, first, last)
-        elif track.kind == "video" and not m.still and m.kind in ("file", "subclip") and fx.trails(clip):
-            self.trailed(wrap, clip, src, first, last)
-        elif track.kind == "video" and not m.still and m.kind in ("file", "subclip") and fx.stop_motion(clip) > 1:
-            for frame, run in fx.stop_runs(first, last, fx.stop_motion(clip), clip.src_in):     # Stop Motion
-                wrap.append(src, frame, frame)
-                if run > 1:
-                    wrap.repeat(wrap.count - 1, run)
-        else:
-            wrap.append(src, first, last)
         self.made.append(wrap)
+        if track.kind == "video" and gradekeys.active(clip) and clip.id not in self.ungraded:
+            self.grade_keyed(wrap, track, clip, head, fill, last - first + 1)
+            return wrap
+        fill(wrap)
         for f in self.filters(track.kind, clip, head):
             wrap.attach(f)
             self.made.append(f)
         return wrap
+
+    def grade_keyed(self, wrap, track, clip, head: int, fill, n: int) -> None:
+        """Grade keyframes (gradekeys.py): one lane per key, each the clip with that key's grade (and everything else
+        but opacity, fades and a matte mode), the later ones laid over the earlier through brightness alpha keys (a
+        jump for a static key, a dissolve after a dynamic one); opacity, fades and the matte mode then act once on the
+        result, as they would after the grade."""
+        import copy as _copy
+        eng = self.engine
+        tracks = []
+        for g, alpha in gradekeys.lanes(clip, head):
+            look = clip
+            if g is not None:
+                look = _copy.copy(clip)
+                look.props = {**clip.props, **_copy.deepcopy(g)}
+            lane = eng.playlist()
+            fill(lane)
+            self.made.append(lane)
+            fs = self.filters(track.kind, look, head, lane=True)
+            if alpha is not None:
+                fs.append(eng.filter("brightness", level=1, alpha=alpha))
+            for f in fs:
+                lane.attach(f)
+                self.made.append(f)
+            tracks.append(lane)
+        tractor = eng.tractor(tracks)
+        for i in range(1, len(tracks)):
+            tr = eng.transition("affine", always_active=1, distort=0, fill=1)
+            tractor.plant(tr, 0, i)
+            self.made.append(tr)
+        self.made.append(tractor)
+        wrap.append(tractor, 0, n - 1)
+        for f in self.lane_finish(clip, head):
+            wrap.attach(f)
+            self.made.append(f)
+
+    def lane_finish(self, clip, head: int) -> list:
+        """Opacity, the fade handles and a matte mode: what `filters` adds around the grade, for grade-keyed lanes."""
+        eng, out = self.engine, []
+        t = {k: clip.get(k) for k in TRANSFORM}
+        if keys.animated(clip, "opacity"):
+            out.append(eng.filter("brightness", level=1,
+                                  alpha=keys.mlt(keys.of(clip, "opacity"), head, lambda v: v / 100)))
+        elif t["opacity"] != TRANSFORM["opacity"]:
+            out.append(eng.filter("brightness", level=1, alpha=f"{t['opacity'] / 100:g}"))
+        fade = self.fade_filter(clip.frames, head, int(clip.get("fade_in")), int(clip.get("fade_out")))
+        if fade is not None:
+            out.append(fade)
+        if clip.get("composite") in MATTE_MODES and not clip.props.get("disabled"):
+            out.append(self.matte_filter(str(clip.get("composite"))))
+        return out
 
     def warped(self, media_id: str, kind: str, pct: float, pitch: bool, stretch: float | None = None) -> mlt.Producer:
         """The media at a speed: MLT's timewarp producer (frame n shows source n x speed; backwards, n shows what frame
@@ -629,7 +686,7 @@ class Timeline:
                 f["in"], f["out"] = c.start, c.end - 1    # after planting: MLT's plant sets them to 0 (= always)
                 self.made.append(f)
 
-    def filters(self, kind: str, clip, head: int = 0, adjust: bool = False) -> list:
+    def filters(self, kind: str, clip, head: int = 0, adjust: bool = False, lane: bool = False) -> list:
         """A clip's own filters (effects, crop, transform, opacity, grade; or volume and pan). `adjust`: an adjustment
         clip's, which act on the whole picture below it: no crop or opacity (they'd make the picture see-through),
         and a moved picture leaves black, as in Resolve."""
@@ -730,7 +787,7 @@ class Timeline:
             if not adjust:
                 for props in shadows:                   # Drop Shadow: on the transformed picture's outline
                     out.extend(self.shadow_filters(props))
-            if adjust:
+            if adjust or lane:
                 pass
             elif keys.animated(clip, "opacity"):
                 out.append(eng.filter("brightness", level=1,
@@ -739,7 +796,7 @@ class Timeline:
                 # the affine filter's own opacity doesn't reach the track's composite; brightness's alpha does
                 # (Shotcut's Opacity filter is the same thing)
                 out.append(eng.filter("brightness", level=1, alpha=f"{t['opacity'] / 100:g}"))
-            if not adjust:
+            if not adjust and not lane:
                 # the fade handles (Resolve's on every clip): the picture fades from / to what's under it
                 fade = self.fade_filter(clip.frames, head, int(clip.get("fade_in")), int(clip.get("fade_out")))
                 if fade is not None:
@@ -752,7 +809,7 @@ class Timeline:
                 out += self.grade_filters(clip, (head, head + clip.frames + TRACK_TAIL))
             if group is not None and f"{GROUP_GRADE}post:{clip.props['group']}" not in self.ungraded:
                 out += self.grade_filters(self.project.group_clip(clip.props["group"], "post"))    # Post-Clip
-            if not adjust and clip.get("composite") in MATTE_MODES and not clip.props.get("disabled"):
+            if not adjust and not lane and clip.get("composite") in MATTE_MODES and not clip.props.get("disabled"):
                 out.append(self.matte_filter(str(clip.get("composite"))))
         else:
             # Clip Attributes > Audio channels first (MLT's own channelcopy / mono: FFmpeg's sound filters don't run

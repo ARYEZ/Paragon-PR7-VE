@@ -1148,6 +1148,19 @@ class MainWindow(QMainWindow):
                   "renameversion")
         self._act(lv, "Delete Version", lambda: self.page == "COLOR" and self.color.delete_version(), None,
                   "deleteversion")
+        km = m.addMenu("Keyframes")                    # Resolve's COLOR keyframes on the grade
+        self._act(km, "Add Static Keyframe", lambda: self.page == "COLOR" and self.color.add_grade_key(False),
+                  "Ctrl+[", "addstatickey")
+        self._act(km, "Add Dynamic Keyframe", lambda: self.page == "COLOR" and self.color.add_grade_key(True),
+                  "Ctrl+]", "adddynamickey")
+        self._act(km, "Delete Keyframe", lambda: self.page == "COLOR" and self.color.delete_grade_key(), None,
+                  "deletegradekey")
+        self._act(km, "Previous Keyframe", lambda: self.page == "COLOR" and self.color.jump_grade_key(-1), None,
+                  "prevgradekey")
+        self._act(km, "Next Keyframe", lambda: self.page == "COLOR" and self.color.jump_grade_key(1), None,
+                  "nextgradekey")
+        self._act(km, "Delete All Keyframes", lambda: self.page == "COLOR" and self.color.clear_grade_keys(), None,
+                  "cleargradekeys")
         self._act(m, "Gallery", lambda: self.page == "COLOR" and self.color.show_strip(
             "clips" if self.color.strips.currentWidget() is self.color.gallery else "gallery"), None, "gallery")
         m = mb.addMenu("&Workspace")

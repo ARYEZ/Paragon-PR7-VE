@@ -23,7 +23,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialG
 from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from . import (build, gallery, grade, groups, lightbox, mlt, nodes, powergrades, settings, shared, splitscreen, theme,
+from . import (build, gallery, grade, gradekeys, groups, lightbox, mlt, nodes, powergrades, settings, shared, splitscreen, theme,
                tracker, versions, widgets)
 from .player import to_image
 from .project import GRADE, EditError, Project
@@ -1075,6 +1075,11 @@ class ColorPage(QWidget):
         self.version_key.setToolTip("Local grade versions of this clip")
         self.version_key.clicked.connect(self.version_menu)
         row.addWidget(self.version_key)
+        self.key_label = QLabel("")                       # grade keyframes: which key the controls edit
+        self.key_label.setProperty("role", "dim")
+        self.key_label.setToolTip("Grade keyframes: the controls change the key in force at the playhead")
+        self.key_label.hide()
+        row.addWidget(self.key_label)
         self.add_node_key = QPushButton("+ SERIAL")
         self.add_node_key.setObjectName("tab")
         self.add_node_key.setToolTip("Add a serial node after the current one (Alt+S)")
@@ -1700,6 +1705,10 @@ class ColorPage(QWidget):
             self.version_key.setText(f"{vs[versions.current(clip)].upper()} · {versions.current(clip) + 1}/{len(vs)}")
         else:
             self.version_key.setText("VERSION 1")
+        at = self.clip_frame() if clip is not None else None
+        text = gradekeys.describe(clip, at) if clip is not None and at is not None and self.level == "clip" else ""
+        self.key_label.setText(text)
+        self.key_label.setVisible(bool(text))
         self.node_strip.set_items([(n["on"], not grade.neutral(n["grade"]), n["window"] is not None,
                                     bool(n.get("parallel")), bool(n.get("shared")), bool(n.get("outside")))
                                    for n in chain],
@@ -1763,6 +1772,56 @@ class ColorPage(QWidget):
             self.win._say("warning", str(e))
             return False
         self.win.edit(lambda p: p.set_props([clip.id], **props), label)
+        return True
+
+    # ------------------------------------------------------------------ Grade keyframes
+    def _key_frame(self):
+        clip, at = self.current(), self.clip_frame()
+        if clip is None or at is None or not 0 <= at < clip.frames:
+            self.win._say("info", "Put the playhead on the clip to key its grade.")
+            return None, None
+        return clip, at
+
+    def add_grade_key(self, dynamic: bool = False):
+        """Resolve's Add Static Keyframe (Ctrl+[) / Add Dynamic Keyframe (Ctrl+]) at the playhead."""
+        clip, at = self._key_frame()
+        if clip is None:
+            return False
+        return self._clip_edit(lambda c: gradekeys.add(c, at, dynamic),
+                               "Add dynamic keyframe" if dynamic else "Add static keyframe")
+
+    def delete_grade_key(self):
+        clip, at = self._key_frame()
+        if clip is None:
+            return False
+        return self._clip_edit(lambda c: gradekeys.remove(c, at), "Delete keyframe")
+
+    def clear_grade_keys(self):
+        return self._clip_edit(gradekeys.clear, "Delete all keyframes")
+
+    def jump_grade_key(self, way: int):
+        """The playhead to the clip's next (1) / previous (-1) grade keyframe."""
+        clip, at = self.current(), self.clip_frame()
+        if clip is None or at is None:
+            return False
+        frames = [f for f in gradekeys.frames(clip) if 0 <= f < clip.frames]
+        target = (min((f for f in frames if f > at), default=None) if way > 0
+                  else max((f for f in frames if f < at), default=None))
+        if target is None:
+            return False
+        self.win._timeline_seek(clip.start + target)
+        return True
+
+    def follow_grade_key(self) -> bool:
+        """The key in force at the playhead goes into the controls (no Undo step: what plays doesn't change)."""
+        clip, at = self.current(), self.clip_frame()
+        if clip is None or at is None or self.level != "clip":
+            return False
+        props = gradekeys.follow(clip, at)
+        if props is None:
+            return False
+        clip.props.update(props)
+        self.fill()
         return True
 
     # ------------------------------------------------------------------ Local versions
@@ -2416,6 +2475,9 @@ class ColorPage(QWidget):
         if self.level != "timeline" and (here is None or here.id != before_id):
             self.fill()
             self.win._sync()
+            self.follow_grade_key()
+        elif self.follow_grade_key():
+            pass
         else:
             w = self.window()
             if w is not None and w["track"]:

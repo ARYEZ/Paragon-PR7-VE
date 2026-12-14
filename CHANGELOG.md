@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.255.0
+
+- **Grade keyframes** on the COLOR page, as Resolve's: Color > Keyframes > Add Static Keyframe (Ctrl+[) or Add Dynamic Keyframe (Ctrl+]) keys the clip's grade at the playhead. The wheels, curves, nodes and every other control then change the keyframe in force at the playhead (the label beside VERSION says which, e.g. KEY 2/3 · STATIC). A static keyframe changes the grade at once; a dynamic one dissolves its grade into the next keyframe's over the frames between them, so a shot can warm up slowly or follow a light coming on. Previous / Next Keyframe jump between them; Delete Keyframe and Delete All Keyframes remove them, and the clip keeps the grade in force. Keyframes stay on their frames when the clip is trimmed, are saved with the project and undo like any edit.
+
 ## 0.254.0
 
 - **Gamut Mapping** in the EFFECTS tab, as Resolve's: colours more saturated than SATURATION LIMIT are eased back inside it, starting softly at KNEE (a share of the limit), so loud reds and oranges stay legal for broadcast or simply calmer. Hue, brightness, gentle colours and greys stay exactly as they were.
