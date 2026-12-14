@@ -1111,6 +1111,8 @@ class MainWindow(QMainWindow):
         a = self._act(vm, "Full Screen Viewer", lambda: self.toggle_viewer_mode("full"), "Shift+F", "fullviewer")
         a.setCheckable(True)
         self._act(m, "Edit Index", lambda: self.show_left("INDEX"), None, "editindex")
+        a = self._act(m, "Video Scopes", self.toggle_scopes, "Ctrl+Shift+W", "videoscopes")
+        a.setCheckable(True)
         self._act(m, "Data Burn-In…", self.data_burnin, None, "databurnin")
         m.addSeparator()
         self._act(m, "Keyboard Customization…", self.keyboard_customization, "Ctrl+Alt+K", "keyboard")
@@ -1426,6 +1428,29 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         return True
 
     history_window = None
+    scopes_window = None
+
+    def toggle_scopes(self):
+        """Workspace > Video Scopes (Ctrl+Shift+W): the scopes in a window of their own, following the viewer on any
+        page; again closes it."""
+        w = self.scopes_window
+        if w is not None and w.isVisible():
+            w.close()
+            return
+        if w is None:
+            from .scopes_window import ScopesWindow
+            w = self.scopes_window = ScopesWindow(self)
+            w.closed.connect(lambda: self.acts["videoscopes"].setChecked(False))
+        shown = getattr(self.viewer, "image", None)
+        w.set_image(shown if isinstance(shown, QImage) else QImage())
+        w.show()
+        w.raise_()
+        self.acts["videoscopes"].setChecked(True)
+
+    def _scopes_follow(self, img):
+        w = self.scopes_window
+        if w is not None and w.isVisible():
+            w.set_image(img, self.player.playing)
 
     def show_history(self):
         """Edit > Undo History: the steps by name; a click goes back (or forward) to any of them."""
@@ -4713,6 +4738,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.source["pos"] = position
             self.viewer.set_strokes([])                # annotations belong to the timeline's markers
             self.viewer.set_image(img)
+            self._scopes_follow(img)
             if self.cinema is not None:
                 self.cinema.set_image(img)
             self.tc.setText(timecode(position, self.project.rate))
@@ -4733,6 +4759,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.page == "COLOR":
             img = self.color.shown(img, position)
         self.viewer.set_image(img)
+        self._scopes_follow(img)
         if self.cinema is not None:
             self.cinema.set_image(img)
         self.tc.setText(starttc.at(self.project, position))

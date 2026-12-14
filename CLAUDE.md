@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Video Scopes (0.193.0): `scopes_window.ScopesWindow` (color_page.Scopes, MODES keys, setting `video_scopes_mode`,
+  PLAYING_GAP throttle); window `toggle_scopes` (Workspace "videoscopes", Ctrl+Shift+W, checkable), `_scopes_follow` from
+  both branches of `_shown` (after COLOR's `shown`). tests/test_video_scopes.py.
 - Grid (0.192.0): fx kind "grid" -> (`fx.OVERLAY`, params); `overlays.py` (no Qt: numpy-drawn RGBA at the engine's
   size, `write_png` with zlib, cached by content in PR7VE_LUMAS / temp) and build.py lays it on with MLT's `watermark`
   (`composite.distort` 1). MLT composites in 4:2:2: thin lines' colour smears across pixel pairs (tests use 4 px lines).

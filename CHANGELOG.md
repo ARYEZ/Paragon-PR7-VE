@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.193.0
+
+- **Video Scopes window**, as in Resolve: Workspace > Video Scopes (Ctrl+Shift+W) opens the scopes in a window of
+  their own, so you can watch the waveform, parade, histogram or vectorscope on every page, not only on COLOR. They
+  follow what the viewer shows, including the source viewer and the COLOR page's graded picture. While playing, the
+  scopes update about ten times a second, so playback isn't held up. The window remembers which scope you chose.
+
 ## 0.192.0
 
 - **Grid**, as in Resolve: an effect that draws lines over the picture in square cells, for framing and layout.
