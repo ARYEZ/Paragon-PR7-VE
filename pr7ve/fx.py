@@ -19,6 +19,9 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "blur": ("Gaussian Blur", {"strength": ("Strength", 0.0, 100.0, 10.0, 1.0)}, "Softens the picture"),
     "sharpen": ("Sharpen", {"amount": ("Amount", 0.0, 3.0, 1.0, 0.1), "radius": ("Radius", 1.0, 11.0, 5.0, 2.0)},
                 "Crisper edges"),
+    "abstraction": ("Abstraction", {"smooth": ("Smoothing", 0.0, 20.0, 4.0, 1.0),
+                                    "colors": ("Colours", 2.0, 32.0, 8.0, 1.0)},
+                    "Detail smoothed away and the colours reduced: a painted, poster look"),
     "contrast_pop": ("Contrast Pop", {"amount": ("Amount", 0.0, 100.0, 50.0, 1.0),
                                       "size": ("Size", 0.0, 100.0, 50.0, 1.0)},
                      "More local contrast and texture, flat areas kept"),
@@ -418,6 +421,7 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
 
 
 PIN = "pr7ve.corner_pin"
+MEDIAN_MAX = 127             # FFmpeg median's largest radius
 VOCAL_WARMTH_HZ, VOCAL_PRESENCE_HZ = 200, 4000   # Vocal Channel's two bells (one octave wide)
 VOCAL_THRESHOLD, VOCAL_RATIO = -30.0, 8.0        # Compression 100: 8 : 1 above -30 dBFS (attack 1 ms: slower attacks barely act through MLT)
 LEVELER = "pr7ve.leveler"      # Dialogue Leveler: volume keys from leveler.py (a clip's effect only, not a track's)
@@ -704,6 +708,12 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             size = max(3, min(grade.UNSHARP_MAX, size))
             out.append(("avfilter.unsharp", {"av.luma_msize_x": size, "av.luma_msize_y": size,
                                               "av.luma_amount": f"{e['amount']:g}"}))
+        elif k == "abstraction":
+            radius = int(round(e["smooth"] * scale))
+            if radius >= 1:                   # median keeps edges sharp while it smooths the detail inside shapes
+                out.append(("avfilter.median", {"av.radius": min(radius, MEDIAN_MAX)}))
+            # elbg = k-means colours of each frame; a fixed seed so a still shot doesn't shimmer
+            out.append(("avfilter.elbg", {"av.codebook_length": int(e["colors"]), "av.seed": 1, "av.pal8": 0}))
         elif k == "contrast_pop":
             if e["amount"] > 0:
                 # a wide unsharp mask on the light only: each pixel pushed away from its surroundings' average, so

@@ -468,6 +468,20 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         while y < r.bottom() - 1:
             p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
             y += cell
+    elif kind == "abstraction":                         # the shot in a few flat colours: each light band's mean
+        import numpy as np
+        flat = QImage(w, h, QImage.Format.Format_RGB32)
+        fq = QPainter(flat)
+        shot(fq, QRectF(0, 0, w, h), 1)
+        fq.end()
+        a = np.frombuffer(flat.constBits(), np.uint8).reshape(h, flat.bytesPerLine() // 4, 4)[:, :w, :3].copy()
+        band = (a.astype(int) @ [0.0722, 0.7152, 0.2126] // 52).astype(int)          # BGRA: 5 light bands
+        out = a.copy()
+        for b in np.unique(band):
+            out[band == b] = a[band == b].mean(axis=0)
+        bgra = np.dstack([out, np.full((h, w), 255, np.uint8)]).astype(np.uint8)
+        tile = QImage(bgra.tobytes(), w, h, w * 4, QImage.Format.Format_ARGB32)
+        p.drawImage(r, tile.copy())
     elif kind == "contrast_pop":                        # flat and grey on the left, crisp on the right
         p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(128, 128, 128, 110))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))

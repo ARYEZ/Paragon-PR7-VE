@@ -320,6 +320,9 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Abstraction (0.206.0): fx kind "abstraction" (smooth / colors) -> `avfilter.median` (radius = smooth x scale,
+  MEDIAN_MAX; left out under 1) then `avfilter.elbg` (codebook_length, **seed 1**: elbg's random start made a still
+  shot shimmer otherwise; pal8 0). tests/test_fx_abstraction.py.
 - Vocal Channel (0.205.0): audio fx kind "vocal" (low_cut / warmth / presence / compress) -> SoX `highpass`, two
   `equalizer` bells (VOCAL_WARMTH_HZ / VOCAL_PRESENCE_HZ, 1q) and `avfilter.acompressor` (VOCAL_THRESHOLD, ratio up to
   VOCAL_RATIO, **attack 1 ms: slower attacks barely act through MLT** (the compressor seems to start afresh each frame));

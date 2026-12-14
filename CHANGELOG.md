@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.206.0
+
+- **Abstraction** in the EFFECTS tab, as Resolve's: detail is smoothed away and the picture is drawn in a few flat
+  colours, for a painted or poster look. SMOOTHING sets how much small detail goes (edges stay sharp) and COLOURS how
+  many colours each frame keeps. A still shot keeps the same colours on every frame.
+
 ## 0.205.0
 
 - **Vocal Channel** in the AUDIO FX tab, as Fairlight's: a voice's channel strip in one effect. LOW CUT takes away
