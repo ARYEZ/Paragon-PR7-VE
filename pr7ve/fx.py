@@ -241,6 +241,9 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
                                            "low_cross": ("Low / Mid Hz", 40.0, 1000.0, 200.0, 10.0),
                                            "high_cross": ("Mid / High Hz", 1000.0, 12000.0, 3000.0, 50.0)},
                   "Three compressors, one per band (low, mid, high), so a boomy low end comes down without the voice"),
+    "ring": ("Ring Modulator", {"frequency": ("Frequency Hz", 20.0, 2000.0, 440.0, 1.0),
+                                "mix": ("Mix %", 0.0, 100.0, 100.0, 1.0)},
+             "Multiplies the sound by a tone: metallic, robotic voices and bell-like clangs"),
     "vibrato": ("Vibrato", {"rate": ("Rate Hz", 0.5, 20.0, 5.0, 0.5),
                             "depth": ("Depth %", 0.0, 100.0, 30.0, 1.0)},
                 "The pitch wavers up and down, as a singer's or a worn tape's"),
@@ -443,6 +446,12 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
         elif k == "multiband":
             if e["ratio"] > 1 and min(e["low_threshold"], e["mid_threshold"], e["high_threshold"]) < 0:
                 out.append(("avfilter.mcompand", None, {"av.args": multiband_args(e)}))
+        elif k == "ring":                             # FFmpeg's aeval: each channel times (dry share + wet sine)
+            if e["mix"] > 0:
+                m = e["mix"] / 100
+                out.append(("avfilter.aeval", None, {
+                    "av.exprs": f"val(ch)*({1 - m:.4f}+{m:.4f}*sin(2*PI*{e['frequency']:g}*t))",
+                    "av.channel_layout": "same"}))
         elif k == "vibrato":                          # FFmpeg's vibrato: d is the pitch swing's depth, 0..1
             if e["depth"] > 0:
                 out.append(("avfilter.vibrato", None, {"av.f": f"{e['rate']:g}", "av.d": f"{e['depth'] / 100:.4f}"}))

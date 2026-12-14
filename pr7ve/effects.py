@@ -204,6 +204,9 @@ def audio_picture(p: QPainter, r: QRectF, kind: str):
         p.setPen(QPen(QColor(255, 255, 255, 120), 1, Qt.PenStyle.DashLine))
         for u in (0.33, 0.66):
             p.drawLine(QPointF(r.left() + r.width() * u, r.top()), QPointF(r.left() + r.width() * u, r.bottom()))
+    elif kind == "ring":                              # the tone (peach) beating into a ring-modulated one (orange)
+        wave(lambda u: 0.8, "#F5A07A", width=0.6)
+        wave(lambda u: 0.9 * math.sin(u * math.pi * 7), "#FF7A1A")
     elif kind == "vibrato":                           # a steady tone whose waves bunch up and spread out
         path = QPainterPath()
         for i in range(steps + 1):

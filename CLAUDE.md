@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Ring Modulator (0.222.0): audio fx kind "ring" (frequency Hz / mix %) -> `avfilter.aeval` exprs
+  `val(ch)*(dry + wet*sin(2*PI*f*t))`, channel_layout same (t runs on across frames and seeks); left out at mix 0.
+  A prototype that wraps `fx.audio_filters` must add its trial filter to clips only: the track's mixer calls it too.
+  tests/test_audio_ring.py.
 - Multiband Compressor (0.221.0): audio fx kind "multiband" (low / mid / high threshold dB, ratio, low_cross /
   high_cross Hz) -> `avfilter.mcompand` with `fx.multiband_args` (per band "attack,decay knee -90/-90,T/T,0/top
   crossover", " | " between; MB_ATTACK 1 ms as Vocal Channel; the last band's crossover MB_TOP); left out at ratio 1 or

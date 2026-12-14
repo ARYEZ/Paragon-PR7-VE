@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.222.0
+
+- **Ring Modulator** in the AUDIO FX tab, Fairlight's: the sound is multiplied by a tone at FREQUENCY, giving metallic,
+  robotic voices and bell-like clangs (a 1 kHz tone at 300 Hz becomes 700 Hz and 1.3 kHz). MIX keeps part of the dry
+  sound.
+
 ## 0.221.0
 
 - **Multiband Compressor** in the AUDIO FX tab, Fairlight's: the sound is split into LOW, MID and HIGH bands at
