@@ -128,8 +128,9 @@ class Timeline:
 
     def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None, ungraded=(),
                  meter=False, proxies: dict | None = None, subtitles: bool = True, nested: tuple = (),
-                 length: int = 0, burnin: bool = False, peaks=None, output_gain: float = 0.0):
+                 length: int = 0, burnin: bool = False, peaks=None, output_gain: float = 0.0, alpha: bool = False):
         self.engine, self.project = engine, project
+        self.alpha = alpha                # Export Alpha: a see-through base instead of black (nested builds too)
         self.output_gain = output_gain    # dB after MAIN's fader, before its limiter: DELIVER's Normalize Audio
         self.peaks = peaks                # media id -> peaks per frame (the pool's analyser) or None: ducking's key
         self.burnin = burnin              # Data Burn-In (burnin.py): the viewer's and DELIVER's builds only
@@ -223,7 +224,8 @@ class Timeline:
                 inner = (compound.inside(self.project, media_id) if angle is None
                          else multicam.angle_project(self.project, media_id, angle))
                 child = Timeline(self.engine, inner, self.sources, self.ungraded, length=m.frames,
-                                 proxies=self.proxies, subtitles=False, nested=self.nested + (media_id,))
+                                 proxies=self.proxies, subtitles=False, nested=self.nested + (media_id,),
+                                 alpha=self.alpha)
                 self.children.append(child)
                 self.problems += child.problems
                 self.title_keys |= child.title_keys
@@ -1066,7 +1068,7 @@ class Timeline:
     def _build(self) -> mlt.Producer:
         eng, p = self.engine, self.project
         n = max(p.length, self.min_length)
-        black = eng.colour("#000000", max(1, n))
+        black = eng.colour("#00000000" if self.alpha else "#000000", max(1, n))
         self.made.append(black)
         tracks = [black]
         videos, audios = p.video_tracks(), p.audio_tracks()

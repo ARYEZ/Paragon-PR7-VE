@@ -94,6 +94,7 @@ class Settings:
     profile: str = "auto"             # Resolve's Encoding Profile (H.264 only): PROFILES
     network: bool = True              # Resolve's Network Optimization (MP4 / MOV): the index (moov) first, so a web
                                       # player starts before the whole file has arrived (every render did before 0.163)
+    alpha: bool = False               # Resolve's Export Alpha: a see-through background (ALPHA_VIDEO / ALPHA_SEQUENCES only)
     loudness: str = ""                # Resolve's Normalize Audio: a LOUDNESS key (the render's own range measured
                                       # first, then a gain after MAIN's fader to hit the target), "" = off
 
@@ -185,7 +186,23 @@ def quick_settings(preset: str, path, marks=(None, None)) -> Settings:
 # Resolve's own render presets ("Save As New Preset"): what a preset holds (never the file name or folder)
 PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "quality", "use_proxies", "chapters",
                  "subtitles", "individual", "handles", "loudness", "stems", "levels",
-                 "bitrate", "keyframes", "reorder", "profile", "network")
+                 "bitrate", "keyframes", "reorder", "profile", "network", "alpha")
+# Export Alpha: the codecs and picture files that carry a see-through background (FFmpeg's pixel format for each)
+ALPHA_VIDEO = {"prores_4444": "yuva444p10le"}
+ALPHA_SEQUENCES = {"png": "rgba", "tiff": "rgba"}
+
+
+def can_alpha(s: "Settings") -> bool:
+    """Whether these settings can carry an alpha channel (the DELIVER box is greyed otherwise)."""
+    if s.sequence:
+        return s.format in ALPHA_SEQUENCES
+    return s.video in ALPHA_VIDEO and s.format in ("mov", "mkv")
+
+
+def alpha_on(s: "Settings") -> bool:
+    return s.alpha and can_alpha(s)
+
+
 NETWORK_FORMATS = ("mp4", "mov")                                                        # what Network Optimization touches
 PROFILES = {"auto": "Auto", "baseline": "Baseline", "main": "Main", "high": "High"}     # H.264's
 GOP_ENCODERS = ("libx264", "libx265", "h264_nvenc", "hevc_nvenc")                       # what Key Frames / reordering touch
@@ -337,7 +354,8 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
         # one picture per frame, numbered from 0. DPX needs its pixel format said: left to MLT it writes grey
         return {"f": "image2", "vcodec": SEQUENCES[s.format], "an": 1, "start_number": 0, "threads": 0,
                 "pix_fmt": "rgb24" if s.format == "dpx" else None,
-                "acodec": None, "crf": None, "preset": None, "frequency": None, "channels": None}
+                "acodec": None, "crf": None, "preset": None, "frequency": None, "channels": None,
+                **({"pix_fmt": ALPHA_SEQUENCES[s.format], "mlt_image_format": "rgba"} if alpha_on(s) else {})}
     p = {"f": FORMATS[s.format][2], "threads": 0, "frequency": 48000, "channels": 2}
     if s.video is None:
         p["vn"] = 1
@@ -377,6 +395,9 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
         elif encoder == "prores_ks":
             profile, pix = INTERMEDIATE.get(s.video, INTERMEDIATE["prores"])
             p.update(profile=profile, vendor="apl0", pix_fmt=pix)              # 0 Proxy ... 3 422 HQ, 4 4444
+            if alpha_on(s):
+                # MLT hands FFmpeg RGBA frames only when asked: its default (YUV 4:2:2) has no alpha plane
+                p.update(pix_fmt=ALPHA_VIDEO[s.video], mlt_image_format="rgba")
         elif encoder == "dnxhd":
             profile, pix = INTERMEDIATE.get(s.video, INTERMEDIATE["dnxhr_hq"])
             p.update(profile=profile, pix_fmt=pix)
@@ -686,7 +707,7 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
             job.note = (job.note + " " if job.note else "") + note
             job.loudness_gain = gain or 0.0
         tl = build.Timeline(eng, project, proxies=used, subtitles=s.subtitles == "burn", burnin=s.burnin,
-                            output_gain=job.loudness_gain)
+                            output_gain=job.loudness_gain, alpha=alpha_on(s))
         tl.producer.set_range(job.first, job.last)
 
         def step(done, total):

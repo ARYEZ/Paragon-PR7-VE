@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Export Alpha (0.179.0): `Settings.alpha` (in PRESET_FIELDS); `deliver.ALPHA_VIDEO` (prores_4444 -> yuva444p10le, MOV /
+  MKV) / `ALPHA_SEQUENCES` (png / tiff -> rgba), `can_alpha`, `alpha_on`; `consumer_props` adds `mlt_image_format`
+  rgba (MLT's default 4:2:2 has no alpha plane) and the alpha pix_fmt; `build.Timeline(alpha=)` makes the base
+  "#00000000" (nested builds inherit it). DeliverPage `alpha` box (greyed unless `can_alpha`). tests/test_deliver_alpha.py
+  (ffmpeg's RGBA of the MOV; QImage for the pictures; the fixture asks for qapp first: a title render would otherwise
+  start a bare QGuiApplication and the window test aborts).
 - Window tracker (0.178.0): a window's `track` = ((clip frame, dx, dy), ...) frame fractions (`nodes.track_of`,
   `track_offset` (lines between, held at the ends), `at_frame(w, at)` (moved, points too, track dropped), `tracked`,
   `set_track(clip, index, points, replace=(first, last))`, `clear_track`); `map_file` ignores track. build.py

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.179.0
+
+- **Export Alpha** (DELIVER, as Resolve's): ProRes 4444 in MOV or MKV, and PNG or TIFF picture sequences, can keep a
+  see-through background. Wherever no clip covers the picture, the render is fully transparent; clips and titles
+  keep their own edges, so a title made on an empty track comes out ready to lay over other footage. The box is
+  greyed for codecs that can't carry transparency, and render presets remember it.
+
 ## 0.178.0
 
 - COLOR page: Resolve's window tracker. Under the window shapes, TRACK ▶ and ◀ TRACK follow what's inside the current
