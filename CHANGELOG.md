@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.164.0
+
+- **Additive Dissolve** and **Non-Additive Dissolve** (Effects library, TRANSITIONS), as in Resolve. The clip going
+  out stays at full for the first half and the clip coming in reaches full by the middle; Additive adds them (a
+  brighter middle), Non-Additive keeps the lighter of the two per pixel (the bright parts of each shot show first).
+
 ## 0.163.0
 
 - **Network optimization** (DELIVER, beside Frame reordering): MP4 / MOV files with their index first, so a web

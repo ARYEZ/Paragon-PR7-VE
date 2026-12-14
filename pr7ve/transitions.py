@@ -32,13 +32,23 @@ from . import keys
 KINDS = {"dissolve": "Cross Dissolve", "dip": "Dip to Color", "edge": "Edge Wipe", "clock": "Clock Wipe",
          "iris": "Iris", "barn": "Barn Door", "push": "Push", "slide": "Slide",
          "center": "Center Wipe", "venetian": "Venetian Blind", "band": "Band Wipe", "spiral": "Spiral Wipe",
-         "x": "X Wipe", "diamond": "Diamond Iris", "box": "Box", "star": "Star", "heart": "Heart"}
+         "x": "X Wipe", "diamond": "Diamond Iris", "box": "Box", "star": "Star", "heart": "Heart",
+         "additive": "Additive Dissolve", "nonadditive": "Non-Additive Dissolve"}
 AUDIO_KINDS = {"+3": "Cross Fade +3 dB", "0": "Cross Fade 0 dB", "-3": "Cross Fade -3 dB"}
 WIPES = ("edge", "clock", "iris", "barn", "center", "venetian", "band", "spiral", "x", "diamond", "box", "star",
          "heart")
 NO_ANGLE = ("iris", "barn", "x", "diamond", "box", "star", "heart")   # shapes that open from the centre
 BLINDS = 8                        # Venetian Blind's slats and Band Wipe's bands
 MOVES = ("push", "slide")
+# Resolve's Additive / Non-Additive Dissolve: A stays full for the first half then fades to black, B rises from black
+# over the first half then stays full (`blend_levels`); the two are mixed by cairoblend in this mode: added (the
+# middle is both at full, brighter), or the lighter of the two per pixel (the bright parts of each show first)
+BLENDS = {"additive": "add", "nonadditive": "lighten"}
+
+
+def blend_levels(t: float) -> tuple[float, float]:
+    """(A's level, B's level) t of the way through an additive / non-additive dissolve."""
+    return min(1.0, 2 * (1 - t)), min(1.0, 2 * t)
 ALIGNS = ("start", "center", "end")
 ALIGN_NAMES = {"start": "Start on edit", "center": "Center on edit", "end": "End on edit"}
 EASES = keys.EASES

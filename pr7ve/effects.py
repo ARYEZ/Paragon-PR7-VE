@@ -72,6 +72,19 @@ def transition_picture(p: QPainter, r: QRectF, kind: str, t: float):
         shot(p, r, 0)
         p.setOpacity(t)
         shot(p, r, 1)
+    elif kind in transitions.BLENDS:             # both shots, each at its level, added / the lighter kept
+        a, b = transitions.blend_levels(t)
+        shot(p, r, 0)
+        p.fillRect(r, QColor(0, 0, 0, int(255 * (1 - a))))
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus if transitions.BLENDS[kind] == "add"
+                             else QPainter.CompositionMode.CompositionMode_Lighten)
+        layer = QImage(max(1, int(r.width())), max(1, int(r.height())), QImage.Format.Format_ARGB32_Premultiplied)
+        layer.fill(QColor(0, 0, 0))
+        q = QPainter(layer)
+        shot(q, QRectF(0, 0, layer.width(), layer.height()), 1)
+        q.fillRect(QRectF(0, 0, layer.width(), layer.height()), QColor(0, 0, 0, int(255 * (1 - b))))
+        q.end()
+        p.drawImage(r.topLeft(), layer)
     elif kind == "dip":
         shot(p, r, 0 if t < 0.5 else 1)
         p.fillRect(r, QColor(0, 0, 0, int(255 * (1 - abs(t - 0.5) * 2))))

@@ -320,6 +320,10 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Additive / Non-Additive Dissolve (0.164.0): transitions.KINDS additive / nonadditive, `BLENDS` (kind -> cairoblend
+  mode add / lighten), `blend_levels(t)`; build.py `mix_transition` = frei0r.cairoblend in that mode (luma + a problem
+  without it), `out_filters` A full then to black from n // 2, `in_filters` B up from black to n // 2 (affine over
+  "color:#000000"). effects.transition_picture draws them with Plus / Lighten. tests/test_transitions_blend.py.
 - Network Optimization (0.163.0): `Settings.network` (default True: every MP4 / MOV render had `movflags +faststart`
   since 0.1.0; in PRESET_FIELDS), `NETWORK_FORMATS`; `consumer_props` sets it only then. DeliverPage `network` box
   (off for other formats / sequences). tests/test_deliver_network.py reads the top-level atoms (moov before mdat).
