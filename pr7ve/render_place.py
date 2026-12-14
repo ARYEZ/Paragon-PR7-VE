@@ -20,7 +20,7 @@ import copy
 import os
 from pathlib import Path
 
-from . import build, mlt
+from . import build, deliver, mlt
 from .project import EditError, Project
 
 FORMATS = {   # key: (name, extension, FFmpeg settings for MLT's avformat consumer)
@@ -95,6 +95,7 @@ def render(p: Project, clip_id: str, out, fmt: str = DEFAULT_FORMAT, progress=No
         prod.set_range(c.start, c.end - 1)
         props = dict(FORMATS[fmt][2])
         props.update(an=1, acodec=None, frequency=None, channels=None, threads=0)
+        props.update(deliver.colour_tags(p.height))   # else Windows reads an SD file back with BT.709's colours
         done = prod.render(str(part), progress, stop, **props)
         if not done:
             part.unlink(missing_ok=True)

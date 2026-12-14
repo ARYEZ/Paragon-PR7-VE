@@ -92,3 +92,16 @@ def test_the_window_caches_marked_clips_and_plays_them(win):  # noqa: F811
     win.delete_render_cache()
     assert list(rendercache.folder().glob("*.mov")) == []
     assert win.tl.cache_state == {}
+
+
+@pytest.mark.skipif(not __import__("shutil").which("ffprobe"), reason="needs ffprobe")
+def test_the_cache_file_says_its_colour_standard(proj):  # noqa: F811
+    """Untagged, Windows' decoder read an SD cache file back with BT.709's colours (0.131.0's CI: 43 levels off)."""
+    import json
+    import subprocess
+    c = graded(proj)
+    out = rendercache.render(proj, c.id)
+    info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(out)],
+                                     capture_output=True, text=True, check=True).stdout)["streams"][0]
+    assert info.get("color_space") == "smpte170m" and info.get("color_primaries") == "smpte170m"
+    assert info.get("color_transfer") == "smpte170m" and info.get("color_range") == "tv"

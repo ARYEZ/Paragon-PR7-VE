@@ -273,6 +273,14 @@ def frame_range(s: Settings, project: Project, marks=(None, None)) -> tuple[int,
     return a, b
 
 
+def colour_tags(height: int, full: bool = False) -> dict:
+    """The colour standard, said in the file: HD and up BT.709, SD BT.601 (what MLT converts with). Without the tags a
+    player guesses, and Windows' ProRes / DNxHR read SD back as BT.709: greener and brighter (CI, 0.0.1 and 0.131.0)."""
+    hd = height >= 720
+    return {"colorspace": 709 if hd else 601, "color_primaries": "bt709" if hd else "smpte170m",
+            "color_trc": "bt709" if hd else "smpte170m", "color_range": "pc" if full else "tv"}
+
+
 def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict:
     """MLT's avformat consumer settings (FFmpeg's names) for these settings, the video encoder chosen and the
     picture's height."""
@@ -286,11 +294,7 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
         p["vn"] = 1
     else:
         p["vcodec"] = encoder
-        # the colour standard, said in the file: HD and up BT.709, SD BT.601 (what MLT converts with). Without the
-        # tags a player guesses, and Windows' ProRes read SD back as BT.709: greener and brighter (CI, 0.0.1)
-        hd = height >= 720
-        p.update(colorspace=709 if hd else 601, color_primaries="bt709" if hd else "smpte170m",
-                 color_trc="bt709" if hd else "smpte170m", color_range="tv")
+        p.update(colour_tags(height))
         if encoder in ("libx264", "libx265"):
             p.update(crf=s.quality, preset="medium", pix_fmt="yuv420p")
             if encoder == "libx265":

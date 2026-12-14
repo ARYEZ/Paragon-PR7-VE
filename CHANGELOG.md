@@ -10,6 +10,8 @@
   clip makes a new cache file, so an old picture is never shown; opacity and the composite mode stay live. A clip with a
   transition on either end keeps playing live (the cache file has no handles for the transition).
 - Playback > Delete Render Cache… removes every cache file (they're made again when needed).
+- Cache files and Render in Place files now say which colour standard they use (BT.601 below HD, BT.709 from
+  720 lines), as DELIVER's renders do. Without it, Windows read a small cache file back with the wrong colours.
 
 ## 0.130.0
 
