@@ -140,6 +140,7 @@ class MainWindow(QMainWindow):
     position_lock = False   # Timeline > Position Lock (Resolve's): see `edit`
     stacked = False          # Timeline View Options > Stacked Timelines (Resolve's): the tabs over the timeline
     transform_overlay = False  # View > On-Screen Transform (Resolve's Transform overlay): see `_xform_box`
+    crop_overlay = False       # View > On-Screen Crop (Resolve's Crop overlay); one of the two at a time
     follow_playhead = False  # Timeline > Selection Follows Playhead (Resolve's): see `_follow_selection`
     play_res = "full"        # Playback > Timeline Proxy Resolution (Resolve's): see `_frame_size`
     render_cache = "none"    # Playback > Render Cache (Resolve's): "none" | "user" (rendercache.py)
@@ -189,6 +190,8 @@ class MainWindow(QMainWindow):
         self.acts["livepreview"].setChecked(self.pool.hover_scrub)     # Live Media Preview as it was left
         self.set_guides(guides.normal(settings.get("viewer_guides", "")), save=False)
         self.set_transform_overlay(settings.get("onscreen_transform", "0") == "1", save=False)
+        if settings.get("onscreen_crop", "0") == "1":
+            self.set_crop_overlay(True, save=False)
         if settings.get_bool("follow_playhead", False):    # Selection Follows Playhead was left on
             self.set_follow_playhead(True)
         if settings.get("render_cache", "none") == "user":    # Render Cache as it was left
@@ -1094,6 +1097,8 @@ class MainWindow(QMainWindow):
             self.finish_acts[name] = a
         self._act(m, "On-Screen Transform", lambda: self.set_transform_overlay(self.acts["onscreen"].isChecked()),
                   None, "onscreen", True)
+        self._act(m, "On-Screen Crop", lambda: self.set_crop_overlay(self.acts["onscreen_crop"].isChecked()),
+                  None, "onscreen_crop", True)
         sm = m.addMenu("Safe Area")                  # Resolve's View > Safe Area / Grid: guides over the viewer
         for kind, title in guides.KINDS.items():
             self._act(sm, title, lambda k=kind: self.toggle_guide(k), None, "guide_" + kind, True)
@@ -2085,14 +2090,27 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         """Resolve's on-screen Transform control in the viewer (remembered as `onscreen_transform`)."""
         self.transform_overlay = bool(on)
         self.acts["onscreen"].setChecked(self.transform_overlay)
+        if on and self.crop_overlay:
+            self.set_crop_overlay(False, save=save)
         self._xform_box()
         if save:
             settings.set("onscreen_transform", "1" if on else "0")
 
+    def set_crop_overlay(self, on: bool, save: bool = True):
+        """Resolve's on-screen Crop control: drag an edge of the chosen clip to crop it (remembered as
+        `onscreen_crop`); Transform's overlay goes off while it's on."""
+        self.crop_overlay = bool(on)
+        self.acts["onscreen_crop"].setChecked(self.crop_overlay)
+        if on and self.transform_overlay:
+            self.set_transform_overlay(False, save=save)
+        self._xform_box()
+        if save:
+            settings.set("onscreen_crop", "1" if on else "0")
+
     def _xform_clip(self):
         """The clip the on-screen Transform shows: the chosen video clip under the playhead on EDIT (not a title,
         which has its own box, nor an adjustment clip or one Dynamic Zoom drives)."""
-        if (not self.transform_overlay or getattr(self, "page", None) != "EDIT"
+        if (not (self.transform_overlay or self.crop_overlay) or getattr(self, "page", None) != "EDIT"
                 or getattr(self, "viewing", "timeline") != "timeline" or not hasattr(self, "tl")):
             return None
         video, _audio = self._selected_pair()
@@ -2105,27 +2123,37 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     def _xform_box(self):
         clip = self._xform_clip()
         p = self.project
-        corners = onscreen.box(clip, self._tl_frame(), p.width, p.height)[0] if clip is not None else None
-        self.viewer.set_xform(corners, (p.width, p.height))
+        kind = "crop" if self.crop_overlay else "transform"
+        corners = None
+        if clip is not None:
+            corners = (onscreen.crop_box if kind == "crop" else
+                       lambda *a: onscreen.box(*a)[0])(clip, self._tl_frame(), p.width, p.height)
+        self.viewer.set_xform(corners, (p.width, p.height), kind)
 
     def _xform_begin(self, part: str, x: float, y: float):
         clip = self._xform_clip()
         if clip is None:
             return
-        self._knob_begin("Transform")
+        crop = part in onscreen.CROP_KEYS
+        self._knob_begin("Crop" if crop else "Transform")
         f = max(0, min(clip.frames - 1, self._tl_frame() - clip.start))
         p = self.project
+        start = {k: keyframes.value_at(clip, k, f) for k in ("zoom", "x", "y", "rotation")}
+        start.update({k: float(clip.get(k)) for k in onscreen.CROP_KEYS.values()})
         self._xform_from = {"id": clip.id, "part": part, "press": (x, y),
-                            "centre": onscreen.box(clip, self._tl_frame(), p.width, p.height)[1],
-                            "start": {k: keyframes.value_at(clip, k, f) for k in ("zoom", "x", "y")}}
+                            "centre": onscreen.box(clip, self._tl_frame(), p.width, p.height)[1], "start": start}
 
     def _xform_moved(self, dx: float, dy: float):
         d = getattr(self, "_xform_from", None)
         if not d or self.project.find(d["id"]) is None:
             return
-        values = onscreen.dragged(d["start"], d["part"], d["press"], (dx, dy), d["centre"])
-        for key, v in values.items():
-            self.project.set_value([d["id"]], key, v, self._tl_frame())
+        s, p = d["start"], self.project
+        if d["part"] in onscreen.CROP_KEYS:              # crops aren't keyframed: the whole clip changes
+            p.set_props([d["id"]], **onscreen.crop_dragged(s, d["part"], (dx, dy), s["zoom"], s["rotation"],
+                                                           p.width, p.height))
+        else:
+            for key, v in onscreen.dragged(s, d["part"], d["press"], (dx, dy), d["centre"]).items():
+                p.set_value([d["id"]], key, v, self._tl_frame())
         self.inspector.update_values(self._tl_frame())
         self._motion_path()
         self._xform_box()

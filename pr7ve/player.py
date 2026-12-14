@@ -285,7 +285,8 @@ class Viewer(QWidget):
         self.split: float | None = None      # the COLOR page's before / after: where the line is (0..1), None = off
         self.split_label = ""                # the left side's name ("" = BEFORE; the gallery's wipe names its still)
         self.box: QRectF | None = None       # the selected title's box in project pixels (dashed, dragged to move)
-        self.xform = None                    # the on-screen Transform: the clip's four corners in project pixels
+        self.xform = None                    # the on-screen control: the clip's four corners in project pixels
+        self.xform_kind = "transform"        # "transform" (corner handles) or "crop" (edge handles)
         self._xform_press = None             # the press position while an on-screen Transform drag runs
         self.project_size = (1920, 1080)
         self.path = None                     # the motion path: centre points per frame (project pixels), see set_path
@@ -399,9 +400,10 @@ class Viewer(QWidget):
         self.box, self.project_size = box, project_size
         self.update()
 
-    def set_xform(self, corners=None, project_size=(1920, 1080)):
-        """Resolve's on-screen Transform control: the chosen clip's box (corners in project pixels) or None."""
+    def set_xform(self, corners=None, project_size=(1920, 1080), kind: str = "transform"):
+        """Resolve's on-screen Transform / Crop control: the chosen clip's box (corners in project pixels) or None."""
         self.xform, self.project_size = (list(corners) if corners else None), project_size
+        self.xform_kind = kind
         self.update()
 
     def to_project(self, pos: QPointF) -> tuple[float, float]:
@@ -441,11 +443,15 @@ class Viewer(QWidget):
         if self.xform is not None and e.button() == Qt.MouseButton.LeftButton:
             from . import onscreen
             at = self.to_project(e.position())
-            part = onscreen.hit(self.xform, at, self.project_size[0] / max(1.0, self.picture_rect().width()))
+            scale = self.project_size[0] / max(1.0, self.picture_rect().width())
+            part = (onscreen.crop_hit(self.xform, at, scale) if self.xform_kind == "crop"
+                    else onscreen.hit(self.xform, at, scale))
             if part is not None:
                 self._xform_press = e.position()
                 self.xform_begin.emit(part, *at)
-                self.setCursor(Qt.CursorShape.SizeAllCursor if part == "move" else Qt.CursorShape.SizeFDiagCursor)
+                self.setCursor(Qt.CursorShape.SizeAllCursor if part == "move" else Qt.CursorShape.SizeFDiagCursor
+                               if part.startswith("corner") else Qt.CursorShape.SplitHCursor
+                               if part in ("left", "right") else Qt.CursorShape.SplitVCursor)
                 return
         b = self.box_on_screen()
         if b is not None and e.button() == Qt.MouseButton.LeftButton and b.adjusted(-6, -6, 6, 6).contains(e.position()):
@@ -569,7 +575,8 @@ class Viewer(QWidget):
                 p.drawPolygon(QPolygonF(pts))
             p.setPen(QPen(QColor(0, 0, 0, 160), 1))
             p.setBrush(QColor("#FF7A1A"))
-            for c in pts:
+            handles = pts if self.xform_kind != "crop" else [(a + b) / 2 for a, b in zip(pts, pts[1:] + pts[:1])]
+            for c in handles:
                 p.drawRect(QRectF(c.x() - 4, c.y() - 4, 8, 8))
             mid = QPointF(sum(c.x() for c in pts) / 4, sum(c.y() for c in pts) / 4)
             p.setPen(QPen(QColor("#FFFFFF"), 1.2))

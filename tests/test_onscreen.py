@@ -89,3 +89,41 @@ def test_dragging_in_the_viewer_moves_and_scales_the_clip(win):
     assert clip.get("zoom") == 1.0 and abs(clip.get("x") - 100) <= 2
     win.acts["onscreen"].trigger()
     assert v.xform is None and settings.get("onscreen_transform") == "0"
+
+
+def test_crop_box_and_edges(eng, pics):
+    p, c = stack(eng, pics, "normal")
+    c.props.update(crop_l=40, crop_b=20)
+    corners = onscreen.crop_box(c, 30, W, H)
+    assert corners[0] == (40, 0) and corners[2] == (320, 160)
+    h = onscreen.edge_handles(corners)
+    assert h["left"] == (40, 80) and h["bottom"] == (180, 160)
+    assert onscreen.crop_hit(corners, (41, 82)) == "left" and onscreen.crop_hit(corners, (200, 161)) == "bottom"
+    assert onscreen.crop_hit(corners, (160, 80)) is None
+    start = {"crop_l": 40.0, "crop_r": 0.0, "crop_t": 0.0, "crop_b": 20.0}
+    assert onscreen.crop_dragged(start, "left", (30, 5), 1.0, 0, W, H) == {"crop_l": 70.0}
+    assert onscreen.crop_dragged(start, "bottom", (0, -40), 0.5, 0, W, H) == {"crop_b": 100.0}    # half size: x2
+    assert onscreen.crop_dragged(start, "left", (-100, 0), 1.0, 0, W, H) == {"crop_l": 0.0}
+    assert onscreen.crop_dragged(start, "right", (-400, 0), 1.0, 0, W, H) == {"crop_r": 279.0}    # stops at left
+    # turned a quarter: dragging the screen's "up" moves the picture's left edge inward
+    assert onscreen.crop_dragged(start, "left", (0, -30), 1.0, 90, W, H) == {"crop_l": 70.0}
+    c.props.update(zoom=0.5, rotation=90)
+    left = onscreen.edge_handles(onscreen.crop_box(c, 30, W, H))["left"]
+    assert abs(left[1] - (90 + (160 - 40) * 0.5)) < 1e-6          # the left edge now sits below the middle
+
+
+def test_crop_overlay_in_the_window(win):
+    v, p = win.viewer, win.project
+    clip = p.tracks[0].clips[0]
+    win.tl.selected = {clip.id}
+    win._selection_changed()
+    win.player.seek(20)
+    win.acts["onscreen_crop"].trigger()
+    assert v.xform_kind == "crop" and v.xform is not None and not win.acts["onscreen"].isChecked()
+    k = v.picture_rect().width() / p.width
+    left = v.from_project(*onscreen.edge_handles(v.xform)["left"])
+    drag(v, left, left + QPointF(60 * k, 0))
+    assert abs(clip.get("crop_l") - 60) <= 2
+    assert settings.get("onscreen_crop") == "1"
+    win.acts["onscreen"].trigger()                             # Transform takes over: one overlay at a time
+    assert v.xform_kind == "transform" and not win.acts["onscreen_crop"].isChecked()

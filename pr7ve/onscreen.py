@@ -64,3 +64,64 @@ def dragged(start: dict, part: str, press, delta, centre) -> dict:
         z = max(ZOOM_MIN, min(ZOOM_MAX, start["zoom"] * d1 / d0))
         return {"zoom": round(z, 3)}
     return {}
+
+
+# ---------------------------------------------------------------------------------------------------------- crop
+EDGES = ("top", "right", "bottom", "left")
+CROP_KEYS = {"left": "crop_l", "right": "crop_r", "top": "crop_t", "bottom": "crop_b"}
+
+
+def _turn(clip, frame: int):
+    f = max(0, min(clip.frames - 1, frame - clip.start))
+    return keys.value_at(clip, "zoom", f), math.radians(keys.value_at(clip, "rotation", f))
+
+
+def crop_box(clip, frame: int, width: int, height: int) -> list[tuple[float, float]]:
+    """The corners of what's left after the Cropping, placed and turned like the picture (project px, Y down)."""
+    corners, (cx, cy) = box(clip, frame, width, height)
+    z, a = _turn(clip, frame)
+    hw, hh = width * z / 2, height * z / 2
+    l, r = -hw + clip.get("crop_l") * z, hw - clip.get("crop_r") * z
+    t, b = -hh + clip.get("crop_t") * z, hh - clip.get("crop_b") * z
+    return [(cx + ux * math.cos(a) + uy * math.sin(a), cy - ux * math.sin(a) + uy * math.cos(a))
+            for ux, uy in ((l, t), (r, t), (r, b), (l, b))]
+
+
+def edge_handles(corners) -> dict[str, tuple[float, float]]:
+    """Each edge's middle (the crop handles): top, right, bottom, left."""
+    return {e: ((corners[i][0] + corners[(i + 1) % 4][0]) / 2, (corners[i][1] + corners[(i + 1) % 4][1]) / 2)
+            for i, e in enumerate(EDGES)}
+
+
+def crop_hit(corners, point, scale: float = 1.0) -> str | None:
+    """The edge whose handle (or line, within a handle's reach) a press at `point` takes, else None."""
+    px, py = point
+    r = HANDLE * scale
+    for e, (x, y) in edge_handles(corners).items():
+        if abs(px - x) <= r and abs(py - y) <= r:
+            return e
+    best, edge = r, None
+    for i, e in enumerate(EDGES):
+        (ax, ay), (bx, by) = corners[i], corners[(i + 1) % 4]
+        L = math.hypot(bx - ax, by - ay) or 1e-9
+        t = ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / (L * L)
+        if 0 <= t <= 1:
+            d = abs((px - ax) * (by - ay) - (py - ay) * (bx - ax)) / L
+            if d <= best:
+                best, edge = d, e
+    return edge
+
+
+def crop_dragged(start: dict, edge: str, delta, zoom: float, rotation_deg: float, width: int,
+                 height: int) -> dict:
+    """The new crop for a drag of one edge: the screen move turned back into the picture's own axes and divided by
+    its zoom (crops are in the picture's project pixels); an edge never passes the opposite one."""
+    a = math.radians(rotation_deg)
+    dx, dy = delta
+    du = (dx * math.cos(a) - dy * math.sin(a)) / max(zoom, 1e-6)       # the inverse of box()'s turn
+    dv = (dx * math.sin(a) + dy * math.cos(a)) / max(zoom, 1e-6)
+    key = CROP_KEYS[edge]
+    move = {"left": du, "right": -du, "top": dv, "bottom": -dv}[edge]
+    other = {"left": "crop_r", "right": "crop_l", "top": "crop_b", "bottom": "crop_t"}[edge]
+    room = (width if edge in ("left", "right") else height) - start[other] - 1
+    return {key: float(round(max(0.0, min(room, start[key] + move))))}

@@ -320,6 +320,11 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- On-screen Crop (0.161.0): `onscreen.crop_box` (the cropped rectangle placed like `box`), `edge_handles`,
+  `crop_hit` (an edge's handle or line), `crop_dragged(start, edge, delta, zoom, rotation, w, h)` (screen move turned
+  back by the rotation, / zoom; clamped so it never passes the opposite edge); `Viewer.xform_kind` ("transform" |
+  "crop": corner or edge-middle handles); window `crop_overlay` (setting `onscreen_crop`, action "onscreen_crop";
+  exclusive with Transform), `_xform_moved` sets crops with `set_props` (crops aren't keyframed).
 - On-screen Transform (0.160.0): `onscreen.py` (no Qt: `box(clip, frame, w, h)` = corners + centre in project px,
   Y down, the frame box after zoom / x / y / rotation as build.py's `rect` (anchor and scaling boxes ignored);
   `hit` (corner<n> / move), `dragged` -> {x, y} or {zoom} (ZOOM_MIN..MAX)); `Viewer.xform` / `set_xform`,

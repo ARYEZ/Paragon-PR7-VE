@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.161.0
+
+- **On-screen Crop** (View > On-Screen Crop, Resolve's other viewer overlay): the chosen clip's cropped picture is
+  outlined with a handle on each edge; drag an edge to crop it. It works on a moved, scaled or turned clip (the drag
+  goes along the picture's own edge), an edge never passes the opposite one, and each drag is one Undo step. One
+  overlay at a time: turning Crop on turns Transform off, and the other way round.
+
 ## 0.160.0
 
 - **On-screen Transform** (View > On-Screen Transform, as Resolve's viewer overlay): the chosen video clip's box is
