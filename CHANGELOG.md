@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.228.0
+
+- **Aperture Diffraction** in the EFFECTS tab, as Resolve FX's: the brightest lights grow star-shaped streaks, as a
+  camera's iris blades draw them. IRIS BLADES sets the star (an even number of blades gives as many spikes, an odd
+  number twice as many, as real lenses do), ROTATION turns it, RAY LENGTH sets how far the streaks reach, THRESHOLD how
+  bright a light must be and BRIGHTNESS how strong the streaks are.
+
 ## 0.227.0
 
 - **Lens Reflections** in the EFFECTS tab, as Resolve FX's: the brightest lights in the shot leave ghosts mirrored

@@ -11,7 +11,7 @@ import math
 import random
 
 from PySide6.QtCore import QAbstractListModel, QMimeData, QModelIndex, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import (QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient,
+from PySide6.QtGui import (QBrush, QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient,
                            QTransform)
 from PySide6.QtWidgets import (QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListView, QPushButton, QStyle, QStyledItemDelegate,
                                QVBoxLayout, QWidget)
@@ -504,6 +504,26 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             q.drawPolygon(QPolygonF([c, far, side]))
         q.setBrush(QColor("#F6EEEA"))
         q.drawEllipse(c, h * 0.07, h * 0.07)
+        q.end()
+    elif kind == "aperture":
+        # a lamp with six thin peach spikes, fading outwards, over onyx
+        img.fill(QColor("#1A1214"))
+        q = QPainter(img)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        c = QPointF(w * 0.5, h * 0.45)
+        for i in range(6):
+            a = math.radians(i * 60 + 15)
+            far = QPointF(c.x() + math.cos(a) * h * 0.55, c.y() - math.sin(a) * h * 0.55)
+            g = QLinearGradient(c, far)
+            g.setColorAt(0, QColor(255, 196, 160, 220))
+            g.setColorAt(1, QColor(255, 196, 160, 0))
+            q.setPen(QPen(QBrush(g), max(1.5, h * 0.025)))
+            q.drawLine(c, far)
+        q.setPen(Qt.PenStyle.NoPen)
+        q.setBrush(QColor(255, 196, 160, 90))
+        q.drawEllipse(c, h * 0.1, h * 0.1)
+        q.setBrush(QColor("#F6EEEA"))
+        q.drawEllipse(c, h * 0.05, h * 0.05)
         q.end()
     elif kind == "lens_reflections":
         # a lamp at the top left and its ghosts mirrored through the middle, growing towards the bottom right

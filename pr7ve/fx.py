@@ -152,6 +152,12 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                               "brightness": ("Brightness", 0.0, 200.0, 60.0, 1.0),
                                               "softness": ("Softness", 0.0, 100.0, 40.0, 1.0)},
                          "Ghosts of the brightest lights mirrored across the frame, as a lens' inner reflections"),
+    "aperture": ("Aperture Diffraction", {"threshold": ("Threshold", 0.0, 100.0, 75.0, 1.0),
+                                          "brightness": ("Brightness", 0.0, 200.0, 100.0, 1.0),
+                                          "length": ("Ray Length", 1.0, 100.0, 40.0, 1.0),
+                                          "blades": ("Iris Blades", 3.0, 12.0, 6.0, 1.0),
+                                          "rotation": ("Rotation", -180.0, 180.0, 0.0, 1.0)},
+                 "Star-shaped streaks from the brightest lights, as a camera's iris blades draw them"),
     "glow": ("Glow", {"threshold": ("Threshold", 0.0, 99.0, 70.0, 1.0),
                       "spread": ("Spread", 1.0, 100.0, 20.0, 1.0),
                       "gain": ("Gain", 0.0, 300.0, 100.0, 1.0)},
@@ -865,6 +871,64 @@ REFLECT_GHOSTS = (0.35, 0.7, 1.25)   # Lens Reflections: each ghost is the brigh
 REFLECT_SIGMA = 6.0                  # Softness 100: a Gaussian sigma of 6 project px
 
 
+APERTURE = "pr7ve.aperture"  # build.py: fx.aperture(props, engine height)
+APERTURE_REACH = 0.5         # Ray Length 100: the streaks reach half the frame's height from the light
+APERTURE_STEPS = 8           # samples along each streak (the falloff makes the farthest faint)
+APERTURE_JOIN = 0.4          # the blur's sigma as a share of the gap between samples
+
+
+def aperture_arms(blades: float, rotation: float) -> list[float]:
+    """The streaks' directions in degrees (0 = right, anticlockwise): a lens with an even number of blades draws as many
+    spikes as it has blades (opposite edges share a line), an odd number twice as many, as Resolve's and real lenses'
+    stars do. Each arm is listed once; the geq samples both ways along it."""
+    n = max(3, int(round(blades)))
+    lines = n // 2 if n % 2 == 0 else n
+    return [rotation + 180.0 * i / lines for i in range(lines)]
+
+
+def aperture_expr(e: dict) -> str:
+    """One geq luma expression: the brightest bright-pass sample along every arm, both ways out to Ray Length, each
+    faded by (1 - its distance / the reach)^2 (max(), not a sum: geq runs on every plane). Offsets are in frame heights,
+    x H (x SW / SH across), so the colour planes move alike."""
+    reach = float(e["length"]) / 100 * APERTURE_REACH
+    terms = ["p(X,Y)"]
+    for a in aperture_arms(e["blades"], e["rotation"]):
+        c, s = math.cos(math.radians(a)), -math.sin(math.radians(a))       # Y down
+        for i in range(1, APERTURE_STEPS + 1):
+            d = reach * i / APERTURE_STEPS
+            fade = (1 - i / (APERTURE_STEPS + 1)) ** 2
+            dx, dy = d * c, d * s
+            for sign in (1, -1):
+                terms.append(f"{fade:.3f}*p(X+{sign * dx:.5f}*H*SW/SH,Y+{sign * dy:.5f}*H)")
+    expr = terms[0]
+    for t in terms[1:]:
+        expr = f"max({expr},{t})"
+    return expr
+
+
+def aperture_sigma(e: dict, height: float) -> float:
+    """The blur that joins the sampled copies into a streak: a share of the gap between samples, in px of a frame
+    `height` px tall (the engine's: MLT asks for the engine's size)."""
+    gap = float(e["length"]) / 100 * APERTURE_REACH * height / APERTURE_STEPS
+    return max(0.5, gap * APERTURE_JOIN)
+
+
+def aperture(e: dict, height: float) -> list[tuple[str, dict]]:
+    """Resolve's Aperture Diffraction as one of Glow's mask pairs: the bright pass on a copy, `aperture_expr` draws the
+    star, a gblur (`aperture_sigma`) joins the sampled streaks, colorlevels sets Brightness, cairoblend's Screen lays
+    it on. `height` = the engine's frame height (build.py passes it: filters() only knows the width ratio)."""
+    gain = float(e["brightness"]) / 100
+    if gain <= 0:
+        return []
+    level = {f"av.{c}imax": f"{min(1 / gain, 1.0):.4f}" for c in "rgb"}
+    level.update({f"av.{c}omax": f"{min(gain, 1.0):.4f}" for c in "rgb"})
+    return [("mask_start", {"filter": "avfilter.colorlevels", **glow_levels(e["threshold"], 100.0)}),
+            ("avfilter.geq", {"av.lum_expr": aperture_expr(e), "av.a": "255"}),
+            ("avfilter.gblur", {"av.sigma": f"{aperture_sigma(e, height):.3f}", "av.steps": 1}),
+            ("avfilter.colorlevels", level),
+            ("mask_apply", {"transition": "frei0r.cairoblend", "transition.1": "screen"})]
+
+
 def lens_reflections(e: dict, scale: float) -> list[tuple[str, dict]]:
     """Resolve's Lens Reflections as one of Glow's mask pairs: the bright pass (Glow's levels) on a copy, one geq that
     mirrors it through the frame's middle at each REFLECT_GHOSTS scale and keeps the brightest (max(), not a sum: geq
@@ -1184,6 +1248,9 @@ def filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(light_rays(e))
         elif k == "lens_reflections":
             out.extend(lens_reflections(e, scale))
+        elif k == "aperture":
+            if e["brightness"] > 0:
+                out.append((APERTURE, dict(e)))         # build.py: fx.aperture with the engine's height
         elif k == "halation":
             out.extend(halation(e, scale))
         elif k == "drop_shadow":

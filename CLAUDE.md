@@ -320,6 +320,12 @@ writes Python; explain the why.
   node's input after `before_wheels` map to 0 / 1 (lift = -lo k, gain = lift + k, k = 1 / (hi - lo); clamped to the
   wheels' ranges; ValueError when hi - lo < 0.05). Window: `ColorPage.auto_color` (Alt+Shift+C, `node_input`,
   `_clip_edit` = one Undo step).
+- Aperture Diffraction (0.228.0): fx kind "aperture" (threshold / brightness / length / blades / rotation) ->
+  (`fx.APERTURE`, params); build.py calls `fx.aperture(props, engine height)` = one mask pair: bright pass (glow_levels),
+  geq `aperture_expr` (max over `aperture_arms` (n even: n / 2 lines, odd: n) of APERTURE_STEPS samples both ways out
+  to length x APERTURE_REACH frame heights, faded (1 - i / (steps + 1))^2; offsets x H (x SW / SH)), gblur
+  `aperture_sigma` (APERTURE_JOIN of the gap between samples: joins them into a streak), colorlevels, cairoblend
+  screen. tests/test_fx_aperture.py.
 - Lens Reflections (0.227.0): fx kind "lens_reflections" (threshold / brightness / softness) -> `fx.lens_reflections`:
   ONE mask pair (mask_start colorlevels `glow_levels(threshold, 100)`; geq lum = max over REFLECT_GHOSTS of the bright
   pass mirrored through the centre at that scale, `av.a` 255; gblur REFLECT_SIGMA x softness; colorlevels for
