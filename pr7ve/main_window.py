@@ -24,6 +24,7 @@ from . import (__version__, audio, build, transcribe, backups, compound, dynzoom
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import transcripts
+from . import matchmove, tracker
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
@@ -891,6 +892,7 @@ class MainWindow(QMainWindow):
                   lambda: self.set_follow_playhead(self.acts["followsel"].isChecked()), None, "followsel", True)
         self._act(m, "Link Clips", self.link_clips, "Ctrl+Alt+L", "linkclips")
         self._act(m, "Auto Align Clips (Based on Waveform)", self.auto_align, None, "autoalign")
+        self._act(m, "Match Move", self.match_move, None, "matchmove")     # Fusion's Tracker, onto Position
         self._act(m, "Find in Media Pool", self.find_in_pool, "Alt+F", "findinpool")
         view = m.addMenu("Timeline View Options")
         for key, label in VIDEO_VIEWS:
@@ -2589,6 +2591,73 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.status_left.setText(label + "…")
         th.start()
         return True
+
+    def match_move(self):
+        """Fusion's Tracker as a match move: the chosen clip (a title or picture placed over a spot at the playhead)
+        follows that spot through the footage under it, from the playhead to both ends of where they overlap; its
+        Position X / Y get a key per frame tracked (matchmove.py), one Undo step."""
+        p, frame = self.project, self._tl_frame()
+        try:
+            follower, under = matchmove.pick(p, self._chosen_clips(), frame)
+            first, last = matchmove.overlap(p, follower, under)
+        except EditError as e:
+            return self._say("info", str(e))
+        fid, W, H = follower.id, p.width, p.height
+        spot = matchmove.spot(follower, frame - follower.start, W, H)
+        snap = p.to_dict()
+        tw = tracker.WIDTH
+        th = max(2, int(round(tw * H / W / 2)) * 2)
+        fps = p.fps
+        self.player.stop()
+
+        def work(eng, progress, stop):
+            e2 = mlt.Engine(tw, th, fps)
+            tl = None
+            try:
+                p2 = Project.from_dict(snap)
+                _t, c2 = p2.find(fid)
+                c2.props["disabled"] = True          # the tracker sees the picture under the follower, not it
+                tl = build.Timeline(e2, p2, ungraded=build.ALL)
+
+                def read(f):
+                    pic = tl.producer.picture(f, tw, th)
+                    return tracker.grey(pic.rgba, pic.width, pic.height)
+                win = matchmove.window(*spot)
+                total = max(1, last - first)
+                ahead = tracker.track(read, win, frame, last, (0.0, 0.0), stop,
+                                      (lambda n, _t: progress(n, total)) if progress else None)
+                back = tracker.track(read, win, frame, first, (0.0, 0.0), stop,
+                                     (lambda n, _t: progress(last - frame + n, total)) if progress else None)
+                return {"track": {**back, **ahead}}
+            finally:
+                if tl is not None:
+                    tl.close()
+                e2.close()
+
+        def done(result):
+            if result is None:
+                return
+            if "error" in result:
+                return self._say("warning", "Match Move stopped: " + result["error"])
+            track = result["track"]
+            if len(track) < 2:
+                return self._say("info", "The tracker lost the spot straight away: place the clip over something "
+                                         "with detail, away from the picture's edge.")
+
+            def change(q):
+                c = q.find(fid)[1]
+                ks = dict(c.props.get("keys") or {})
+                ks.update(matchmove.keys_from(c, track, frame, W, H))
+                q.set_props([fid], keys=ks)
+            try:
+                self.edit(change, "Match move")
+            except EditError as e:
+                return self._say("warning", str(e))
+            if min(track) > first or max(track) < last:
+                self._say("info", f"The tracker followed the spot over {len(track)} of {last - first + 1} frames; "
+                                  "the clip holds still where it lost it.")
+        if not self.run_job("Match move", work, done):
+            self._say("info", "Another job is still running.")
 
     def _render_folder(self, ids) -> Path:
         """Where Render in Place writes: the folder chosen before, else the first clip's media folder when it can take

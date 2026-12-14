@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.246.0
+
+Match Move (Fusion's Tracker onto a clip's position, the Fusion-lite tracker): place a title, a logo or any picture over something in your footage, choose it, put the playhead there and use Timeline > Match Move. PR7-VE follows that spot through the footage under it, from the playhead to both ends of where the two clips overlap, and gives the clip a Position X / Y keyframe on every frame, so it stays stuck to the spot as the camera or the subject moves. The tracker reads the picture with your clip switched off, so it follows the footage, not the title. It is one Undo step, and keyframes you set outside the tracked frames are kept. If the tracker loses the spot it says how far it got.
+
 ## 0.245.0
 
 Animated titles (Resolve's animated Text+ templates, the first part of a Fusion-lite): every title now has an ANIMATION section in the inspector with an In and an Out animation and their lengths. Fade, Slide left, Slide right, Rise, Drop, Grow and Shrink each name a direction of travel, and the Out animation carries on the way the In one arrived (Rise comes up from below and leaves upwards). Arrivals slow down as they land, exits speed up as they go. Three new templates in the Effects library use them: Lower third slide, Rising title and Pop title. Cutting a title with the blade keeps one arrival and one exit. The title picture is drawn once whatever the timing, so changing an animation is instant.

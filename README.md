@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+**Match Move**: a title or picture follows a spot in the footage (Timeline > Match Move), as Position keyframes.
 **Animated titles**: In and Out animations (fade, slide, rise, drop, grow, shrink) on every title, and three animated templates.
 **CUT page**: Resolve's quick-edit page with an overview and a detail timeline and Smart Insert at the nearest edit.
 **Text-based editing**: transcribe a clip, then select its words in the TEXT tab to mark and edit that part into the timeline.
