@@ -22,7 +22,7 @@ from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPolygonF
 from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 from PySide6.QtWidgets import QApplication, QPushButton, QWidget
 
-from . import theme
+from . import phase, theme
 
 RATE, CHANNELS = 48000, 2
 SPEEDS = [1, 2, 4, 8]
@@ -226,6 +226,8 @@ class Player(QObject):
             pic, snd = self.producer.frame(due, *self.size, sound=sound, frequency=RATE, channels=CHANNELS,
                                            levels=sound)
             meters = self.probe(self.producer) if sound and self.probe else None
+            if isinstance(meters, dict) and snd:
+                meters["phase"] = phase.correlation(snd.s16, CHANNELS)    # the AUDIO page's phase meter
             self._played.emit(to_image(pic), due, snd.s16 if snd else b"", meters, gen)
         if not self._halt.is_set():
             self._played.emit(QImage(), -1, b"", None, gen)      # reached the end by itself

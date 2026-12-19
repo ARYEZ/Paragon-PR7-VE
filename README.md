@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Phase meter** on the AUDIO page: left / right correlation of the main output.
 - **Pan Sound with Picture** (Timeline menu): the sound follows its picture (or a tracked window) left and right.
 - **De-Hummer** (Timeline menu): removes 50 / 60 Hz mains hum and its harmonics.
 - **Digital Glitch** effect: torn bands and split colours.

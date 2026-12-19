@@ -20,7 +20,7 @@ from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
 
-from . import audio, automation, theme
+from . import audio, automation, phase, theme
 from .project import MAIN, MIX, EditError
 from .timeline_view import ORANGE, PEACH, PINK, RULER, TimelineView, font, timecode
 
@@ -458,6 +458,52 @@ class LoudnessView(QWidget):
             p.setPen(QColor(theme.TEXT_DIM))
             p.setFont(font(9))
             p.drawText(rr.adjusted(46, 10, 0, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, unit)
+
+
+class PhaseView(QWidget):
+    """Fairlight's phase meter: the main output's left / right correlation as a needle on -1 .. +1 (phase.py)."""
+
+    def __init__(self):
+        super().__init__()
+        self.needle = phase.Needle()
+        self.setFixedHeight(40)
+        self.setToolTip("Phase: +1 = both sides alike (mono), 0 = unrelated, -1 = one side upside down "
+                        "(the sound cancels in mono)")
+
+    def update_reading(self, reading, seconds: float = 1 / 25):
+        self.needle.update(reading, seconds)
+        self.update()
+
+    def clear(self):
+        self.needle.reset()
+        self.update()
+
+    def x_of(self, bar: QRectF, value: float) -> float:
+        return bar.left() + bar.width() * (max(-1.0, min(1.0, value)) + 1) / 2
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect())
+        p.setPen(QColor(theme.TEXT_DIM))
+        p.setFont(font(8.5, True))
+        p.drawText(QRectF(r.left(), r.top(), 60, 14), Qt.AlignmentFlag.AlignLeft, "PHASE")
+        v = self.needle.value
+        p.drawText(QRectF(r.right() - 60, r.top(), 60, 14), Qt.AlignmentFlag.AlignRight,
+                   f"{v:+.2f}" if self.needle.live else "—")
+        bar = QRectF(r.left(), r.top() + 17, r.width(), r.height() - 22)
+        p.fillRect(bar, QColor(WELL))
+        mid = self.x_of(bar, 0)
+        if self.needle.live:
+            fill = QRectF(min(mid, self.x_of(bar, v)), bar.top() + 3, abs(self.x_of(bar, v) - mid), bar.height() - 6)
+            p.fillRect(fill, QColor(PINK if v < 0 else ORANGE))     # left of the middle = trouble
+        p.setPen(QPen(QColor(theme.TEXT_DIM), 1))
+        for t in (-1, -0.5, 0, 0.5, 1):
+            x = self.x_of(bar, t)
+            p.drawLine(QPointF(x, bar.bottom() - (6 if t else bar.height())), QPointF(x, bar.bottom()))
+        p.setPen(QPen(QColor("#FFFFFF"), 2))
+        x = self.x_of(bar, v)
+        p.drawLine(QPointF(x, bar.top()), QPointF(x, bar.bottom()))
 
 
 # ---------------------------------------------------------------------------------------------------- the mixer
@@ -1206,6 +1252,8 @@ class AudioPage(QWidget):
         v.addLayout(row)
         self.loud_view = LoudnessView()
         v.addWidget(self.loud_view, 1)
+        self.phase_view = PhaseView()
+        v.addWidget(self.phase_view)
         keys = QHBoxLayout()
         self.reset_key = QPushButton("RESET")
         self.reset_key.setFixedHeight(32)
@@ -1593,8 +1641,11 @@ class AudioPage(QWidget):
         """A played frame's meters (None: stopped)."""
         if meters is None:
             self.meters.update(None)
+            self.phase_view.clear()
         else:
             self.meters.update(meters.get("levels", {}))
+            if "phase" in meters:
+                self.phase_view.update_reading(meters["phase"])
             if meters.get("loudness") is not None:
                 self.loudness = meters["loudness"]
                 self.loud_view.set_values(self.loudness)

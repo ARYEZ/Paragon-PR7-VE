@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.304.0
+
+- **Phase meter** (AUDIO page, under LOUDNESS, as in Fairlight): a needle shows how alike the left and right channels of what's playing are. +1 is mono, 0 is wide or one-sided stereo, and anything left of the middle (shown in pink) means one side is upside down and the sound will cancel when a phone or TV plays it in mono, usually a polarity fault on a microphone or an inverted track.
+
 ## 0.303.0
 
 - **Pan Sound with Picture** (Timeline menu, like Resolve 19's IntelliTrack panning): the chosen video clips' sound gets Pan keyframes that follow where the picture is across the frame, from its Position keys, or from a tracked power window when node 01 has one. A clip sliding from left to right is heard moving from the left speaker to the right. WIDTH (0-100 %) sets how far the sound may travel; a picture that never moves just gets a fixed pan. One Undo step.
