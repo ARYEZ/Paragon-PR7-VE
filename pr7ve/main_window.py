@@ -3833,6 +3833,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         under the playhead the marker goes on those clips (clip markers travel with the clip), else on the timeline.
         Ctrl+M (`modify`) opens the new marker's dialog at once; cancelling it takes the marker away again."""
         at = self.player.position
+        if self.viewing == "source" and self.source is not None:   # the source viewer marks the file itself
+            return self.add_source_marker(at, modify)
         under = [i for i in self._chosen_clips()
                  if (f := self.project.find(i)) is not None and f[1].start <= at < f[1].end]
         if self.viewing == "timeline" and under:
@@ -3866,6 +3868,38 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         elif answer:
             settings.set("marker_color", answer["color"])
             self.edit(lambda p: markers.update(p, frame, **answer), "Marker")
+
+    def add_source_marker(self, frame: int, modify: bool = False):
+        """M in the source viewer (Resolve's source clip marker): on the media pool file shown, at its frame; M on one
+        opens it. Clips edited in from the file afterwards carry the markers inside their range."""
+        from . import srcmarkers
+        mid = self.source.get("media") if self.source else None
+        if self.source.get("tape") is not None or mid not in self.project.media:
+            self._say("info", "Import the file into the media pool to mark it (or mark the clip on the timeline).")
+            return
+        if srcmarkers.at(self.project.media[mid], frame) is not None:
+            self.edit_source_marker(mid, frame)
+            return
+        colour = settings.get("marker_color", markers.DEFAULT_COLOR)
+        if self.edit(lambda p: srcmarkers.add(p, mid, frame, color=colour), "Add source marker") and modify:
+            self.edit_source_marker(mid, frame, fresh=True)
+        self._sync()
+
+    def edit_source_marker(self, media_id: str, frame: int, fresh: bool = False):
+        from . import srcmarkers
+        m = srcmarkers.at(self.project.media[media_id], frame)
+        if m is None:
+            return
+        answer = self._ask("marker", {"marker": m, "where": timecode(frame, self.project.rate),
+                                      "rate": self.project.rate, "clip": True})
+        if fresh and (not answer or answer == "delete"):
+            self.undo()
+        elif answer == "delete":
+            self.edit(lambda p: srcmarkers.delete(p, media_id, frame), "Delete source marker")
+        elif answer:
+            settings.set("marker_color", answer["color"])
+            self.edit(lambda p: srcmarkers.update(p, media_id, frame, **answer), "Source marker")
+        self._sync()
 
     def edit_clip_marker(self, clip_id: str, frame: int, fresh: bool = False):
         """The marker dialog for a clip marker (the same as a timeline marker's); delete removes it from the clip."""
@@ -3903,6 +3937,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         """Shift+Up / Shift+Down: the previous / next marker, timeline or clip marker."""
         here = self.player.position
         frames = sorted(set(self.project.markers) | set(clipmarkers.all_frames(self.project)))
+        if self.viewing == "source" and self.source is not None:   # the source viewer: the file's own markers
+            from . import srcmarkers
+            m = self.project.media.get(self.source.get("media"))
+            frames = [d["frame"] for d in srcmarkers.of(m)] if m is not None and not self.source.get("tape") else []
         f = next((x for x in frames if x > here), None) if direction > 0 else \
             next((x for x in reversed(frames) if x < here), None)
         if f is not None:
@@ -6184,6 +6222,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             sa, sb = s["marks"]
             n = (sb if sb is not None else s["length"] - 1) - (sa or 0) + 1
             self.viewer_info.setText(f"{s['name']} · {timecode(n, p.rate)}")
+            from . import srcmarkers
+            sm = p.media.get(s.get("media")) if not s.get("tape") else None
+            d = srcmarkers.at(sm, self.player.position) if sm is not None else None
+            if d is not None:
+                self.viewer_info.setText(self.viewer_info.text() + " · MARKER · "
+                                         + (d["name"].upper() or timecode(self.player.position, p.rate)))
             self.status_right.setText("F9 INSERT · F10 OVERWRITE · F12 PLACE ON TOP · Q TIMELINE")
 
     # ================================================================ asking

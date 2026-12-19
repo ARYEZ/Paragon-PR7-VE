@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.274.0
+
+- **Markers on source clips** (as in Resolve): press M while the source viewer shows a media pool file and the marker goes on the file itself, not on the timeline (before, M there put a timeline marker at the source's frame by mistake). Shift+Up and Shift+Down step through a file's markers in the source viewer, and the viewer names the one under the playhead. A clip you edit in from the file afterwards carries the markers inside its In..Out as clip markers, so they appear on the timeline at the right frames. Saved with the project; one Undo step each.
+
 ## 0.273.0
 
 - **Clip Color in the media pool** (right-click > CLIP COLOR, as in Resolve): mark pool items with one of the eight family colours. The colour shows as a band under the item's picture (a bar in list view), is saved with the project, and timeline clips of that media take it unless they have a colour of their own. Smart bins can pick clips by it (Clip Color is / is not). One Undo step.

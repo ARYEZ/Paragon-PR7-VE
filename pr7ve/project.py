@@ -211,6 +211,8 @@ class Media:
     tc: int = -1                   # the file's own start timecode in frames at the project's rate (-1 = none written)
     color: str = ""                # Resolve's media pool Clip Color (edits.CLIP_COLORS); timeline clips without their
     #                                own colour show it
+    markers: list = field(default_factory=list)  # source clip markers (srcmarkers.py): [{frame (of the file), name,
+    #                                note, color, frames}], copied onto clips edited in from it
 
 
 @dataclass
@@ -541,6 +543,11 @@ class Project:
             made.append(c)
         if not made:
             raise EditError("nothing to place there")
+        if m.markers and m.kind == "file":           # the file's own markers come along as the clip's markers
+            from . import srcmarkers
+            carried = srcmarkers.for_clip(m, src_in, src_out)
+            if carried:
+                made[0].props["markers"] = carried
         return made
 
     def move(self, clip_ids, delta: int, track_delta: int = 0) -> None:
