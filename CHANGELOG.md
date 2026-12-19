@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.296.0
+
+- **Smart Reframe** (Clip menu, as in Resolve): when a clip's picture is bigger than the frame, such as a widescreen clip set to Fill in a vertical timeline, PR7-VE follows what matters in it and pans with Position X / Y keyframes through the whole clip, so the subject stays in view. Resolve finds the subject with its Neural Engine; PR7-VE measures motion and detail in each frame instead (no download, no graphics card needed), smooths the path like a calm camera operator, and never pans past the picture's edge. One Undo step; the keys can be edited afterwards like any others. It says what to do when the whole picture already shows (set Scaling to Fill or zoom in) or the Zoom is keyframed.
+
 ## 0.295.0
 
 - **Timecode Window** (Workspace > Timecode Window, as in Resolve): the playhead's timecode in large orange digits in a window of its own, to read from a distance or keep on a second screen. It follows the timeline (with its start timecode) or the source viewer, says which and its name, and the digits grow with the window. Choosing it again closes it.

@@ -24,7 +24,7 @@ from . import (__version__, audio, bins, build, transcribe, backups, compound, d
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import transcripts
-from . import matchmove, recording, sizing, timelinecompare, tracker
+from . import matchmove, recording, reframe, sizing, timelinecompare, tracker
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
@@ -940,6 +940,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Auto Align Clips (Based on Waveform)", self.auto_align, None, "autoalign")
         self._act(m, "Remove Silence…", self.remove_silence, None, "removesilence")
         self._act(m, "Detect Beats", self.detect_beats, None, "detectbeats")      # Resolve 19's beat markers
+        self._act(m, "Smart Reframe", self.smart_reframe, None, "smartreframe")      # Resolve's, onto Position
         self._act(m, "Match Move", self.match_move, None, "matchmove")     # Fusion's Tracker, onto Position
         self._act(m, "Track Shape Mask", self.track_mask, None, "trackmask")
         self._act(m, "Clear Shape Mask Tracking", self.clear_mask_track, None, "clearmasktrack")
@@ -2713,6 +2714,75 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.status_left.setText(label + "…")
         th.start()
         return True
+
+    def smart_reframe(self):
+        """Resolve's Smart Reframe: the chosen clip's picture, bigger than the frame (Scaling Fill, or zoomed), pans
+        to follow what matters in it (reframe.py: motion and detail, smoothed), as Position X / Y keys through the
+        whole clip. Its other keys stay; one Undo step."""
+        p = self.project
+        chosen = [p.find(i) for i in self._chosen_clips()]
+        clips = [c for t, c in (f for f in chosen if f) if t.kind == "video"]
+        if not clips:
+            under = edits.clip_under(p, self._tl_frame())
+            clips = [under] if under is not None else []
+        if not clips:
+            return self._say("info", "Choose a video clip to reframe.")
+        clip = clips[0]
+        why = reframe.check(p, clip)
+        if why:
+            return self._say("info", why)
+        m = p.media[clip.media]
+        mw, mh = clipattrs.oriented(m)
+        tw = 160
+        th = max(2, int(round(tw * mh / mw / 2)) * 2)
+        snap = p.to_dict()
+        cid, start, frames, fps = clip.id, clip.start, clip.frames, p.fps
+        box = reframe.picture_box(p, clip)
+        W, H = p.width, p.height
+        self.player.stop()
+
+        def work(eng, progress, stop):
+            e2 = mlt.Engine(tw, th, fps)
+            tl = None
+            try:
+                p2 = Project.from_dict(snap)
+                p2.width, p2.height = mw, mh                 # the source's own shape: the whole picture, no bars
+                for t in p2.tracks:
+                    t.clips = [c for c in t.clips if c.id == cid]
+                c2 = p2.find(cid)[1]
+                c2.props = {k: v for k, v in c2.props.items() if k in ("retime", "retime_process")}
+                tl = build.Timeline(e2, p2, ungraded=build.ALL)
+
+                def read(f):
+                    pic = tl.producer.picture(start + f, tw, th)
+                    return tracker.grey(pic.rgba, pic.width, pic.height)
+                return {"centres": reframe.analyse(read, frames, fps[0] / fps[1], stop, progress)}
+            finally:
+                if tl is not None:
+                    tl.close()
+                e2.close()
+
+        def done(result):
+            if result is None:
+                return
+            if "error" in result:
+                return self._say("warning", "Smart Reframe stopped: " + result["error"])
+            new = reframe.keys_from(result["centres"], *box, W, H)
+
+            def change(q):
+                c = q.find(cid)[1]
+                ks = dict(c.props.get("keys") or {})
+                for param in ("x", "y"):
+                    ks.pop(param, None)
+                ks.update(new)
+                q.set_props([cid], keys=ks, **{param: 0.0 for param in ("x", "y") if param not in new})
+            try:
+                self.edit(change, "Smart reframe")
+            except EditError as e:
+                return self._say("warning", str(e))
+            self.status_right.setText(f"Smart Reframe: {sum(len(v) for v in new.values())} Position keys")
+        if not self.run_job("Smart reframe", work, done):
+            self._say("info", "Another job is still running.")
 
     def match_move(self):
         """Fusion's Tracker as a match move: the chosen clip (a title or picture placed over a spot at the playhead)
