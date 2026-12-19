@@ -24,7 +24,7 @@ from . import (__version__, audio, bins, build, transcribe, backups, compound, d
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import transcripts
-from . import matchmove, recording, denoise, dirt, hum, optflow, reframe, sizing, timelinecompare, tracker
+from . import matchmove, recording, denoise, dirt, hum, optflow, panfollow, reframe, sizing, timelinecompare, tracker
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
@@ -971,6 +971,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Noise Reduction…", lambda: self.clean_audio(False), None, "noisereduction")   # Fairlight's
         self._act(m, "Voice Isolation…", lambda: self.clean_audio(True), None, "voiceisolation")
         self._act(m, "De-Hummer…", self.remove_hum, None, "dehummer")
+        self._act(m, "Pan Sound with Picture…", self.pan_follow, None, "panfollow")       # Resolve 19's IntelliTrack
         self._act(m, "Restore Original Sound", self.restore_sound, None, "restoresound")
         self._act(m, "Enable / Disable Clip", self.toggle_enabled, "D", "enableclip")
         self._act(m, "Bus Format…", self.bus_format, None, "busformat")     # Resolve's Fairlight > Bus Format
@@ -3511,6 +3512,27 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                                   f"sound is in {folder}. Restore Original Sound goes back.")
         if not self.run_job("De-hummer", work, done):
             self._say("info", "Another job is still running.")
+
+    def pan_follow(self):
+        """Resolve 19's IntelliTrack panning (panfollow.py): each chosen video clip's linked sound gets Pan keys
+        following where its picture (or its tracked power window) is across the frame; WIDTH % scales how far.
+        One Undo step."""
+        p = self.project
+        ids = [i for i in self._chosen_clips() if p.find(i)[0].kind == "video"]
+        if not ids:
+            return self._say("info", "Choose the video clips whose sound should follow the picture first.")
+        width = self._ask("pan_follow", float(settings.get("pan_follow_width", 100)))
+        if width is None:
+            return
+        settings.set("pan_follow_width", width)
+        try:
+            done = []
+            self.edit(lambda q: done.extend(i for v in ids for i in panfollow.apply(q, v, width)),
+                      "Pan sound with picture")
+        except EditError as e:
+            return self._say("warning", str(e))
+        n = len(done)
+        self.status_right.setText(f"Pan follows the picture on {n} sound clip{'s' if n != 1 else ''}")
 
     def restore_sound(self):
         """Undoes Noise Reduction / Voice Isolation on the chosen clips (they play their original sound again)."""
@@ -7553,6 +7575,21 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             box.setRange(0.0, 100.0)
             box.setValue(payload)
             form.addRow("STRENGTH", box)
+            keys_ = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            keys_.accepted.connect(dlg.accept)
+            keys_.rejected.connect(dlg.reject)
+            form.addRow(keys_)
+            return box.value() if dlg.exec() else None
+        if kind == "pan_follow":                    # WIDTH % -> the chosen one, or None
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
+            dlg = QDialog(self)
+            dlg.setWindowTitle("Pan Sound with Picture")
+            form = QFormLayout(dlg)
+            box = QDoubleSpinBox()
+            box.setRange(0.0, 100.0)
+            box.setSuffix(" %")
+            box.setValue(payload)
+            form.addRow("WIDTH", box)
             keys_ = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
             keys_.accepted.connect(dlg.accept)
             keys_.rejected.connect(dlg.reject)

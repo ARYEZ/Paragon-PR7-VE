@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.303.0
+
+- **Pan Sound with Picture** (Timeline menu, like Resolve 19's IntelliTrack panning): the chosen video clips' sound gets Pan keyframes that follow where the picture is across the frame, from its Position keys, or from a tracked power window when node 01 has one. A clip sliding from left to right is heard moving from the left speaker to the right. WIDTH (0-100 %) sets how far the sound may travel; a picture that never moves just gets a fixed pan. One Undo step.
+
 ## 0.302.0
 
 - **De-Hummer** (Timeline menu, Fairlight's): mains hum from cables and cheap gear (50 Hz in Europe, 60 Hz in the Americas, and its multiples) is notched out of the chosen audio clips. FREQUENCY AUTO measures which one the sound has; HARMONICS sets how many multiples go (6 covers most buzz), AMOUNT how far down. The notches are a few hertz wide, so a voice's own notes right beside them stay. As with Noise Reduction, the result is written as a new WAV beside the media ("take (hum removed).wav") and the clip plays it; **Restore Original Sound** goes back.
