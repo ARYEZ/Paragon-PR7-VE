@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.330.0
+
+- **Take Selector** (Timeline > Take Selector), as Resolve's: a timeline clip can hold other takes. Choose a file in the media pool and Add Take from Media Pool, then Next / Previous Take switches what the clip shows, keeping its place and length (its linked sound switches too); each take remembers where it started. Finalize Take keeps the one shown. A take shorter than the clip, or one without sound for a clip with linked sound, is refused with the reason.
+
 ## 0.329.0
 
 - **Reset Grade** and **Reset Grades and Keep Nodes** now act on every chosen clip, as Resolve resets each clip chosen in its clip strip; one Undo step. With one clip chosen (or none) they still reset the clip under the playhead.

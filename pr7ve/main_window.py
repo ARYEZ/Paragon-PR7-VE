@@ -916,6 +916,11 @@ class MainWindow(QMainWindow):
         self._act(m, "Insert Gap…", self.insert_gap, None, "insertgap")
         self._act(m, "Retime Controls", self.toggle_retime, "Ctrl+R", "retime")
         self._act(m, "Retime Curve", self.toggle_retime_curve, "Ctrl+Shift+C", "retimecurve")
+        tk = m.addMenu("Take Selector")               # Resolve's: alternative takes on one timeline clip
+        self._act(tk, "Add Take from Media Pool", self.add_take, None, "addtake")
+        self._act(tk, "Next Take", lambda: self.step_take(1), None, "nexttake")
+        self._act(tk, "Previous Take", lambda: self.step_take(-1), None, "prevtake")
+        self._act(tk, "Finalize Take", self.finalize_takes, None, "finalizetakes")
         m.addSeparator()
         # the media pool's chosen clip at the playhead (or the In / Out marks): Resolve's edit keys
         self._act(m, "Insert Clip", lambda: self.edit_key("insert"), "F9", "insertclip")
@@ -6991,6 +6996,40 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.page != "COLOR":
             self.show_page("COLOR")
         return self.color
+
+    def _take_clip(self):
+        c = edits.clip_under(self.project, self._tl_frame(), self.tl.selected)
+        if c is None:
+            self._say("info", "Choose the timeline clip (or put the playhead over it) first.")
+        return c
+
+    def add_take(self):
+        """Resolve's Take Selector: the media pool's chosen file becomes another take of the clip; the clip goes on
+        showing what it showed."""
+        from . import takes
+        c = self._take_clip()
+        if c is None:
+            return
+        chosen = [m for m in self.pool.selected() if m.kind in takes.KINDS]
+        if not chosen:
+            return self._say("info", "Choose the file to add as a take in the media pool.")
+        cid, mid = c.id, chosen[0].id
+        if self.edit(lambda p: takes.add(p, cid, mid), "Add take"):
+            self._say("info", takes.label(self.project, self.project.find(cid)[1]))
+
+    def step_take(self, delta: int):
+        from . import takes
+        c = self._take_clip()
+        if c is not None:
+            cid = c.id
+            self.edit(lambda p: takes.step(p, cid, delta), "Switch take")
+
+    def finalize_takes(self):
+        from . import takes
+        c = self._take_clip()
+        if c is not None:
+            cid = c.id
+            self.edit(lambda p: takes.finalize(p, cid), "Finalize take")
 
     def toggle_loop(self):
         self.player.loop = not self.player.loop
