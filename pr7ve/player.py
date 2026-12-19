@@ -137,6 +137,11 @@ class Player(QObject):
             self.loop_from = 0
         if speed > 0 and self.position >= self.length - 1:
             self.position = 0
+        if not getattr(self, "_keep_start", False):
+            # Resolve's Play Again starts here again, at this speed, over the same range
+            self.started = (self.position, speed, self.until, back_to, self.loop_from)
+        elif getattr(self, "started", None):          # faster the same way: the same start, the new speed
+            self.started = (self.started[0], speed) + self.started[2:]
         self.speed = speed
         self._halt.clear()
         self._gen += 1
@@ -170,11 +175,29 @@ class Player(QObject):
     def toggle(self):
         self.stop() if self.playing else self.play(1.0)
 
+    def play_again(self) -> bool:
+        """Resolve's Play Again: back to where the last playback started and play it again the same way (speed,
+        range, return point). False when nothing has played yet."""
+        last = getattr(self, "started", None)
+        if self.producer is None or last is None:
+            return False
+        position, speed, until, back_to, loop_from = last
+        self.stop()
+        self.position = max(0, min(position, self.length - 1))
+        self.loop_from = loop_from
+        self.play(speed, until, back_to)
+        self.loop_from = loop_from                       # play() resets it when there's no range
+        return True
+
     def shuttle(self, direction: int):
         """L (1) / J (-1): start that way, or go faster in it."""
         if self.playing and (self.speed > 0) == (direction > 0):
             i = SPEEDS.index(abs(int(self.speed))) if abs(int(self.speed)) in SPEEDS else 0
-            self.play(direction * SPEEDS[min(i + 1, len(SPEEDS) - 1)])
+            self._keep_start = True                       # going faster isn't a new start for Play Again
+            try:
+                self.play(direction * SPEEDS[min(i + 1, len(SPEEDS) - 1)])
+            finally:
+                self._keep_start = False
         else:
             self.play(float(direction))
 

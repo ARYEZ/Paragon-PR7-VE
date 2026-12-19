@@ -1064,6 +1064,7 @@ class MainWindow(QMainWindow):
             self.acts["tcnum" + name] = a
         self._act(m, "Play Around Current Frame", self.play_around, "/", "playaround")
         self._act(m, "Loop", self.toggle_loop, "Ctrl+/", "loop", True)
+        self._act(m, "Play Again", self.play_again, "Alt+L", "playagain")
         m.addSeparator()
         rm = m.addMenu("Timeline Proxy Resolution")   # Resolve's: the viewer's frames at a fraction of the project's
         group = QActionGroup(self)
@@ -3502,6 +3503,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.acts["dynamictrim"].setChecked(self.dynamic_trim)
         self._dyn_from = None
         self._sync()
+
+    def play_again(self):
+        """Alt+L: Resolve's Play Again (from where the last playback started, the same way)."""
+        if not self.player.play_again():
+            self.player.play(1.0)
 
     def jkl(self, direction: int):
         """J (-1) / K (0) / L (1); in Dynamic Trim mode with an edit point chosen they trim it."""

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.293.0
+
+- **Play Again** (Alt+L, Playback menu, as in Resolve): goes back to where the last playback started and plays it again the same way: at the same speed, and over the same In to Out range when that's what was played. Pressing L again to go faster doesn't count as a new start. If nothing has played yet, it simply plays.
+
 ## 0.292.0
 
 - **Compare with Current Timeline** (File menu, as in Resolve): compares the open timeline with the one chosen in the media pool, or asks which one when there are several. Tracks are compared in order (V1 with V1, A1 with A1). Every clip that was added, removed or changed is listed: changed means its settings differ, or it was moved, trimmed or slipped. ADD MARKERS puts a marker on each difference, red for removed, orange for added and pink for changed, with the details in its note. Markers already there are left alone, and adding them is one Undo step.
