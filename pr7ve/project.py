@@ -287,6 +287,7 @@ class Project:
         self.bins = ["MASTER"]
         self.smart_bins: list[dict] = []           # smartbins.py: [{"name", "match", "rules"}]
         self.stills: list[dict] = []               # gallery.py: the COLOR page's stills
+        self.albums: list[dict] = []               # albums.py: the gallery's albums ([] = "Stills 1" alone)
         self.memories: dict = {}                   # memories.py: the COLOR page's Memories A..H (letter -> grade)
         self.transcripts: dict = {}                # transcripts.py: media id -> {"model", "language", "words"}
         # Resolve's Timeline node graph: the open timeline's own grade (props shaped like a clip's: GRADE keys,
@@ -973,7 +974,7 @@ class Project:
     def to_dict(self) -> dict:
         return {"pr7ve": VERSION, "name": self.name, "width": self.width, "height": self.height,
                 "fps": list(self.fps), "bins": list(self.bins), "smart_bins": copy.deepcopy(self.smart_bins),
-                "stills": copy.deepcopy(self.stills), "memories": copy.deepcopy(self.memories),
+                "stills": copy.deepcopy(self.stills), "albums": copy.deepcopy(self.albums), "memories": copy.deepcopy(self.memories),
                 "transcripts": copy.deepcopy(self.transcripts),
                 "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "output_sizing": dict(self.output_sizing), "start_tc": self.start_tc, "burnin": copy.deepcopy(self.burnin),
                 "groups": copy.deepcopy(self.groups), "busses": copy.deepcopy(self.busses),
@@ -992,6 +993,7 @@ class Project:
         p.bins = list(d.get("bins", ["MASTER"]))
         p.smart_bins = copy.deepcopy(d.get("smart_bins", []))
         p.stills = copy.deepcopy(d.get("stills", []))
+        p.albums = copy.deepcopy(d.get("albums", []))
         p.memories = copy.deepcopy(d.get("memories", {}))
         p.transcripts = copy.deepcopy(d.get("transcripts", {}))
         p.timeline_grade = copy.deepcopy(d.get("timeline_grade", {}))

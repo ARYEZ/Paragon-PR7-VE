@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.314.0
+
+- **Gallery albums** on the COLOR page, as in Resolve: the project's stills can be sorted into albums (Stills 1, Stills 2 ...). A list beside GALLERY picks the album shown, and a still you grab or import lands in that album. **Color > Gallery Albums** has New Album, Rename Album… and Delete Album (which takes its stills with it, after asking; the last album stays), and a still's right-click menu has MOVE TO ALBUM…. Every change is one Undo step and the albums are saved in the project.
+
 ## 0.313.0
 
 - **USAGE column** in the media pool's list view, as in Resolve: how many timeline clips use each item, counting every timeline and compound clip in the project (a clip's picture and its sound count as two). It updates with every edit and Undo, and a click on its heading sorts by it, so unused media sort to the end.

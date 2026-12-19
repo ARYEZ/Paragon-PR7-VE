@@ -1193,6 +1193,10 @@ class MainWindow(QMainWindow):
         self._act(m, "Export Still…", lambda: self.page == "COLOR" and self.color.export_still(), None, "exportstill")
         self._act(m, "Import Stills…", lambda: self.page == "COLOR" and self.color.import_stills(), None,
                   "importstill")
+        am = m.addMenu("Gallery Albums")             # albums.py
+        self._act(am, "New Album", lambda: self.color.new_album(), None, "newalbum")
+        self._act(am, "Rename Album…", lambda: self.color.rename_album(), None, "renamealbum")
+        self._act(am, "Delete Album", lambda: self.color.delete_album(), None, "deletealbum")
         self._act(m, "Apply Grade from Still", lambda: self.page == "COLOR" and self.color.apply_still(), None,
                   "applystill")
         self._act(m, "Show Reference Wipe", lambda: self.page == "COLOR" and self.color.toggle_wipe(), "Ctrl+W",
@@ -7093,11 +7097,27 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                     menu.addAction("RENAME…"): "rename"}
             if not powergrades.is_power(payload):
                 acts[menu.addAction("COPY TO POWERGRADE")] = "powergrade"
+                acts[menu.addAction("MOVE TO ALBUM…")] = "move"
             acts[menu.addAction("EXPORT…")] = "export"
             acts[menu.addAction("IMPORT…")] = "import"
             menu.addSeparator()
             acts[menu.addAction("DELETE STILL")] = "delete"
             return acts.get(menu.exec(QCursor.pos()))
+        if kind == "album_name":
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getText(self, "Album", "ALBUM NAME", text=payload)
+            return value if ok else None
+        if kind == "album_choice":                   # payload [(id, name)] -> id
+            from PySide6.QtWidgets import QInputDialog
+            names = [n for _, n in payload]
+            value, ok = QInputDialog.getItem(self, "Move to Album", "ALBUM", names, 0, False)
+            return payload[names.index(value)][0] if ok and value in names else None
+        if kind == "delete_album":                   # payload (name, stills) -> bool
+            name, n = payload
+            box = QMessageBox(QMessageBox.Icon.Warning, "Delete Album",
+                              f"Delete the album {name} and its {n} still{'s' if n != 1 else ''}?",
+                              QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, self)
+            return box.exec() == QMessageBox.StandardButton.Yes
         if kind == "still_label":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Still", "STILL LABEL", text=payload)

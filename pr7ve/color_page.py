@@ -23,7 +23,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialG
 from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from . import (build, colormatch, gallery, grade, gradekeys, groups, lightbox, mlt, nodes, powergrades, settings, shared, splitscreen, theme,
+from . import (albums, build, colormatch, gallery, grade, gradekeys, groups, lightbox, mlt, nodes, powergrades, settings, shared, splitscreen, theme,
                tracker, versions, widgets, wipes)
 from .player import to_image
 from .project import GRADE, EditError, Project
@@ -965,6 +965,12 @@ class ColorPage(QWidget):
                 b.setToolTip("Stills kept outside the project: their grades are there in every project")
             self.strip_keys[name] = b
             row.addWidget(b)
+        self.album_box = QComboBox()             # Resolve's gallery albums (albums.py): the project's stills only
+        self.album_box.setObjectName("album")
+        self.album_box.setToolTip("The gallery album shown (Color > Gallery Albums)")
+        self.album_box.activated.connect(lambda i: self.set_still_album(self.album_box.itemData(i)))
+        self.album_box.hide()
+        row.addWidget(self.album_box)
         row.addStretch(1)
         self.grab_key = QPushButton("GRAB STILL")
         self.grab_key.setObjectName("tab")
@@ -1005,6 +1011,7 @@ class ColorPage(QWidget):
         self.wipe_pos = 0.5                     # where the wipe is (0..1; Mix: how much of the live frame)
         self.wipe_invert = False                # Invert Wipe (Alt+W): the sides swapped
         self.album = "gallery"                  # the stills shown: "gallery" (the project's) or "powergrade"
+        self.still_album = albums.FIRST         # the project's album on show (albums.py)
         self.powergrades = powergrades.Store()
         self._still_images: dict = {}           # still id -> QImage
         self.last_after: QImage | None = None   # the graded frame last shown (what Grab Still keeps)
@@ -2634,6 +2641,7 @@ class ColorPage(QWidget):
         for n, b in self.strip_keys.items():
             b.setChecked(n == name)
         self.strips.setCurrentWidget(self.strip if name == "clips" else self.gallery)
+        self.album_box.setVisible(name == "gallery")
         if name != "clips":
             self.album = name
             self.still = None
@@ -2646,7 +2654,81 @@ class ColorPage(QWidget):
         return gallery.find(self.win.project, sid)
 
     def album_stills(self) -> list[dict]:
-        return self.powergrades.load() if self.album == "powergrade" else gallery.stills(self.win.project)
+        if self.album == "powergrade":
+            return self.powergrades.load()
+        p = self.win.project
+        if not albums.exists(p, self.still_album):
+            self.still_album = albums.listing(p)[0]["id"]
+        return albums.stills_in(p, self.still_album)
+
+    def _fill_albums(self):
+        p = self.win.project
+        self.album_box.blockSignals(True)
+        self.album_box.clear()
+        for a in albums.listing(p):
+            self.album_box.addItem(a["name"].upper(), a["id"])
+        i = self.album_box.findData(self.still_album)
+        self.album_box.setCurrentIndex(max(0, i))
+        self.album_box.blockSignals(False)
+        self.album_box.setVisible(self.album == "gallery" and self.strips.currentWidget() is self.gallery)
+
+    def set_still_album(self, aid: str):
+        """Shows another of the project's albums in the gallery."""
+        if aid and albums.exists(self.win.project, aid):
+            self.still_album = aid
+            self.still = None
+        self.fill_gallery()
+
+    def new_album(self, name: str | None = None) -> str | None:
+        """Resolve's Add Album: a new, empty album, shown."""
+        made = []
+        if self.win.edit(lambda p: made.append(albums.add(p, name)), "New album") and made:
+            self.show_strip("gallery")
+            self.set_still_album(made[0])
+            return made[0]
+        return None
+
+    def rename_album(self, aid: str | None = None, name: str | None = None) -> bool:
+        aid = aid or self.still_album
+        if name is None:
+            name = self.win._ask("album_name", albums.name_of(self.win.project, aid))
+            if not name:
+                return False
+        ok = self.win.edit(lambda p: albums.rename(p, aid, name), "Rename album")
+        self.fill_gallery()
+        return bool(ok)
+
+    def delete_album(self, aid: str | None = None) -> bool:
+        """Resolve's Delete Album: the album and its stills (one Undo step); the last album stays."""
+        p = self.win.project
+        aid = aid or self.still_album
+        if len(albums.listing(p)) < 2:
+            self.win._say("info", "The gallery keeps at least one album.")
+            return False
+        n = len(albums.stills_in(p, aid))
+        if n and not self.win._ask("delete_album", (albums.name_of(p, aid), n)):
+            return False
+        ok = self.win.edit(lambda q: albums.delete(q, aid), "Delete album")
+        self.fill_gallery()
+        return bool(ok)
+
+    def move_still(self, sid: str | None = None, aid: str | None = None) -> bool:
+        """Moves a still into another of the project's albums (Resolve's drag onto an album)."""
+        sid = sid or self.still
+        if sid is None or powergrades.is_power(sid):
+            return False
+        p = self.win.project
+        if aid is None:
+            others = [(a["id"], a["name"]) for a in albums.listing(p) if a["id"] != albums.of(p, gallery.find(p, sid))]
+            if not others:
+                self.win._say("info", "Add another album first (Color > Gallery Albums > New Album).")
+                return False
+            aid = self.win._ask("album_choice", others)
+            if not aid:
+                return False
+        ok = self.win.edit(lambda q: albums.put(q, [sid], aid), "Move still")
+        self.fill_gallery()
+        return bool(ok)
 
     def still_image(self, sid: str) -> QImage | None:
         if sid not in self._still_images:
@@ -2670,6 +2752,7 @@ class ColorPage(QWidget):
         self.wipe_key.setEnabled(self.still is not None)
         if self.still is None and self.wipe_key.isChecked():
             self.wipe_key.setChecked(False)
+        self._fill_albums()
 
     def choose_still(self, sid: str):
         self.still = sid
@@ -2726,7 +2809,8 @@ class ColorPage(QWidget):
             if self.win.project.timeline in self.win.project.media else ""
         made = []
         cid = clip.id
-        if self.win.edit(lambda p: made.append(gallery.grab(p, p.find(cid)[1], frame, jpeg, name)), "Grab still"):
+        aid = self.still_album
+        if self.win.edit(lambda p: made.append(albums.keep(p, gallery.grab(p, p.find(cid)[1], frame, jpeg, name), aid)), "Grab still"):
             self.still = made[0]["id"] if made else self.still
             self.show_strip("gallery")
 
@@ -2823,6 +2907,8 @@ class ColorPage(QWidget):
             self.delete_still(sid)
         elif what == "powergrade":
             self.copy_to_powergrade(sid)
+        elif what == "move":
+            self.move_still(sid)
         elif what == "export":
             self.export_still(sid)
         elif what == "import":
@@ -2881,7 +2967,7 @@ class ColorPage(QWidget):
                 self.powergrades.add({"label": label, "grade": g,
                                       "image": base64.b64encode(jpeg).decode("ascii")})
         elif got:
-            self.win.edit(lambda p: [gallery.add_imported(p, *x) for x in got], "Import stills")
+            self.win.edit(lambda p: [albums.keep(p, gallery.add_imported(p, *x), self.still_album) for x in got], "Import stills")
         if problems:
             self.win._say("warning", " ".join(problems))
         self.fill_gallery()
