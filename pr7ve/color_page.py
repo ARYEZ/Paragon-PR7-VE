@@ -23,7 +23,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialG
 from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from . import (build, gallery, grade, gradekeys, groups, lightbox, mlt, nodes, powergrades, settings, shared, splitscreen, theme,
+from . import (build, colormatch, gallery, grade, gradekeys, groups, lightbox, mlt, nodes, powergrades, settings, shared, splitscreen, theme,
                tracker, versions, widgets)
 from .player import to_image
 from .project import GRADE, EditError, Project
@@ -2154,6 +2154,8 @@ class ColorPage(QWidget):
             self.swatch.setStyleSheet("background: #%02x%02x%02x; border-radius: 3px;" % q["key"])
 
     def _picking(self, on: bool):
+        if on:
+            self.cancel_color_match()
         self.win.viewer.picking = bool(on) and self.win.page == "COLOR"
         self.win.viewer.setCursor(Qt.CursorShape.CrossCursor) if on else self.win.viewer.unsetCursor()
 
@@ -2165,8 +2167,50 @@ class ColorPage(QWidget):
         return nodes.preview(as_array(before)[..., :3].copy(), clip, self._tables, upto=self.node,
                              at=self.clip_frame())
 
+    matching = None          # Color Match: the patch middles clicked so far ([] = waiting for the first), else None
+
+    def start_color_match(self):
+        """Resolve's Color Match (colormatch.py): the next two clicks on the viewer are the chart's first patch (dark
+        skin) and last (black); then the current node is set so the chart reads as its reference."""
+        if self.current() is None:
+            self.win._say("warning", "There's no clip under the playhead to match.")
+            return
+        self.qual_keys["pick"].setChecked(False)
+        self.matching = []
+        self.win.viewer.picking = True
+        self.win.status_left.setText("COLOR MATCH · CLICK THE MIDDLE OF THE CHART'S DARK SKIN PATCH (TOP LEFT)")
+
+    def cancel_color_match(self):
+        if self.matching is not None:
+            self.matching = None
+            self.win.viewer.picking = False
+
+    def _color_match_click(self, fx: float, fy: float):
+        self.matching.append((fx, fy))
+        if len(self.matching) < 2:
+            self.win.status_left.setText("COLOR MATCH · NOW THE MIDDLE OF THE BLACK PATCH (BOTTOM RIGHT)")
+            return
+        first, last = self.matching
+        self.cancel_color_match()
+        clip, rgb = self.current(), self.node_input()
+        if clip is None or rgb is None:
+            self.win._say("warning", "Stop playback to match the chart.")
+            return
+        index = self.node
+        try:
+            change = colormatch.match(nodes.node_grade(clip, index), rgb, first, last)
+        except ValueError as e:
+            self.win._say("warning", str(e))
+            return
+        self._clip_edit(lambda c: nodes.node_props(c, index, **change), "Color match")
+        self.win.status_left.setText("COLOR MATCH · DONE")
+
     def pick_at(self, fx: float, fy: float):
-        """The picker's click: the colour there (in what this node gets) becomes the qualifier's key."""
+        """The picker's click: the colour there (in what this node gets) becomes the qualifier's key (or, during a
+        Color Match, a patch middle)."""
+        if self.matching is not None:
+            self._color_match_click(fx, fy)
+            return
         self.qual_keys["pick"].setChecked(False)
         rgb = self.node_input()
         if rgb is None:

@@ -1151,6 +1151,8 @@ class MainWindow(QMainWindow):
                           f"printer_{channel}_{'up' if sign > 0 else 'down'}")
         self._act(m, "Shot Match to This Clip", lambda: self.page == "COLOR" and self.color.shot_match(), None,
                   "shotmatch")
+        self._act(m, "Color Match (ColorChecker)…", lambda: self.page == "COLOR" and self.color.start_color_match(),
+                  None, "colormatch")
         gen = m.addMenu("Generate LUT")
         for size in lutexport.SIZES:
             self._act(gen, f"{size} Point Cube", lambda _=False, s=size: self.generate_lut(s), None, f"genlut{size}")

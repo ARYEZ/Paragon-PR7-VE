@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.305.0
+
+- **Color Match** (Color > Color Match (ColorChecker)…, Resolve's Color Match palette): film a ColorChecker Classic chart under the shot's light, choose the clip on the COLOR page, then click the middle of the chart's dark skin patch and of its black patch. The current node is set so all 24 patches come out as their published colours: a colour mix in the RGB Mixer plus a black level per channel in Lift (Gamma and Saturation go back to neutral). The chart may be upside down or mirrored, but not turned at an angle. Copy the grade to the other clips shot under the same light. If the clicks miss the chart, it says so and changes nothing.
+
 ## 0.304.0
 
 - **Phase meter** (AUDIO page, under LOUDNESS, as in Fairlight): a needle shows how alike the left and right channels of what's playing are. +1 is mono, 0 is wide or one-sided stereo, and anything left of the middle (shown in pink) means one side is upside down and the sound will cancel when a phone or TV plays it in mono, usually a polarity fault on a microphone or an inverted track.
