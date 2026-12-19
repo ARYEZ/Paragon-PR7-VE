@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Matte Finesse**: Clean Black, Clean White and Blur Radius on the qualifier.
 - **Retime Curve** (Ctrl+Shift+C): drag a speed point up or down to the source frame it shows.
 - **COLOR Up / Down**: the previous / next clip in the clip strip.
 - **COLOR clip filter**: the clip strip and Lightbox show all, graded, ungraded, flagged, marked or current-track clips.

@@ -59,7 +59,10 @@ A_PER_V = 219 / 235
 SHAPE = {"filter.use_luminance": 1, "filter.use_mix": 1, "filter.mix": HI * 100, "filter.softness": (HI - LO) / (1 - HI)}
 _T = np.linspace(0.0, 1.0, 4097)
 _S3 = _T * _T * (3 - 2 * _T)
-QUALIFIER = {"key": (200, 40, 40), "hue": 0.06, "sat": 0.2, "lum": 0.35, "soft": 0.15, "invert": False}
+QUALIFIER = {"key": (200, 40, 40), "hue": 0.06, "sat": 0.2, "lum": 0.35, "soft": 0.15, "invert": False,
+             "clean_black": 0.0, "clean_white": 0.0, "blur": 0.0}
+FINESSE = ("clean_black", "clean_white", "blur")     # Resolve's Matte Finesse, 0..1 each
+FINESSE_REACH = 0.03            # Blur Radius 1 = the matte averaged over a disc this many frame heights wide
 K32 = np.float32(math.sqrt(3.0) / 2.0)
 IPI2 = np.float32(0.5 / 3.14159265358979)
 KEYS = ("window", "nodes")      # the clip props besides GRADE that make up its grade (copy / paste / reset)
@@ -160,7 +163,58 @@ def qualifier_of(value) -> dict | None:
         q[k] = max(0.0, float(q[k]))
     q["hue"] = min(q["hue"], 0.5)
     q["invert"] = bool(q["invert"])
+    for k in FINESSE:
+        q[k] = max(0.0, min(1.0, float(q[k])))
+    q["clean_white"] = min(q["clean_white"], 0.95 - q["clean_black"])    # something stays between the two
     return q
+
+
+def finesse_on(q) -> bool:
+    q = qualifier_of(q)
+    return q is not None and any(q[k] > 0 for k in FINESSE)
+
+
+def finesse_points(q) -> list[tuple[float, float]]:
+    """Where Blur Radius averages the matte (frame heights): the middle and two rings of 8 (the outer turned half a
+    step), out to blur x FINESSE_REACH. Just the middle with no blur."""
+    reach = qualifier_of(q)["blur"] * FINESSE_REACH
+    pts = [(0.0, 0.0)]
+    if reach > 0:
+        for ring, r in enumerate((reach / 2, reach)):
+            pts += [(r * math.cos(2 * math.pi * k / 8 + math.pi / 8 * ring),
+                     r * math.sin(2 * math.pi * k / 8 + math.pi / 8 * ring)) for k in range(8)]
+    return pts
+
+
+def finesse_expr(q) -> str:
+    """geq's alpha for Matte Finesse: each tap's alpha through Clean Black / Clean White (alpha under clean_black x 255
+    goes to 0, over 255 - clean_white x 255 to 255, stretched between), then the taps averaged (Blur Radius)."""
+    q = qualifier_of(q)
+    lo, hi = q["clean_black"] * 255, 255 - q["clean_white"] * 255
+    pts = finesse_points(q)
+    taps = []
+    for ox, oy in pts:
+        a = f"alpha(X+({ox:.5f})*H,Y+({oy:.5f})*H)"
+        taps.append(a if lo == 0 and hi == 255 else f"clip(({a}-{lo:.3f})*{255 / (hi - lo):.6f},0,255)")
+    return taps[0] if len(taps) == 1 else f"({'+'.join(taps)})/{len(taps)}"
+
+
+def finesse_matte(m: np.ndarray, q) -> np.ndarray:
+    """The same in numpy on a 0..1 matte (h, w): levels per pixel, then the mean of the shifted copies (edges held)."""
+    q = qualifier_of(q)
+    lo, hi = q["clean_black"], 1 - q["clean_white"]
+    m = np.clip((m.astype(np.float32) - lo) / (hi - lo), 0, 1) if (lo, hi) != (0, 1) else m.astype(np.float32)
+    pts = finesse_points(q)
+    if len(pts) == 1:
+        return m
+    h, w = m.shape
+    acc = np.zeros_like(m)
+    ys, xs = np.arange(h), np.arange(w)
+    for ox, oy in pts:
+        yi = np.clip(np.round(ys + oy * h).astype(int), 0, h - 1)
+        xi = np.clip(np.round(xs + ox * h).astype(int), 0, w - 1)
+        acc += m[yi][:, xi]
+    return acc / len(pts)
 
 
 def new_node(label: str = "") -> dict:
@@ -602,6 +656,8 @@ def node_matte(rgb8: np.ndarray, node: dict) -> np.ndarray | None:
     if q is not None:
         qm = qualifier_matte(rgb8, q).astype(np.float32) / 255
         m = qm if m is None else np.minimum(m, qm)
+        if finesse_on(q):                            # Matte Finesse on the node's matte, as build.py's geq
+            m = finesse_matte(m, q)
     return m
 
 

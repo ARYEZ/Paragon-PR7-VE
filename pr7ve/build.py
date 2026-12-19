@@ -914,6 +914,8 @@ class Timeline:
             else:
                 out.append(eng.filter("mask_start", filter="frei0r.select0r",
                                       **{"filter." + k: v for k, v in sel.items()}))
+            if q is not None and nodes.finesse_on(q):     # Matte Finesse: the matte cleaned and softened
+                out.append(eng.filter("avfilter.geq", **{"av.lum_expr": "p(X,Y)", "av.a": nodes.finesse_expr(q)}))
             out.extend(changes)
             out.append(eng.filter("mask_apply", transition="affine", **self.mask_apply(clip)))
         return out

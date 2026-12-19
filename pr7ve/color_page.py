@@ -1180,14 +1180,20 @@ class ColorPage(QWidget):
             "sat": Scrub("sat", "SAT", 0, 1, 0.001, lambda x: f"{x * 100:.1f}", default=Q["sat"]),
             "lum": Scrub("lum", "LUM", 0, 1, 0.001, lambda x: f"{x * 100:.1f}", default=Q["lum"]),
             "soft": Scrub("soft", "SOFT", 0, 1, 0.001, lambda x: f"{x * 100:.1f}", default=Q["soft"]),
+            # Matte Finesse
+            "clean_black": Scrub("clean_black", "CLEAN BLACK", 0, 0.9, 0.001, lambda x: f"{x * 100:.1f}",
+                                 default=Q["clean_black"]),
+            "clean_white": Scrub("clean_white", "CLEAN WHITE", 0, 0.9, 0.001, lambda x: f"{x * 100:.1f}",
+                                 default=Q["clean_white"]),
+            "blur": Scrub("blur", "BLUR RADIUS", 0, 1, 0.001, lambda x: f"{x * 100:.1f}", default=Q["blur"]),
         }
         grid = QHBoxLayout()
-        cols = [QVBoxLayout(), QVBoxLayout()]
+        cols = [QVBoxLayout() for _ in range(4)]       # four across: Matte Finesse's three add no row
         for i, s in enumerate(self.qual_scrubs.values()):
-            s.setMinimumWidth(96)
+            s.setMinimumWidth(72)
             s.begin.connect(self.win._knob_begin)
             s.change.connect(self.set_qualifier_value)
-            cols[i % 2].addWidget(s)
+            cols[i % 4].addWidget(s)
         for c in cols:
             grid.addLayout(c, 1)
             grid.addSpacing(8)

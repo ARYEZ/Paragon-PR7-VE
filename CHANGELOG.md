@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.278.0
+
+- **Matte Finesse** for the COLOR page's qualifier, as in Resolve: CLEAN BLACK removes the weak, half-selected parts of the matte, CLEAN WHITE fills in the nearly selected parts, and BLUR RADIUS softens the matte's edge so the grade fades in. The COLOR preview and the render use the same rule.
+
 ## 0.277.0
 
 - **Retime Curve** (Clip > Retime Curve, Ctrl+Shift+C, as in Resolve): a curve over the chosen clip shows which source frame each frame of the clip plays, with a dot at every speed point. Drag a dot up or down to choose the frame that point shows: the speeds on either side change to reach it, the clip keeps its length and nothing after it moves. With no speed points yet, the retime controls (Ctrl+R) open as well so you can add some. One Undo step per drag.
