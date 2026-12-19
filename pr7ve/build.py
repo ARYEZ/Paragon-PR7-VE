@@ -1444,6 +1444,10 @@ class Timeline:
         if kind in transitions.BLENDS:                   # full for the first half, then down to black
             rect = f"{first + n // 2}{op}={self._rect()};{first + n - 1}={self._rect(o=0)}"
             return [self._affine("color:#000000", rect)]
+        if kind == "flash":                              # A burns out to white by the middle, then stays white
+            level = f"{first}{op}=1;{first + n // 2}={transitions.FLASH:g}"
+            rect = f"{first}{op}={self._rect()};{first + n // 2}={self._rect(o=0)}"
+            return [eng.filter("brightness", level=level), self._affine("color:#FFFFFF", rect)]
         if kind == "blur":                               # A blurs from nothing to BLUR as it goes
             r = transitions.BLUR * eng.height
             radius = f"{first}{op}=0;{first + n - 1}={r:g}"
@@ -1468,6 +1472,11 @@ class Timeline:
             op = keys.MLT_OP.get(c.get("tr_ease"), "")
             rect = f"{n // 2}{op}={self._rect(o=0)};{n - 1}={self._rect()}"
             return [self._affine("color:" + c.get("tr_color"), rect)]
+        if kind == "flash":                              # B white until the middle, then back to itself
+            op = keys.MLT_OP.get(c.get("tr_ease"), "")
+            level = f"{n // 2}{op}={transitions.FLASH:g};{n - 1}=1"
+            rect = f"{n // 2}{op}={self._rect(o=0)};{n - 1}={self._rect()}"
+            return [eng.filter("brightness", level=level), self._affine("color:#FFFFFF", rect)]
         if kind == "blur":                               # B comes in blurred and sharpens
             op = keys.MLT_OP.get(c.get("tr_ease"), "")
             radius = f"0{op}={transitions.BLUR * eng.height:g};{n - 1}=0"

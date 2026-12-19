@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.311.0
+
+- **Brightness Flash** transition (Effects > TRANSITIONS, one of Resolve's Fusion transitions): the outgoing shot brightens and burns out to white by the cut, and the incoming shot comes out of the white and settles back to itself. Drag it onto a cut like any transition; its length and ease work as usual.
+
 ## 0.310.0
 
 - **OpenEXR sequences** on DELIVER: Format > OpenEXR sequence renders one .exr picture per frame into a folder, as the TIFF, PNG and DPX sequences do. They're written as Resolve writes them by default: half floats (16 bits a channel) with ZIP compression. Export Alpha works with them too and adds an alpha channel.

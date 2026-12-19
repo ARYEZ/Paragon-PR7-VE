@@ -102,6 +102,9 @@ def transition_picture(p: QPainter, r: QRectF, kind: str, t: float):
         q.fillRect(QRectF(0, 0, layer.width(), layer.height()), QColor(0, 0, 0, int(255 * (1 - b))))
         q.end()
         p.drawImage(r.topLeft(), layer)
+    elif kind == "flash":                        # burnt out to white at the middle, then B out of the white
+        shot(p, r, 0 if t < 0.5 else 1)
+        p.fillRect(r, QColor(255, 255, 255, int(255 * (1 - abs(t - 0.5) * 2))))
     elif kind == "dip":
         shot(p, r, 0 if t < 0.5 else 1)
         p.fillRect(r, QColor(0, 0, 0, int(255 * (1 - abs(t - 0.5) * 2))))
