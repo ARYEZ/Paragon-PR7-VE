@@ -365,6 +365,9 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
     "ring": ("Ring Modulator", {"frequency": ("Frequency Hz", 20.0, 2000.0, 440.0, 1.0),
                                 "mix": ("Mix %", 0.0, 100.0, 100.0, 1.0)},
              "Multiplies the sound by a tone: metallic, robotic voices and bell-like clangs"),
+    "pitch": ("Pitch", {"semitones": ("Semitones", -24.0, 24.0, 0.0, 1.0),
+                        "cents": ("Cents", -100.0, 100.0, 0.0, 1.0)},
+              "Moves the pitch up or down and keeps the length: on a clip, or on a whole track as Track FX"),
     "vibrato": ("Vibrato", {"rate": ("Rate Hz", 0.5, 20.0, 5.0, 0.5),
                             "depth": ("Depth %", 0.0, 100.0, 30.0, 1.0)},
                 "The pitch wavers up and down, as a singer's or a worn tape's"),
@@ -394,6 +397,16 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
 }
 AUDIO_ORDER = list(AUDIO_EFFECTS)
 ALL = {**EFFECTS, **AUDIO_EFFECTS}
+
+
+def pitch_fx_scale(e: dict) -> float:
+    """The Pitch effect's frequency ratio: 2 ^ ((semitones + cents / 100) / 12), semitones whole; 1.0 = untouched
+    (the effect is then left out)."""
+    semi = max(-24, min(24, round(float(e.get("semitones") or 0))))
+    cents = max(-100.0, min(100.0, float(e.get("cents") or 0)))
+    if not semi and abs(cents) < 0.5:
+        return 1.0
+    return 2 ** ((semi + cents / 100) / 12)
 
 
 def is_audio(kind: str) -> bool:
@@ -615,6 +628,10 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
             exprs = stereo_fixer_exprs(e)
             if exprs:
                 out.append(("avfilter.aeval", None, {"av.exprs": exprs, "av.channel_layout": "stereo"}))
+        elif k == "pitch":                            # MLT's rbpitch (Rubber Band), as the Inspector's clip Pitch
+            scale = pitch_fx_scale(e)
+            if scale != 1.0:
+                out.append(("rbpitch", None, {"pitchscale": f"{scale:.8f}"}))
         elif k == "vibrato":                          # FFmpeg's vibrato: d is the pitch swing's depth, 0..1
             if e["depth"] > 0:
                 out.append(("avfilter.vibrato", None, {"av.f": f"{e['rate']:g}", "av.d": f"{e['depth'] / 100:.4f}"}))

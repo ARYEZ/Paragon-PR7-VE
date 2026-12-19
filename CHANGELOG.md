@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.340.0
+
+- **Pitch** in AUDIO FX, as Fairlight's: Semitones and Cents move the pitch and keep the length, on a clip or on a whole track as Track FX (the Inspector's clip Pitch does it for one clip only).
+
 ## 0.339.0
 
 - **File > Import Folders and Subfolders into Bins…**, as in Resolve: every media file under a folder comes in, each folder's files in a bin named after its path ("Shoot", "Shoot / Day 2", "Shoot / Day 2 / Cam A"), in natural order. Hidden files and folders with no media are left out, and the pool then shows the first new bin. One Undo takes it all back.
