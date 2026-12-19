@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.310.0
+
+- **OpenEXR sequences** on DELIVER: Format > OpenEXR sequence renders one .exr picture per frame into a folder, as the TIFF, PNG and DPX sequences do. They're written as Resolve writes them by default: half floats (16 bits a channel) with ZIP compression. Export Alpha works with them too and adds an alpha channel.
+
 ## 0.309.0
 
 - **Transform** (Effects > EFFECTS, Resolve FX's): a second zoom, pan, tilt and turn that sits among the clip's effects, so it can come before or after any of them (the inspector's Transform always comes after). EDGES sets what fills the frame outside the moved picture: 0 see-through (the tracks below show), 1 the edge pixels stretched, 2 the picture repeated, 3 the picture mirrored. Its settings aren't keyframed; use the inspector's Transform for movement.

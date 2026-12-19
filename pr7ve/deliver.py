@@ -29,11 +29,15 @@ FORMATS = {"mp4": ("MP4", ".mp4", "mp4"), "mov": ("QuickTime (MOV)", ".mov", "mo
            "webm": ("WebM", ".webm", "webm"),
            "wav": ("WAVE (audio only)", ".wav", "wav"),
            "tiff": ("TIFF sequence", ".tif", "image2"), "png": ("PNG sequence", ".png", "image2"),
-           "dpx": ("DPX sequence", ".dpx", "image2")}
+           "dpx": ("DPX sequence", ".dpx", "image2"), "exr": ("OpenEXR sequence", ".exr", "image2")}
 # Resolve's image sequences: a folder "<name>" holding "<name>_00000.<ext>" ... (numbered from 0, one picture per
 # frame, no sound). Format -> FFmpeg image encoder. The video codec setting doesn't apply to them.
-SEQUENCES = {"tiff": "tiff", "png": "png", "dpx": "dpx"}
+SEQUENCES = {"tiff": "tiff", "png": "png", "dpx": "dpx", "exr": "exr"}
 DIGITS = 5
+# pixel formats said where MLT's default goes wrong: DPX left to MLT writes grey; OpenEXR takes float planes only
+SEQUENCE_PIX = {"dpx": "rgb24", "exr": "gbrpf32le"}
+# OpenEXR as Resolve's default: half floats, ZIP compression per 16 lines (FFmpeg's exr encoder options)
+EXR_OPTIONS = {"exr": {"compression": "zip16", "format": "half"}}
 VIDEO = {"h264": ("H.264", "libx264", "h264_nvenc"), "h265": ("H.265 (HEVC)", "libx265", "hevc_nvenc"),
          "av1": ("AV1", "libsvtav1", "av1_nvenc"), "vp9": ("VP9", "libvpx-vp9", None),
          "prores_proxy": ("ProRes 422 Proxy", "prores_ks", None), "prores_lt": ("ProRes 422 LT", "prores_ks", None),
@@ -203,7 +207,7 @@ PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "qua
                  "audio_channels", "network", "alpha")
 # Export Alpha: the codecs and picture files that carry a see-through background (FFmpeg's pixel format for each)
 ALPHA_VIDEO = {"prores_4444": "yuva444p10le"}
-ALPHA_SEQUENCES = {"png": "rgba", "tiff": "rgba"}
+ALPHA_SEQUENCES = {"png": "rgba", "tiff": "rgba", "exr": "gbrapf32le"}
 
 
 def can_alpha(s: "Settings") -> bool:
@@ -394,7 +398,8 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
     if s.sequence:
         # one picture per frame, numbered from 0. DPX needs its pixel format said: left to MLT it writes grey
         return {"f": "image2", "vcodec": SEQUENCES[s.format], "an": 1, "start_number": 0, "threads": 0,
-                "pix_fmt": "rgb24" if s.format == "dpx" else None,
+                "pix_fmt": SEQUENCE_PIX.get(s.format),
+                **EXR_OPTIONS.get(s.format, {}),
                 "acodec": None, "crf": None, "preset": None, "frequency": None, "channels": None,
                 **({"pix_fmt": ALPHA_SEQUENCES[s.format], "mlt_image_format": "rgba"} if alpha_on(s) else {})}
     p = {"f": FORMATS[s.format][2], "threads": 0, "frequency": audio_rate(s), "channels": s.audio_channels}
