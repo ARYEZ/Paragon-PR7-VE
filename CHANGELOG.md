@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.312.0
+
+- **File names for individual clips** on DELIVER, as Resolve's "Filename uses": with Individual clips chosen, FILENAME picks CUSTOM NAME + CLIP NAME (as before: "Reel_Interview.mp4"), SOURCE NAME (the clip's own file name: "Interview.mp4") or CUSTOM NAME + NUMBER ("Reel_0001.mp4", "Reel_0002.mp4" ... in timeline order). A name already taken still gets "_2" added. Render presets keep the choice.
+
 ## 0.311.0
 
 - **Brightness Flash** transition (Effects > TRANSITIONS, one of Resolve's Fusion transitions): the outgoing shot brightens and burns out to white by the cut, and the incoming shot comes out of the white and settles back to itself. Drag it onto a cut like any transition; its length and ease work as usual.

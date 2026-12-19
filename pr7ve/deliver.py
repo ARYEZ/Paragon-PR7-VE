@@ -100,6 +100,7 @@ class Settings:
     subtitles: str = "off"            # Resolve's Subtitle Settings: "off" | "file" (an .srt beside it) | "burn" (in the picture)
     individual: bool = False          # Resolve's "Individual clips": a file per clip (`clip_jobs`), else a single clip
     handles: int = 0                  # frames of source added before and after each individual clip
+    clip_naming: str = "custom"       # individual clips' file names (CLIP_NAMING)
     stems: bool = False               # Resolve's audio "Export each track": a WAV per audio track as well (`stem_jobs`)
     levels: str = "auto"              # Resolve's Data Levels: "auto" / "video" = limited (16-235), "full" = 0-255
     keyframes: int = 0                # Resolve's Key Frames: every N frames (0 = Automatic, the encoder's choice)
@@ -204,7 +205,10 @@ def quick_settings(preset: str, path, marks=(None, None)) -> Settings:
 PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "quality", "use_proxies", "chapters",
                  "subtitles", "individual", "handles", "loudness", "stems", "levels",
                  "bitrate", "keyframes", "reorder", "profile", "sample_rate", "bit_depth", "audio_kbps",
-                 "audio_channels", "network", "alpha")
+                 "audio_channels", "network", "alpha", "clip_naming")
+# Resolve's "Filename uses" for individual clips: the custom name with the clip's name, the source's name alone, or
+# the custom name numbered in timeline order
+CLIP_NAMING = {"custom": "Custom name + clip name", "source": "Source name", "number": "Custom name + number"}
 # Export Alpha: the codecs and picture files that carry a see-through background (FFmpeg's pixel format for each)
 ALPHA_VIDEO = {"prores_4444": "yuva444p10le"}
 ALPHA_SEQUENCES = {"png": "rgba", "tiff": "rgba", "exr": "gbrapf32le"}
@@ -592,11 +596,21 @@ def _unique(folder: Path, name: str, ext: str, taken: set) -> str:
     return stem
 
 
+def clip_name(s: Settings, label: str, number: int) -> str:
+    """An individual clip's file name before `_unique`: by `s.clip_naming` (CLIP_NAMING), `number` counting the
+    clips from 1 in the order they're queued."""
+    if s.clip_naming == "source":
+        return label
+    if s.clip_naming == "number":
+        return f"{s.name}_{number:04d}"
+    return f"{s.name}_{label}"
+
+
 def clip_jobs(project: Project, s: Settings, marks=(None, None)) -> list[Job]:
     """Resolve's Individual clips: one job per clip of the timeline (picture clips with their linked sound, then sound
     clips with no picture; captions, adjustment clips and switched-off clips left out; with an In / out range only the
     clips inside it), each rendered on its own (`render_place.isolated` keeping its linked clips) and whole, with
-    `handles` more frames of its source at each end where the source has them. Named "<name>_<clip name>"."""
+    `handles` more frames of its source at each end where the source has them. Named by `clip_name`."""
     from . import render_place, speed, subtitles
     if project.stack:
         from . import compound
@@ -635,7 +649,7 @@ def clip_jobs(project: Project, s: Settings, marks=(None, None)) -> list[Job]:
             m = project.media.get(c.media)
             label = Path(m.name).stem if m is not None else c.media
             label = "".join("_" if ch in '<>:"/\\|?*' else ch for ch in label)
-            one = replace(s, name=_unique(folder, f"{s.name}_{label}", s.ext, taken), individual=False,
+            one = replace(s, name=_unique(folder, clip_name(s, label, len(jobs) + 1), s.ext, taken), individual=False,
                           chapters=False, subtitles="burn" if s.subtitles == "burn" else "off")
             jobs.append(Job(one, q.to_dict(), a, b, one.path.name, describe(one, project)))
     return jobs

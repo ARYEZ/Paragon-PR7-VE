@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- DELIVER: individual clips named by clip, source or number.
 - **Brightness Flash** transition.
 - DELIVER: **OpenEXR** image sequences (half float, ZIP).
 - **Transform** effect: zoom, pan, tilt and rotate among the effects, with edge choices.
