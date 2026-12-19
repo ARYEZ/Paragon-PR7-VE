@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.272.0
+
+- **Duplicate Track** (right-click a track's name, as in Resolve): a copy of the track with all its clips and settings, placed right next to it, ready for a second version of an edit or a layered effect. A copy that was linked to sound on another track plays on its own; the original keeps its link. A renamed track's copy is called '<name> Copy'. One Undo step.
+
 ## 0.271.0
 
 - **Ripple Node Changes to Selected Clips** (Color menu, as in Resolve): choose several clips, grade one of them, and this copies the node you're working on (its correction, window and qualifier) onto the same node of every other chosen clip, so a whole scene follows one change. Clips with fewer nodes are left alone and the note says how many. It's one Undo step.

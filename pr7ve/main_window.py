@@ -5635,6 +5635,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.delete_empty_tracks()
         elif what in ("add_above", "add_below"):
             self.edit(lambda p: edits.add_track_next_to(p, track_id, what == "add_above"), "Add Track")
+        elif what == "duplicate":
+            self.edit(lambda p: edits.duplicate_track(p, track_id), "Duplicate Track")
         elif what in ("up", "down"):
             self.edit(lambda p: edits.move_track_order(p, track_id, what == "up"),
                       "Move Track Up" if what == "up" else "Move Track Down")
@@ -6688,6 +6690,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             word = {"video": "Video", "audio": "Audio", "subtitle": "Subtitle"}[t.kind]
             choices = {menu.addAction(f"Add {word} Track Above"): "add_above",
                        menu.addAction(f"Add {word} Track Below"): "add_below"}
+            choices[menu.addAction("Duplicate Track")] = "duplicate"
             menu.addSeparator()
             choices[menu.addAction("Move Track Up")] = "up"
             choices[menu.addAction("Move Track Down")] = "down"

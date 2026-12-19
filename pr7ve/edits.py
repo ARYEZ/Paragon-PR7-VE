@@ -1089,6 +1089,34 @@ def add_track_next_to(p: Project, track_id: str, above: bool = True):
     return t
 
 
+def duplicate_track(p: Project, track_id: str):
+    """Resolve's Duplicate Track (a track head's menu): a copy of the track, its settings and every clip on it, just
+    above it on screen (audio: just below, as its tracks go down the screen). The copies get new ids; a copy linked to
+    a clip on another track loses the link (the original keeps it), links between the track's own clips are kept as
+    new links. A renamed track's copy is called "<name> Copy". Locked tracks can't be copied onto, but copying from
+    one is fine: the copy starts unlocked."""
+    import re
+    ref = p.track(track_id)
+    t = add_track_next_to(p, track_id, above=ref.kind != "audio")
+    t.hidden = ref.hidden
+    t.props = copy.deepcopy({k: v for k, v in ref.props.items() if k != "patch"})
+    if not re.fullmatch(r"(V|A|ST)\d+", ref.name):
+        t.name = f"{ref.name} Copy"
+    counts: dict = {}
+    for c in ref.clips:
+        if c.link:
+            counts[c.link] = counts.get(c.link, 0) + 1
+    links: dict = {}
+    for c in ref.clips:
+        n = copy.deepcopy(c)
+        n.id = p.new_id("c")
+        if n.link:
+            n.link = links.setdefault(n.link, p.new_id("l")) if counts[n.link] > 1 else None
+        t.clips.append(n)
+    t.clips.sort(key=lambda c: c.start)
+    return t
+
+
 # ================================================================ Show Duplicate Frames (Resolve's View menu)
 def duplicate_frames(p: Project) -> dict:
     """{clip id: [(first, last timeline frame, colour name), ...]}: the parts of video clips on the open timeline whose
