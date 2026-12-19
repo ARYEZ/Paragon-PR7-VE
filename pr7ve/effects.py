@@ -213,6 +213,9 @@ def audio_picture(p: QPainter, r: QRectF, kind: str):
         hiss = lambda u: 0.95 if int(u * 8) % 3 == 1 else 0.4  # noqa: E731
         wave(hiss, "#F5A07A")
         wave(lambda u: min(0.5, hiss(u)), "#FF7A1A")
+    elif kind == "stereo_fixer":                      # two channels crossing over: left (peach) and right (orange) swap
+        wave(lambda u: 0.8 * (1 - 2 * u) * math.sin(u * math.pi * 9), "#F5A07A")
+        wave(lambda u: 0.8 * (2 * u - 1) * math.sin(u * math.pi * 9 + 1), "#FF7A1A")
     elif kind == "ring":                              # the tone (peach) beating into a ring-modulated one (orange)
         wave(lambda u: 0.8, "#F5A07A", width=0.6)
         wave(lambda u: 0.9 * math.sin(u * math.pi * 7), "#FF7A1A")

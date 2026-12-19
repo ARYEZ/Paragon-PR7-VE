@@ -352,6 +352,10 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
                              "threshold": ("Threshold dB", -60.0, 0.0, -30.0, 0.5),
                              "ratio": ("Ratio", 1.0, 20.0, 6.0, 0.1)},
                 "Turns down harsh s and sh sounds: only what's above the frequency is compressed, the voice stays"),
+    "stereo_fixer": ("Stereo Fixer", {"mapping": ("Channels (L/R, R/L, L/L, R/R, mono)", 0.0, 4.0, 0.0, 1.0),
+                                      "invert_left": ("Invert left", 0.0, 1.0, 0.0, 1.0),
+                                      "invert_right": ("Invert right", 0.0, 1.0, 0.0, 1.0)},
+                     "Swaps, copies or folds the two channels, and turns either one upside down (out of phase)"),
     "ring": ("Ring Modulator", {"frequency": ("Frequency Hz", 20.0, 2000.0, 440.0, 1.0),
                                 "mix": ("Mix %", 0.0, 100.0, 100.0, 1.0)},
              "Multiplies the sound by a tone: metallic, robotic voices and bell-like clangs"),
@@ -599,6 +603,10 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
                 out.append(("avfilter.aeval", None, {
                     "av.exprs": f"val(ch)*({1 - m:.4f}+{m:.4f}*sin(2*PI*{e['frequency']:g}*t))",
                     "av.channel_layout": "same"}))
+        elif k == "stereo_fixer":
+            exprs = stereo_fixer_exprs(e)
+            if exprs:
+                out.append(("avfilter.aeval", None, {"av.exprs": exprs, "av.channel_layout": "stereo"}))
         elif k == "vibrato":                          # FFmpeg's vibrato: d is the pitch swing's depth, 0..1
             if e["depth"] > 0:
                 out.append(("avfilter.vibrato", None, {"av.f": f"{e['rate']:g}", "av.d": f"{e['depth'] / 100:.4f}"}))
@@ -2389,6 +2397,24 @@ def false_color(e: dict) -> list:
         return f"{luma}clip({c}(X,Y)*{1 - m:.4f}+({out})*{m:.4f},0,255)"
     return [("avfilter.geq", {"av.r": channel(0, "r"), "av.g": channel(1, "g"), "av.b": channel(2, "b"),
                               "av.a": "alpha(X,Y)"})]
+
+
+STEREO_MAPS = ("val(0)", "val(1)"), ("val(1)", "val(0)"), ("val(0)", "val(0)"), ("val(1)", "val(1)"), \
+    ("(val(0)+val(1))/2", "(val(0)+val(1))/2")
+
+
+def stereo_fixer_exprs(e: dict) -> str:
+    """Fairlight's Stereo Fixer as FFmpeg aeval's two channel expressions ("left|right"): Channels picks what each
+    side plays (STEREO_MAPS: as is, swapped, left on both, right on both, mono), Invert flips a side's polarity. ""
+    when it changes nothing."""
+    m = int(round(e["mapping"]))
+    left, right = STEREO_MAPS[max(0, min(len(STEREO_MAPS) - 1, m))]
+    if e["invert_left"] >= 0.5:
+        left = f"-({left})"
+    if e["invert_right"] >= 0.5:
+        right = f"-({right})"
+    exprs = f"{left}|{right}"
+    return "" if exprs == "val(0)|val(1)" else exprs
 
 
 def dehaze(e: dict) -> list:

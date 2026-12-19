@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.316.0
+
+- **Stereo Fixer** (Effects library > AUDIO FX), as Fairlight's: CHANNELS chooses what each side plays (as recorded, swapped, the left on both, the right on both, or both folded to mono), and INVERT LEFT / INVERT RIGHT flip a side upside down, which fixes a microphone wired out of phase. It works on clips and as a track effect.
+
 ## 0.315.0
 
 - **False Color effect** (Effects library > EFFECTS), as Resolve FX False Color: the clip's brightness painted in bands, the same bands as the viewer's False Color: crushed blacks, shadows, middle grey, a stop over (skin), highlights and clipping in the family's colours, everything else in dimmed grey. MIX lays it over the picture. Unlike the viewer aid it renders, so it can go on one clip or into a delivered file.
