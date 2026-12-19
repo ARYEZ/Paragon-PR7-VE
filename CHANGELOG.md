@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.356.0
+
+- **Lens Correction** (Effects library), Resolve's Inspector Distortion: straightens lines a lens bends. Positive Distortion undoes a wide lens's barrel (straight edges bulging outwards near the sides), negative a long lens's pincushion. Edge distortion acts mostly near the corners, and Centre X / Y move the lens's middle. It runs FFmpeg's own lens correction, so PR7-VE adds no picture code of its own.
+
 ## 0.355.0
 
 - **Resizable panels** on the EDIT page, as in Resolve: drag the gap between the media pool, viewer and inspector to make one wider, or the gap above the timeline to give it more height. PR7-VE remembers the layout. **Workspace > Reset UI Layout** puts every panel back at its default size.

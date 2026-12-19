@@ -146,6 +146,12 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "spread": ("Colour spread", 0.0, 40.0, 8.0, 0.5),
                                   "angle": ("Angle", -180.0, 180.0, 0.0, 1.0)},
                    "A soft blur with the colours split apart along an angle, as light through a prism"),
+    "lens_correction": ("Lens Correction", {"distortion": ("Distortion", -100.0, 100.0, 0.0, 1.0),
+                                            "edges": ("Edge distortion", -100.0, 100.0, 0.0, 1.0),
+                                            "x": ("Centre X", -50.0, 50.0, 0.0, 0.5),
+                                            "y": ("Centre Y", -50.0, 50.0, 0.0, 0.5)},
+                        "Straightens lines a lens bends: positive undoes a wide lens's barrel, negative a long "
+                        "lens's pincushion (Edge distortion acts mostly near the corners)"),
     "mirror": ("Mirror", {"axis": ("Axis", 0.0, 1.0, 0.0, 1.0)}, "Flip left-right (axis 0) or upside down (1)"),
     "invert": ("Invert", {}, "A negative"),
     "stabilize": ("Stabilizer", {"range": ("Search range", 4.0, 64.0, 16.0, 1.0)}, "Steadies shaky footage"),
@@ -1151,6 +1157,23 @@ def prism_blur(e: dict, scale: float) -> list[tuple[str, dict]]:
 
 
 PRISM_SIGMA = 20.0
+LENS_K1 = 0.5            # Lens Correction at Distortion 100: FFmpeg lenscorrection's k1 = -0.5 (edges pushed out)
+LENS_K2 = 0.3            # and Edge distortion 100: k2 = -0.3
+
+
+def lens_correction(e: dict) -> list[tuple[str, dict]]:
+    """Resolve's Lens Correction (the Inspector's Distortion) through FFmpeg's lenscorrection: each pixel shows the
+    picture at r (1 + k1 r^2 + k2 r^4) from the centre (FFmpeg's own scale). A barrel lens squeezes the edges in, so
+    positive Distortion gives a negative k1, which reaches further out for the edges and straightens the lines;
+    negative undoes pincushion. Centre X / Y move the lens's middle (% of the frame, Y up). [] when it changes
+    nothing."""
+    k1 = -float(e["distortion"]) / 100 * LENS_K1
+    k2 = -float(e["edges"]) / 100 * LENS_K2
+    if abs(k1) < 1e-6 and abs(k2) < 1e-6:
+        return []
+    return [("avfilter.lenscorrection", {"av.cx": f"{0.5 + float(e['x']) / 100:.4f}",
+                                         "av.cy": f"{0.5 - float(e['y']) / 100:.4f}",
+                                         "av.k1": f"{k1:.5f}", "av.k2": f"{k2:.5f}", "av.i": "bilinear"})]
 RAYS_REACH = 0.8         # Light Rays at length 100: a ray reaches back this share of the way to the centre
 
 
@@ -1778,6 +1801,8 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 out.append(("avfilter.rgbashift", {"av.rh": n, "av.bh": -n, "av.edge": "smear"}))
         elif k == "prism_blur":
             out.extend(prism_blur(e, scale))
+        elif k == "lens_correction":
+            out.extend(lens_correction(e))
         elif k == "mirror":
             out.append(("avfilter.vflip" if e["axis"] >= 0.5 else "avfilter.hflip", {}))
         elif k == "invert":

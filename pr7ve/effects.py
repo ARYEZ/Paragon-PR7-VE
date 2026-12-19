@@ -640,7 +640,23 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         q.drawEllipse(QPointF(img.width() * 0.6, img.height() * 0.38), img.height() * 0.15, img.height() * 0.15)
         q.end()
     p.drawImage(r, img)
-    if kind == "prism_blur":                          # pink and orange ghosts either side of a soft middle
+    if kind == "lens_correction":                      # pearl lines bowed out by a barrel lens
+        p.setPen(QPen(QColor(246, 238, 234, 170), 1.5))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        bow = r.width() * 0.07
+        for i in range(1, 5):
+            x = r.left() + r.width() * i / 5
+            path = QPainterPath(QPointF(x, r.top()))
+            path.quadTo(QPointF(x + (x - r.center().x()) / (r.width() / 2) * bow, r.center().y()),
+                        QPointF(x, r.bottom()))
+            p.drawPath(path)
+        for i in range(1, 4):
+            y = r.top() + r.height() * i / 4
+            path = QPainterPath(QPointF(r.left(), y))
+            path.quadTo(QPointF(r.center().x(), y + (y - r.center().y()) / (r.height() / 2) * bow),
+                        QPointF(r.right(), y))
+            p.drawPath(path)
+    elif kind == "prism_blur":                          # pink and orange ghosts either side of a soft middle
         for dx, colour in ((-7, QColor(240, 56, 140, 90)), (7, QColor(255, 122, 26, 90))):
             p.fillRect(r.translated(dx, 0), colour)
         p.fillRect(r, QColor(246, 238, 234, 40))
