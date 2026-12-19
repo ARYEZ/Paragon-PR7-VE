@@ -254,6 +254,40 @@ def move_point(clip, rel: int, to: int) -> int:
     return to
 
 
+def curve(clip) -> list[tuple[int, float]]:
+    """Resolve's Retime Curve: (clip frame, source frame) at the clip's start, each speed point and its last frame."""
+    out = [(0, source_at(clip, clip.src_in))]
+    out += [(rel, source_at(clip, clip.src_in + rel)) for rel in points(clip)]
+    out.append((clip.frames - 1, source_at(clip, clip.src_out)))
+    return out
+
+
+def set_point_source(clip, rel: int, value: float, last: float) -> int:
+    """Drag a speed point up or down the Retime Curve: the point now shows source frame `value` (0 .. `last`, the
+    media's last frame); the segment before it reaches it from where it starts, the one after leaves it for where it
+    ended. Both speeds follow (ValueError past timewarp's range); the clip keeps its length. Returns 0."""
+    if rel not in points(clip):
+        raise ValueError("there's no speed point there")
+    value = max(0.0, min(float(last), float(value)))
+    ps = _bound(clip)
+    k = _index(ps, clip.src_in + rel)
+    w0 = ps[k][0]
+    end = ps[k + 1][0] if k + 1 < len(ps) else clip.src_out + 1
+    pw, _pp, s_prev = ps[k - 1]
+    s_end = _src(ps[k], end)
+    before = round((value - s_prev) * 100 / (w0 - pw), 4)
+    after = round((s_end - value) * 100 / (end - w0), 4)
+    for pct in (before, after):
+        if abs(pct) < 1e-6:
+            continue
+        check(pct)
+    ps[k - 1] = (pw, 0.0 if abs(before) < 1e-6 else before, s_prev)
+    ps[k] = (w0, 0.0 if abs(after) < 1e-6 else after, value)
+    _set(clip, ps)
+    tidy(clip)
+    return 0
+
+
 RAMP_STEPS = 8                  # a ramp is this many pieces (fewer in a short segment)
 
 

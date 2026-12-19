@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.277.0
+
+- **Retime Curve** (Clip > Retime Curve, Ctrl+Shift+C, as in Resolve): a curve over the chosen clip shows which source frame each frame of the clip plays, with a dot at every speed point. Drag a dot up or down to choose the frame that point shows: the speeds on either side change to reach it, the clip keeps its length and nothing after it moves. With no speed points yet, the retime controls (Ctrl+R) open as well so you can add some. One Undo step per drag.
+
 ## 0.276.0
 
 - **Up / Down on the COLOR page** go to the previous / next clip, as in Resolve: the playhead moves to the start of the clip before or after the one you're grading, in the clip strip's order, so the Clip Filter's choice is followed. On the other pages they stay Previous / Next Edit.

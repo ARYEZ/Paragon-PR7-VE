@@ -159,6 +159,7 @@ class TimelineView(QWidget):
         self.keys_open: str | None = None    # the clip whose KEYFRAMES lane is open
         self.key_sel: tuple | None = None    # the chosen key there: (clip id, row label, frame in the clip)
         self.retime_ids: set[str] = set()    # clips showing the retime controls (Ctrl+R)
+        self.curve_ids: set[str] = set()     # clips showing the Retime Curve (Ctrl+Shift+C)
         self.tr_selected: str | None = None  # the chosen transition: the clip it goes into
         self._tr_drop = None                 # (track id, clip id) while a transition tile is over a cut
         self._fx_drop = None                 # (track id, clip id) while an effect tile is over a video clip
@@ -316,6 +317,43 @@ class TimelineView(QWidget):
         bar = self.speed_bar(r)
         return [(QRectF(self.x_of(c.start + a), bar.top(), n * self.ppf, bar.height()), a, n, pct)
                 for a, n, pct in speed.clip_segments(c)]
+
+    def curve_rect(self, c, r: QRectF) -> QRectF:
+        """Where the Retime Curve is drawn: the clip's body under its name bar (and speed bar)."""
+        top = r.top() + NAME_H + (SPEED_H if c.id in self.retime_ids else 0) + 3
+        return QRectF(r.left() + 2, top, max(1.0, r.width() - 4), max(4.0, r.bottom() - 3 - top))
+
+    def curve_range(self, c) -> tuple[float, float]:
+        """The source frames the curve's height spans: the clip's own, with room above and below to drag into."""
+        vals = [s for _rel, s in speed.curve(c)]
+        lo, hi = min(vals), max(vals)
+        pad = max(4.0, (hi - lo) * 0.25)
+        last = max(1, self.project.media[c.media].frames - 1)
+        return max(0.0, lo - pad), min(float(last), hi + pad) if hi + pad > max(0.0, lo - pad) else lo + 1
+
+    def curve_y(self, box: QRectF, rng, value: float) -> float:
+        lo, hi = rng
+        return box.bottom() - (value - lo) / max(1e-6, hi - lo) * box.height()
+
+    def curve_value(self, box: QRectF, rng, y: float) -> float:
+        lo, hi = rng
+        return lo + (box.bottom() - y) / max(1e-6, box.height()) * (hi - lo)
+
+    def curve_hit(self, pos: QPointF):
+        """On a speed point's dot of a shown Retime Curve: (clip, clip frame); else None."""
+        for i, t in enumerate(self.lanes()):
+            for c in t.clips:
+                if c.id not in self.curve_ids:
+                    continue
+                r = self.clip_rect(i, c)
+                if not r.contains(pos):
+                    continue
+                box, rng = self.curve_rect(c, r), self.curve_range(c)
+                for rel, s in speed.curve(c)[1:-1]:
+                    pt = QPointF(self.x_of(c.start + rel + 0.5), self.curve_y(box, rng, s))
+                    if abs(pt.x() - pos.x()) <= 6 and abs(pt.y() - pos.y()) <= 6:
+                        return c, rel
+        return None
 
     def speed_hit(self, pos: QPointF):
         """On a clip's speed bar: (clip, "point", clip frame) near a speed point's handle, else (clip, "segment", a
@@ -565,6 +603,16 @@ class TimelineView(QWidget):
                     self.selection_changed.emit()
                     self.update()
                     return
+        if self.tool == "select" and self.curve_ids and e.button() == Qt.MouseButton.LeftButton:
+            hit = self.curve_hit(pos)
+            if hit is not None:
+                c, rel = hit
+                r = self.clip_rect(self.lanes().index(self.project.find(c.id)[0]), c)
+                box, rng = self.curve_rect(c, r), self.curve_range(c)
+                s = speed.source_at(c, c.src_in + rel)
+                self._drag = {"kind": "curvepoint", "clip": c.id, "rel": rel, "y": pos.y(), "start": s, "value": s,
+                              "box": box, "range": rng, "moved": False}
+                return
         if self.tool == "select" and self.retime_ids:
             hit = self.speed_hit(pos)
             if hit is not None:
@@ -746,6 +794,15 @@ class TimelineView(QWidget):
                 d["to"], d["moved"] = to, True
             self.update()
             return
+        if d["kind"] == "curvepoint":                    # up / down: the source frame the point shows
+            box, (lo, hi) = d["box"], d["range"]
+            v = d["start"] + (d["y"] - pos.y()) / max(1e-6, box.height()) * (hi - lo)
+            last = max(1, self.project.media[self.project.find(d["clip"])[1].media].frames - 1)
+            v = float(round(max(0.0, min(float(last), v))))
+            if v != d["value"]:
+                d["value"], d["moved"] = v, True
+            self.update()
+            return
         if d["kind"] == "speedpoint":
             c = self.project.find(d["clip"])[1]
             to = max(1, min(c.frames - 1, d["rel"] + int(round((pos.x() - d["x"]) / self.ppf))))
@@ -820,6 +877,14 @@ class TimelineView(QWidget):
             if d["to"] != d["frames"]:
                 clip, to = d["clip"], d["to"]
                 self.edit(lambda p: p.set_transition(clip, to), "Transition length")
+            self.update()
+            return
+        if d["kind"] == "curvepoint":
+            if d["value"] != d["start"]:
+                clip, rel, value = d["clip"], d["rel"], d["value"]
+                last = max(1, self.project.media[self.project.find(clip)[1].media].frames - 1)
+                self.edit(lambda p: p.retime(clip, "source_point", p.find(clip)[1].start + rel, value, last),
+                          "Retime curve")
             self.update()
             return
         if d["kind"] == "speedpoint":
@@ -1583,6 +1648,8 @@ class TimelineView(QWidget):
                 self._volume(p, t, c, r)
         if c.id in self.retime_ids:
             self._speed_bar(p, t, c, r)
+        if c.id in self.curve_ids and r.height() > NAME_H + 16:
+            self._retime_curve(p, c, r)
         p.restore()
         if keyframes.any_keys(c) and r.width() > 40:
             self._key_toggle(p, c, r)
@@ -1632,6 +1699,32 @@ class TimelineView(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(ink)
             p.drawPolygon([QPointF(x - 5, bar.top()), QPointF(x + 5, bar.top()), QPointF(x, bar.top() + 6)])
+
+    def _retime_curve(self, p, c, r):
+        """Resolve's Retime Curve: the source frame each clip frame shows (a dark band behind it), dots at the speed
+        points (dragged up or down: the frame the point shows)."""
+        box = self.curve_rect(c, r)
+        rng = self.curve_range(c)
+        drag = self._drag if self._drag and self._drag.get("kind") == "curvepoint" and \
+            self._drag["clip"] == c.id else None
+        if drag:
+            rng = drag["range"]
+        pts = [(rel, drag["value"] if drag and rel == drag["rel"] else s) for rel, s in speed.curve(c)]
+        p.fillRect(box, QColor(20, 12, 16, 170))
+        line = [QPointF(self.x_of(c.start + rel + (0 if k == 0 else 1 if k == len(pts) - 1 else 0.5)),
+                        self.curve_y(box, rng, s)) for k, (rel, s) in enumerate(pts)]
+        p.setPen(QPen(QColor(ORANGE), 1.6))
+        p.drawPolyline(line)
+        p.setPen(Qt.PenStyle.NoPen)
+        for k, pt in enumerate(line):
+            if 0 < k < len(line) - 1:
+                p.setBrush(QColor(theme.TEXT) if not drag or pts[k][0] != drag["rel"] else QColor(PINK))
+                p.drawEllipse(pt, 4, 4)
+        if drag:
+            p.setPen(QColor(theme.TEXT))
+            p.setFont(font(10, True))
+            p.drawText(box.adjusted(4, 2, -4, 0), Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft,
+                       f"SOURCE FRAME {int(drag['value'])}")
 
     def _key_toggle(self, p, c, r):
         """The ◆ key on the name bar: lit while the clip's KEYFRAMES lane is open."""

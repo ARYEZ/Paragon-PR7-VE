@@ -889,6 +889,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Change Clip Duration…\tCtrl+D", self.change_duration, None, "clipduration")
         self._act(m, "Insert Gap…", self.insert_gap, None, "insertgap")
         self._act(m, "Retime Controls", self.toggle_retime, "Ctrl+R", "retime")
+        self._act(m, "Retime Curve", self.toggle_retime_curve, "Ctrl+Shift+C", "retimecurve")
         m.addSeparator()
         # the media pool's chosen clip at the playhead (or the In / Out marks): Resolve's edit keys
         self._act(m, "Insert Clip", lambda: self.edit_key("insert"), "F9", "insertclip")
@@ -5155,6 +5156,24 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.tl.retime_ids -= ids
         else:
             self.tl.retime_ids |= ids
+        self.tl.update()
+        self._sync()
+
+    def toggle_retime_curve(self):
+        """Ctrl+Shift+C: Resolve's Retime Curve over the selected clip (and its linked ones): the source frame each frame
+        shows, with dots at the speed points to drag up or down. With no speed points yet, the retime controls open
+        too, where points are added."""
+        clip = self.speed_clip()
+        if clip is None:
+            self._say("warning", "Select a video or sound clip first.")
+            return
+        ids = set(self.project.linked([clip.id]))
+        if ids <= self.tl.curve_ids:
+            self.tl.curve_ids -= ids
+        else:
+            self.tl.curve_ids |= ids
+            if not speed.points(clip):
+                self.tl.retime_ids |= ids
         self.tl.update()
         self._sync()
 
