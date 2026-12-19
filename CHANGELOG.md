@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.294.0
+
+- **Output Sizing** (Color > Output Sizing…, as in Resolve's Sizing palette): one zoom, position, rotation and flip for the whole timeline, after every clip's own transform and before Output Blanking, so a whole cut can be reframed at once. Each timeline keeps its own; Color > Reset Output Sizing puts it back. One Undo step; saved in the project.
+
 ## 0.293.0
 
 - **Play Again** (Alt+L, Playback menu, as in Resolve): goes back to where the last playback started and plays it again the same way: at the same speed, and over the same In to Out range when that's what was played. Pressing L again to go faster doesn't count as a new start. If nothing has played yet, it simply plays.

@@ -1129,6 +1129,31 @@ class Timeline:
             tractor.attach(f)
             self.made.append(f)
 
+    def output_sizing(self, tractor) -> None:
+        """Resolve's Output Sizing: the whole picture flipped, zoomed, moved and turned after the timeline grade and
+        before blanking. The clip transform's own `rect` places it (sizing.clip is a stand-in clip)."""
+        from . import sizing
+        if not sizing.active(self.project):
+            return
+        eng = self.engine
+        v = sizing.values(self.project)
+        out = []
+        if v["flip_h"]:
+            out.append(eng.filter("avfilter.hflip"))
+        if v["flip_v"]:
+            out.append(eng.filter("avfilter.vflip"))
+        if any(v[k] != sizing.DEFAULTS[k] for k in ("zoom", "x", "y", "rotation")):
+            f = eng.filter("affine", background="color:#00000000" if self.alpha else "color:#000000")
+            f["transition.rect"] = self.rect(sizing.clip(self.project))
+            f["transition.fix_rotate_x"] = f"{-v['rotation']:g}"    # anticlockwise, as a clip's rotation
+            f["transition.distort"] = 0
+            f["transition.fill"] = 1
+            f["transition.repeat_off"] = 1
+            out.append(f)
+        for f in out:
+            tractor.attach(f)
+            self.made.append(f)
+
     def blanking(self, tractor) -> None:
         """Resolve's Output Blanking: black outside the timeline's picture shape, over everything (after the timeline
         grade). The windowed-grade mask: `shape` with the bars' map, `brightness` 0 inside it, laid back by `affine`."""
@@ -1568,6 +1593,7 @@ class Timeline:
         tractor["out"] = max(0, n - 1)
         if not self.nested:                          # the MAIN bus and the timeline grade are the outermost's only
             self.timeline_grade(tractor)
+            self.output_sizing(tractor)
             self.blanking(tractor)
             if self.burnin:
                 self.burn_in(tractor)

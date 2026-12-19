@@ -296,6 +296,7 @@ class Project:
         self.burnin: dict = {}                     # burnin.py: Data Burn-In (project-wide)
         self.start_tc: int = 0                      # the open timeline's Starting Timecode, in frames (Resolve's)
         self.blanking: float | None = None         # blanking.py: the open timeline's Output Blanking (None = off)
+        self.output_sizing: dict = {}              # sizing.py: the open timeline's Output Sizing (non-defaults)
         # Resolve's colour groups (groups.py): id -> {"name", "pre": props, "post": props}; a clip's props["group"]
         # names its group. Pre-Clip runs before the clip's own grade, Post-Clip after it.
         self.groups: dict[str, dict] = {}
@@ -974,7 +975,7 @@ class Project:
                 "fps": list(self.fps), "bins": list(self.bins), "smart_bins": copy.deepcopy(self.smart_bins),
                 "stills": copy.deepcopy(self.stills), "memories": copy.deepcopy(self.memories),
                 "transcripts": copy.deepcopy(self.transcripts),
-                "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "start_tc": self.start_tc, "burnin": copy.deepcopy(self.burnin),
+                "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "output_sizing": dict(self.output_sizing), "start_tc": self.start_tc, "burnin": copy.deepcopy(self.burnin),
                 "groups": copy.deepcopy(self.groups), "busses": copy.deepcopy(self.busses),
                 "markers": {str(k): v for k, v in self.markers.items()},
                 "main": dict(self.main),
@@ -996,6 +997,8 @@ class Project:
         p.timeline_grade = copy.deepcopy(d.get("timeline_grade", {}))
         from . import blanking
         p.blanking = blanking.normal(d.get("blanking"))
+        from . import sizing
+        p.output_sizing = sizing.normal(d.get("output_sizing"))
         p.start_tc = max(0, int(d.get("start_tc", 0) or 0))
         p.burnin = dict(d.get("burnin") or {})
         p.groups = copy.deepcopy(d.get("groups", {}))

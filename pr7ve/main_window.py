@@ -24,7 +24,7 @@ from . import (__version__, audio, bins, build, transcribe, backups, compound, d
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import transcripts
-from . import matchmove, recording, timelinecompare, tracker
+from . import matchmove, recording, sizing, timelinecompare, tracker
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
@@ -684,6 +684,18 @@ class MainWindow(QMainWindow):
             self.acts[key] = a
         return a
 
+    def output_sizing(self, values: dict | None = None):
+        """Color > Output Sizing: zoom / position / rotation / flips for the whole timeline (one Undo step)."""
+        if values is None:
+            values = self._ask("output_sizing", sizing.values(self.project))
+            if not values:
+                return
+        self.edit(lambda p: sizing.change(p, **values), "Output sizing")
+
+    def reset_output_sizing(self):
+        if sizing.active(self.project):
+            self.edit(sizing.reset, "Reset output sizing")
+
     def toggle_timeline_grade(self):
         """Color > Timeline Grade: the COLOR page's controls change the grade over the whole timeline (Resolve's
         node editor set to Timeline), or back to the clip's; from another page it opens COLOR first."""
@@ -1180,6 +1192,8 @@ class MainWindow(QMainWindow):
             self._act(cf, label, lambda _=False, k=key: self.color.set_clip_filter(k), None, "clipfilter_" + key, True)
             self.acts["clipfilter_" + key].setChecked(key == settings.get("color_clip_filter", "all"))
         self._act(m, "Timeline Grade", self.toggle_timeline_grade, None, "timelinegrade", checkable=True)
+        self._act(m, "Output Sizing…", self.output_sizing, None, "outputsizing")
+        self._act(m, "Reset Output Sizing", self.reset_output_sizing, None, "resetoutputsizing")
         gm = m.addMenu("Groups")                       # Resolve's colour groups (Pre-Clip / Post-Clip grades)
         self._act(gm, "Add into a New Group…", lambda: self.group_action("new"), None, "groupnew")
         self._act(gm, "Add into a Group…", lambda: self.group_action("add"), None, "groupadd")
@@ -7063,6 +7077,33 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             box.addButton("CLOSE", QMessageBox.RejectRole)
             box.exec()
             return box.clickedButton() is add
+        if kind == "output_sizing":                 # the current values -> the new ones (None = cancelled)
+            from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
+            dlg = QDialog(self)
+            dlg.setWindowTitle("Output sizing")
+            form = QFormLayout(dlg)
+            boxes = {}
+            for key, label, step, decimals in (("zoom", "ZOOM", 0.05, 2), ("x", "POSITION X", 1, 1),
+                                               ("y", "POSITION Y", 1, 1), ("rotation", "ROTATION", 1, 1)):
+                b = QDoubleSpinBox()
+                b.setRange(*sizing.RANGES[key])
+                b.setDecimals(decimals)
+                b.setSingleStep(step)
+                b.setValue(payload[key])
+                form.addRow(label, b)
+                boxes[key] = b
+            for key, label in (("flip_h", "FLIP HORIZONTAL"), ("flip_v", "FLIP VERTICAL")):
+                b = QCheckBox(label)
+                b.setChecked(bool(payload[key]))
+                form.addRow(b)
+                boxes[key] = b
+            keys = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            keys.accepted.connect(dlg.accept)
+            keys.rejected.connect(dlg.reject)
+            form.addRow(keys)
+            if not dlg.exec():
+                return None
+            return {k: (b.isChecked() if isinstance(b, QCheckBox) else b.value()) for k, b in boxes.items()}
         if kind == "timeline_tab":                  # +: the timelines without a tab, as a menu under the key
             from PySide6.QtWidgets import QMenu
             menu = QMenu(self)

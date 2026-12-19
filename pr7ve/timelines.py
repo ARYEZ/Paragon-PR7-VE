@@ -63,7 +63,7 @@ def _leave(p: Project, at: int) -> None:
     p.compounds[m.id] = {"tracks": [track_dict(t) for t in p.tracks],
                          "markers": {str(k): v for k, v in p.markers.items()}, "at": int(at),
                          "grade": copy.deepcopy(p.timeline_grade), "blanking": p.blanking,
-                         "start_tc": p.start_tc}
+                         "sizing": dict(p.output_sizing), "start_tc": p.start_tc}
     m.frames = max(1, p.length)
     m.video = True
     m.audio = any(t.kind == "audio" and t.clips for t in p.tracks)
@@ -76,6 +76,7 @@ def _enter(p: Project, mid: str) -> int:
     p.markers = {int(k): v for k, v in d.get("markers", {}).items()}
     p.timeline_grade = copy.deepcopy(d.get("grade", {}))
     p.blanking = d.get("blanking")
+    p.output_sizing = dict(d.get("sizing", {}))
     p.start_tc = int(d.get("start_tc", 0))
     p.timeline = mid
     for kind in ("video", "audio"):
@@ -143,10 +144,12 @@ def duplicate(p: Project, mid: str, name: str | None = None) -> str:
         tracks, marks = _outer(p)
         frames = max(1, max((track_from(t).end for t in tracks), default=0))
         graded, blank, start = p.timeline_grade, p.blanking, p.start_tc
+        sized = dict(p.output_sizing)
     else:
         tracks, marks, frames = p.compounds[mid]["tracks"], p.compounds[mid].get("markers", {}), m.frames
         graded, blank = p.compounds[mid].get("grade", {}), p.compounds[mid].get("blanking")
         start = p.compounds[mid].get("start_tc", 0)
+        sized = dict(p.compounds[mid].get("sizing", {}))
     links: dict[str, str] = {}
     copied = []
     for t in tracks:
@@ -163,7 +166,7 @@ def duplicate(p: Project, mid: str, name: str | None = None) -> str:
         nm, n = f"{base} {n}", n + 1
     p.media[new_id] = replace(m, id=new_id, name=nm, frames=frames)
     p.compounds[new_id] = {"tracks": copied, "markers": dict(marks), "at": 0, "grade": copy.deepcopy(graded),
-                           "blanking": blank, "start_tc": start}
+                           "blanking": blank, "sizing": sized, "start_tc": start}
     return new_id
 
 
