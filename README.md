@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- Media pool list: **more columns** and a right-click column chooser.
 - AUDIO FX: **Pitch** (clips and Track FX).
 - File: **Import Folders and Subfolders into Bins** (a bin per folder).
 - GENERATORS: **Fast Noise** (soft clouds between two colours).

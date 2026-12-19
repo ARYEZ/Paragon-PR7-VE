@@ -25,7 +25,36 @@ SCRUB_FRAMES = 16          # how many, evenly spread over the file
 COLUMNS = (("name", "CLIP NAME", 0), ("start_tc", "START TC", 84), ("duration", "DURATION", 84),
            ("resolution", "RESOLUTION", 92),
            ("type", "TYPE", 74), ("usage", "USAGE", 58), ("scene", "SCENE", 56), ("shot", "SHOT", 50), ("take", "TAKE", 48),
-           ("keywords", "KEYWORDS", 120))
+           ("keywords", "KEYWORDS", 120),
+           # more of Resolve's list columns, off until chosen from the header's right-click menu
+           ("end_tc", "END TC", 84), ("frames", "FRAMES", 64), ("file_name", "FILE NAME", 140),
+           ("file_path", "FILE PATH", 200), ("size", "SIZE", 70), ("modified", "DATE MODIFIED", 120))
+SHOWN = ("name", "start_tc", "duration", "resolution", "type", "usage", "scene", "shot", "take", "keywords")
+
+
+def shown_columns(text: str | None) -> tuple:
+    """The `pool_columns` setting (keys, comma separated) as the columns to show, in COLUMNS' order; the name always,
+    unknown keys dropped; empty / missing = SHOWN."""
+    keys = {k.strip() for k in (text or "").split(",") if k.strip()} or set(SHOWN)
+    return tuple(c for c in COLUMNS if c[0] == "name" or c[0] in keys)
+
+
+def file_info(m) -> os.stat_result | None:
+    if m.kind not in ("file", "subclip") or not m.path:
+        return None
+    try:
+        return os.stat(m.path)
+    except OSError:
+        return None
+
+
+def size_text(n: int) -> str:
+    """Bytes in Resolve's units (decimal): 900 B, 12.3 KB, 4.56 MB, 1.23 GB."""
+    for unit, k in (("GB", 1e9), ("MB", 1e6), ("KB", 1e3)):
+        if n >= k:
+            v = n / k
+            return f"{v:.3g} {unit}" if v < 100 else f"{v:.0f} {unit}"
+    return f"{n} B"
 ROW_H = 24
 NAME_MIN = 140
 
@@ -39,6 +68,22 @@ def column_text(m, column: str, fps: float, usage: dict | None = None) -> str:
         return "" if m.still else timecode(m.frames, fps)
     if column == "start_tc":
         return timecode(m.tc, fps) if getattr(m, "tc", -1) >= 0 else ""
+    if column == "end_tc":                                 # the last frame's timecode (Resolve's End TC)
+        return timecode(m.tc + m.frames - 1, fps) if getattr(m, "tc", -1) >= 0 and not m.still else ""
+    if column == "frames":
+        return "" if m.still else str(m.frames)
+    if column in ("file_name", "file_path"):
+        if m.kind not in ("file", "subclip") or not m.path:
+            return ""
+        return os.path.basename(m.path) if column == "file_name" else os.path.dirname(m.path)
+    if column in ("size", "modified"):
+        st = file_info(m)
+        if st is None:
+            return ""
+        if column == "size":
+            return size_text(st.st_size)
+        import time
+        return time.strftime("%Y-%m-%d %H:%M", time.localtime(st.st_mtime))
     if column == "resolution":
         return f"{m.width} × {m.height}" if m.width and m.height else ""
     if column == "type":
@@ -55,6 +100,13 @@ def sort_value(m, column: str, usage: dict | None = None):
         return getattr(m, "tc", -1)
     if column == "usage":
         return (usage or {}).get(m.id, 0)
+    if column == "frames":
+        return (m.still, m.frames)
+    if column == "end_tc":
+        return getattr(m, "tc", -1) + m.frames if getattr(m, "tc", -1) >= 0 else -1
+    if column in ("size", "modified"):
+        st = file_info(m)
+        return -1 if st is None else st.st_size if column == "size" else st.st_mtime
     if column == "resolution":
         return (m.width * m.height, m.width)
     text = column_text(m, column, 25).casefold()
@@ -315,7 +367,7 @@ class ListDelegate(QStyledItemDelegate):
         if m.color in markers.COLORS:                          # Resolve's Clip Color: a bar at the row's start
             p.fillRect(QRectF(o.left(), o.top() + 3, 4, o.height() - 6), QColor(markers.COLORS[m.color]))
         p.setFont(font(11))
-        for (col, _head, _w), (x, w) in zip(COLUMNS, self.pool.column_rects(o.width())):
+        for (col, _head, _w), (x, w) in zip(self.pool.columns, self.pool.column_rects(o.width())):
             text = column_text(m, col, self.pool.fps, self.pool.usage)
             if col == "name":
                 if m.meta.get("good_take"):
@@ -344,14 +396,17 @@ class ListHeader(QWidget):
         p.fillRect(self.rect(), QColor(theme.PANEL))
         p.setFont(font(9, True))
         col, desc = self.pool.sort_by or (None, False)
-        for (key, head, _w), (x, w) in zip(COLUMNS, self.pool.column_rects(self.width())):
+        for (key, head, _w), (x, w) in zip(self.pool.columns, self.pool.column_rects(self.width())):
             text = head + ((" ▼" if desc else " ▲") if key == col else "")
             p.setPen(QColor(theme.TEXT) if key == col else QColor(theme.TEXT_DIM))
             p.drawText(QRectF(x + 6, 0, w - 8, self.height()), Qt.AlignmentFlag.AlignVCenter, text)
         p.end()
 
     def mousePressEvent(self, e):
-        for (key, _h, _w), (x, w) in zip(COLUMNS, self.pool.column_rects(self.width())):
+        if e.button() == Qt.MouseButton.RightButton:
+            self.pool.column_menu(e.globalPosition().toPoint())
+            return
+        for (key, _h, _w), (x, w) in zip(self.pool.columns, self.pool.column_rects(self.width())):
             if x <= e.position().x() < x + w:
                 self.pool.click_column(key)
                 return
@@ -382,6 +437,7 @@ class MediaPool(QWidget):
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(8)
         self.mode = settings.get("pool_view", "thumbs")     # Resolve's thumbnail / list view, remembered
+        self.columns = shown_columns(settings.get("pool_columns", ""))   # the list view's columns, remembered
         self.mode = self.mode if self.mode in ("thumbs", "list") else "thumbs"
         self.sort_by: tuple | None = None        # (column, descending) or None = the pool's own order
         self.search_text = ""
@@ -480,16 +536,47 @@ class MediaPool(QWidget):
     def column_rects(self, width: float) -> list:
         """(x, width) per column of COLUMNS that fits: the name column keeps NAME_MIN at least, the other columns
         come in order while there's room (a narrow pool shows fewer), and the name column takes what's left."""
+        cols = self.columns
         n, used = 1, NAME_MIN
-        while n < len(COLUMNS) and used + COLUMNS[n][2] <= width:
-            used += COLUMNS[n][2]
+        while n < len(cols) and used + cols[n][2] <= width:
+            used += cols[n][2]
             n += 1
         out, x = [], 0.0
-        for i, (_c, _h, w) in enumerate(COLUMNS[:n]):
+        for i, (_c, _h, w) in enumerate(cols[:n]):
             w = w or max(NAME_MIN, width - (used - NAME_MIN))
             out.append((x, w))
             x += w
         return out
+
+    def set_column(self, column: str, on: bool):
+        """Show or hide a list column (the header's right-click menu); the name always shows. Sorting by a column
+        that goes stops."""
+        keys = [c[0] for c in self.columns]
+        if column == "name" or column not in [c[0] for c in COLUMNS] or (column in keys) == on:
+            return
+        keys = keys + [column] if on else [k for k in keys if k != column]
+        self.columns = shown_columns(",".join(keys))
+        settings.set("pool_columns", ",".join(c[0] for c in self.columns))
+        if not on and self.sort_by and self.sort_by[0] == column:
+            self.sort_by = None
+            self.refresh()
+        self.header.update()
+        self.view.viewport().update()
+
+    def column_menu(self, pos):
+        """The header's right-click: every column with a tick, as Resolve's column chooser."""
+        from PySide6.QtWidgets import QMenu
+        menu = QMenu(self)
+        keys = {c[0] for c in self.columns}
+        acts = {}
+        for key, head, _w in COLUMNS[1:]:
+            a = menu.addAction(head)
+            a.setCheckable(True)
+            a.setChecked(key in keys)
+            acts[a] = key
+        chosen = menu.exec(pos)
+        if chosen in acts:
+            self.set_column(acts[chosen], chosen.isChecked())
 
     def click_column(self, column: str):
         col, desc = self.sort_by or (None, False)

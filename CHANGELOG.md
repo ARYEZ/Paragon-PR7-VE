@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.341.0
+
+- **More media pool columns**, as in Resolve's list view: END TC, FRAMES, FILE NAME, FILE PATH, SIZE and DATE MODIFIED. **Right-click the list's header** to tick which columns show; PR7-VE remembers the choice. The clip name always shows.
+
 ## 0.340.0
 
 - **Pitch** in AUDIO FX, as Fairlight's: Semitones and Cents move the pitch and keep the length, on a clip or on a whole track as Track FX (the Inspector's clip Pitch does it for one clip only).
