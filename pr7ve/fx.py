@@ -52,6 +52,9 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "contrast_pop": ("Contrast Pop", {"amount": ("Amount", 0.0, 100.0, 50.0, 1.0),
                                       "size": ("Size", 0.0, 100.0, 50.0, 1.0)},
                      "More local contrast and texture, flat areas kept"),
+    "texture_pop": ("Texture Pop", {"amount": ("Amount", 0.0, 100.0, 50.0, 1.0),
+                                    "size": ("Detail size", 0.0, 100.0, 30.0, 1.0)},
+                    "Fine texture (weave, skin, leaves) stands out, flat areas kept"),
     "grid": ("Grid", {"cells": ("Cells across", 2.0, 40.0, 8.0, 1.0),
                       "width": ("Line width", 1.0, 20.0, 2.0, 0.5),
                       "opacity": ("Opacity", 0.0, 100.0, 60.0, 1.0),
@@ -1074,6 +1077,10 @@ POP_AMOUNT = 1.5         # Contrast Pop at 100 = unsharp's luma amount
 POP_MIN, POP_MAX = 5, 25    # the mask's size in project pixels, capped at FFmpeg's grade.UNSHARP_MAX
 
 
+TEX_AMOUNT = 2.0         # Texture Pop at 100 = unsharp's luma amount (fine masks need more than Contrast Pop's)
+TEX_MIN, TEX_MAX = 3, 9  # Texture Pop's mask in project pixels: fine detail only (Contrast Pop starts at 5)
+
+
 SS_SIZES = {"small": 3, "medium": 7, "large": 13}   # unsharp's matrix per texture size, project px
 SS_AMOUNT = 1.5                                     # 100 = unsharp amount 1.5 (-100 = -1.5: a blur)
 
@@ -1091,6 +1098,13 @@ def soften_sharpen(e: dict, scale: float) -> list[tuple[str, dict]]:
             out.append(("avfilter.unsharp", {"av.luma_msize_x": n, "av.luma_msize_y": n,
                                              "av.luma_amount": f"{v / 100 * SS_AMOUNT:.3f}"}))
     return out
+
+
+def texture_size(size: float, scale: float) -> int:
+    """Texture Pop's Detail size 0..100 -> unsharp's odd matrix: 3..TEX_MAX project pixels, scaled to the engine,
+    never past grade.UNSHARP_MAX."""
+    px = (TEX_MIN + (TEX_MAX - TEX_MIN) * min(max(size, 0.0), 100.0) / 100) * scale
+    return max(3, min(grade.UNSHARP_MAX, int(round(px)) | 1))
 
 
 def pop_size(size: float, scale: float) -> int:
@@ -1663,6 +1677,13 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 size = pop_size(e["size"], scale)
                 out.append(("avfilter.unsharp", {"av.luma_msize_x": size, "av.luma_msize_y": size,
                                                   "av.luma_amount": f"{e['amount'] / 100 * POP_AMOUNT:.3f}"}))
+        elif k == "texture_pop":
+            if e["amount"] > 0:
+                # Contrast Pop's unsharp mask on a fine scale: each pixel pushed away from its nearest neighbours'
+                # average, so small detail gains contrast while flat areas and the broad shape of a picture don't
+                size = texture_size(e["size"], scale)
+                out.append(("avfilter.unsharp", {"av.luma_msize_x": size, "av.luma_msize_y": size,
+                                                  "av.luma_amount": f"{e['amount'] / 100 * TEX_AMOUNT:.3f}"}))
         elif k == "lens_flare":
             if e["brightness"] > 0:
                 out.append((OVERLAY, dict(e)))

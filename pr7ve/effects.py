@@ -861,6 +861,10 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             p.drawLine(QPointF(x, r.top() + r.height() * 0.2), QPointF(x - r.width() * 0.04, r.bottom() - r.height() * 0.2))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
+    elif kind == "texture_pop":                         # a faint weave on the left, the same weave crisp on the right
+        for i, x in enumerate(range(int(r.left()), int(r.right()), 4)):
+            a = 40 if x < r.center().x() else 150
+            p.fillRect(QRectF(x, r.top(), 2, r.height()), QColor(255, 255, 255, a))
     elif kind == "contrast_pop":                        # flat and grey on the left, crisp on the right
         p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(128, 128, 128, 110))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))

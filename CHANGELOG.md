@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.326.0
+
+- **Texture Pop** effect, as Resolve's: fine detail (a weave, skin, leaves) gets more contrast while flat areas and the picture's broad shapes stay as they were. AMOUNT and DETAIL SIZE (finer than Contrast Pop's).
+
 ## 0.325.0
 
 - **Gamma tag** on DELIVER, as Resolve's: Gamma 2.2 or sRGB labels the file's transfer differently without touching a pixel, the usual fix for players (QuickTime) that show Rec.709 washed out. Same as standard keeps Rec.709 / Rec.601.
