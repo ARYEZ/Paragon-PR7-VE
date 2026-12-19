@@ -4163,6 +4163,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return False
         return bool(self._ask("reveal", m.path))
 
+    def media_color(self, media_ids, color: str | None):
+        """Resolve's media pool Clip Color (None clears it): one Undo step; timeline clips without their own colour
+        take it."""
+        ids = list(media_ids)
+        self.edit(lambda p: edits.set_media_color(p, ids, color), "Clip Color")
+        self.pool.view.viewport().update()
+
     def rename_media(self, media_id: str):
         """The pool's Rename Clip: the name shown in the pool and on the timeline (the file isn't renamed)."""
         m = self.project.media[media_id]
@@ -6357,6 +6364,15 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             cp = menu.addAction("CLEAR POSTER FRAME")
             cp.setEnabled(payload.get("clear_poster", False))
             acts[cp] = "clear_poster"
+            cc = menu.addMenu("CLIP COLOR")                  # Resolve's media pool Clip Color
+            shown = payload.get("colors", [])
+            for name in edits.CLIP_COLORS:
+                ca = cc.addAction(name.upper())
+                ca.setCheckable(True)
+                ca.setChecked(shown == [name])
+                acts[ca] = ("color", name)
+            cc.addSeparator()
+            acts[cc.addAction("CLEAR COLOR")] = ("color", None)
             rm = menu.addAction("REMOVE SELECTED CLIPS")
             rm.setEnabled(payload.get("remove", False))
             acts[rm] = "remove"

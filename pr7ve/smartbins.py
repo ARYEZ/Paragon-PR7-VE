@@ -38,6 +38,8 @@ FIELDS = {
     "comments": ("Comments", TEXT_OPS, None, "text"),
     "description": ("Description", TEXT_OPS, None, "text"),
     "good_take": ("Good Take", {"is": "is"}, {"yes": "yes", "no": "no"}, None),
+    "color": ("Clip Color", IS_OPS, {**{c: c for c in ("pink", "rose", "red", "orange", "amber", "peach", "pearl",
+                                                       "onyx")}, "none": "none"}, None),
 }
 
 
@@ -88,6 +90,8 @@ def rule_matches(p: Project, m: Media, rule: dict, in_use: set) -> bool:
         return (str(value).casefold() in have) == (op == "has")
     if field == "good_take":
         return bool(m.meta.get("good_take")) == (value == "yes")
+    if field == "color":
+        return ((m.color or "none") == value) == (op == "is")
     if field in metadata.TEXT:
         return _text(value, m.meta.get(field, ""), op)
     return False

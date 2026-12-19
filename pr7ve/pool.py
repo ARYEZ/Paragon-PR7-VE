@@ -13,7 +13,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QListView, QPushButton, QStyle, QStyledItemDelegate,
                                QVBoxLayout, QWidget)
 
-from . import metadata, mlt, powerbins, settings, smartbins, theme, widgets
+from . import markers, metadata, mlt, powerbins, settings, smartbins, theme, widgets
 from .player import to_image
 from .timeline_view import MEDIA_MIME, font, timecode
 
@@ -218,6 +218,8 @@ class ThumbDelegate(QStyledItemDelegate):
             widgets.draw_icon(p, "volume", QRectF(r.center().x() - 14, r.center().y() - 14, 28, 28),
                               QColor("#F4B49A"), 1.6)
         p.setClipping(False)
+        if m.color in markers.COLORS:                          # Resolve's Clip Color: a band under the picture
+            p.fillRect(QRectF(r.left() + 3, r.bottom() - 4, r.width() - 6, 4), QColor(markers.COLORS[m.color]))
         if option.state & QStyle.StateFlag.State_Selected:
             p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2.5))
             p.setBrush(Qt.BrushStyle.NoBrush)
@@ -306,6 +308,8 @@ class ListDelegate(QStyledItemDelegate):
             if index.row() % 2:
                 p.fillRect(o, QColor(255, 255, 255, 8))
             ink = QColor(theme.TEXT)
+        if m.color in markers.COLORS:                          # Resolve's Clip Color: a bar at the row's start
+            p.fillRect(QRectF(o.left(), o.top() + 3, 4, o.height() - 6), QColor(markers.COLORS[m.color]))
         p.setFont(font(11))
         for (col, _head, _w), (x, w) in zip(COLUMNS, self.pool.column_rects(o.width())):
             text = column_text(m, col, self.pool.fps)

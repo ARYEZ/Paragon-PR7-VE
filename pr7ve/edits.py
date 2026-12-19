@@ -623,6 +623,32 @@ def clip_marks(p: Project, playhead: int, selected=()) -> tuple[int, int]:
 CLIP_COLORS = ("pink", "rose", "red", "orange", "amber", "peach", "pearl", "onyx")   # markers.COLORS' names
 
 
+def set_media_color(p: Project, media_ids, color: str | None) -> int:
+    """Resolve's media pool Clip Color: the colour on these pool items (None clears it). Timeline clips of that
+    media without a colour of their own show it. Returns how many items changed."""
+    if color is not None and color not in CLIP_COLORS:
+        raise EditError(f"There's no clip colour called {color}.")
+    n = 0
+    for mid in media_ids:
+        m = p.media.get(mid)
+        if m is None or m.kind in ("title", "subtitle"):
+            continue
+        new = color or ""
+        if m.color != new:
+            m.color = new
+            n += 1
+    return n
+
+
+def media_color(p: Project, clip) -> str:
+    """A timeline clip's colour as shown: its own, else its media's (the track's comes after both)."""
+    own = clip.props.get("clip_color")
+    if own:
+        return own
+    m = p.media.get(clip.media)
+    return m.color if m is not None else ""
+
+
 def _clips(p: Project, clip_ids):
     out = []
     for i in clip_ids:

@@ -226,6 +226,7 @@ class ProxyManager(QObject):
                 "audiosync": len(ms) == 2 and all(m.kind == "file" for m in ms)
                 and sorted(bool(m.video) for m in ms) == [False, True],
                 "metadata": any(m.kind not in metadata.NO_META for m in ms),
+                "colors": sorted({m.color for m in ms}),
                 "attributes": any(m.kind in ("file", "subclip") and m.video and not m.still for m in ms),
                 "remove": all(m.kind != "timeline" for m in ms),
                 "poster": len(ms) == 1 and ms[0].kind in ("file", "subclip") and ms[0].video and not ms[0].still,
@@ -276,6 +277,8 @@ class ProxyManager(QObject):
             self.win.new_multicam(ids)
         elif a in ("audiosync", "audiosync_append"):
             self.win.auto_sync_audio(ids, keep_camera=a == "audiosync_append")
+        elif isinstance(a, tuple) and a[0] == "color":
+            self.win.media_color(ids, a[1])
         elif isinstance(a, tuple) and a[0] == "power":
             self.win.add_to_power_bin(a[1])
 

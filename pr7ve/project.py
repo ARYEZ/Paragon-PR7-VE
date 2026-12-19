@@ -209,6 +209,8 @@ class Media:
     attrs: dict = field(default_factory=dict)  # Resolve's Clip Attributes (clipattrs.py): data levels, orientation
     poster: int = -1               # Resolve's Set Poster Frame: the file frame the pool's thumbnail shows (-1 = auto)
     tc: int = -1                   # the file's own start timecode in frames at the project's rate (-1 = none written)
+    color: str = ""                # Resolve's media pool Clip Color (edits.CLIP_COLORS); timeline clips without their
+    #                                own colour show it
 
 
 @dataclass

@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Clip Color on media pool items**, shown on their timeline clips too and usable in smart bins.
 - **Duplicate Track**: a copy of a track and its clips, from the track head's menu.
 - **Ripple Node Changes to Selected Clips**: one node's change copied to the other chosen clips.
 - **Source Overwrite**: lays a clip above the one under the playhead where their source timecodes match.

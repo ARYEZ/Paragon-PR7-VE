@@ -1525,7 +1525,9 @@ class TimelineView(QWidget):
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawRoundedRect(r, 4, 4)
             return
-        tint = c.props.get("clip_color") or t.get("track_color")                # the clip's, else its track's
+        from . import edits as _edits
+        tint = (_edits.media_color(self.project, c) if self.project is not None else c.props.get("clip_color")) \
+            or t.get("track_color")                                              # the clip's / media's, else its track's
         tint = QColor(markers.COLORS[tint]) if tint in markers.COLORS else None   # Resolve's Clip / Track Color
         if tint is not None and t.kind == "audio":           # sound: the body in that colour
             body = QColor(tint)
