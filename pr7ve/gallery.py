@@ -64,6 +64,11 @@ def grab(p, clip, frame: int, jpeg: bytes, timeline_name: str = "") -> dict:
     return still
 
 
+def grab_frame(clip, where: str) -> int:
+    """Grab All Stills' frame of a clip (timeline frames): its first, or its middle ("middle")."""
+    return clip.start + ((clip.end - clip.start) // 2 if where == "middle" else 0)
+
+
 def picture(still: dict) -> bytes:
     try:
         return base64.b64decode(still.get("image") or "")

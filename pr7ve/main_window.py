@@ -1197,6 +1197,10 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         self._act(m, "Grab Still", lambda: self.page == "COLOR" and self.color.grab_still(), "Ctrl+Alt+G",
                   "grabstill")
+        gm = m.addMenu("Grab All Stills")             # Resolve's: one still per clip
+        self._act(gm, "From First Frame", lambda: self._color_page().grab_all_stills("first"), None, "graballfirst")
+        self._act(gm, "From Middle Frame", lambda: self._color_page().grab_all_stills("middle"), None,
+                  "graballmiddle")
         self._act(m, "Export Still…", lambda: self.page == "COLOR" and self.color.export_still(), None, "exportstill")
         self._act(m, "Import Stills…", lambda: self.page == "COLOR" and self.color.import_stills(), None,
                   "importstill")
@@ -6981,6 +6985,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not clips:
             return self._say("info", "Choose clips on the timeline first.")
         self._play_around_span(min(c.start for c in clips), max(c.end for c in clips) - 1)
+
+    def _color_page(self):
+        """The COLOR page, shown first when another page is up (a Color menu command from elsewhere)."""
+        if self.page != "COLOR":
+            self.show_page("COLOR")
+        return self.color
 
     def toggle_loop(self):
         self.player.loop = not self.player.loop

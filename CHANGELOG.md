@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.328.0
+
+- **Grab All Stills** (Color > Grab All Stills > From First Frame / From Middle Frame), as Resolve's: a still of every video clip on the timeline in one go, graded as it plays and keeping each clip's grade, into the gallery. One Undo step; the playhead stays put.
+
 ## 0.327.0
 
 - **Play to Out**, **Play Around Current Clip** and **Play Around Current Selection** in the Playback menu, as Resolve's: from the playhead to the Out; the clip under the playhead, or the chosen clips, with the same pre- and post-roll as Play Around Current Frame, then back to where the playhead was. No keys yet (Workspace > Keyboard Customization gives them one).

@@ -2814,6 +2814,31 @@ class ColorPage(QWidget):
             self.still = made[0]["id"] if made else self.still
             self.show_strip("gallery")
 
+    def grab_all_stills(self, where: str = "middle"):
+        """Resolve's Grab All Stills: a still of every video clip on the timeline, from its first or middle frame,
+        graded as it plays, each keeping its clip's grade; one Undo step. The playhead stays where it is."""
+        w = self.win
+        clips = self.video_clips()
+        if not clips:
+            return w._say("info", "There are no video clips on the timeline to grab stills from.")
+        w.player.stop()
+        size = (w.project.width, w.project.height)
+        shots = []
+        for c in clips:
+            frame = gallery.grab_frame(c, where)
+            pic, _ = w.timeline.producer.frame(frame, *size, sound=False)
+            shots.append((c.id, frame, jpeg_bytes(to_image(pic))))
+        name = w.project.media[w.project.timeline].name if w.project.timeline in w.project.media else ""
+        aid = self.still_album
+        made = []
+
+        def grab(p):
+            for cid, frame, jpeg in shots:
+                made.append(albums.keep(p, gallery.grab(p, p.find(cid)[1], frame, jpeg, name), aid))
+        if w.edit(grab, "Grab all stills"):
+            self.still = made[-1]["id"] if made else self.still
+            self.show_strip("gallery")
+
     def save_memory(self, letter: str):
         """Resolve's Save Memory (Alt+1..8): the current clip's whole grade kept under the letter."""
         from . import memories
