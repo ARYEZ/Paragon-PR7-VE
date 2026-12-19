@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.302.0
+
+- **De-Hummer** (Timeline menu, Fairlight's): mains hum from cables and cheap gear (50 Hz in Europe, 60 Hz in the Americas, and its multiples) is notched out of the chosen audio clips. FREQUENCY AUTO measures which one the sound has; HARMONICS sets how many multiples go (6 covers most buzz), AMOUNT how far down. The notches are a few hertz wide, so a voice's own notes right beside them stay. As with Noise Reduction, the result is written as a new WAV beside the media ("take (hum removed).wav") and the clip plays it; **Restore Original Sound** goes back.
+
 ## 0.301.0
 
 - **Digital Glitch** (Effects > EFFECTS, Resolve FX's): bands of the picture torn sideways with red and blue split apart, like a broken digital signal. AMOUNT sets how many bands tear, STRENGTH how far, BLOCK SIZE how tall the bands are, CHANGES A SECOND how often a new set tears, and COLOR SPLIT how far red and blue separate. A frame always tears the same way, so playback, scrubbing and the render agree. Its settings aren't keyframed (each is part of one expression, as Mirrors' are).

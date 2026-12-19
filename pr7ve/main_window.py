@@ -24,7 +24,7 @@ from . import (__version__, audio, bins, build, transcribe, backups, compound, d
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import transcripts
-from . import matchmove, recording, denoise, dirt, optflow, reframe, sizing, timelinecompare, tracker
+from . import matchmove, recording, denoise, dirt, hum, optflow, reframe, sizing, timelinecompare, tracker
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
@@ -970,6 +970,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Normalize Audio Levels…", self.normalize_audio, None, "normalizeaudio")
         self._act(m, "Noise Reduction…", lambda: self.clean_audio(False), None, "noisereduction")   # Fairlight's
         self._act(m, "Voice Isolation…", lambda: self.clean_audio(True), None, "voiceisolation")
+        self._act(m, "De-Hummer…", self.remove_hum, None, "dehummer")
         self._act(m, "Restore Original Sound", self.restore_sound, None, "restoresound")
         self._act(m, "Enable / Disable Clip", self.toggle_enabled, "D", "enableclip")
         self._act(m, "Bus Format…", self.bus_format, None, "busformat")     # Resolve's Fairlight > Bus Format
@@ -3443,6 +3444,72 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self._say("info", f"Cleaned {n} clip{'s' if n != 1 else ''}; the new sound is in {folder}. "
                                   "Restore Original Sound goes back.")
         if not self.run_job("Voice isolation" if isolate else "Noise reduction", work, done):
+            self._say("info", "Another job is still running.")
+
+    def remove_hum(self):
+        """Fairlight's De-Hummer (hum.py): mains hum (50 / 60 Hz and its harmonics, AUTO = measured) notched out of the
+        chosen audio clips on a thread, written beside the media and swapped in as one Undo step (Restore Original
+        Sound goes back). Asked again while working: stop."""
+        if getattr(self, "_job", None) is not None:
+            self._job[1].set()
+            return
+        p = self.project
+        ids = self._sound_clips()
+        if not ids:
+            return self._say("info", "Choose the audio clips to take the hum out of first.")
+        a = self._ask("dehum", {"base": settings.get("hum_base", "auto"),
+                                "harmonics": int(settings.get("hum_harmonics", 6)),
+                                "amount": float(settings.get("hum_amount", 30))})
+        if not a:
+            return
+        for k in ("base", "harmonics", "amount"):
+            settings.set("hum_" + k, a[k])
+        folder = self._render_folder(ids)
+        jobs, taken = [], set()
+        for i in ids:
+            c = p.find(i)[1]
+            m = p.media[c.media]
+            out = hum.out_path(folder, m.name or "Sound")
+            while str(out) in taken:
+                out = out.with_name(out.stem + " b" + out.suffix)
+            taken.add(str(out))
+            jobs.append((i, m.path, c.src_in, c.src_out, out, repr(c)))
+
+        def work(eng, progress, stop):
+            total = len(jobs) * 2
+            got = {}
+            for n, (i, path, s, b, out, _r) in enumerate(jobs):
+                x = denoise.read(eng, path, s, b, (lambda d, t, n=n: progress(2 * n * t + d, total * t)) if progress
+                                 else None, stop)
+                if x is None:
+                    return None
+                base = hum.detect(x) if a["base"] == "auto" else float(a["base"])
+                y = hum.remove_stereo(x, base, int(a["harmonics"]), float(a["amount"]),
+                                      (lambda d, t, n=n: progress((2 * n + 1) * t + d, total * t)) if progress
+                                      else None, stop)
+                if y is None:
+                    return None
+                denoise.write_wav(out, y)
+                got[i] = (str(out), build.probe(eng, str(out)), base)
+            return got
+
+        def done(got):
+            if got is None:
+                return
+            if "error" in got:
+                return self._say("warning", "The hum couldn't be taken out: " + got["error"])
+            states = {i: r for i, _p, _s, _b, _o, r in jobs}
+            got = {i: v for i, v in got.items() if self._clip_state(i) == states[i]}
+
+            def apply(q):
+                for i, (path, info, _base) in got.items():
+                    denoise.swap(q, i, q.add_media(path, info).id, info["frames"])
+            if got and self.edit(apply, "De-hummer"):
+                bases = sorted({f"{v[2]:g} Hz" for v in got.values()})
+                n = len(got)
+                self._say("info", f"Took the {' / '.join(bases)} hum out of {n} clip{'s' if n != 1 else ''}; the new "
+                                  f"sound is in {folder}. Restore Original Sound goes back.")
+        if not self.run_job("De-hummer", work, done):
             self._say("info", "Another job is still running.")
 
     def restore_sound(self):
@@ -7491,6 +7558,32 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             keys_.rejected.connect(dlg.reject)
             form.addRow(keys_)
             return box.value() if dlg.exec() else None
+        if kind == "dehum":                         # {"base" auto / 50 / 60, "harmonics", "amount" dB} -> same, None
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QSpinBox
+            dlg = QDialog(self)
+            dlg.setWindowTitle("De-Hummer")
+            form = QFormLayout(dlg)
+            base = QComboBox()
+            for label, value in (("AUTO", "auto"), ("50 HZ", "50"), ("60 HZ", "60")):
+                base.addItem(label, value)
+            base.setCurrentIndex(max(0, base.findData(str(payload["base"]))))
+            form.addRow("FREQUENCY", base)
+            harm = QSpinBox()
+            harm.setRange(1, 12)
+            harm.setValue(payload["harmonics"])
+            form.addRow("HARMONICS", harm)
+            amount = QDoubleSpinBox()
+            amount.setRange(3.0, 60.0)
+            amount.setSuffix(" dB")
+            amount.setValue(payload["amount"])
+            form.addRow("AMOUNT", amount)
+            keys_ = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            keys_.accepted.connect(dlg.accept)
+            keys_.rejected.connect(dlg.reject)
+            form.addRow(keys_)
+            if not dlg.exec():
+                return None
+            return {"base": base.currentData(), "harmonics": harm.value(), "amount": amount.value()}
         if kind == "clean_audio":                   # {"isolate", "reduction", "amount"} -> the same, or None
             from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
             dlg = QDialog(self)
