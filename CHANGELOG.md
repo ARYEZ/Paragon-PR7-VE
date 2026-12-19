@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.295.0
+
+- **Timecode Window** (Workspace > Timecode Window, as in Resolve): the playhead's timecode in large orange digits in a window of its own, to read from a distance or keep on a second screen. It follows the timeline (with its start timecode) or the source viewer, says which and its name, and the digits grow with the window. Choosing it again closes it.
+
 ## 0.294.0
 
 - **Output Sizing** (Color > Output Sizing…, as in Resolve's Sizing palette): one zoom, position, rotation and flip for the whole timeline, after every clip's own transform and before Output Blanking, so a whole cut can be reframed at once. Each timeline keeps its own; Color > Reset Output Sizing puts it back. One Undo step; saved in the project.

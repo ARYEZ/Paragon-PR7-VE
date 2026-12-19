@@ -1248,6 +1248,8 @@ class MainWindow(QMainWindow):
         a = self._act(m, "Video Scopes", self.toggle_scopes, "Ctrl+Shift+W", "videoscopes")
         a.setCheckable(True)
         self._act(m, "Data Burn-In…", self.data_burnin, None, "databurnin")
+        a = self._act(m, "Timecode Window", self.toggle_tc_window, None, "tcwindow")
+        a.setCheckable(True)
         m.addSeparator()
         self._act(m, "Keyboard Customization…", self.keyboard_customization, "Ctrl+Alt+K", "keyboard")
         m = mb.addMenu("&View")
@@ -1604,6 +1606,34 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         w.show()
         w.raise_()
         self.acts["videoscopes"].setChecked(True)
+
+    tc_window = None
+
+    def toggle_tc_window(self):
+        """Workspace > Timecode Window: the playhead's timecode in large digits in a window of its own (Resolve's),
+        following the timeline or the source viewer; again closes it."""
+        w = self.tc_window
+        if w is not None and w.isVisible():
+            w.close()
+            return
+        if w is None:
+            from .tc_window import TimecodeWindow
+            w = self.tc_window = TimecodeWindow(self)
+            w.closed.connect(lambda: self.acts["tcwindow"].setChecked(False))
+        self._tc_follow()
+        w.show()
+        w.raise_()
+        self.acts["tcwindow"].setChecked(True)
+
+    def _tc_follow(self):
+        w = self.tc_window
+        if w is None or not w.isVisible():
+            return
+        if self.viewing == "source" and self.source is not None:
+            w.show_time(self.tc.text(), "SOURCE", Path(self.source["name"]).name)
+        else:
+            name = timelines.current(self.project).name if self.project.timeline in self.project.media else ""
+            w.show_time(self.tc.text(), "TIMELINE", name)
 
     def _scopes_follow(self, img):
         w = self.scopes_window
@@ -5810,6 +5840,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if self.cinema is not None:
                 self.cinema.set_image(img)
             self.tc.setText(timecode(position, self.project.rate))
+            self._tc_follow()
             self.scrubber.set(position, self.source["length"], tuple(self.source["marks"]))
             if self.transcript.media_id == self.source["media"] and self.transcript.words:
                 self.transcript.follow(transcripts.word_at_frame(self.transcript.words, position, self.project.rate))
@@ -5835,6 +5866,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.cinema is not None:
             self.cinema.set_image(img)
         self.tc.setText(starttc.at(self.project, position))
+        self._tc_follow()
         self.audio.shown(position)
         self.scrubber.set(position, self.project.length, tuple(self.marks))
         under = markers.at_or_over(self.project, position)
