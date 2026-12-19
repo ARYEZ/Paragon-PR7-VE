@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.357.0
+
+- **Motion Blur** (Effects library), Resolve's Motion Effects blur: each frame is mixed evenly with the frames around it, as a longer camera shutter would record it. Still parts stay sharp and moving parts smear. **Shutter** sets how many frames are mixed (1 to 8). It looks the same however you reach a frame, including after a jump, and at the file's first and last frames the end frame is reused. Each extra frame is read from the file again, so long shutters play more slowly.
+
 ## 0.356.0
 
 - **Lens Correction** (Effects library), Resolve's Inspector Distortion: straightens lines a lens bends. Positive Distortion undoes a wide lens's barrel (straight edges bulging outwards near the sides), negative a long lens's pincushion. Edge distortion acts mostly near the corners, and Centre X / Y move the lens's middle. It runs FFmpeg's own lens correction, so PR7-VE adds no picture code of its own.

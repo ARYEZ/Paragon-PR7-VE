@@ -94,6 +94,9 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "pale": ("Paleness", 0.0, 100.0, 20.0, 1.0),
                                   "paper": ("Paper", 0.0, 100.0, 25.0, 1.0)},
                    "The shot painted in watercolour: soft washes of colour on grained paper"),
+    "motion_blur": ("Motion Blur", {"shutter": ("Shutter (frames)", 1.0, 8.0, 2.0, 1.0)},
+                    "Each frame mixed evenly with its neighbours, as a longer shutter shows movement: still things "
+                    "stay sharp, moving ones smear"),
     "motion_trails": ("Motion Trails", {"length": ("Trail frames", 2.0, 48.0, 12.0, 1.0),
                                         "strength": ("Strength", 0.0, 100.0, 70.0, 1.0)},
                       "Moving things leave fading copies of themselves behind"),
@@ -1436,6 +1439,21 @@ def trails(clip) -> list:
                 out.append((back, e["strength"] / 100 * (1 - k / (n + 1))))
             return out
     return []
+
+
+def blur_offsets(clip) -> list[int]:
+    """Resolve's Motion Blur (Motion Effects) as the source frames mixed into each one, relative to it ([] = off).
+    Shutter s spans s frames centred on the frame: s + 1 samples from -s // 2 to s - s // 2 (1 = this frame and the
+    next, 2 = the one before, this, the one after). Played by build.py as lanes, not a filter (FFmpeg's tmix keeps the
+    frames it was handed last: after a seek it mixed in the wrong ones, as lagfun did for Motion Trails)."""
+    for e in of(clip):
+        if e["on"] and e["kind"] == "motion_blur":
+            s = max(1, min(BLUR_SHUTTER, int(round(e["shutter"]))))
+            return list(range(-(s // 2), s - s // 2 + 1))
+    return []
+
+
+BLUR_SHUTTER = 8         # Motion Blur's longest shutter: 9 samples, i.e. the source decoded 9 times per frame
 
 
 def stop_motion(clip) -> int:

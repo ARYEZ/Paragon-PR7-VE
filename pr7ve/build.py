@@ -370,6 +370,8 @@ class Timeline:
                 self.retimed(wrap, track.kind, clip, first, last)
             elif track.kind == "video" and not m.still and m.kind in ("file", "subclip") and fx.trails(clip):
                 self.trailed(wrap, clip, src, first, last)
+            elif track.kind == "video" and not m.still and m.kind in ("file", "subclip") and fx.blur_offsets(clip):
+                self.motion_blurred(wrap, clip, m, src, first, last)
             elif track.kind == "video" and not m.still and m.kind in ("file", "subclip") and fx.stop_motion(clip) > 1:
                 for frame, run in fx.stop_runs(first, last, fx.stop_motion(clip), clip.src_in):     # Stop Motion
                     wrap.append(src, frame, frame)
@@ -541,6 +543,53 @@ class Timeline:
         for i, op in enumerate(opacity, 1):
             tr = eng.transition("frei0r.cairoblend", always_active=1, **{"0": f"{op:.4f}", "1": "lighten"})
             tractor.plant(tr, 0, i)
+            self.made.append(tr)
+        self.made.append(tractor)
+        wrap.append(tractor, 0, n - 1)
+
+    def motion_blurred(self, wrap: mlt.Playlist, clip, m, src, first: int, last: int) -> None:
+        """Motion Blur (fx.blur_offsets): one lane per sample, the source's frames first..last moved by that offset
+        (the file's first / last frame held past its ends: MLT shows a wrong picture for a frame past the last), laid
+        on one another with frei0r's cairoblend Normal at 1 / (k + 1) for the k-th, which leaves each frame the plain
+        average of its samples. Without cairoblend the clip plays plain (a problem). The clip's own effects, grade
+        and transform come after, on `wrap`."""
+        eng = self.engine
+        n = last - first + 1
+        try:
+            eng.transition("frei0r.cairoblend").close()
+        except mlt.EngineMissing:
+            self.problems.append("Motion Blur needs frei0r's cairoblend, which this engine lacks: the clip plays "
+                                 "without blur")
+            wrap.append(src, first, last)
+            return
+        root = self.project.media.get(m.parent, m) if m.kind == "subclip" else m
+        end = max(0, root.frames - 1)                 # the file's last frame
+        tracks = []
+        for d in fx.blur_offsets(clip):
+            lane = eng.playlist()
+            a, b = first + d, last + d
+            if a < 0:                                 # before the file starts: its first frame held
+                lane.append(src, 0, 0)
+                if min(-a, n) > 1:
+                    lane.repeat(lane.count - 1, min(-a, n))
+                a = 0
+            if b > end:                               # past its end: the last frame held
+                b_hold = b - max(end, a - 1)
+                b = end
+            else:
+                b_hold = 0
+            if b >= a:
+                lane.append(src, a, b)
+            if b_hold > 0:
+                lane.append(src, end, end)
+                if b_hold > 1:
+                    lane.repeat(lane.count - 1, b_hold)
+            self.made.append(lane)
+            tracks.append(lane)
+        tractor = eng.tractor(tracks)
+        for k in range(1, len(tracks)):
+            tr = eng.transition("frei0r.cairoblend", always_active=1, **{"0": f"{1 / (k + 1):.5f}", "1": "normal"})
+            tractor.plant(tr, 0, k)
             self.made.append(tr)
         self.made.append(tractor)
         wrap.append(tractor, 0, n - 1)
