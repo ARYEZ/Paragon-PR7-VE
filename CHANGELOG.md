@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.338.0
+
+- **Fast Noise** in the Effects library's GENERATORS, as Fusion's: soft clouds between a dark and a light colour, with DETAIL (how big the clouds are) and SEED (another pattern). The clouds keep their look at any render size. Unlike Fusion's, they stand still.
+
 ## 0.337.0
 
 - **AIFF** on DELIVER, beside WAVE, FLAC and MP3: Apple's uncompressed audio file at 16, 24 or 32 bits. Choosing it switches the audio codec to PCM. Fixed: choosing a video codec and a container together while an audio-only format was selected (for example a preset) always gave MP4 with H.264 and AAC; the choices are now kept.

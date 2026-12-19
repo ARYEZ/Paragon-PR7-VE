@@ -249,6 +249,17 @@ class TitlePanel(QWidget):
         angle.change.connect(lambda val: self._knob("angle", val))
         self.knobs["angle"] = angle
         gl.addWidget(angle)
+        # Fast Noise: how big its clouds are, and which pattern
+        detail = Knob("Detail", 8.0, 800.0, float(TITLE["noise_detail"]), lambda x: f"{x:.0f} px")
+        detail.begin.connect(self.begin)
+        detail.change.connect(lambda val: self._knob("noise_detail", val))
+        self.knobs["noise_detail"] = detail
+        gl.addWidget(detail)
+        seed = Knob("Seed", 0.0, 999.0, float(TITLE["noise_seed"]), lambda x: f"{x:.0f}")
+        seed.begin.connect(self.begin)
+        seed.change.connect(lambda val: self._knob("noise_seed", int(round(val))))
+        self.knobs["noise_seed"] = seed
+        gl.addWidget(seed)
         cl.addWidget(self.gradient_row)
         # a Four Color Gradient: the two bottom corners (the card row is top left, END COLOR top right)
         self.card_bl = Swatches()
@@ -373,16 +384,21 @@ class TitlePanel(QWidget):
             self.fill_end.set_colour(str(values.get("fill_end") or GRADIENT_END))
             self.shadow_colour.set_colour(str(values.get("shadow_color") or TITLE["shadow_color"]))
             pattern = values.get("pattern") or ""
-            self.card_row.setVisible(bool(values["card"]) and pattern in ("", "gradient", "radial", "four_color"))
-            self.gradient_row.setVisible(pattern in ("gradient", "radial", "four_color"))
+            self.card_row.setVisible(bool(values["card"]) and pattern in ("", "gradient", "radial", "four_color",
+                                                                          "noise"))
+            self.gradient_row.setVisible(pattern in ("gradient", "radial", "four_color", "noise"))
             self.knobs["angle"].setVisible(pattern == "gradient")
+            for key in ("noise_detail", "noise_seed"):
+                self.knobs[key].setVisible(pattern == "noise")
             self.corners_row.setVisible(pattern == "four_color")
             four = pattern == "four_color"           # the same two rows name the top corners there
-            self.card_label.setText("TOP LEFT" if four else "MIDDLE" if pattern == "radial" else "CARD")
-            self.end_label.setText("TOP RIGHT" if four else "END COLOR")
+            noise = pattern == "noise"
+            self.card_label.setText("TOP LEFT" if four else "MIDDLE" if pattern == "radial"
+                                    else "DARK" if noise else "CARD")
+            self.end_label.setText("TOP RIGHT" if four else "LIGHT" if noise else "END COLOR")
             if values["card"]:
                 self.card.set_colour(str(values["card"]))
-            if pattern in ("gradient", "radial", "four_color"):
+            if pattern in ("gradient", "radial", "four_color", "noise"):
                 self.card_end.set_colour(str(values.get("card_end") or "#DE0639"))
             if pattern == "four_color":
                 self.card_bl.set_colour(str(values.get("card_bl") or TITLE["card_bl"]))

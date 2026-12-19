@@ -125,7 +125,10 @@ TITLE = {"kind": "text", "text": "Title", "font": "Inter", "style": "SemiBold", 
          # Text+ gradient fill (titles.fill_brush): "" = the plain colour, else the letters run from their own colour
          # to `fill_end` across the whole text block, in the direction `fill_angle` (degrees anticlockwise from
          # pointing right: -90 = top to bottom)
-         "fill_end": "", "fill_angle": -90.0}
+         "fill_end": "", "fill_angle": -90.0,
+         # Fusion's Fast Noise (titles.fast_noise, pattern "noise"): soft clouds from `card` (dark) to `card_end`
+         # (light); `noise_detail` = the size of the larger blobs in project px, `noise_seed` picks another pattern
+         "noise_detail": 120.0, "noise_seed": 1}
 # the Effects library's TITLES: each kind's own values (positions as fractions of the frame: `title_preset` turns them
 # into the project's pixels)
 TITLE_KINDS = {
@@ -146,6 +149,7 @@ TITLE_KINDS = {
     "radial": {"text": "", "pattern": "radial", "card": "#DE0639", "card_end": "#1A1214"},
     "four_color": {"text": "", "pattern": "four_color", "card": "#1A1214", "card_end": "#DE0639",
                    "card_bl": "#CD6619", "card_br": "#F4B49A"},
+    "fast_noise": {"text": "", "pattern": "noise", "card": "#1A1214", "card_end": "#CD6619"},
     # animated templates (titleanim.py), as Resolve's Text+ ones: a look and the way it moves
     "slide_lower": {"text": "Name\nSecond line", "size": 58.0, "align": "left", "two_tone": True, "bg": 75.0,
                     "rule": True, "tx": -0.43, "ty": -0.30, "anim_in": "slide_right", "anim_out": "slide_left"},
@@ -162,7 +166,7 @@ TITLE_KINDS = {
 TITLE_NAMES = {"text": "Text", "scroll": "Scroll", "lower_left": "Lower third · left",
                "lower_middle": "Lower third · middle", "lower_right": "Lower third · right", "card": "Title card",
                "solid": "Solid color", "grey_scale": "Grey scale", "ten_step": "10 step", "gradient": "Gradient",
-               "radial": "Radial gradient", "four_color": "Four color gradient", "slide_lower": "Lower third · slide",
+               "radial": "Radial gradient", "four_color": "Four color gradient", "fast_noise": "Fast noise", "slide_lower": "Lower third · slide",
                "rise_title": "Rising title", "pop_title": "Pop title", "circle_title": "Circle title", "rectangle": "Rectangle",
                "ellipse": "Ellipse",
                "adjustment": "Adjustment clip"}

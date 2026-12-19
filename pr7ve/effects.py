@@ -24,7 +24,7 @@ TRANSITION_KINDS = list(transitions.KINDS) + list(transitions.AUDIO_KINDS)
 TABS = {"TRANSITIONS": TRANSITION_KINDS,
         "TITLES": ["text", "scroll", "lower_left", "lower_middle", "lower_right", "card", "slide_lower",
                    "rise_title", "pop_title", "circle_title"],
-        "GENERATORS": ["solid", "gradient", "radial", "four_color", "grey_scale", "ten_step", "rectangle", "ellipse",
+        "GENERATORS": ["solid", "gradient", "radial", "four_color", "fast_noise", "grey_scale", "ten_step", "rectangle", "ellipse",
                        "adjustment"],
         "EFFECTS": ["fx." + k for k in fx.ORDER],
         "AUDIO FX": ["fx." + k for k in fx.AUDIO_ORDER]}           # Resolve's Audio FX (Fairlight FX)

@@ -327,12 +327,15 @@ def _circle(p: QPainter, lay, v: dict, dy: float, spacing: float, pen, colour):
 STEPS = 10                # Resolve's 10 Step generator: ten bars, black to white
 
 
-def pattern(p: QPainter, v: dict, w: int, h: int):
+def pattern(p: QPainter, v: dict, w: int, h: int, scale: float = 1.0):
     """A GENERATORS pattern over the whole frame: grey_scale (a smooth ramp, black at the left), steps (STEPS flat
     greys) or gradient (card -> card_end along `angle` degrees, 0 = left to right, 90 = bottom to top)."""
     kind = v.get("pattern")
     if kind == "four_color":
         p.drawImage(QRectF(0, 0, w, h), four_color(v, w, h))
+        return
+    if kind == "noise":
+        p.drawImage(QRectF(0, 0, w, h), fast_noise(v, w, h, scale))
         return
     if kind == "steps":
         for i in range(STEPS):
@@ -364,6 +367,57 @@ def radial_brush(v: dict, w: int, h: int) -> QRadialGradient:
     g.setColorAt(0, QColor(str(v["card"] or "#000000")))
     g.setColorAt(1, QColor(str(v.get("card_end") or "#FFFFFF")))
     return g
+
+
+NOISE_OCTAVES = 4         # Fast Noise's layers: each half the size and half the strength of the one before
+
+
+def noise_field(w: int, h: int, cell: float, seed: int):
+    """Smooth value noise in 0 .. 1: random values on a grid `cell` px apart (the seed picks them), blended between
+    grid points with smoothstep, NOISE_OCTAVES layers added. The same seed and cell give the same picture at any
+    frame size (the grid is laid from the top-left corner), so the viewer and a render agree."""
+    import numpy as np
+    rng = np.random.default_rng(int(seed))
+    total = np.zeros((h, w), np.float32)
+    weight = 0.0
+    amp = 1.0
+    for _ in range(NOISE_OCTAVES):
+        cell = max(cell, 2.0)
+        gw, gh = int(w / cell) + 2, int(h / cell) + 2
+        grid = rng.random((gh, gw), dtype=np.float32)
+        x = np.arange(w, dtype=np.float32) / cell
+        y = np.arange(h, dtype=np.float32) / cell
+        x0, y0 = x.astype(np.int32), y.astype(np.int32)
+        fx, fy = x - x0, y - y0
+        fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+        a = grid[y0[:, None], x0[None, :]]
+        b = grid[y0[:, None], x0[None, :] + 1]
+        c = grid[y0[:, None] + 1, x0[None, :]]
+        d = grid[y0[:, None] + 1, x0[None, :] + 1]
+        top = a + (b - a) * fx[None, :]
+        bottom = c + (d - c) * fx[None, :]
+        total += amp * (top + (bottom - top) * fy[:, None])
+        weight += amp
+        amp /= 2
+        cell /= 2
+    total /= weight
+    lo, hi = float(total.min()), float(total.max())       # stretched so the two colours are both reached
+    return (total - lo) / (hi - lo) if hi > lo else total * 0
+
+
+def fast_noise(v: dict, w: int, h: int, scale: float = 1.0) -> QImage:
+    """Fusion's Fast Noise: soft clouds between `card` (the noise's dark) and `card_end` (its light). `noise_detail`
+    is in project px, so `scale` (picture px per project px) keeps the pattern's look at any render size."""
+    import numpy as np
+    dark = np.array(QColor(str(v.get("card") or "#000000")).getRgb()[:3], np.float32)
+    light = np.array(QColor(str(v.get("card_end") or "#FFFFFF")).getRgb()[:3], np.float32)
+    cell = max(2.0, float(v.get("noise_detail") or TITLE["noise_detail"]) * scale)
+    n = noise_field(w, h, cell, int(v.get("noise_seed") or 0))[..., None]
+    rgba = np.empty((h, w, 4), np.uint8)
+    rgba[..., :3] = np.clip(np.rint(dark + (light - dark) * n), 0, 255).astype(np.uint8)
+    rgba[..., 3] = 255
+    img = QImage(rgba.data, w, h, w * 4, QImage.Format.Format_RGBA8888)
+    return img.copy()
 
 
 def four_corners(v: dict) -> list:
@@ -406,7 +460,7 @@ def render(v: dict, width: int, height: int, project_w: int, project_h: int) -> 
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
     if v.get("pattern") and not v["scroll"]:
-        pattern(p, v, w, h)
+        pattern(p, v, w, h, lay.scale)
     elif v["card"] and not v["scroll"]:
         p.fillRect(QRectF(0, 0, w, h), QColor(str(v["card"])))
     k = lay.scale
