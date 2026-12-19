@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.297.0
+
+- **Noise Reduction and Voice Isolation** (Timeline menu, as on Resolve's Fairlight page): the chosen audio clips' steady noise (hum, hiss, fans, traffic) is learned from their quietest moments and turned down across the spectrum by REDUCTION; Voice Isolation also turns down everything outside a voice's range (rumble, whine) by AMOUNT. The cleaned sound is written as a new WAV beside the media ("take (noise reduced).wav" / "take (voice).wav") and the clip plays it, keeping its volume, EQ and effects; the original file is never changed. One Undo step, and **Restore Original Sound** goes back later. Unlike Resolve, it isn't live while playing: it's a processing step, like Render in Place (about 4 s per minute of stereo). Resolve's Voice Isolation uses a trained model; this one is spectral noise reduction plus a voice band, so it won't separate two people talking at once.
+
 ## 0.296.0
 
 - **Smart Reframe** (Clip menu, as in Resolve): when a clip's picture is bigger than the frame, such as a widescreen clip set to Fill in a vertical timeline, PR7-VE follows what matters in it and pans with Position X / Y keyframes through the whole clip, so the subject stays in view. Resolve finds the subject with its Neural Engine; PR7-VE measures motion and detail in each frame instead (no download, no graphics card needed), smooths the path like a calm camera operator, and never pans past the picture's edge. One Undo step; the keys can be edited afterwards like any others. It says what to do when the whole picture already shows (set Scaling to Fill or zoom in) or the Zoom is keyframed.

@@ -24,7 +24,7 @@ from . import (__version__, audio, bins, build, transcribe, backups, compound, d
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import transcripts
-from . import matchmove, recording, reframe, sizing, timelinecompare, tracker
+from . import matchmove, recording, denoise, reframe, sizing, timelinecompare, tracker
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
@@ -968,6 +968,9 @@ class MainWindow(QMainWindow):
                       "blanking_" + blanking.name(r), True)
         self._act(m, "Starting Timecode…", self.starting_timecode, None, "starttimecode")
         self._act(m, "Normalize Audio Levels…", self.normalize_audio, None, "normalizeaudio")
+        self._act(m, "Noise Reduction…", lambda: self.clean_audio(False), None, "noisereduction")   # Fairlight's
+        self._act(m, "Voice Isolation…", lambda: self.clean_audio(True), None, "voiceisolation")
+        self._act(m, "Restore Original Sound", self.restore_sound, None, "restoresound")
         self._act(m, "Enable / Disable Clip", self.toggle_enabled, "D", "enableclip")
         self._act(m, "Bus Format…", self.bus_format, None, "busformat")     # Resolve's Fairlight > Bus Format
         lv = m.addMenu("Audio Level")                 # Resolve's Clip > Audio level keys
@@ -3157,6 +3160,93 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         settings.set("gap_frames", int(frames))
         at = self._tl_frame()
         self.edit(lambda q: edits.insert_gap(q, at, int(frames)), "Insert gap")
+
+    def _sound_clips(self) -> list[str]:
+        """The chosen audio clips of files with sound on unlocked tracks (a chosen picture brings its linked sound)."""
+        p = self.project
+        ids = []
+        for i in p.linked(self._chosen_clips()):
+            found = p.find(i)
+            if not found:
+                continue
+            t, c = found
+            m = p.media.get(c.media)
+            if t.kind == "audio" and m is not None and m.kind == "file" and m.audio and not t.locked and i not in ids:
+                ids.append(i)
+        return ids
+
+    def clean_audio(self, isolate: bool):
+        """Fairlight's Noise Reduction / Voice Isolation (denoise.py): the chosen audio clips' sound is cleaned on a
+        thread and written as new WAVs beside the media (Render in Place's folder), which the clips then play; their
+        volume, EQ and effects stay. One Undo step; Restore Original Sound goes back. Asked again while working: stop."""
+        if getattr(self, "_job", None) is not None:
+            self._job[1].set()
+            return
+        p = self.project
+        ids = self._sound_clips()
+        if not ids:
+            return self._say("info", "Choose the audio clips to clean first.")
+        a = self._ask("clean_audio", {"isolate": isolate, "reduction": 18.0, "amount": 60.0})
+        if not a:
+            return
+        folder = self._render_folder(ids)
+        jobs, taken = [], set()
+        for i in ids:
+            c = p.find(i)[1]
+            m = p.media[c.media]
+            out = denoise.out_path(folder, m.name or "Sound", isolate)
+            while str(out) in taken:
+                out = out.with_name(out.stem + " b" + out.suffix)
+            taken.add(str(out))
+            jobs.append((i, m.path, c.src_in, c.src_out, out, repr(c)))
+        share = a["amount"] / 100 if isolate else 0.0
+        reduction = a["reduction"]
+
+        def work(eng, progress, stop):
+            total = len(jobs) * 2
+            got = {}
+            for n, (i, path, s, b, out, _r) in enumerate(jobs):
+                x = denoise.read(eng, path, s, b, (lambda d, t, n=n: progress(2 * n * t + d, total * t)) if progress
+                                 else None, stop)
+                if x is None:
+                    return None
+                y = denoise.clean_stereo(x, reduction, share, (lambda d, t, n=n: progress((2 * n + 1) * t + d,
+                                                                                            total * t))
+                                         if progress else None, stop)
+                if y is None:
+                    return None
+                denoise.write_wav(out, y)
+                got[i] = (str(out), build.probe(eng, str(out)))
+            return got
+
+        def done(got):
+            if got is None:
+                return
+            if "error" in got:
+                return self._say("warning", "The sound couldn't be cleaned: " + got["error"])
+            states = {i: r for i, _p, _s, _b, _o, r in jobs}
+            got = {i: v for i, v in got.items() if self._clip_state(i) == states[i]}   # edited meanwhile: left alone
+
+            def apply(q):
+                for i, (path, info) in got.items():
+                    denoise.swap(q, i, q.add_media(path, info).id, info["frames"])
+            if got and self.edit(apply, "Voice isolation" if isolate else "Noise reduction"):
+                n = len(got)
+                self._say("info", f"Cleaned {n} clip{'s' if n != 1 else ''}; the new sound is in {folder}. "
+                                  "Restore Original Sound goes back.")
+        if not self.run_job("Voice isolation" if isolate else "Noise reduction", work, done):
+            self._say("info", "Another job is still running.")
+
+    def restore_sound(self):
+        """Undoes Noise Reduction / Voice Isolation on the chosen clips (they play their original sound again)."""
+        p = self.project
+        ids = [i for i in self._sound_clips() if p.find(i)[1].props.get("cleaned_from")]
+        if not ids:
+            return self._say("info", "Choose audio clips cleaned with Noise Reduction or Voice Isolation.")
+        try:
+            self.edit(lambda q: [denoise.restore(q, i) for i in ids], "Restore original sound")
+        except EditError as e:
+            self._say("warning", str(e))
 
     def normalize_audio(self):
         """Resolve's Normalize Audio Levels (sample peak): the chosen audio clips' sound is measured (the part each
@@ -7179,6 +7269,28 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             box.addButton("CLOSE", QMessageBox.RejectRole)
             box.exec()
             return box.clickedButton() is add
+        if kind == "clean_audio":                   # {"isolate", "reduction", "amount"} -> the same, or None
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
+            dlg = QDialog(self)
+            dlg.setWindowTitle("Voice isolation" if payload["isolate"] else "Noise reduction")
+            form = QFormLayout(dlg)
+            red = QDoubleSpinBox()
+            red.setRange(3.0, 40.0)
+            red.setSuffix(" dB")
+            red.setValue(payload["reduction"])
+            form.addRow("REDUCTION", red)
+            amt = QDoubleSpinBox()
+            amt.setRange(0.0, 100.0)
+            amt.setValue(payload["amount"])
+            if payload["isolate"]:
+                form.addRow("AMOUNT", amt)
+            keys = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            keys.accepted.connect(dlg.accept)
+            keys.rejected.connect(dlg.reject)
+            form.addRow(keys)
+            if not dlg.exec():
+                return None
+            return {**payload, "reduction": red.value(), "amount": amt.value()}
         if kind == "output_sizing":                 # the current values -> the new ones (None = cancelled)
             from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
             dlg = QDialog(self)
