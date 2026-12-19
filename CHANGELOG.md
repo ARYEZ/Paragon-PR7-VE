@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.288.0
+
+- **Fade curves**: a clip's fade in and fade out can now bend, as Resolve's fade handles do when you drag their curve. In the inspector's new Fades section (VIDEO and AUDIO), FADE IN CURVE and FADE OUT CURVE go from SLOW (the level stays low and rises late) through STRAIGHT to FAST (it rises early and eases in). Picture and sound fades both follow it, and Paste Attributes carries it with the fades.
+
 ## 0.287.0
 
 - **Final Cut Pro 7 XML** (File > Import Timeline / Export Timeline, .xml), the format Resolve writes for Premiere Pro and older Final Cut: every file clip on every video and audio track, at the same frames of the same files, picture and sound linked, dissolves as Cross Dissolves. Import also reads Premiere-style files (clips next to a transition with no start or end of their own, files written once and referred to after). A .xml holding FCPXML is still read as FCPXML; what can't come in (generators, nested sequences) is listed.

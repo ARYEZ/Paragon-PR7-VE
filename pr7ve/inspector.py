@@ -30,6 +30,10 @@ def pan_text(v: float) -> str:
     return f"{'L' if v < 0 else 'R'} {abs(v) * 100:.0f}"
 
 
+def curve_text(v: float) -> str:
+    return "STRAIGHT" if abs(v) < 0.005 else f"{'FAST' if v > 0 else 'SLOW'} {abs(v) * 100:.0f}"
+
+
 # key, label, low, high, how it's written
 VIDEO = [("Transform", [("zoom", "Zoom X", 0.1, 4.0, lambda v: f"{v:.3f}"),
                         ("zoom_y", "Zoom Y", 0.1, 4.0, lambda v: f"{v:.3f}"),
@@ -45,9 +49,13 @@ VIDEO = [("Transform", [("zoom", "Zoom X", 0.1, 4.0, lambda v: f"{v:.3f}"),
                        ("crop_t", "Crop Top", 0.0, 1080.0, lambda v: f"{v:.0f}"),
                        ("crop_b", "Crop Bottom", 0.0, 1080.0, lambda v: f"{v:.0f}"),
                        ("crop_soft", "Softness", 0.0, 200.0, lambda v: f"{v:.0f}")]),
-         ("Composite", [("opacity", "Opacity", 0.0, 100.0, lambda v: f"{v:.1f}")])]
+         ("Composite", [("opacity", "Opacity", 0.0, 100.0, lambda v: f"{v:.1f}")]),
+         ("Fades", [("fade_in_curve", "Fade In Curve", -1.0, 1.0, curve_text),
+                    ("fade_out_curve", "Fade Out Curve", -1.0, 1.0, curve_text)])]
 AUDIO = [("Audio", [("volume", "Volume", -40.0, 12.0, lambda v: f"{v:+.1f} dB" if v else "0.0 dB"),
                     ("pan", "Pan", -1.0, 1.0, pan_text)]),
+         ("Fades", [("fade_in_curve", "Fade In Curve", -1.0, 1.0, curve_text),
+                    ("fade_out_curve", "Fade Out Curve", -1.0, 1.0, curve_text)]),
          ("EQ", [("ceq_hp", "Low Cut", 0.0, 1000.0, lambda v: f"{v:.0f} Hz" if v else "OFF")]
           + [row for b, name, lo, hi in ((1, "Low", 30.0, 450.0), (2, "Low Mid", 100.0, 2000.0),
                                          (3, "High Mid", 500.0, 10000.0), (4, "High", 1500.0, 16000.0))
@@ -57,7 +65,7 @@ AUDIO = [("Audio", [("volume", "Volume", -40.0, 12.0, lambda v: f"{v:+.1f} dB" i
                     ("pitch_cents", "Cents", -100.0, 100.0, lambda v: f"{v:+.0f}" if round(v) else "0")])]
 DEFAULTS = {**TRANSFORM, **SOUND}
 NO_KEYS = {"crop_l", "crop_r", "crop_t", "crop_b", "crop_soft", "pitch_3d", "yaw_3d", "anchor_x", "anchor_y",
-           "pitch_semi", "pitch_cents", *(k for k in SOUND if k.startswith("ceq"))}     # Cropping isn't keyframed here (its build is one drawbox)
+           "pitch_semi", "pitch_cents", "fade_in_curve", "fade_out_curve", *(k for k in SOUND if k.startswith("ceq"))}     # Cropping isn't keyframed here (its build is one drawbox)
 
 
 class Knob(QWidget):

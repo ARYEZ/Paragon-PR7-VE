@@ -421,7 +421,8 @@ class Timeline:
                                   alpha=keys.mlt(keys.of(clip, "opacity"), head, lambda v: v / 100)))
         elif t["opacity"] != TRANSFORM["opacity"]:
             out.append(eng.filter("brightness", level=1, alpha=f"{t['opacity'] / 100:g}"))
-        fade = self.fade_filter(clip.frames, head, int(clip.get("fade_in")), int(clip.get("fade_out")))
+        fade = self.fade_filter(clip.frames, head, int(clip.get("fade_in")), int(clip.get("fade_out")),
+                                float(clip.get("fade_in_curve") or 0), float(clip.get("fade_out_curve") or 0))
         if fade is not None:
             out.append(fade)
         if clip.get("composite") in MATTE_MODES and not clip.props.get("disabled"):
@@ -617,18 +618,22 @@ class Timeline:
             out.append(self.engine.filter("brightness", level=1, alpha=fade))
         return out
 
-    def fade_filter(self, frames: int, head: int, fi: int, fo: int):
+    def fade_filter(self, frames: int, head: int, fi: int, fo: int, ci: float = 0.0, co: float = 0.0):
         """A fade in over `fi` frames and out over `fo` (opacity keys on `brightness`'s alpha, which multiplies the
-        clip's own: MLT draws straight lines between keys), or None. Titles' fades and a video clip's fade handles."""
+        clip's own: MLT draws straight lines between keys), or None. Titles' fades and a video clip's fade handles.
+        A bent fade (`ci` / `co`, audio.fade_shape) gets a key on every frame of it."""
         if not (fi or fo):
             return None
         keys = {}
         if fi:
-            keys[head] = 0.0
-            keys[head + min(fi, frames)] = 1.0
+            n = min(fi, frames)
+            for f in (range(n + 1) if ci else (0, n)):
+                keys[head + f] = audio.fade_shape(f / n, ci)
         if fo:
-            keys[head + frames - 1 - min(fo, frames - 1)] = 1.0
-            keys[head + frames - 1] = 0.0
+            n = min(fo, frames - 1)
+            for f in (range(n + 1) if co else (0, n)):
+                at = head + frames - 1 - f
+                keys[at] = min(keys.get(at, 1.0), audio.fade_shape(f / n, co)) if n else 0.0
         alpha = ";".join(f"{k}={keys[k]:g}" for k in sorted(keys))
         return self.engine.filter("brightness", level=1, alpha=alpha)
 
@@ -825,7 +830,8 @@ class Timeline:
                 out.append(eng.filter("brightness", level=1, alpha=f"{t['opacity'] / 100:g}"))
             if not adjust and not lane:
                 # the fade handles (Resolve's on every clip): the picture fades from / to what's under it
-                fade = self.fade_filter(clip.frames, head, int(clip.get("fade_in")), int(clip.get("fade_out")))
+                fade = self.fade_filter(clip.frames, head, int(clip.get("fade_in")), int(clip.get("fade_out")),
+                                        float(clip.get("fade_in_curve") or 0), float(clip.get("fade_out_curve") or 0))
                 if fade is not None:
                     out.append(fade)
             group = self.project.groups.get(clip.props.get("group") or "")

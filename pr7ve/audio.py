@@ -53,15 +53,26 @@ def base_db(clip, f: float) -> float:
     return float(pts[-1][1])
 
 
+FADE_BEND = 4.0                     # a fade curve of +-1 raises the straight line to the power 4 ** -+1
+
+
+def fade_shape(x: float, curve: float = 0.0) -> float:
+    """A fade's factor at x (0 = silent / clear end, 1 = full): a straight line bent by `curve` (-1 .. 1, Resolve's
+    fade handle bend): positive rises fast and levels off, negative starts slowly. The two ends never move."""
+    x = max(0.0, min(1.0, x))
+    c = max(-1.0, min(1.0, float(curve or 0.0)))
+    return x if abs(c) < 1e-6 else x ** (FADE_BEND ** -c)
+
+
 def fade_factor(clip, f: float) -> float:
-    """The fades' amplitude factor at frame f: a straight line in amplitude (Resolve's default fade), 0 at the
-    clip's first frame for a fade in and at its last frame for a fade out."""
+    """The fades' amplitude factor at frame f: a straight line in amplitude (Resolve's default fade) bent by the
+    clip's fade curves, 0 at the clip's first frame for a fade in and at its last frame for a fade out."""
     k = 1.0
     fi, fo = int(clip.get("fade_in")), int(clip.get("fade_out"))
     if fi and f < fi:
-        k *= max(0.0, f / fi)
+        k *= fade_shape(f / fi, clip.get("fade_in_curve") or 0.0)
     if fo and f > clip.frames - 1 - fo:
-        k *= max(0.0, (clip.frames - 1 - f) / fo)
+        k *= fade_shape((clip.frames - 1 - f) / fo, clip.get("fade_out_curve") or 0.0)
     return k
 
 

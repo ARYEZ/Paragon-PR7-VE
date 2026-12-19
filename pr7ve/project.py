@@ -56,7 +56,10 @@ SOUND = {"volume": 0.0, "pan": 0.0, "fade_in": 0, "fade_out": 0, "points": (), "
          "ceq_hp": 0.0, "ceq1_freq": 100.0, "ceq1_gain": 0.0, "ceq2_freq": 500.0, "ceq2_gain": 0.0,
          "ceq3_freq": 2500.0, "ceq3_gain": 0.0, "ceq4_freq": 8000.0, "ceq4_gain": 0.0,
          # the Inspector's Pitch (Resolve's Audio > Pitch): semitones and cents, the length kept (MLT's rbpitch)
-         "pitch_semi": 0.0, "pitch_cents": 0.0}
+         "pitch_semi": 0.0, "pitch_cents": 0.0,
+         # Resolve's fade curves (a fade handle's bend): -1 slow start .. 0 straight .. 1 fast start; the video clip's
+         # pair bends its picture fade, the sound clip's its level fade
+         "fade_in_curve": 0.0, "fade_out_curve": 0.0}
 CLIP_EQ_Q = {1: 0.7, 2: 1.0, 3: 1.0, 4: 0.7}         # the clip EQ's band widths (the track EQ's defaults)
 # Clip Attributes > Audio: "" as recorded, "left" / "right" = that channel on both sides, "swap", "mix" = mono mix
 CHANNELS = {"": "As recorded", "left": "Mono from left", "right": "Mono from right", "swap": "Swap left and right",

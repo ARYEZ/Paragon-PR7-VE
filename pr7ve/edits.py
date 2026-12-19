@@ -51,10 +51,10 @@ GROUPS = {
     "dynzoom": ("Dynamic zoom", "video", ("dynamic_zoom",), ()),
     "retime_process": ("Retime process", "video", ("retime_process",), ()),
     "fx": ("Effects", "video", ("fx",), ()),
-    "video_fades": ("Fades", "video", ("fade_in", "fade_out"), ()),
+    "video_fades": ("Fades", "video", ("fade_in", "fade_out", "fade_in_curve", "fade_out_curve"), ()),
     "volume": ("Volume", "audio", ("volume", "points"), ()),
     "pan": ("Pan", "audio", ("pan",), ("pan",)),
-    "fades": ("Fades", "audio", ("fade_in", "fade_out"), ()),
+    "fades": ("Fades", "audio", ("fade_in", "fade_out", "fade_in_curve", "fade_out_curve"), ()),
     "channels": ("Audio channels", "audio", ("channels",), ()),
     "audio_fx": ("Audio effects", "audio", ("fx",), ()),       # a sound clip's fx list holds only audio effects
 }
