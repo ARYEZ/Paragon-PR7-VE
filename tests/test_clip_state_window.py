@@ -292,19 +292,21 @@ def test_timeline_view_options(qapp, win):
         xs = range(int(tl.x_of(30)), int(tl.x_of(70)), 7)
         return {img.pixelColor(x, y).name() for x in xs}
     import time
+    clip = win.project.track("v1").clips[0]
     deadline = time.monotonic() + 10
-    strip, last = middle_band(), None
-    # the pictures load on a worker thread: wait until they're in (several colours) and have stopped changing;
-    # waiting only for "unchanged" passed too early on a busy runner, before any picture had arrived
-    while (len(strip) < 3 or strip != last) and time.monotonic() < deadline:
+    while tl.thumbs(clip.media) is None and time.monotonic() < deadline:   # the picture loads on a worker thread
         qapp.processEvents()
-        time.sleep(0.2)
-        strip, last = middle_band(), strip
+        time.sleep(0.05)
+    assert tl.thumbs(clip.media) is not None
+    tl.repaint()
+    strip = middle_band()
     win.acts["tlview_none"].trigger()
     assert win.tl.video_view == win.audio.tl.video_view == "none" and settings.get("timeline_video") == "none"
     assert win.acts["tlview_none"].isChecked() and not win.acts["tlview_filmstrip"].isChecked()
     plain = middle_band()
-    assert len(strip - plain) >= 3 and len(strip & plain) <= 1  # the picture's colours are gone from along the clip
+    # the picture's colours are gone from along the clip (how many of the gaps between the repeated pictures the
+    # samples hit depends on the picture's width, so only "some colour left, none of the plain body's" is checked)
+    assert strip - plain and len(strip & plain) <= 1
     win.acts["tlview_thumbnail"].trigger()
     assert middle_band() == plain                              # the middle is plain: pictures at the ends only
     win.acts["tlwaves"].trigger()

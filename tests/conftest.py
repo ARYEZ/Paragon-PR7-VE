@@ -114,12 +114,33 @@ def eng():
     e.close()
 
 
+SETTINGS_DIR: list = []      # the temp folder qapp points QSettings at (empty until then)
+
+
+@pytest.fixture(autouse=True)
+def fresh_settings():
+    """Each test starts with no settings. They used to live for the whole pytest process, so a setting one test
+    changed reached later ones (0.320.0's CI: test_highlight_modes left the highlight mode on black and white for
+    test_nodes_window, in the chunk CI runs them together). Only the tests' own INI file in the temp folder is ever
+    cleared: before qapp has pointed QSettings there, nothing is touched."""
+    if SETTINGS_DIR:
+        from PySide6.QtCore import QSettings
+        from pr7ve import settings
+        s = settings._s()
+        if s.format() == QSettings.Format.IniFormat and s.fileName().startswith(SETTINGS_DIR[0]):
+            s.clear()
+            s.sync()
+    yield
+
+
 @pytest.fixture(scope="session")
 def qapp(tmp_path_factory):
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
     QSettings.setDefaultFormat(QSettings.Format.IniFormat)           # never the real settings
-    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path_factory.mktemp("settings")))
+    folder = str(tmp_path_factory.mktemp("settings"))
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, folder)
+    SETTINGS_DIR[:] = [folder]
     app = QApplication.instance() or QApplication([])
     from pr7ve import theme
     theme.load_fonts()
