@@ -38,7 +38,7 @@ from PySide6.QtGui import QFontMetricsF, QColor, QFont, QPainter, QPainterPath, 
 from PySide6.QtWidgets import QWidget
 
 from . import keys as keyframes
-from . import audio, edits, fx, markers, speed, theme, transitions, trims, widgets
+from . import audio, clipmarkers, edits, fx, markers, speed, theme, transitions, trims, widgets
 from .project import Clip, EditError, Project, Track
 
 MEDIA_MIME = "application/x-pr7ve-media"
@@ -557,6 +557,7 @@ class TimelineView(QWidget):
             for c in t.clips:
                 if c.id not in skip:
                     pts.update((c.start, c.end))
+                    pts.update(f for f, _m in clipmarkers.shown(c))      # Resolve snaps to clip markers too (beats)
         pts.update(self.project.markers)
         return sorted(pts)
 
@@ -1476,7 +1477,6 @@ class TimelineView(QWidget):
 
     def _clip_markers(self, p, c, r):
         """Clip markers: a small flag in the name bar in the marker's colour, a line down the clip under it."""
-        from . import clipmarkers
         for frame, m in clipmarkers.shown(c):
             x = self.x_of(frame)
             if not r.left() - 1 <= x <= r.right() + 1:

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.285.0
+
+- **Snapping to clip markers**: with snapping on (N), clips, the playhead and trims now also snap to markers on clips, as Resolve does, so a cut can be dropped straight onto a beat found by Detect Beats. A dragged clip is never pulled by its own markers, and markers trimmed out of view are not targets.
+
 ## 0.284.0
 
 - **Detect Beats** (Timeline menu), like Resolve 19's beat markers: choose a music clip and PR7-VE listens to it, works out its tempo and puts an amber marker named Beat 1, Beat 2 ... on every beat, on the clip itself (and its linked picture), so the markers move with it and cuts can be lined up with the music. Running it again replaces its own markers. Tested on click tracks at 90, 120 and 140 beats a minute: every beat within 30 ms.
