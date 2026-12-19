@@ -21,13 +21,14 @@ def grey(rgba: bytes, width: int, height: int) -> np.ndarray:
 
 
 def _half(window: dict, width: int, height: int) -> tuple[int, int]:
-    hw = int(round(window["w"] * height / 2)) if window["shape"] != "polygon" else PATCH_MAX // 2
-    hh = int(round(window["h"] * height / 2)) if window["shape"] != "polygon" else PATCH_MAX // 2
+    pointed = window["shape"] in ("polygon", "curve")
+    hw = int(round(window["w"] * height / 2)) if not pointed else PATCH_MAX // 2
+    hh = int(round(window["h"] * height / 2)) if not pointed else PATCH_MAX // 2
     return max(PATCH_MIN, min(PATCH_MAX, hw)), max(PATCH_MIN, min(PATCH_MAX, hh))
 
 
 def _centre(window: dict) -> tuple[float, float]:
-    if window["shape"] == "polygon" and window["points"]:
+    if window["shape"] in ("polygon", "curve") and window["points"]:
         xs, ys = zip(*window["points"])
         return sum(xs) / len(xs), sum(ys) / len(ys)
     return window["x"], window["y"]

@@ -2091,7 +2091,7 @@ class ColorPage(QWidget):
         for k, s in self.window_scrubs.items():
             s.set_value(shown[k])
             s.setEnabled(w is not None and self.current() is not None
-                         and not (w["shape"] == "polygon" and k in ("w", "h", "angle"))
+                         and not (w["shape"] in nodes.POINTED and k in ("w", "h", "angle"))
                          and not (w["shape"] == "gradient" and k in ("w", "h")))
         self.show_outline()
 
@@ -2107,10 +2107,10 @@ class ColorPage(QWidget):
             new = {**nodes.WINDOW, "shape": shape}
         else:
             new = {**old, "shape": shape}
-            if shape == "polygon":
+            if shape in nodes.POINTED and old["shape"] not in nodes.POINTED:
                 cx, cy, hw, hh = old["x"], old["y"], old["w"] / 2, old["h"] / 2
                 new["points"] = ((cx - hw, cy - hh), (cx + hw, cy - hh), (cx + hw, cy + hh), (cx - hw, cy + hh))
-        if new is not None and shape == "polygon" and old is None:
+        if new is not None and shape in nodes.POINTED and old is None:
             new["points"] = nodes.POLYGON
         index = self.node
         self._clip_edit(lambda c: nodes.set_window(c, index, new), "Window")
@@ -2138,7 +2138,7 @@ class ColorPage(QWidget):
             self._clip_edit(lambda c: nodes.set_window(c, index, {**w, "invert": value}), "Invert window")
             return
         new = dict(w)
-        if w["shape"] == "polygon" and key in ("x", "y"):       # the polygon's centre moves its points
+        if w["shape"] in nodes.POINTED and key in ("x", "y"):   # the polygon's / curve's centre moves its points
             d = value - w[key]
             k = 0 if key == "x" else 1
             new["points"] = tuple(tuple(c + d if j == k else c for j, c in enumerate(pt)) for pt in w["points"])
@@ -2321,7 +2321,7 @@ class ColorPage(QWidget):
         w = nodes.at_frame(w, self.clip_frame())          # where the tracker has it on this frame
         pts = nodes.outline(w, pw, ph)
         v.set_window(pts, closed=w["shape"] != "gradient",
-                     handles=list(w["points"]) if w["shape"] == "polygon" else [], centre=(w["x"], w["y"]))
+                     handles=list(w["points"]) if w["shape"] in nodes.POINTED else [], centre=(w["x"], w["y"]))
 
     def window_begin(self):
         self.win._knob_begin()

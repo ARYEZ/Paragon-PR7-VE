@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.318.0
+
+- **Curve power window** on the COLOR page, as Resolve's: a smooth closed shape drawn through points, for following a face or an object's outline where a polygon would leave corners. Choose CURVE in the Window palette (from a polygon it keeps the polygon's points), then drag each point on the viewer. It softens, inverts, tracks, copies and renders like every other window.
+
 ## 0.317.0
 
 - **Variables in the render file name** (DELIVER page), as in Resolve's render settings: type %{Timeline Name}, %{Project Name}, %{Date}, %{Time}, %{Resolution}, %{Frame Rate} or %{Start TC} in FILE NAME and each is filled in when the job is added to the queue (the name field keeps the variables for next time). With ADD TIMELINES…, %{Timeline Name} gives each timeline's file its own name. A misspelt variable is refused before anything is queued, and the field's tooltip lists them.

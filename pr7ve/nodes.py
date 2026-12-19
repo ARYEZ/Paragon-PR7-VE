@@ -6,7 +6,8 @@ working), its window is `props["window"]`. Nodes 02 ... are `props["nodes"]` = [
 {...}, "on": bool, "label": str}].
 
 A window limits a node to part of the frame, as Resolve's power windows do:
-  shape   "circle" | "linear" (a rectangle) | "polygon" | "gradient"
+  shape   "circle" | "linear" (a rectangle) | "polygon" | "curve" (a smooth closed curve through the points) |
+          "gradient"
   x, y    the centre as fractions of the frame (0..1; for a gradient a point on its line)
   w, h    the size as fractions of the frame (circle / linear)
   angle   rotation in degrees (gradient: the direction the correction fades towards)
@@ -42,11 +43,33 @@ import numpy as np
 from . import grade
 from .project import GRADE, EditError
 
-SHAPES = {"circle": "Circle", "linear": "Linear", "polygon": "Polygon", "gradient": "Gradient"}
+SHAPES = {"circle": "Circle", "linear": "Linear", "polygon": "Polygon", "curve": "Curve", "gradient": "Gradient"}
 WINDOW = {"shape": "circle", "x": 0.5, "y": 0.5, "w": 0.4, "h": 0.4, "angle": 0.0, "soft": 0.05, "invert": False,
           "points": (), "track": ()}
 TRACK_LONG = 320                # a tracked window's maps (one per frame): smaller, its edges are soft anyway
 POLYGON = ((0.35, 0.3), (0.65, 0.3), (0.7, 0.7), (0.3, 0.7))
+POINTED = ("polygon", "curve")          # windows drawn through points (dragged one by one on the viewer)
+CURVE_STEPS = 16                        # pieces between two of a curve window's points
+
+
+def curve_points(points, steps: int = CURVE_STEPS) -> list[tuple[float, float]]:
+    """Resolve's Curve window: a closed Catmull-Rom spline through the points (it passes through every one), as a
+    dense polygon in the same frame fractions."""
+    pts = [(float(x), float(y)) for x, y in points]
+    n = len(pts)
+    if n < 3:
+        return pts
+    out = []
+    for i in range(n):
+        (x0, y0), (x1, y1), (x2, y2), (x3, y3) = pts[i - 1], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
+        for s in range(steps):
+            t = s / steps
+            t2, t3 = t * t, t * t * t
+            out.append((0.5 * (2 * x1 + (x2 - x0) * t + (2 * x0 - 5 * x1 + 4 * x2 - x3) * t2
+                               + (3 * x1 - x0 - 3 * x2 + x3) * t3),
+                        0.5 * (2 * y1 + (y2 - y0) * t + (2 * y0 - 5 * y1 + 4 * y2 - y3) * t2
+                               + (3 * y1 - y0 - 3 * y2 + y3) * t3)))
+    return out
 MAP_LONG = 640                  # the longer side of a window map (MLT scales it to the frame; edges are soft anyway)
 MAP_VERSION = 2
 # MLT's `shape` filter reads the map's luma as video luma: Y = 16 + 219 v, and a = (Y - 16) / 235 (or Y / 255 on a
@@ -85,7 +108,7 @@ def window_of(value) -> dict | None:
     w["soft"] = max(0.0, w["soft"])
     w["invert"] = bool(w["invert"])
     w["points"] = tuple((float(x), float(y)) for x, y in (w["points"] or ()))
-    if w["shape"] == "polygon" and len(w["points"]) < 3:
+    if w["shape"] in POINTED and len(w["points"]) < 3:
         w["points"] = POLYGON
     w["track"] = track_of(w["track"])
     return w
@@ -569,8 +592,9 @@ def mask(window, width: int, height: int) -> np.ndarray:
         # inside (the correction) on the side the angle points to, fading over the softness around the line
         d = -((px - cx) * math.cos(a) + (py - cy) * math.sin(a))
         m = _soft(d, max(w["soft"], 1e-3))
-    elif w["shape"] == "polygon":
-        pts = [(x * aspect, y) for x, y in w["points"]]
+    elif w["shape"] in POINTED:
+        corners = curve_points(w["points"]) if w["shape"] == "curve" else w["points"]
+        pts = [(x * aspect, y) for x, y in corners]
         inside = np.zeros(px.shape, bool)
         dist = np.full(px.shape, np.inf, np.float32)
         for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1]):
@@ -739,6 +763,8 @@ def outline(window, width: int, height: int, steps: int = 96) -> list[tuple[floa
     cx, cy = w["x"] * aspect, w["y"]
     if w["shape"] == "polygon":
         return list(w["points"])
+    if w["shape"] == "curve":
+        return curve_points(w["points"])
     if w["shape"] == "gradient":
         ux, uy = -math.sin(a), math.cos(a)
         L = 2.0 * max(aspect, 1.0)
