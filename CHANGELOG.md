@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.346.0
+
+- **File > Open Recent Project**, as Resolve's recent projects: the last ten projects opened or saved, newest first, each once. A project that has been moved or deleted is greyed out. **Clear Recent Projects** empties the list.
+
 ## 0.345.0
 
 - **Fader groups** on the AUDIO page, as Fairlight's: right-click an audio track's head > **Fader Group** > Group 1 to 4. Moving one member's fader moves the others by the same number of dB, so their balance is kept; muting or soloing one mutes or solos them all. A track whose fader is automated follows its automation instead. The strip shows GROUP n.

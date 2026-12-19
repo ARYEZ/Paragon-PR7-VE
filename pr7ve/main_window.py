@@ -24,6 +24,7 @@ from . import (__version__, audio, bins, build, transcribe, backups, compound, d
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import transcripts
+from . import recent
 from . import syncbin
 from . import matchmove, recording, denoise, dirt, hum, optflow, panfollow, reframe, sizing, timelinecompare, tracker
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip, wipes
@@ -833,6 +834,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Delete Power Bin", self.delete_power_bin, None, "deletepowerbin")
         m.addSeparator()
         self._act(m, "Open Project…", self.open_project, "Ctrl+O", "open")
+        self.recent_menu = m.addMenu("Open Recent Project")     # filled as it opens (_fill_recent)
+        self.recent_menu.aboutToShow.connect(self._fill_recent)
         self._act(m, "Save Project", self.save, "Ctrl+S", "save")
         self._act(m, "Save Project As…", self.save_as, "Ctrl+Shift+S", "saveas")
         m.addSeparator()
@@ -1759,11 +1762,39 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                     m.path = str(found[m.parent])
         missing = [m.name for m in p.files() if not Path(m.path).exists()]
         self._load_project(p, Path(path))
+        self._remember_project(path)
         if found or luts:
             self.links_changed = True                 # the new paths are worth a Save
             self._sync()
         if missing:
             self._say("warning", "These files aren't where the project expects them:\n" + "\n".join(missing))
+
+    def _remember_project(self, path):
+        settings.set("recent_projects", recent.add(settings.get_list("recent_projects"), path))
+
+    def _fill_recent(self) -> list:
+        """File > Open Recent Project: the projects opened or saved last, newest first; a missing one is greyed (its
+        place shown as the tooltip). Returns the actions (tests)."""
+        menu = self.recent_menu
+        menu.clear()
+        made = []
+        for path, name, folder, exists in recent.shown(settings.get_list("recent_projects")):
+            a = menu.addAction(name)
+            a.setToolTip(path if exists else f"{path} (not found)")
+            a.setStatusTip(folder)
+            a.setEnabled(exists)
+            a.triggered.connect(lambda _=False, x=path: self.open_project(x))
+            made.append(a)
+        if not made:
+            none = menu.addAction("No recent projects")
+            none.setEnabled(False)
+        menu.addSeparator()
+        menu.addAction("Clear Recent Projects", self.clear_recent)
+        menu.setToolTipsVisible(True)
+        return made
+
+    def clear_recent(self):
+        settings.set("recent_projects", [])
 
     def save(self) -> bool:
         if self.path is None:
@@ -1777,6 +1808,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.links_changed = False
         self._saved_count = self.change_count
         settings.set("folder", str(self.path.parent))
+        self._remember_project(self.path)
         self._sync()
         return True
 
