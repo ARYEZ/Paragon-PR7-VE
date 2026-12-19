@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.358.0
+
+- **Enable Deinterlacing** (media pool > Clip Attributes), as in Resolve: for interlaced footage that shows combs on anything that moves, because every other line was recorded a moment later. Ticked, the two halves are put back together, in the viewer, in exported frames and in renders. Files without it are read exactly as before.
+- **Fix:** when a render writes nothing and is tried again, the second try now starts from a freshly built timeline (retrying the same one hung on GitHub's Linux runner), and a render that stops moving for two minutes ends with an error instead of waiting forever.
+
 ## 0.357.0
 
 - **Motion Blur** (Effects library), Resolve's Motion Effects blur: each frame is mixed evenly with the frames around it, as a longer camera shutter would record it. Still parts stay sharp and moving parts smear. **Shutter** sets how many frames are mixed (1 to 8). It looks the same however you reach a frame, including after a jump, and at the file's first and last frames the end frame is reused. Each extra frame is read from the file again, so long shutters play more slowly.

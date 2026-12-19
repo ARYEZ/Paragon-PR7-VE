@@ -1,10 +1,12 @@
 """Resolve's Clip Attributes dialog (Video tab: Data Levels and Image Orientation) for one or several media files.
 
 A setting the chosen files don't share starts on "Mixed" and is left alone unless changed. `values()` ->
-{"levels": key or None, "rotate": degrees or None} (None = leave alone)."""
+{"levels": key or None, "rotate": degrees or None, "deinterlace": bool or None} (None = leave alone)."""
 from __future__ import annotations
 
-from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout
+from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout
+
+from PySide6.QtCore import Qt
 
 from . import clipattrs
 
@@ -37,6 +39,14 @@ class ClipAttributesDialog(QDialog):
         self.rotate.setToolTip("Turns the picture, for clips recorded without their rotation flag")
         form.addRow("DATA LEVELS", self.levels)
         form.addRow("IMAGE ORIENTATION", self.rotate)
+        self.deinterlace = QCheckBox("ENABLE DEINTERLACING")
+        mixed = shared.get("deinterlace") is None
+        self.deinterlace.setTristate(mixed)
+        self.deinterlace.setCheckState(Qt.CheckState.PartiallyChecked if mixed else
+                                       Qt.CheckState.Checked if shared.get("deinterlace") else Qt.CheckState.Unchecked)
+        self.deinterlace.setToolTip("For interlaced footage that shows combs on movement: the two fields are put "
+                                    "back together")
+        form.addRow("", self.deinterlace)
         lay.addLayout(form)
         keys = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         keys.accepted.connect(self.accept)
@@ -44,4 +54,6 @@ class ClipAttributesDialog(QDialog):
         lay.addWidget(keys)
 
     def values(self) -> dict:
-        return {"levels": self.levels.currentData(), "rotate": self.rotate.currentData()}
+        state = self.deinterlace.checkState()
+        return {"levels": self.levels.currentData(), "rotate": self.rotate.currentData(),
+                "deinterlace": None if state == Qt.CheckState.PartiallyChecked else state == Qt.CheckState.Checked}

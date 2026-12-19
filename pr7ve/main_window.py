@@ -5094,8 +5094,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self._sync()
 
     def clip_attributes(self, media_ids=None):
-        """Resolve's Clip Attributes for the pool's chosen video files: Data Levels and Image Orientation, i.e. how
-        the file's picture is read (clipattrs.py). One Undo step; every clip of those files follows."""
+        """Resolve's Clip Attributes for the pool's chosen video files: Data Levels, Image Orientation and Enable
+        Deinterlacing, i.e. how the file's picture is read (clipattrs.py). One Undo step; every clip of those files follows."""
         ids = media_ids or [m.id for m in self.pool.selected()]
         ms = [self.project.media[i] for i in ids if i in self.project.media
               and self.project.media[i].kind in clipattrs.KINDS and self.project.media[i].video

@@ -878,10 +878,14 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
             gain, note = loudness_gain(got, s.loudness)
             job.note = (job.note + " " if job.note else "") + note
             job.loudness_gain = gain or 0.0
-        tl = build.Timeline(eng, project, proxies=used, subtitles=s.subtitles == "burn", burnin=s.burnin,
-                            output_gain=job.loudness_gain, alpha=alpha_on(s),
-                            ungraded=build.ALL if s.flat_pass else (), outputs=not s.no_sizing)
-        tl.producer.set_range(job.first, job.last)
+        def built():
+            t = build.Timeline(eng, project, proxies=used, subtitles=s.subtitles == "burn", burnin=s.burnin,
+                               output_gain=job.loudness_gain, alpha=alpha_on(s),
+                               ungraded=build.ALL if s.flat_pass else (), outputs=not s.no_sizing)
+            t.producer.set_range(job.first, job.last)
+            return t
+
+        tl = built()
 
         def step(done, total):
             job.done = done
@@ -898,9 +902,14 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
 
         if finished and nothing_written():
             # now and then (on a busy machine: the full test runs here and on CI's Linux runner) the render ends at
-            # once with nothing written, pictures or a movie alike; a second try has always written all of it
+            # once with nothing written, pictures or a movie alike; the second try starts from a fresh build (the
+            # same producer tried again once hung on CI's Linux runner)
             if not s.sequence and part.exists():
                 part.unlink()
+            tl.close()
+            for src in tl.sources.values():
+                src.close()
+            tl = built()
             finished = tl.producer.render(str(target), progress=step, stop=stop, **props)
         if not finished:
             job.state = "stopped"

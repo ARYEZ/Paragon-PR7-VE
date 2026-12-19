@@ -341,6 +341,9 @@ class Producer(Service):
         _lib.mlt_service_get_frame(_lib.mlt_producer_service(self.producer_handle), ctypes.byref(frame), 0)
         if not frame:
             raise OSError(f"no frame at {position}")
+        # asked for progressive, as a render's consumer asks: a file marked interlaced (Clip Attributes' Enable
+        # Deinterlacing) is then deinterlaced by MLT in the viewer and stills too; progressive files are untouched
+        _lib.mlt_properties_set(_lib.mlt_frame_properties(frame), b"consumer.progressive", b"1")
         return frame
 
     def picture(self, position: int, width=None, height=None) -> Picture:
@@ -387,6 +390,8 @@ class Producer(Service):
         """Frames between the in and out points."""
         return _lib.mlt_producer_get_playtime(self.producer_handle)
 
+    STALL_S = 120          # a render whose position hasn't moved for this long has hung: an error, never a wait
+
     def render(self, path, progress=None, stop=None, **props) -> bool:
         """Encode the producer (its in..out frames) to `path` with FFmpeg (MLT's avformat consumer); blocks until
         done. `progress(done, total)` is called as it goes; `stop` (a threading.Event) ends it early: False then."""
@@ -407,13 +412,19 @@ class Producer(Service):
         try:
             if _lib.mlt_consumer_start(c):
                 raise OSError(f"can't start writing {path}")
+            last, moved = None, time.monotonic()
             while not _lib.mlt_consumer_is_stopped(c):
                 if stop is not None and stop.is_set():
                     return False
+                # the position as a number: reading the "_position" property as text raced with the render
+                # thread, which frees that text whenever it moves on (garbage now and then, a crash at worst)
+                at = _lib.mlt_producer_position(self.producer_handle)
+                if at != last:
+                    last, moved = at, time.monotonic()
+                elif time.monotonic() - moved > self.STALL_S:
+                    raise OSError(f"the render stopped moving at frame {at}")
                 if progress:
-                    # the position as a number: reading the "_position" property as text raced with the render
-                    # thread, which frees that text whenever it moves on (garbage now and then, a crash at worst)
-                    progress(max(0, min(total, _lib.mlt_producer_position(self.producer_handle))), total)
+                    progress(max(0, min(total, at)), total)
                 time.sleep(0.05)
             return True
         finally:

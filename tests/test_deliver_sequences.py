@@ -93,3 +93,17 @@ def test_the_page_greys_out_what_a_sequence_ignores(win):
     assert not c["video"].isEnabled() and not c["audio"].isEnabled() and not page.chapters.isEnabled()
     page._set(format="mp4")
     assert c["video"].isEnabled() and c["audio"].isEnabled()
+
+
+def test_a_stalled_render_is_an_error_not_a_wait(monkeypatch, tmp_path):
+    """A render whose position stops moving raises after Producer.STALL_S instead of hanging (0.355.0's CI)."""
+    from pr7ve import mlt
+    eng = mlt.Engine(64, 36, (25, 1))
+    try:
+        prod = eng.colour("#FF0000", 2000)
+        monkeypatch.setattr(mlt.Producer, "STALL_S", 0.3)
+        monkeypatch.setattr(mlt._lib, "mlt_producer_position", lambda handle: 0)
+        with pytest.raises(OSError, match="stopped moving"):
+            prod.render(str(tmp_path / "out.mp4"))
+    finally:
+        eng.close()

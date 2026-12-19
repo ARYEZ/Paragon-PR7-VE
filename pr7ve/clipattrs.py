@@ -5,6 +5,9 @@
   overrides the detection (0 = limited, 1 = full).
 - Image Orientation: turned 90 / 180 / 270 degrees (a phone clip recorded without its rotation flag). MLT's `rotate`
   override turns it; the frame then fits it as any other picture (a portrait one letterboxed).
+- Enable Deinterlacing: the file holds two fields woven together (every other line from a moment later) but doesn't
+  say so, so moving things show combs. On, MLT's avformat `force_progressive` 0 marks it interlaced; every frame is
+  asked for progressive (`mlt.Producer._frame`), so MLT's deinterlacer puts the fields together.
 
 `Media.attrs` holds only what differs from Auto / 0. A subclip reads its file, so its attributes are its parent's:
 changing either changes the file's and every subclip of it."""
@@ -12,7 +15,7 @@ from .project import EditError
 
 LEVELS = {"auto": "Auto", "video": "Video", "full": "Full"}
 ROTATIONS = (0, 90, 180, 270)
-DEFAULT = {"levels": "auto", "rotate": 0}
+DEFAULT = {"levels": "auto", "rotate": 0, "deinterlace": False}
 KINDS = ("file", "subclip")
 
 
@@ -28,6 +31,7 @@ def of(m) -> dict:
         a["rotate"] = 0
     if a["rotate"] not in ROTATIONS:
         a["rotate"] = 0
+    a["deinterlace"] = a["deinterlace"] is True
     return a
 
 
@@ -39,6 +43,8 @@ def producer_props(m) -> dict:
         out["force_full_range"] = 1 if a["levels"] == "full" else 0
     if a["rotate"]:
         out["rotate"] = a["rotate"]
+    if a["deinterlace"]:
+        out["force_progressive"] = 0
     return out
 
 
@@ -67,12 +73,14 @@ def _family(p, m) -> list:
     return [root] + [x for x in p.media.values() if x.kind == "subclip" and x.parent == root.id]
 
 
-def set_attrs(p, ids, levels: str | None = None, rotate: int | None = None) -> int:
+def set_attrs(p, ids, levels: str | None = None, rotate: int | None = None, deinterlace: bool | None = None) -> int:
     """Change the chosen media's attributes (None = leave alone); returns how many media changed."""
     if levels is not None and levels not in LEVELS:
         raise EditError(f"Unknown data levels: {levels}")
     if rotate is not None and int(rotate) % 360 not in ROTATIONS:
         raise EditError("Image orientation turns by quarters: 0, 90, 180 or 270 degrees.")
+    if deinterlace is not None and not isinstance(deinterlace, bool):
+        raise EditError("Enable Deinterlacing is on or off.")
     targets = {}
     for i in ids:
         m = p.media.get(i)
@@ -91,6 +99,8 @@ def set_attrs(p, ids, levels: str | None = None, rotate: int | None = None) -> i
             a["levels"] = levels
         if rotate is not None:
             a["rotate"] = int(rotate) % 360
+        if deinterlace is not None:
+            a["deinterlace"] = deinterlace
         new = {k: v for k, v in a.items() if v != DEFAULT[k]}
         if new != (m.attrs or {}):
             m.attrs = new
