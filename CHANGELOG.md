@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.287.0
+
+- **Final Cut Pro 7 XML** (File > Import Timeline / Export Timeline, .xml), the format Resolve writes for Premiere Pro and older Final Cut: every file clip on every video and audio track, at the same frames of the same files, picture and sound linked, dissolves as Cross Dissolves. Import also reads Premiere-style files (clips next to a transition with no start or end of their own, files written once and referred to after). A .xml holding FCPXML is still read as FCPXML; what can't come in (generators, nested sequences) is listed.
+
 ## 0.286.0
 
 - **Auto Sync Audio > Based on Timecode** (media pool right-click), as in Resolve: a camera clip and a sound recorder's file (a BWF WAV, which carries the time it started) are joined into a synced clip by their start timecodes instead of by their sound, so it works when the camera recorded no sound at all. BASED ON TIMECODE AND APPEND TRACKS also keeps the camera's own sound, hidden, when it has some. Files without timecode, and recordings that don't overlap the camera clip, are refused with the reason.

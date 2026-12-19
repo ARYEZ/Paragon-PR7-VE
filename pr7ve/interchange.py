@@ -39,7 +39,7 @@ from .project import EditError, Media, Project, SUFFIX  # noqa: F401  (SUFFIX: t
 
 START_HOURS = 1                   # Resolve's timelines start at 01:00:00:00
 FILE_KINDS = ("file",)
-FORMATS = {".edl": "edl", ".fcpxml": "fcpxml", ".xml": "fcpxml", ".otio": "otio"}
+FORMATS = {".edl": "edl", ".fcpxml": "fcpxml", ".xml": "fcp7", ".otio": "otio"}   # .xml read as either XML
 
 
 @dataclass
@@ -556,7 +556,7 @@ def parse_otio(text: str, fps: float, name: str = "Timeline") -> Parsed:
 def parse(path, fps: float) -> Parsed:
     kind = kind_of(path)
     if kind is None:
-        raise EditError("Import Timeline reads .edl, .fcpxml and .otio files.")
+        raise EditError("Import Timeline reads .edl, .fcpxml, .xml and .otio files.")
     raw = Path(path).read_bytes()
     for enc in ("utf-8-sig", "cp1252"):
         try:
@@ -566,6 +566,8 @@ def parse(path, fps: float) -> Parsed:
             continue
     if kind == "otio":
         return parse_otio(text, fps, Path(path).stem)
+    if kind == "fcp7":
+        return parse_fcp7(text, fps) if is_fcp7(text) else parse_fcpxml(text, fps)
     return parse_edl(text, fps) if kind == "edl" else parse_fcpxml(text, fps)
 
 
@@ -573,8 +575,8 @@ def export(p: Project, path, name: str) -> list[str]:
     """Write the open timeline; returns what was left out."""
     kind = kind_of(path)
     if kind is None:
-        raise EditError("Export Timeline writes .edl, .fcpxml and .otio files.")
-    write = {"edl": export_edl, "fcpxml": export_fcpxml, "otio": export_otio}[kind]
+        raise EditError("Export Timeline writes .edl, .fcpxml, .xml and .otio files.")
+    write = {"edl": export_edl, "fcpxml": export_fcpxml, "fcp7": export_fcp7, "otio": export_otio}[kind]
     text, left = write(p, name)
     target = Path(path)
     part = target.with_name(target.name + ".part")
@@ -582,6 +584,188 @@ def export(p: Project, path, name: str) -> list[str]:
         f.write(text)
     os.replace(part, target)
     return left
+
+
+# ================================================================ Final Cut Pro 7 XML (xmeml)
+FCP7_VERSION = "5"
+
+
+def _rate(parent, fps: float) -> None:
+    r = ET.SubElement(parent, "rate")
+    ET.SubElement(r, "timebase").text = str(nominal(fps))
+    ET.SubElement(r, "ntsc").text = "TRUE" if abs(fps - round(fps)) > 0.001 else "FALSE"
+
+
+def _sub(parent, tag: str, text) -> ET.Element:
+    e = ET.SubElement(parent, tag)
+    e.text = str(text)
+    return e
+
+
+def export_fcp7(p: Project, name: str) -> tuple[str, list[str]]:
+    """Final Cut Pro 7 XML (xmeml version 5), which Resolve writes as .xml and Premiere Pro reads: a sequence of
+    clipitems (start / end on the timeline, in / out in the file, out and end exclusive), each file written in full
+    once and referred to by id after that, linked picture and sound joined by <link>, a dissolve as a centred
+    Cross Dissolve transitionitem before its clip."""
+    items, left = items_of(p)
+    fps = p.rate
+    length = max([p.length] + [i.start + i.frames for i in items] + [1])
+    root = ET.Element("xmeml", version=FCP7_VERSION)
+    seq = ET.SubElement(root, "sequence", id="sequence-1")
+    _sub(seq, "name", name)
+    _sub(seq, "duration", length)
+    _rate(seq, fps)
+    media = ET.SubElement(seq, "media")
+    files: dict[str, str] = {}
+    ids = {id(it): f"clipitem-{n}" for n, it in enumerate(items, 1)}
+    groups: dict = {}
+    for it in items:
+        if it.group:
+            groups.setdefault(it.group, []).append(it)
+    for kind in ("video", "audio"):
+        part = ET.SubElement(media, kind)
+        if kind == "video":
+            fmt = ET.SubElement(ET.SubElement(part, "format"), "samplecharacteristics")
+            _rate(fmt, fps)
+            _sub(fmt, "width", p.width)
+            _sub(fmt, "height", p.height)
+        lanes = max([i.lane for i in items if i.kind == kind] + [1])
+        for lane in range(1, lanes + 1):
+            track = ET.SubElement(part, "track")
+            for it in sorted((i for i in items if i.kind == kind and i.lane == lane), key=lambda i: i.start):
+                if it.dissolve:
+                    before = it.dissolve // 2
+                    tr = ET.SubElement(track, "transitionitem")
+                    _sub(tr, "start", it.start - before)
+                    _sub(tr, "end", it.start - before + it.dissolve)
+                    _sub(tr, "alignment", "center")
+                    _rate(tr, fps)
+                    eff = ET.SubElement(tr, "effect")
+                    _sub(eff, "name", "Cross Dissolve")
+                    _sub(eff, "effectid", "Cross Dissolve")
+                    _sub(eff, "effecttype", "transition")
+                    _sub(eff, "mediatype", kind)
+                c = ET.SubElement(track, "clipitem", id=ids[id(it)])
+                m = next((m for m in p.media.values() if m.path == it.path and m.kind == "file"), None)
+                total = max(it.src_in + it.frames, m.frames if m else 0)
+                _sub(c, "name", it.name)
+                _sub(c, "enabled", "TRUE")
+                _sub(c, "duration", total)
+                _rate(c, fps)
+                _sub(c, "start", it.start)
+                _sub(c, "end", it.start + it.frames)
+                _sub(c, "in", it.src_in)
+                _sub(c, "out", it.src_in + it.frames)
+                if it.path in files:
+                    ET.SubElement(c, "file", id=files[it.path])
+                else:
+                    files[it.path] = fid = f"file-{len(files) + 1}"
+                    f = ET.SubElement(c, "file", id=fid)
+                    _sub(f, "name", m.name if m else it.name)
+                    _sub(f, "pathurl", file_url(it.path))
+                    _rate(f, fps)
+                    _sub(f, "duration", total)
+                    fm = ET.SubElement(f, "media")
+                    if m is None or m.video:
+                        ET.SubElement(fm, "video")
+                    if m is None or m.audio:
+                        ET.SubElement(fm, "audio")
+                for other in groups.get(it.group, []) if it.group else []:
+                    if len(groups[it.group]) < 2:
+                        break
+                    ln = ET.SubElement(c, "link")
+                    _sub(ln, "linkclipref", ids[id(other)])
+                    _sub(ln, "mediatype", other.kind)
+                    _sub(ln, "trackindex", other.lane)
+    ET.indent(root)
+    text = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n' + ET.tostring(root, encoding="unicode") + "\n"
+    return text, left
+
+
+def _int(e, tag: str, default: int = -1) -> int:
+    x = e.find(tag) if e is not None else None
+    try:
+        return int(round(float(x.text))) if x is not None and x.text else default
+    except ValueError:
+        return default
+
+
+def is_fcp7(text: str) -> bool:
+    return "<xmeml" in text[:2000]
+
+
+def parse_fcp7(text: str, fps: float) -> Parsed:
+    """Final Cut Pro 7 XML's first sequence: clipitems on each video / audio track (start / end -1 next to a
+    transition take the transition's middle), files by id, <link>s into linked groups, transitions as dissolves.
+    Generators, nested sequences and effects are reported as left out."""
+    try:
+        root = ET.fromstring(text.encode("utf-8") if isinstance(text, str) else text)
+    except ET.ParseError as e:
+        raise EditError(f"that file isn't readable XML: {e}")
+    seq = root.find(".//sequence")
+    if root.tag != "xmeml" or seq is None:
+        raise EditError("that file has no Final Cut Pro 7 sequence")
+    out = Parsed((seq.findtext("name") or "Timeline").strip() or "Timeline")
+    files: dict[str, tuple[str, str]] = {}          # file id -> (name, path)
+    for f in root.iter("file"):
+        if f.get("id") and (f.find("pathurl") is not None or f.find("name") is not None):
+            files[f.get("id")] = ((f.findtext("name") or "").strip(), url_path((f.findtext("pathurl") or "").strip()))
+    by_id: dict[str, Item] = {}
+    links: list[set] = []
+    for kind in ("video", "audio"):
+        part = seq.find(f"media/{kind}")
+        if part is None:
+            continue
+        for lane, track in enumerate(part.findall("track"), 1):
+            kids = list(track)
+            for n, e in enumerate(kids):
+                if e.tag != "clipitem":
+                    continue
+                f = e.find("file")
+                if f is None or (f.get("id") not in files and f.find("pathurl") is None):
+                    out.skipped.append(f"{(e.findtext('name') or 'a clip').strip()} ({kind} {lane}): not a file")
+                    continue
+                name, path = files.get(f.get("id"), ((e.findtext("name") or "").strip(), ""))
+                start, end = _int(e, "start"), _int(e, "end")
+                src_in, src_out = _int(e, "in", 0), _int(e, "out", 0)
+                before = kids[n - 1] if n and kids[n - 1].tag == "transitionitem" else None
+                after = kids[n + 1] if n + 1 < len(kids) and kids[n + 1].tag == "transitionitem" else None
+                dissolve = 0
+                if before is not None:
+                    a, b = _int(before, "start"), _int(before, "end")
+                    dissolve = max(0, b - a)
+                    if start < 0:
+                        start = (a + b) // 2
+                if end < 0 and after is not None:
+                    end = (_int(after, "start") + _int(after, "end")) // 2
+                if end < 0:
+                    end = start + (src_out - src_in)
+                frames = min(end - start, src_out - src_in) if src_out > src_in else end - start
+                if start < 0 or frames < 1:
+                    out.skipped.append(f"{name or 'a clip'} ({kind} {lane}): no place on the timeline")
+                    continue
+                it = Item(kind, lane, start, src_in, frames, name or Path(path).name, path, dissolve=dissolve)
+                out.items.append(it)
+                if e.get("id"):
+                    by_id[e.get("id")] = it
+                    refs = {e.get("id")} | {(ln.findtext("linkclipref") or "").strip() for ln in e.findall("link")}
+                    refs.discard("")
+                    if len(refs) > 1:
+                        links.append(refs)
+    joined: list[set] = []
+    for refs in links:
+        hit = [g for g in joined if g & refs]
+        for g in hit:
+            joined.remove(g)
+            refs |= g
+        joined.append(refs)
+    for n, refs in enumerate(joined):
+        for r in refs:
+            if r in by_id:
+                by_id[r].group = f"x{n}"
+    if not out.items:
+        raise EditError("that Final Cut Pro 7 sequence has no clips PR7-VE can bring in")
+    return out
 
 
 # ================================================================ items -> a new timeline

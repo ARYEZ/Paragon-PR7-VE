@@ -6692,14 +6692,15 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if kind == "timeline_import":
             return QFileDialog.getOpenFileName(self, "Import timeline", settings.get("timeline_folder", folder),
                                                "Timelines (*.edl *.fcpxml *.xml *.otio);;EDL (*.edl);;FCPXML (*.fcpxml);;"
-                                               "OpenTimelineIO (*.otio)")[0]
+                                               "Final Cut Pro 7 XML (*.xml);;OpenTimelineIO (*.otio)")[0]
         if kind == "timeline_export":
             start = str(Path(settings.get("timeline_folder", folder)) / (str(payload) + ".fcpxml"))
             path, chosen = QFileDialog.getSaveFileName(self, "Export timeline", start,
                                                        "FCPXML 1.9 (*.fcpxml);;EDL, CMX 3600 (*.edl);;"
-                                                       "OpenTimelineIO (*.otio)")
+                                                       "Final Cut Pro 7 XML (*.xml);;OpenTimelineIO (*.otio)")
             if path and not interchange.kind_of(path):
-                path += ".edl" if "edl" in chosen.lower() else ".otio" if "otio" in chosen.lower() else ".fcpxml"
+                c = chosen.lower()
+                path += ".edl" if "edl" in c else ".otio" if "otio" in c else ".xml" if "pro 7" in c else ".fcpxml"
             return path
         if kind == "still_export":
             got = QFileDialog.getSaveFileName(self, "Export Still", os.path.join(settings.get("still_folder", folder),
