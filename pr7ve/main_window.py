@@ -24,7 +24,7 @@ from . import (__version__, audio, bins, build, transcribe, backups, compound, d
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import transcripts
-from . import matchmove, recording, denoise, reframe, sizing, timelinecompare, tracker
+from . import matchmove, recording, denoise, optflow, reframe, sizing, timelinecompare, tracker
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
@@ -1006,6 +1006,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Render Cache Clip Output", self.toggle_cache_output, None, "cacheclip")
         self._act(m, "Delete Empty Tracks", self.delete_empty_tracks, None, "deleteemptytracks")
         self._act(m, "Decompose to Original", self.decompose_original, None, "decomposeoriginal")
+        self._act(m, "Render Optical Flow", self.render_optical_flow, None, "opticalflow")    # Retime Process
+        self._act(m, "Restore Original Retime", self.restore_retime, None, "restoreretime")
         self._act(m, "Back to Parent Timeline", lambda: self.close_compound(1), None, "closecompound")
         self._act(m, "Flatten Multicam Clip", self.flatten_multicam, None, "flattenmulticam")
         sw = m.addMenu("Switch Multicam Clip Angle")
@@ -3087,6 +3089,105 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.path is not None and proxies.writable(Path(self.path).parent):
             return Path(self.path).parent / "Bounces"
         return proxies.fallback_dir().parent / "Bounces"
+
+    def render_optical_flow(self):
+        """Resolve's Retime Process > Optical Flow: each chosen retimed video clip's in-between frames drawn from the
+        measured motion (optflow.py) on a thread, encoded beside the media (Render in Place's folder) and swapped in
+        as one Undo step; Restore Original Retime goes back. Asked again while working: stop."""
+        if getattr(self, "_job", None) is not None:
+            self._job[1].set()
+            return
+        p = self.project
+        ids = [i for i in self._chosen_clips() if p.find(i)[0].kind == "video"]
+        if not ids:
+            return self._say("info", "Choose the retimed video clips to render with Optical Flow first.")
+        try:
+            plans = {i: optflow.plan(p, i) for i in ids}
+        except EditError as e:
+            return self._say("warning", str(e))
+        folder = self._render_folder(ids)
+        jobs, taken = [], set()
+        for i in ids:
+            c = p.find(i)[1]
+            m = p.media[c.media]
+            out = optflow.out_path(folder, m.name or "Clip")
+            while str(out) in taken:
+                out = out.with_name(out.stem + " b" + out.suffix)
+            taken.add(str(out))
+            first, _last, sources = plans[i]
+            jobs.append((i, m.path, m.width or p.width, m.height or p.height, first, sources, out, repr(c)))
+        fps = p.fps
+
+        def work(eng, progress, stop):
+            import numpy as np
+            import tempfile
+            total = sum(len(j[5]) for j in jobs)
+            done_n, got = 0, {}
+            for i, path, w, h, first, sources, out, _r in jobs:
+                w, h = max(2, w // 2 * 2), max(2, h // 2 * 2)
+                e2 = mlt.Engine(w, h, fps)
+                try:
+                    src = e2.media(path)
+
+                    def read(k, src=src, w=w, h=h):
+                        pic = src.picture(k, w, h)
+                        return np.frombuffer(pic.rgba, np.uint8).reshape(pic.height, pic.width, 4).copy()
+                    with tempfile.TemporaryDirectory(prefix="pr7ve-flow-") as tmp:
+                        def write(n, frame, tmp=tmp):
+                            img = QImage(frame.data, frame.shape[1], frame.shape[0], frame.shape[1] * 4,
+                                         QImage.Format.Format_RGBA8888)
+                            img.save(f"{tmp}/f_{n:05d}.png")
+                        step = (lambda k, n, d=done_n: progress(d + k, total * 2)) if progress else None
+                        if not optflow.render(read, sources, write, step, stop):
+                            return None
+                        seq = e2.media(f"avformat:{tmp}/f_%05d.png")   # FFmpeg's image2: frame n = file n
+                        seq.set_range(0, len(sources) - 1)
+                        out.parent.mkdir(parents=True, exist_ok=True)
+                        part = out.with_name(out.stem + ".part" + out.suffix)
+                        enc = (lambda k, n, d=done_n + len(sources): progress(d + k * len(sources) // max(1, n),
+                                                                                total * 2)) if progress else None
+                        if not seq.render(str(part), enc, stop, crf=optflow.CRF, an=1):
+                            part.unlink(missing_ok=True)
+                            return None
+                        part.replace(out)
+                    got[i] = (str(out), build.probe(e2, str(out)), first)
+                finally:
+                    e2.close()
+                done_n += len(sources)
+            return got
+
+        def done(got):
+            if got is None:
+                return self._say("info", "Optical Flow stopped: nothing was changed.")
+            if "error" in got:
+                return self._say("warning", "Optical Flow couldn't render: " + got["error"])
+            states = {j[0]: j[7] for j in jobs}
+            keep = {i: v for i, v in got.items() if self._clip_state(i) == states[i]}
+
+            def apply(q):
+                for i, (path, info, first) in keep.items():
+                    optflow.swap(q, i, q.add_media(path, info).id, first)
+            if keep:
+                try:
+                    if self.edit(apply, "Optical flow"):
+                        n = len(keep)
+                        self._say("info", f"Rendered {n} clip{'s' if n != 1 else ''} with Optical Flow to {folder}. "
+                                          "Restore Original Retime goes back.")
+                except EditError as e:
+                    self._say("warning", str(e))
+        if not self.run_job("Optical flow", work, done):
+            self._say("info", "Another job is still running.")
+
+    def restore_retime(self):
+        """Undoes Render Optical Flow on the chosen clips (they play their retimed original again)."""
+        p = self.project
+        ids = [i for i in self._chosen_clips() if "flow_from" in p.find(i)[1].props]
+        if not ids:
+            return self._say("info", "Choose clips rendered with Optical Flow first.")
+        try:
+            self.edit(lambda q: [optflow.restore(q, i) for i in ids], "Restore original retime")
+        except EditError as e:
+            self._say("warning", str(e))
 
     def decompose_original(self):
         p = self.project

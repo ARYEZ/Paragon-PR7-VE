@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.298.0
+
+- **Optical Flow retiming** (Timeline > Render Optical Flow, Resolve's Retime Process > Optical Flow): a slowed-down clip no longer stutters (Nearest) or ghosts (Frame Blend). PR7-VE measures how every part of the picture moves between two source frames and draws each in-between frame with things part of the way along, then encodes the slowed clip to a new file beside the media ("clip Optical Flow.mp4", a few frames of handle each side for trims and transitions) and the clip plays it. Its grade, effects and transform stay live. One Undo step, and **Restore Original Retime** goes back later, keeping trims made since. Unlike Resolve it isn't live while playing: it's a processing step, like Render in Place. The linked sound keeps its own speed change.
+
 ## 0.297.0
 
 - **Noise Reduction and Voice Isolation** (Timeline menu, as on Resolve's Fairlight page): the chosen audio clips' steady noise (hum, hiss, fans, traffic) is learned from their quietest moments and turned down across the spectrum by REDUCTION; Voice Isolation also turns down everything outside a voice's range (rumble, whine) by AMOUNT. The cleaned sound is written as a new WAV beside the media ("take (noise reduced).wav" / "take (voice).wav") and the clip plays it, keeping its volume, EQ and effects; the original file is never changed. One Undo step, and **Restore Original Sound** goes back later. Unlike Resolve, it isn't live while playing: it's a processing step, like Render in Place (about 4 s per minute of stereo). Resolve's Voice Isolation uses a trained model; this one is spectral noise reduction plus a voice band, so it won't separate two people talking at once.

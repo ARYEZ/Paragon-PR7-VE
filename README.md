@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Render Optical Flow** (Timeline menu): smooth slow motion for retimed clips, with in-between frames drawn from the measured motion.
 - **Noise Reduction** / **Voice Isolation** (Timeline menu): clean hiss, hum and background noise out of audio clips.
 - **Smart Reframe** (Clip menu): pans a widescreen clip in a vertical (or square) timeline to follow its subject.
 - **Timecode Window** (Workspace menu): the playhead's timecode in large digits in its own window.
