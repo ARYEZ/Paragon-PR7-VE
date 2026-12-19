@@ -24,7 +24,7 @@ from . import (__version__, audio, build, transcribe, backups, compound, dynzoom
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import transcripts
-from . import matchmove, tracker
+from . import matchmove, recording, tracker
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
@@ -150,6 +150,9 @@ class MainWindow(QMainWindow):
     transform_overlay = False  # View > On-Screen Transform (Resolve's Transform overlay): see `_xform_box`
     crop_overlay = False       # View > On-Screen Crop (Resolve's Crop overlay); one of the two at a time
     dual_viewer = False      # Workspace > Single Viewer Mode off (Resolve's dual viewer): see `set_dual_viewer`
+    armed = None             # the audio track armed for recording (Fairlight's R), window only: never saved
+    recording_input = None   # tests: a stand-in for mic.MicInput (rate, channels, start(on_data), stop())
+    _rec = None              # the take being recorded: {writer, input, track, frame}
     follow_playhead = False  # Timeline > Selection Follows Playhead (Resolve's): see `_follow_selection`
     play_res = "full"        # Playback > Timeline Proxy Resolution (Resolve's): see `_frame_size`
     hw_mode = "auto"         # Playback > Hardware Decoding (hwdecode.MODES; setting `hw_decode`)
@@ -1020,6 +1023,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Play / Stop", self.player.toggle, "Space", "play")
         self._act(m, "Live Media Preview", lambda: self.pool.set_hover_scrub(self.acts["livepreview"].isChecked()),
                   None, "livepreview", True)               # Resolve's View > Live Media Preview: hover scrub
+        self._act(m, "Record", self.toggle_record, "Alt+Shift+R", "record", True)   # Fairlight's record
         self._act(m, "Play Reverse", lambda: self.jkl(-1), "J", "j")
         self._act(m, "Stop", lambda: self.jkl(0), "K", "k")
         self._act(m, "Play Forward", lambda: self.jkl(1), "L", "l")
@@ -5472,6 +5476,92 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not self.player.playing and self.timeline is not None:
             self.player.show_current()
 
+    # ------------------------------------------------------------------ recording (Fairlight)
+    def arm_track(self, track_id: str | None):
+        """Arm one audio track for recording (None disarms); a take always goes onto the armed track."""
+        if self._rec is not None:
+            self._say("info", "Stop recording first.")
+            return
+        if track_id is not None:
+            try:
+                recording.check(self.project, track_id)
+            except EditError as e:
+                self._say("warning", str(e))
+                return
+        self.armed = track_id
+        self.tl.update()
+        self._sync()
+
+    def toggle_record(self):
+        if self._rec is None:
+            self.start_recording()
+        else:
+            self.stop_recording()
+        self.acts["record"].setChecked(self._rec is not None)
+
+    def start_recording(self) -> bool:
+        """Record from the playhead: the timeline plays (so you hear what you record against) while the sound
+        input is written to "<track> Take <n>.wav" in the Recordings folder."""
+        try:
+            t = recording.check(self.project, self.armed)
+        except EditError as e:
+            self._say("warning", str(e))
+            return False
+        self.show_viewer("timeline")
+        try:
+            if self.recording_input is not None:
+                inp = self.recording_input
+            else:
+                from . import mic
+                inp = mic.MicInput(self)
+            where = recording.folder(self.path, settings.get("record_folder", "") or None)
+            writer = recording.Writer(recording.take_path(where, t.name), inp.rate, inp.channels)
+        except (OSError, ValueError) as e:
+            self._say("warning", f"PR7-VE can't record: {e}")
+            return False
+        self._rec = {"writer": writer, "input": inp, "track": t.id, "frame": self._tl_frame()}
+        try:
+            inp.start(writer.write)
+        except OSError as e:
+            writer.close()
+            self._rec = None
+            self._say("warning", f"PR7-VE can't record: {e}")
+            return False
+        self.player.play(1)
+        self.status_left.setText(f"RECORDING ON {t.name.upper()} · {writer.path.name}")
+        return True
+
+    def stop_recording(self):
+        """Stop, keep the take and put it on the armed track where recording started (one Undo step)."""
+        rec, self._rec = self._rec, None
+        if rec is None:
+            return None
+        self.player.stop()
+        rec["input"].stop()
+        path = rec["writer"].close()
+        if "record" in self.acts:
+            self.acts["record"].setChecked(False)
+        if path is None:
+            self._say("info", "Nothing was recorded.")
+            return None
+        try:
+            info = build.probe(self.engine, str(path))
+        except OSError as e:
+            self._say("warning", f"PR7-VE can't read the take {path.name}: {e}")
+            return None
+        made = []
+
+        def job(p):
+            m = p.add_media(str(path), info)
+            made.append(m)
+            recording.place(p, rec["track"], rec["frame"], m.id)
+        if not self.edit(job, "Record"):
+            return None
+        self.analyser.add(made[0])
+        self.pool.set_project(self.project)
+        self.status_left.setText(f"{path.name} recorded: {rec['writer'].seconds():.1f} s")
+        return made[0]
+
     def set_dual_viewer(self, on: bool):
         """Workspace > Single Viewer Mode (Resolve's): off = two viewers side by side, the source on the left and the
         timeline on the right. One player plays the live side (the one last clicked, or Q); the other viewer keeps
@@ -5730,6 +5820,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from . import automation
             if automation.active(t):
                 self.edit(lambda p: p.track(track_id).props.pop(automation.KEY, None), "Clear Fader Automation")
+        elif what == "arm":
+            self.arm_track(None if self.armed == track_id else track_id)
         elif what == "invert":
             self.edit(lambda p: p.set_track_props(track_id, invert=not p.track(track_id).get("invert")),
                       "Invert Polarity")
@@ -6798,6 +6890,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 choices[duck] = "ducking"
                 n = len(t.props.get("fx") or ())
                 choices[menu.addAction(f"Track FX ({n})…" if n else "Track FX…")] = "track_fx"
+                arm = menu.addAction("Arm for Recording")      # Fairlight's R key on the track
+                arm.setCheckable(True)
+                arm.setChecked(self.armed == t.id)
+                choices[arm] = "arm"
                 inv = menu.addAction("Invert Polarity (Ø)")
                 inv.setCheckable(True)
                 inv.setChecked(bool(t.get("invert")))

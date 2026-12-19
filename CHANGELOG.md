@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.282.0
+
+- **Record sound onto the timeline**, as on Fairlight: right-click an audio track's name and choose Arm for Recording, put the playhead where the take should start and press Alt+Shift+R (Playback > Record). The timeline plays so you can record against it; press Alt+Shift+R again to stop. The take is saved as a WAV (Track Take 1, Take 2 ... never overwriting) in a Recordings folder beside the project, added to the media pool and placed on the armed track from where you started, as one Undo step. It records from Windows' default microphone.
+
 ## 0.281.0
 
 - **KEY GAIN and KEY OFFSET** on the COLOR page's qualifier, Resolve's Key Output: Gain scales how strongly the picked colour is selected (0.5 = the node's correction at half strength there) and Offset adds to or takes from the whole selection. They act after Matte Finesse and show in Highlight. Both are one Undo step and are copied with the grade.
