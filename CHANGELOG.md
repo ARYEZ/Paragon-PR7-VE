@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.342.0
+
+- **Color Space Transform effect** (Effects > EFFECTS), as Resolve FX's: turns a camera's log picture (Sony S-Log3, Panasonic V-Log or ARRI LogC3) into normal Rec.709 contrast and colour on any clip, or on an adjustment clip over several. **Tone mapping** rolls the highlights off gently; set it to 0 to clip them. It uses the same transform as the COLOR page's node, so both give the same picture.
+
 ## 0.341.0
 
 - **More media pool columns**, as in Resolve's list view: END TC, FRAMES, FILE NAME, FILE PATH, SIZE and DATE MODIFIED. **Right-click the list's header** to tick which columns show; PR7-VE remembers the choice. The clip name always shows.

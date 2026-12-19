@@ -179,6 +179,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                             "x": ("Position X", -50.0, 50.0, 0.0, 0.5),
                             "y": ("Position Y", -50.0, 50.0, 0.0, 0.5)},
                 "Reflects one side of the picture onto the other across a line (Angle 0: the right side kept)"),
+    "cst": ("Color Space Transform", {"input": ("Input 1 S-Log3 2 V-Log 3 LogC3", 1.0, 3.0, 1.0, 1.0),
+                                      "tone": ("Tone mapping", 0.0, 1.0, 1.0, 1.0)},
+            "A camera's log picture turned into Rec.709 / Gamma 2.4 (1 Sony S-Log3, 2 Panasonic V-Log, 3 ARRI LogC3); "
+            "Tone mapping 1 rolls the highlights off, 0 clips them"),
     "keyer_3d": ("3D Keyer", {"color": ("Key colour", 0, 0, "#00FF00", 0),
                                "range": ("Range", 1.0, 100.0, 20.0, 1.0),
                                "softness": ("Softness", 0.0, 100.0, 10.0, 1.0),
@@ -1825,6 +1829,8 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(transform_fx(e))
         elif k == "hsl_key":
             out.extend(hsl_key(e))
+        elif k == "cst":
+            out.append(("avfilter.lut3d", {"av.file": cst_lut(e), "av.interp": "tetrahedral"}))
         elif k == "keyer_3d":
             out.extend(keyer_3d(e))
         elif k == "ca_removal":
@@ -2271,6 +2277,42 @@ def hsl_key_expr(e: dict) -> str:
     inside = f"({in_hue}*{in_sat}*{in_lum})"
     keep = inside if e["invert"] >= 0.5 else f"(1-{inside})"
     return f"alpha(X,Y)*{keep}"
+
+
+CST_ORDER = ("slog3", "vlog", "logc3")      # the Color Space Transform effect's Input 1 / 2 / 3
+
+
+def cst_grade(e: dict) -> dict:
+    """The effect's settings as the COLOR page's node keys (grade.color_space reads cst_in / cst_tone)."""
+    i = min(len(CST_ORDER), max(1, round(e["input"]))) - 1
+    return {"cst_in": CST_ORDER[i], "cst_tone": "simple" if e["tone"] >= 0.5 else "none"}
+
+
+def cst_table(e: dict, size: int = 33):
+    """The effect as a 3D table [b, g, r, 3]: grade.color_space (the node's own transform) on every colour."""
+    import numpy as np
+    axis = np.linspace(0.0, 1.0, size, dtype=np.float32)
+    b, g, r = np.meshgrid(axis, axis, axis, indexing="ij")
+    v = np.stack([r, g, b], axis=-1)
+    return np.clip(grade.color_space(cst_grade(e), v), 0.0, 1.0)
+
+
+def cst_lut(e: dict) -> str:
+    """The table as a .cube in the LUT folder, kept by its settings."""
+    import os
+    g = cst_grade(e)
+    k = hashlib.sha1(f"cst1|{g['cst_in']}|{g['cst_tone']}".encode()).hexdigest()[:20]
+    folder = grade.lut_folder()
+    path = os.path.join(folder, f"cst-{k}.cube")
+    if not os.path.exists(path):
+        os.makedirs(folder, exist_ok=True)
+        rows = cst_table(e).reshape(-1, 3)
+        body = "\n".join(f"{x:.6f} {y:.6f} {z:.6f}" for x, y, z in rows.tolist())
+        part = f"{path}.{os.getpid()}.part"
+        with open(part, "w", encoding="ascii", newline="\n") as fh:
+            fh.write(f"TITLE \"PR7-VE Color Space Transform\"\nLUT_3D_SIZE 33\n{body}\n")
+        os.replace(part, path)
+    return path
 
 
 KEY3D_SOFT = 0.5        # 3D Keyer: Softness 100 fades the edge over this distance (the colour cube's diagonal = 1)

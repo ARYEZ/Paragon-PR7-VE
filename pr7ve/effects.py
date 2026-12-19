@@ -739,6 +739,14 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         p.drawEllipse(QPointF(c.x() - r.width() * 0.18, c.y() - rad * 0.4), rad, rad)
         p.setPen(QPen(QColor("#1A1214"), 3))
         p.drawLine(QPointF(c.x(), r.top() + 4), QPointF(c.x(), r.bottom() - 4))
+    elif kind == "cst":                               # a flat log grey on the left, the same with contrast on the right
+        p.setPen(Qt.PenStyle.NoPen)
+        for i, c in enumerate(("#6E6466", "#8A8082", "#A69C9E")):
+            p.fillRect(QRectF(r.left() + r.width() * 0.08, r.top() + r.height() * (0.15 + 0.24 * i),
+                              r.width() * 0.38, r.height() * 0.22), QColor(c))
+        for i, c in enumerate(("#1A1214", "#8A8082", "#F6EEEA")):
+            p.fillRect(QRectF(r.left() + r.width() * 0.54, r.top() + r.height() * (0.15 + 0.24 * i),
+                              r.width() * 0.38, r.height() * 0.22), QColor(c))
     elif kind == "keyer_3d":                          # a sphere cut out of a red card
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor("#DE0639"))
