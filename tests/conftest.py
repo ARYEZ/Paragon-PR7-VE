@@ -24,6 +24,15 @@ from pr7ve.sample import write as _write  # noqa: E402
 W, H, FPS = 320, 180, (25, 1)
 
 
+def pytest_configure(config):
+    """One QApplication for the whole run, made before any test: a title drawn first (titles.py) would otherwise make a
+    bare QGuiApplication, and the next window test's QWidget aborts the process (CI's 0.163.0 chunk 3: test_edits.py
+    then test_edits_window.py)."""
+    from PySide6.QtWidgets import QApplication
+    if QApplication.instance() is None:
+        config._pr7ve_app = QApplication([])
+
+
 def close_to(px, rgb, tol=28):
     return all(abs(a - b) <= tol for a, b in zip(px[:3], rgb))
 
