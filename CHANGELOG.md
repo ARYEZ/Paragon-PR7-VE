@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.300.0
+
+- **Automatic Dirt Removal** (Timeline menu, Resolve FX Revival's): dust, hairs and specks that last one frame (scanned film, a sensor spot that comes and goes) are replaced from the frames either side. Each frame is compared with its neighbours moved onto it along the measured motion, so moving things don't count as dirt, and only spots that differ from both neighbours while the neighbours agree are changed; everything else stays exactly as it was. STRENGTH sets how faint a speck may be and still be removed. The cleaned footage is written beside the media ("clip Dirt Removed.mp4") and the clip plays it with its grade and effects still live; one Undo step, and **Restore Original Footage** goes back later. Like Optical Flow it's a processing step, not live while playing.
+
 ## 0.299.0
 
 - **Smooth Cut** (Effects > TRANSITIONS, Resolve's): put it on a jump cut (a pause or a stumble taken out of one long shot) and, instead of the picture jumping, each frame of the transition is drawn between the two sides with the motion measured between them (0.298.0's Optical Flow), so a head that moved slides to its new place. The frames are drawn from what each side shows (its grade, effects and transform included) the first time the transition plays, then kept, so later plays are immediate; changing either clip draws them again. Six to ten frames suit most jump cuts; it works best when the two sides are from the same shot. From a gap it plays as a cross dissolve.

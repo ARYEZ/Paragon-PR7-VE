@@ -24,7 +24,7 @@ from . import (__version__, audio, bins, build, transcribe, backups, compound, d
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import transcripts
-from . import matchmove, recording, denoise, optflow, reframe, sizing, timelinecompare, tracker
+from . import matchmove, recording, denoise, dirt, optflow, reframe, sizing, timelinecompare, tracker
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
@@ -1008,6 +1008,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Decompose to Original", self.decompose_original, None, "decomposeoriginal")
         self._act(m, "Render Optical Flow", self.render_optical_flow, None, "opticalflow")    # Retime Process
         self._act(m, "Restore Original Retime", self.restore_retime, None, "restoreretime")
+        self._act(m, "Automatic Dirt Removal…", self.remove_dirt, None, "dirtremoval")       # Resolve FX Revival
+        self._act(m, "Restore Original Footage", self.restore_footage, None, "restorefootage")
         self._act(m, "Back to Parent Timeline", lambda: self.close_compound(1), None, "closecompound")
         self._act(m, "Flatten Multicam Clip", self.flatten_multicam, None, "flattenmulticam")
         sw = m.addMenu("Switch Multicam Clip Angle")
@@ -3177,6 +3179,111 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                     self._say("warning", str(e))
         if not self.run_job("Optical flow", work, done):
             self._say("info", "Another job is still running.")
+
+    def remove_dirt(self):
+        """Resolve's Automatic Dirt Removal: each chosen video clip's one-frame specks replaced from the frames either
+        side (dirt.py), rendered on a thread beside the media and swapped in as one Undo step; Restore Original
+        Footage goes back. Asked again while working: stop."""
+        if getattr(self, "_job", None) is not None:
+            self._job[1].set()
+            return
+        p = self.project
+        ids = [i for i in self._chosen_clips() if p.find(i)[0].kind == "video"]
+        if not ids:
+            return self._say("info", "Choose the video clips to clean first.")
+        try:
+            plans = {i: dirt.plan(p, i) for i in ids}
+        except EditError as e:
+            return self._say("warning", str(e))
+        strength = self._ask("dirt_removal", float(settings.get("dirt_strength", 50)))
+        if strength is None:
+            return
+        settings.set("dirt_strength", strength)
+        folder = self._render_folder(ids)
+        jobs, taken = [], set()
+        for i in ids:
+            c = p.find(i)[1]
+            m = p.media[c.media]
+            out = dirt.out_path(folder, m.name or "Clip")
+            while str(out) in taken:
+                out = out.with_name(out.stem + " b" + out.suffix)
+            taken.add(str(out))
+            first, last = plans[i]
+            jobs.append((i, m.path, m.width or p.width, m.height or p.height, first, last, m.frames - 1, out,
+                         repr(c)))
+        fps = p.fps
+
+        def work(eng, progress, stop):
+            import numpy as np
+            import tempfile
+            total = sum(j[5] - j[4] + 1 for j in jobs)
+            done_n, got = 0, {}
+            for i, path, w, h, first, last, top, out, _r in jobs:
+                w, h = max(2, w // 2 * 2), max(2, h // 2 * 2)
+                e2 = mlt.Engine(w, h, fps)
+                try:
+                    src = e2.media(path)
+
+                    def read(k, src=src, w=w, h=h):
+                        pic = src.picture(k, w, h)
+                        return np.frombuffer(pic.rgba, np.uint8).reshape(pic.height, pic.width, 4).copy()
+                    with tempfile.TemporaryDirectory(prefix="pr7ve-dirt-") as tmp:
+                        def write(n, frame, tmp=tmp):
+                            img = QImage(frame.data, frame.shape[1], frame.shape[0], frame.shape[1] * 4,
+                                         QImage.Format.Format_RGBA8888)
+                            img.save(f"{tmp}/f_{n:05d}.png")
+                        step = (lambda k, n, d=done_n: progress(d + k, total * 2)) if progress else None
+                        if dirt.render(read, first, last, top, write, strength, step, stop) is None:
+                            return None
+                        n = last - first + 1
+                        seq = e2.media(f"avformat:{tmp}/f_%05d.png")
+                        seq.set_range(0, n - 1)
+                        out.parent.mkdir(parents=True, exist_ok=True)
+                        part = out.with_name(out.stem + ".part" + out.suffix)
+                        enc = (lambda k, m, d=done_n + n: progress(d + k * n // max(1, m), total * 2)) if progress \
+                            else None
+                        if not seq.render(str(part), enc, stop, crf=dirt.CRF, an=1):
+                            part.unlink(missing_ok=True)
+                            return None
+                        part.replace(out)
+                    got[i] = (str(out), build.probe(e2, str(out)), first)
+                finally:
+                    e2.close()
+                done_n += last - first + 1
+            return got
+
+        def done(got):
+            if got is None:
+                return self._say("info", "Dirt Removal stopped: nothing was changed.")
+            if "error" in got:
+                return self._say("warning", "Dirt Removal couldn't render: " + got["error"])
+            states = {j[0]: j[8] for j in jobs}
+            keep = {i: v for i, v in got.items() if self._clip_state(i) == states[i]}
+
+            def apply(q):
+                for i, (path, info, first) in keep.items():
+                    dirt.swap(q, i, q.add_media(path, info).id, first)
+            if keep:
+                try:
+                    if self.edit(apply, "Dirt removal"):
+                        n = len(keep)
+                        self._say("info", f"Cleaned {n} clip{'s' if n != 1 else ''} to {folder}. "
+                                          "Restore Original Footage goes back.")
+                except EditError as e:
+                    self._say("warning", str(e))
+        if not self.run_job("Dirt removal", work, done):
+            self._say("info", "Another job is still running.")
+
+    def restore_footage(self):
+        """Undoes Automatic Dirt Removal on the chosen clips."""
+        p = self.project
+        ids = [i for i in self._chosen_clips() if "dirt_from" in p.find(i)[1].props]
+        if not ids:
+            return self._say("info", "Choose clips cleaned with Automatic Dirt Removal first.")
+        try:
+            self.edit(lambda q: [dirt.restore(q, i) for i in ids], "Restore original footage")
+        except EditError as e:
+            self._say("warning", str(e))
 
     def restore_retime(self):
         """Undoes Render Optical Flow on the chosen clips (they play their retimed original again)."""
@@ -7370,6 +7477,20 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             box.addButton("CLOSE", QMessageBox.RejectRole)
             box.exec()
             return box.clickedButton() is add
+        if kind == "dirt_removal":                  # Strength 0..100 -> the chosen one, or None
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
+            dlg = QDialog(self)
+            dlg.setWindowTitle("Automatic Dirt Removal")
+            form = QFormLayout(dlg)
+            box = QDoubleSpinBox()
+            box.setRange(0.0, 100.0)
+            box.setValue(payload)
+            form.addRow("STRENGTH", box)
+            keys_ = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            keys_.accepted.connect(dlg.accept)
+            keys_.rejected.connect(dlg.reject)
+            form.addRow(keys_)
+            return box.value() if dlg.exec() else None
         if kind == "clean_audio":                   # {"isolate", "reduction", "amount"} -> the same, or None
             from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
             dlg = QDialog(self)
