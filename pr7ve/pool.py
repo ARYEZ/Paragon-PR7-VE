@@ -13,6 +13,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QListView, QPushButton, QStyle, QStyledItemDelegate,
                                QVBoxLayout, QWidget)
 
+from . import imgseq
 from . import markers, metadata, mlt, poolclean, powerbins, settings, smartbins, theme, widgets
 from .player import to_image
 from .timeline_view import MEDIA_MIME, font, timecode
@@ -161,7 +162,7 @@ class Analyser(QObject):
             try:
                 img, peaks, strip = QImage(), [], []
                 if media.video:
-                    p = eng.media(media.path)
+                    p = eng.media(imgseq.open_path(media, eng.fps))
                     at = 0 if media.still else min(p.length - 1, p.length // 10)
                     if not media.still and getattr(media, "poster", -1) >= 0:      # Set Poster Frame
                         at = min(p.length - 1, media.poster)

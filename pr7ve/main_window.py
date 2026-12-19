@@ -26,6 +26,7 @@ from . import keys as keyframes
 from . import transcripts
 from . import recent
 from . import syncbin
+from . import imgseq
 from . import fastreview
 from . import matchmove, recording, denoise, dirt, hum, optflow, panfollow, reframe, sizing, timelinecompare, tracker
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip, wipes
@@ -2286,13 +2287,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not paths:
             return []
         self.player.stop()
-        added, refused = [], []
-        info = {}
-        for path in paths:
-            try:
-                info[path] = build.probe(self.engine, path)
-            except OSError:
-                refused.append(Path(path).name)
+        added = []
+        info, refused = self._probe_media(paths)
         if info:
             def add(p):
                 for path, i in info.items():
@@ -2309,6 +2305,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._say("warning", "PR7-VE can't read:\n" + "\n".join(refused))
         return added
 
+    def _probe_media(self, paths):
+        """What each file holds ({path: build.probe info}) and the names PR7-VE can't read. Numbered pictures in an
+        unbroken run come as one image sequence (imgseq.py), keyed by the run's first file."""
+        info, refused = {}, []
+        for path, seq in imgseq.group(paths):
+            try:
+                info[path] = imgseq.probe(self.engine, path, seq) if seq else build.probe(self.engine, path)
+            except OSError:
+                refused.append(Path(path).name)
+        return info, refused
+
     def import_folder(self, folder=None):
         """Resolve's Import Folders and Subfolders into Bins: every media file under a folder, each folder's files in
         a bin of its own (folderimport.py), one Undo step; the pool then shows the first new bin."""
@@ -2322,13 +2329,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._say("warning", str(e))
             return []
         self.player.stop()
-        info, refused = {}, []
-        for _, paths in groups:
-            for path in paths:
-                try:
-                    info[path] = build.probe(self.engine, path)
-                except OSError:
-                    refused.append(Path(path).name)
+        groups = [(b, [path for path, _seq in imgseq.group(paths)]) for b, paths in groups]
+        info, refused = self._probe_media([path for _, paths in groups for path in paths])
         added = []
         if info:
             self.edit(lambda p: added.extend(folderimport.add(p, groups, info)), "Import folder")

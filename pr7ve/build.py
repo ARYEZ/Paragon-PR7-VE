@@ -21,6 +21,7 @@ import math
 import os
 from pathlib import Path
 
+from . import imgseq
 from . import audio, automation, clipattrs, dynzoom, fx, grade, gradekeys, hwdecode, keys, mlt, nodes, overlays, retime, scaling, smoothcut, speed, transitions
 from .project import COMPOSITE_MODES, GROUP_GRADE, MATTE_MODES, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
@@ -227,7 +228,10 @@ class Timeline:
         if path != m.path:
             self.proxy_keys.add(key)
         if key not in self.sources:
-            p = still(self.engine, m.path) if m.still else self.engine.media(hwdecode.resource(path, hw))
+            if m.seq and path == m.path:              # an image sequence: FFmpeg's image2, a picture a frame
+                p = self.engine.media(imgseq.resource(path, m.seq, self.project.rate))
+            else:
+                p = still(self.engine, m.path) if m.still else self.engine.media(hwdecode.resource(path, hw))
             if kind == "video" and m.audio:
                 p["audio_index"] = -1
             if kind == "audio" and m.video:
@@ -247,7 +251,7 @@ class Timeline:
     def hw_for(self, m, kind: str) -> str | None:
         """The hardware decoder for this media's picture producer (hwdecode.py), or None: video files only."""
         hw = self.engine.hwaccel
-        return hw if hw and kind == "video" and m.video and not m.still else None
+        return hw if hw and kind == "video" and m.video and not m.still and not m.seq else None
 
     def mask_apply(self, clip) -> dict:
         """mask_apply's props for a mask pair on this clip: distort on a stretched producer (not Fill)."""
@@ -453,7 +457,11 @@ class Timeline:
         if path != m.path:
             self.proxy_keys.add(key)
         if key not in self.sources:
-            p = self.engine.media(f"timewarp:{pct / 100:g}:{hwdecode.resource(path, hw)}")
+            if m.seq and path == m.path:
+                p = self.engine.media(f"timewarp:{pct / 100:g}:"
+                                      + imgseq.resource(path, m.seq, self.project.rate)[len("avformat:"):])
+            else:
+                p = self.engine.media(f"timewarp:{pct / 100:g}:{hwdecode.resource(path, hw)}")
             if kind == "video" and m.audio:
                 p["audio_index"] = -1
             if kind == "audio" and m.video:

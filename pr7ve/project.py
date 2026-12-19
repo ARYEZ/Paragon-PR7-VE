@@ -235,6 +235,8 @@ class Media:
     #                                own colour show it
     markers: list = field(default_factory=list)  # source clip markers (srcmarkers.py): [{frame (of the file), name,
     #                                note, color, frames}], copied onto clips edited in from it
+    seq: dict = field(default_factory=dict)      # an image sequence (imgseq.py): {pattern, start, count, digits};
+    #                                `path` is its first file
 
 
 @dataclass
@@ -432,6 +434,9 @@ class Project:
                   int(info.get("height", 0)), bool(info.get("video", True)), bool(info.get("audio", False)),
                   bool(info.get("still", False)), bin)
         m.tc = int(info.get("tc", -1))
+        if info.get("seq"):                          # an image sequence: one clip, named plate.[1001-1240].png
+            m.seq = dict(info["seq"])
+            m.name = info.get("name") or m.name
         if bin not in self.bins:
             self.bins.append(bin)
         self.media[m.id] = m

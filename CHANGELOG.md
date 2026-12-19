@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.349.0
+
+- **Image sequences**, as Resolve's media pool: numbered pictures in an unbroken run (plate.1001.png ... plate.1240.png, PNG, JPEG, TIFF, DPX, EXR, BMP, TGA) import as one clip named plate.[1001-1240].png, a picture per frame at the project's rate. Picking any one of them, or several, imports the run once; Import Folders and Subfolders into Bins does the same. A lone numbered picture, or one after a gap in the numbers, stays a still.
+
 ## 0.348.0
 
 - **Timeline > Fade In to Playhead / Fade Out from Playhead**, as Resolve's: the clips under the playhead (the chosen ones, else every unlocked video and audio track's) fade in from their start to the playhead, or out from the playhead to their end, picture and sound. If the two fades would overlap, the other one is shortened. One Undo step.
