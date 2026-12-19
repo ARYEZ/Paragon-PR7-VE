@@ -15,6 +15,8 @@ pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("
 
 @pytest.fixture
 def noisy(eng, tmp_path):
+    if not shutil.which("ffmpeg"):     # the fixture is shared: other modules' tests skip too
+        pytest.skip("needs FFmpeg to write the test file")
     path = tmp_path / "noise.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=3",
                     "-vf", "noise=alls=60:allf=t", "-c:v", "libx264", "-crf", "4", "-pix_fmt", "yuv420p",
