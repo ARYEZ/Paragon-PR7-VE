@@ -19,6 +19,23 @@ from .player import to_image
 from .timeline_view import MEDIA_MIME, font, timecode
 
 THUMB = (240, 135)
+# Resolve's media pool thumbnail size: the tile scaled (the picture is read at THUMB whatever the size)
+THUMB_SIZES = {"small": 0.75, "medium": 1.0, "large": 1.5, "larger": 2.0}
+TILE_W, BAND_H, NAME_H = 138, 72, 32       # a medium tile: its width, the picture band, the name under it
+
+
+def tile(size: str) -> tuple[int, int, int]:
+    """(width, height, picture band) of a thumbnail tile at `size` (unknown sizes are medium)."""
+    k = THUMB_SIZES.get(size, 1.0)
+    band = round(BAND_H * k)
+    return round(TILE_W * k), band + NAME_H, band
+
+
+def step_size(size: str, step: int) -> str:
+    """The next size up (step > 0) or down; the ends stay."""
+    order = list(THUMB_SIZES)
+    i = order.index(size) if size in order else 1
+    return order[max(0, min(len(order) - 1, i + (1 if step > 0 else -1)))]
 SCRUB = (120, 68)          # hover scrub frames: half a thumbnail (they're drawn at the thumbnail's size)
 SCRUB_FRAMES = 16          # how many, evenly spread over the file
 
@@ -248,14 +265,16 @@ class ThumbDelegate(QStyledItemDelegate):
         self.pool = pool
 
     def sizeHint(self, option, index):
-        return QSize(138, 104)
+        w, h, _ = tile(self.pool.thumb_size)
+        return QSize(w, h)
 
     def paint(self, p, option, index):
         m = index.data(Qt.ItemDataRole.UserRole)
         o = option.rect
         p.save()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(o.left() + 3, o.top() + 3, o.width() - 6, 72)
+        band = tile(self.pool.thumb_size)[2]
+        r = QRectF(o.left() + 3, o.top() + 3, o.width() - 6, band)
         path = QPainterPath()
         path.addRoundedRect(r, 5, 5)
         p.setClipPath(path)
@@ -313,7 +332,7 @@ class ThumbDelegate(QStyledItemDelegate):
         p.setPen(QColor(theme.TEXT))
         p.setFont(font(11))
         name = p.fontMetrics().elidedText(m.name, Qt.TextElideMode.ElideMiddle, o.width() - 6)
-        p.drawText(QRectF(o.left() + 3, o.top() + 80, o.width() - 6, 20),
+        p.drawText(QRectF(o.left() + 3, o.top() + band + 8, o.width() - 6, 20),
                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, name)
         p.restore()
 
@@ -420,6 +439,7 @@ class MediaPool(QWidget):
     smart_menu = Signal(str, object)   # right-click on a smart bin's button: its name, the global QPoint
     bin_menu = Signal(str, object)     # right-click on a plain bin's button (MASTER too): its name, the global QPoint
     power_menu = Signal(str, object)   # right-click on a power bin's button: its name, the global QPoint
+    sized = Signal(str)                # the thumbnail size changed (Ctrl+wheel too): the window's menu follows
 
     def __init__(self, fps: float = 25):
         super().__init__()
@@ -440,6 +460,8 @@ class MediaPool(QWidget):
         self.mode = settings.get("pool_view", "thumbs")     # Resolve's thumbnail / list view, remembered
         self.columns = shown_columns(settings.get("pool_columns", ""))   # the list view's columns, remembered
         self.mode = self.mode if self.mode in ("thumbs", "list") else "thumbs"
+        self.thumb_size = settings.get("pool_thumb_size", "medium")    # Resolve's pool slider, remembered
+        self.thumb_size = self.thumb_size if self.thumb_size in THUMB_SIZES else "medium"
         self.sort_by: tuple | None = None        # (column, descending) or None = the pool's own order
         self.search_text = ""
         tools = self.tools = QHBoxLayout()     # the window puts its import key first
@@ -489,6 +511,12 @@ class MediaPool(QWidget):
     def eventFilter(self, obj, e):
         if obj is self.view.viewport():
             t = e.type()
+            if (t == QEvent.Type.Wheel and self.mode == "thumbs"
+                    and e.modifiers() & Qt.KeyboardModifier.ControlModifier):
+                dy = e.angleDelta().y()
+                if dy:
+                    self.set_thumb_size(step_size(self.thumb_size, dy))
+                return True                                   # Ctrl+wheel sizes, never scrolls
             if t == QEvent.Type.MouseMove and not e.buttons():
                 self.scrub_at(e.position())
             elif t in (QEvent.Type.Leave, QEvent.Type.MouseButtonPress):
@@ -506,10 +534,27 @@ class MediaPool(QWidget):
                 m = index.data(Qt.ItemDataRole.UserRole)
                 o = self.view.visualRect(index)
                 left, width = o.left() + 3, o.width() - 6
-                if m is not None and m.video and not m.still and o.top() + 3 <= pos.y() <= o.top() + 75 and width > 0:
+                band = tile(self.thumb_size)[2]
+                if m is not None and m.video and not m.still and o.top() + 3 <= pos.y() <= o.top() + 3 + band \
+                        and width > 0:
                     self.hover = (m.id, max(0.0, min(1.0, (pos.x() - left) / width)))
         if self.hover != old:
             self.view.viewport().update()
+
+    def set_thumb_size(self, size: str, save: bool = True):
+        """Resolve's media pool thumbnail size (THUMB_SIZES): every tile grows or shrinks; remembered."""
+        if size not in THUMB_SIZES:
+            return
+        changed = size != self.thumb_size
+        self.thumb_size = size
+        if save:
+            settings.set("pool_thumb_size", size)
+        self.view.setUniformItemSizes(False)        # QListView keeps the first tile's size while sizes are uniform
+        self.view.setUniformItemSizes(True)
+        self.view.scheduleDelayedItemsLayout()
+        self.view.viewport().update()
+        if changed:
+            self.sized.emit(size)
 
     def set_hover_scrub(self, on: bool):
         self.hover_scrub = bool(on)

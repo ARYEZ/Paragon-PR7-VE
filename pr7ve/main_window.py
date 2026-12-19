@@ -44,6 +44,7 @@ from .storage_panel import StoragePanel
 from .inspector import Inspector
 from .player import DragKey, Player, Scrubber, Viewer, to_image
 from .pool import Analyser, MediaPool
+from .pool import THUMB_SIZES as POOL_SIZES
 from .proxy_ui import ProxyManager
 from .project import COMPOSITE_MODES, SUFFIX, TITLE_NAMES, EditError, History, Project
 from .timeline_view import ORANGE, TRACK_SIZES, TimelineView, timecode
@@ -1077,6 +1078,12 @@ class MainWindow(QMainWindow):
         self._act(m, "Zoom In", lambda: self.tl.zoom(1.5), ["Ctrl+=", "Ctrl++"], "zoomin")
         self._act(m, "Zoom Out", lambda: self.tl.zoom(1 / 1.5), "Ctrl+-", "zoomout")
         self._act(m, "Zoom to Fit", self.tl.fit, "Shift+Z", "fit")
+        sizes = m.addMenu("Media Pool Thumbnail Size")      # Resolve's pool slider (Ctrl+wheel over the pool too)
+        for size in POOL_SIZES:
+            self._act(sizes, size.title(), lambda _=False, s=size: self.pool.set_thumb_size(s), None,
+                      f"poolthumb_{size}", True)
+        self.pool.sized.connect(self._pool_sized)
+        self._pool_sized(self.pool.thumb_size)
         m = mb.addMenu("&Playback")
         self._act(m, "Play / Stop", self.player.toggle, "Space", "play")
         self._act(m, "Live Media Preview", lambda: self.pool.set_hover_scrub(self.acts["livepreview"].isChecked()),
@@ -4786,6 +4793,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if missing:
             text += "\nNo clip matched: " + ", ".join(missing[:10]) + (" ..." if len(missing) > 10 else "")
         self._say("info", text)
+
+    def _pool_sized(self, size: str):
+        """The View menu's thumbnail sizes follow the pool (a menu pick or Ctrl+wheel)."""
+        for s in POOL_SIZES:
+            self.acts[f"poolthumb_{s}"].setChecked(s == size)
 
     # ================================================================ timelines (timelines.py)
     def pool_open(self, media_id: str):

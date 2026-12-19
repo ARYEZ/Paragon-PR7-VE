@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.352.0
+
+- **View > Media Pool Thumbnail Size** (Small, Medium, Large, Larger), as Resolve's pool size slider: every thumbnail in the media pool grows or shrinks, and the size is remembered. **Ctrl + mouse wheel** over the pool steps it too. Live Media Preview scrubs across the whole picture at any size.
+
 ## 0.351.0
 
 - **File > Export Metadata from Media Pool Clips… / Import Metadata to Media Pool…**, as Resolve's: the chosen clips' metadata (every file's when none is chosen) as a CSV with File Name, Clip Directory and a column per field (Scene, Shot, Take, Keywords, Good Take ...), which spreadsheets and Resolve read. Importing matches rows to clips by file name and folder; an empty cell clears that field, a column that isn't there is left alone, and rows that match no clip are named. One Undo step.
