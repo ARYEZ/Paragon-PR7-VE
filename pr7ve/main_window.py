@@ -26,6 +26,7 @@ from . import keys as keyframes
 from . import transcripts
 from . import recent
 from . import syncbin
+from . import boring
 from . import imgseq
 from . import fastreview
 from . import matchmove, recording, denoise, dirt, hum, optflow, panfollow, reframe, sizing, timelinecompare, tracker
@@ -204,6 +205,7 @@ class MainWindow(QMainWindow):
         self.restyle()
         self._load_project(p)
         self.set_timeline_view()                        # Timeline View Options as they were left
+        self._apply_boring()                            # the Boring Detector as it was left
         self.set_audio_scrub(settings.get_bool("audio_scrub", True))    # on unless turned off, as in Resolve
         if settings.get_bool("stacked_timelines", False):  # Stacked Timelines was left on
             self.set_stacked(True)
@@ -979,6 +981,7 @@ class MainWindow(QMainWindow):
                   None, "tlwaves", True)
         self._act(view, "Show Duplicate Frames", lambda: self.set_timeline_view(dups=self.acts["tldups"].isChecked()),
                   None, "tldups", True)
+        self._act(view, "Boring Detector…", self.boring_detector, None, "boringdetector")
         view.addSeparator()
         for kind, title in (("video", "Video Track Height"), ("audio", "Audio Track Height")):
             sizes = view.addMenu(title)
@@ -2445,6 +2448,33 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.tl.show_dups != dups:
             self.tl.show_dups = dups
             self.tl.refresh_dups()
+
+    def boring_detector(self, values=None):
+        """Resolve's Boring Detector: mark clips longer than one limit (boring) and shorter than another (jump cuts)
+        on the EDIT and CUT timelines, or switch the marks off; the limits are remembered."""
+        values = values if values is not None else self._ask("boring", {
+            "on": settings.get("boring_on", "0") == "1",
+            "long": settings.get_float("boring_long", boring.LONG_SECONDS),
+            "short": settings.get_float("boring_short", boring.SHORT_SECONDS)})
+        if not values:
+            return
+        try:
+            long_s, short_s = boring.check(values["long"], values["short"])
+        except ValueError as e:
+            return self._say("warning", str(e))
+        settings.set("boring_on", "1" if values.get("on") else "0")
+        settings.set("boring_long", str(long_s))
+        settings.set("boring_short", str(short_s))
+        self._apply_boring()
+
+    def _apply_boring(self):
+        limits = None
+        if settings.get("boring_on", "0") == "1":
+            limits = (settings.get_float("boring_long", boring.LONG_SECONDS),
+                      settings.get_float("boring_short", boring.SHORT_SECONDS))
+        for tl in (self.tl,) + (self.cut_page.timelines() if hasattr(self, "cut_page") else ()):
+            tl.boring_limits = limits
+            tl.refresh_dups()
 
     def set_audio_scrub(self, on: bool):
         """Resolve's Audio Scrubbing (Shift+S): every seek (a click or drag on the ruler, the arrow keys) plays the
@@ -8282,6 +8312,29 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if not d.exec():
                 return None
             return {k: b.value() for k, b in boxes.items()}
+        if kind == "boring":                        # Resolve's Boring Detector box
+            from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
+            d = QDialog(self)
+            d.setWindowTitle("Boring Detector")
+            form = QFormLayout(d)
+            on = QCheckBox("Show boring clips and jump cuts")
+            on.setChecked(bool(payload["on"]))
+            form.addRow(on)
+            boxes = {}
+            for key, label in (("long", "BORING: LONGER THAN (S)"), ("short", "JUMP CUT: SHORTER THAN (S)")):
+                b = QDoubleSpinBox()
+                b.setRange(*boring.LIMITS)
+                b.setDecimals(1)
+                b.setValue(float(payload[key]))
+                form.addRow(label, b)
+                boxes[key] = b
+            keys = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            keys.accepted.connect(d.accept)
+            keys.rejected.connect(d.reject)
+            form.addRow(keys)
+            if not d.exec():
+                return None
+            return {"on": on.isChecked(), "long": boxes["long"].value(), "short": boxes["short"].value()}
         if kind == "gap_duration":                  # Resolve's Insert Gap box
             from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout
             from .speed_dialog import parse_timecode

@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- Timeline: **Boring Detector** (long clips and jump cuts marked).
 - Media pool: **image sequences** import as one clip.
 - Timeline menu: **Fade In to Playhead / Fade Out from Playhead**.
 - CUT page: **FAST REVIEW** (a long clip looked over in about ten seconds).

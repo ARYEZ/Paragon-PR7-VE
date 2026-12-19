@@ -38,7 +38,7 @@ from PySide6.QtGui import QFontMetricsF, QColor, QFont, QPainter, QPainterPath, 
 from PySide6.QtWidgets import QWidget
 
 from . import keys as keyframes
-from . import audio, clipmarkers, edits, fx, markers, speed, theme, transitions, trims, widgets
+from . import audio, boring, clipmarkers, edits, fx, markers, speed, theme, transitions, trims, widgets
 from .project import Clip, EditError, Project, Track
 
 MEDIA_MIME = "application/x-pr7ve-media"
@@ -141,6 +141,8 @@ class TimelineView(QWidget):
         self.show_waves = True                   # Timeline View Options: audio waveforms
         self.show_dups = False                   # View > Show Duplicate Frames
         self.dups = {}                           # edits.duplicate_frames, kept in step by set_project
+        self.boring_limits = None                # Resolve's Boring Detector: (long s, short s) while it's on
+        self.boring = {}                         # boring.find: {clip id: "boring" | "jump"}
         self.cache_state = {}                    # Render Cache: clip id -> "done" | "wait" (the window sets it)
         self._hover = None                       # the clip under the pointer (its fade handles show)
         self.project: Project | None = None
@@ -181,7 +183,28 @@ class TimelineView(QWidget):
 
     def refresh_dups(self):
         self.dups = edits.duplicate_frames(self.project) if self.show_dups and self.project else {}
+        self.boring = (boring.find(self.project, *self.boring_limits)
+                       if self.boring_limits and self.project else {})
         self.update()
+
+    def _boring(self, p, c, r):
+        """The Boring Detector's marks: a boring clip's picture hatched in onyx, a jump cut outlined in the family red."""
+        what = self.boring.get(c.id)
+        if what == "boring":
+            body = QRectF(r.left(), r.top() + NAME_H, r.width(), r.height() - NAME_H)
+            p.save()
+            p.setClipRect(body)
+            p.setPen(QPen(QColor(0, 0, 0, 120), 3))
+            step = 12
+            x = body.left() - body.height()
+            while x < body.right():
+                p.drawLine(QPointF(x, body.bottom()), QPointF(x + body.height(), body.top()))
+                x += step
+            p.restore()
+        elif what == "jump":
+            p.setPen(QPen(QColor(theme.ACCENT), 2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRect(r.adjusted(1, 1, -1, -1))
 
     def _dups(self, p, c, r):
         """Resolve's duplicate frames: a bar in the pair's colour along the top of the picture, over the repeated part."""
@@ -1671,6 +1694,7 @@ class TimelineView(QWidget):
         self._clip_markers(p, c, r)
         self._flags(p, c, r)
         self._dups(p, c, r)
+        self._boring(p, c, r)
         self._cache_line(p, c, r)
         if not ghost:
             self._fades(p, t, c, r)

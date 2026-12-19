@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.350.0
+
+- **Timeline > Timeline View Options > Boring Detector…**, as Resolve's: marks picture clips that stay on screen longer than a limit you set (boring: hatched) and ones shorter than another (jump cuts: outlined), on the EDIT and CUT timelines, so a long edit is easy to tighten. Switched-off clips, hidden tracks and adjustment clips are left out; the limits are remembered.
+
 ## 0.349.0
 
 - **Image sequences**, as Resolve's media pool: numbered pictures in an unbroken run (plate.1001.png ... plate.1240.png, PNG, JPEG, TIFF, DPX, EXR, BMP, TGA) import as one clip named plate.[1001-1240].png, a picture per frame at the project's rate. Picking any one of them, or several, imports the run once; Import Folders and Subfolders into Bins does the same. A lone numbered picture, or one after a gap in the numbers, stays a still.
