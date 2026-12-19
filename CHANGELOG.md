@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.355.0
+
+- **Resizable panels** on the EDIT page, as in Resolve: drag the gap between the media pool, viewer and inspector to make one wider, or the gap above the timeline to give it more height. PR7-VE remembers the layout. **Workspace > Reset UI Layout** puts every panel back at its default size.
+
 ## 0.354.0
 
 - **Split transition** (Effects library > TRANSITIONS), Resolve's Motion transition: the outgoing shot is cut in two through the middle and the halves slide apart, showing the incoming shot in the opening. **Angle** sets the way they part (0: left and right, 90: up and down); ease and length work as on every transition.

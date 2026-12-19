@@ -18,7 +18,8 @@ from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
-                               QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
+                               QPushButton, QScrollArea, QScrollBar, QSlider, QSplitter, QStackedWidget, QVBoxLayout,
+                               QWidget)
 
 from . import (__version__, audio, bins, build, transcribe, backups, compound, dynzoom, edits, finish, fx, hwdecode, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
@@ -26,6 +27,7 @@ from . import keys as keyframes
 from . import transcripts
 from . import recent
 from . import syncbin
+from . import uilayout
 from . import metacsv
 from . import boring
 from . import imgseq
@@ -256,20 +258,42 @@ class MainWindow(QMainWindow):
         v = QVBoxLayout(body)
         v.setContentsMargins(10, 10, 10, 8)
         v.setSpacing(8)
-        top = QHBoxLayout()
-        top.setSpacing(8)
+        # Resolve's panels: drag the borders between pool, viewer, inspector and timeline (uilayout.py)
+        top = QSplitter(Qt.Orientation.Horizontal)
+        top.setObjectName("layout")
+        top.setHandleWidth(8)
+        top.setChildrenCollapsible(False)
         self.pool_frame = self._pool_panel()
         top.addWidget(self.pool_frame)
         self.viewer_panel = self._viewer_panel()
-        self.edit_viewer_slot = QVBoxLayout()
+        viewer_box = QWidget()
+        viewer_box.setMinimumWidth(uilayout.VIEWER_MIN)
+        self.edit_viewer_slot = QVBoxLayout(viewer_box)
+        self.edit_viewer_slot.setContentsMargins(0, 0, 0, 0)
         self.edit_viewer_slot.addWidget(self.viewer_panel)
-        top.addLayout(self.edit_viewer_slot, 1)
+        top.addWidget(viewer_box)
         self.insp_frame = self._inspector_panel()
         top.addWidget(self.insp_frame)
+        for i, stretch in enumerate((0, 1, 0)):
+            top.setStretchFactor(i, stretch)
         self.edit_top = top                           # the media pool goes back here from the CUT page
-        v.addLayout(top, 11)
+        main = self.edit_main = QSplitter(Qt.Orientation.Vertical)
+        main.setObjectName("layout")
+        main.setHandleWidth(8)
+        main.setChildrenCollapsible(False)
+        main.addWidget(top)
         self.tl_frame = self._timeline_panel()
-        v.addWidget(self.tl_frame, 9)
+        main.addWidget(self.tl_frame)
+        main.setStretchFactor(0, 11)
+        main.setStretchFactor(1, 9)
+        v.addWidget(main, 1)
+        top.setSizes([uilayout.POOL_W, 10000, uilayout.INSPECTOR_W])
+        saved = uilayout.normal(settings.get("edit_layout", ""))
+        if saved:                                     # the borders where they were left
+            top.setSizes(saved["top"])
+            main.setSizes(saved["main"])
+        top.splitterMoved.connect(self._layout_moved)
+        main.splitterMoved.connect(self._layout_moved)
         self.pages.addWidget(body)
         holder = QWidget()
         hv = QVBoxLayout(holder)
@@ -310,7 +334,7 @@ class MainWindow(QMainWindow):
 
     def _pool_panel(self):
         f = panel("pool")
-        f.setFixedWidth(318)
+        f.setMinimumWidth(uilayout.POOL_MIN)          # wider by dragging its border (Resolve's panels)
         v = QVBoxLayout(f)
         v.setContentsMargins(12, 10, 12, 10)
         v.setSpacing(8)
@@ -520,7 +544,7 @@ class MainWindow(QMainWindow):
 
     def _inspector_panel(self):
         f = panel("insp")
-        f.setFixedWidth(330)
+        f.setMinimumWidth(uilayout.INSPECTOR_MIN)
         v = QVBoxLayout(f)
         v.setContentsMargins(14, 10, 14, 10)
         v.setSpacing(10)
@@ -1328,6 +1352,7 @@ class MainWindow(QMainWindow):
         a = self._act(m, "Timecode Window", self.toggle_tc_window, None, "tcwindow")
         a.setCheckable(True)
         m.addSeparator()
+        self._act(m, "Reset UI Layout", self.reset_layout, None, "resetlayout")
         self._act(m, "Keyboard Customization…", self.keyboard_customization, "Ctrl+Alt+K", "keyboard")
         m = mb.addMenu("&View")
         fm = m.addMenu("Finish")
@@ -1362,6 +1387,7 @@ class MainWindow(QMainWindow):
     def stylesheet(self) -> str:
         return theme.stylesheet() + f"""
 QWidget#central {{ background: {theme.BACKGROUND}; }}
+QSplitter#layout::handle {{ background: transparent; }}
 QFrame#pool, QFrame#viewer, QFrame#insp, QFrame#tl, QFrame#settings, QFrame#queue, QFrame#scopes, QFrame#strip,
 QFrame#primaries, QFrame#curves, QFrame#eq, QFrame#loud, QFrame#mixer {{ background: {theme.DOCK_TOP};
     border: 1px solid {theme.PANEL_EDGE}; border-radius: 8px; }}
@@ -4799,6 +4825,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         for s in POOL_SIZES:
             self.acts[f"poolthumb_{s}"].setChecked(s == size)
 
+    def _layout_moved(self, *_):
+        """A panel border dragged: remembered (Resolve keeps the layout between sessions)."""
+        settings.set("edit_layout", uilayout.dump(self.edit_top.sizes(), self.edit_main.sizes()))
+
+    def reset_layout(self):
+        """Workspace > Reset UI Layout: the panels back at their default sizes, the saved layout forgotten."""
+        top, main = self.edit_top, self.edit_main
+        top.setSizes(uilayout.default_top(sum(top.sizes()) or top.width()))
+        main.setSizes(uilayout.default_main(sum(main.sizes()) or main.height()))
+        settings.set("edit_layout", "")
+
     # ================================================================ timelines (timelines.py)
     def pool_open(self, media_id: str):
         """A double-click in the media pool (Resolve's): a file goes into the source viewer, a timeline opens, a
@@ -7305,10 +7342,20 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                  "AUDIO": self.audio.viewer_slot, "CUT": self.cut_page.viewer_slot}
         slots[name].addWidget(self.viewer_panel)      # adding it elsewhere takes it out of the old slot
         if name == "CUT":                             # the media pool too (the Cut page's is the same one)
+            sizes = self.edit_top.sizes()
+            if self.edit_top.indexOf(self.pool_frame) == 0:
+                self._edit_sizes = sizes                  # its EDIT width comes back with it
+            self.pool_frame.setFixedWidth(uilayout.POOL_W)
             self.cut_page.pool_slot.addWidget(self.pool_frame)
             self.cut_page.rebuilt()
         elif name == "EDIT":
-            self.edit_top.insertWidget(0, self.pool_frame)
+            self.pool_frame.setMinimumWidth(uilayout.POOL_MIN)
+            self.pool_frame.setMaximumWidth(16777215)
+            if self.edit_top.indexOf(self.pool_frame) != 0:
+                self.edit_top.insertWidget(0, self.pool_frame)
+                sizes = getattr(self, "_edit_sizes", None)
+                if sizes and len(sizes) == 3:
+                    self.edit_top.setSizes(sizes)
         self.pages.setCurrentIndex({"EDIT": 0, "DELIVER": 1, "COLOR": 2, "AUDIO": 3, "CUT": 4}[name])
         self.color.split_key.setVisible(name == "COLOR")
         self._xform_box()
