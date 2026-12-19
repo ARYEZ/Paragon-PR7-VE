@@ -782,6 +782,12 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         p.setBrush(QColor("#F6EEEA"))
         p.drawRect(QRectF(x0, top, bw, bh))
         p.drawRect(QRectF(x0, low, bw, bh))
+    elif kind == "false_color":                       # the false-colour bands, dark to bright
+        from . import falsecolor
+        bands = [c for _lo, _hi, _n, c in falsecolor.BANDS if c is not None]
+        w = r.width() / len(bands)
+        for i, c in enumerate(bands):
+            p.fillRect(QRectF(r.left() + i * w, r.top(), w + 1, r.height()), QColor(*c))
     elif kind == "dehaze":                            # a pale haze over the left half, clear on the right
         p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(246, 238, 234, 150))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))

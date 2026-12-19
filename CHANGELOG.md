@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.315.0
+
+- **False Color effect** (Effects library > EFFECTS), as Resolve FX False Color: the clip's brightness painted in bands, the same bands as the viewer's False Color: crushed blacks, shadows, middle grey, a stop over (skin), highlights and clipping in the family's colours, everything else in dimmed grey. MIX lays it over the picture. Unlike the viewer aid it renders, so it can go on one clip or into a delivered file.
+
 ## 0.314.0
 
 - **Gallery albums** on the COLOR page, as in Resolve: the project's stills can be sorted into albums (Stills 1, Stills 2 ...). A list beside GALLERY picks the album shown, and a still you grab or import lands in that album. **Color > Gallery Albums** has New Album, Rename Album… and Delete Album (which takes its stills with it, after asking; the last album stays), and a still's right-click menu has MOVE TO ALBUM…. Every change is one Undo step and the albums are saved in the project.

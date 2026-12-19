@@ -109,6 +109,8 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "ca_removal": ("Chromatic Aberration Removal", {"red": ("Red / cyan", -5.0, 5.0, 0.0, 0.1),
                                                     "blue": ("Blue / yellow", -5.0, 5.0, 0.0, 0.1)},
                    "Puts red and blue back on green where a lens drew them larger or smaller"),
+    "false_color": ("False Color", {"mix": ("Mix", 0.0, 100.0, 100.0, 1.0)},
+                    "The picture's brightness in bands: crushed blacks, middle grey, a stop over, highlights, clipping"),
     "dehaze": ("Dehaze", {"strength": ("Strength", 0.0, 100.0, 60.0, 1.0),
                            "haze": ("Haze level", 50.0, 100.0, 92.0, 1.0)},
                "Haze, fog and smog lifted: contrast and colour come back to distant parts of the shot"),
@@ -1780,6 +1782,8 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(glitch(e))
         elif k == "dehaze":
             out.extend(dehaze(e))
+        elif k == "false_color":
+            out.extend(false_color(e))
         elif k == "edge_detect":
             out.extend(edge_detect(e))
         elif k == "jpeg_damage":
@@ -2365,6 +2369,25 @@ def ca_removal(e: dict) -> list:
         k = 1 + v / 100
         return f"{c}(W/2+(X-W/2)*{k:.5f},H/2+(Y-H/2)*{k:.5f})" if v else f"{c}(X,Y)"
     return [("avfilter.geq", {"av.r": channel("r", red), "av.g": "g(X,Y)", "av.b": channel("b", blue),
+                              "av.a": "alpha(X,Y)"})]
+
+
+def false_color(e: dict) -> list:
+    """Resolve FX False Color: the picture's Rec. 709 luma painted in `falsecolor.BANDS` (the viewer aid's bands, in
+    the family's colours), the rest as dimmed grey; Mix lays it over the picture. One geq in RGB mode: ld(0) = luma
+    0..1 (geq's own Y is the row)."""
+    from . import falsecolor
+    m = e["mix"] / 100
+    if m <= 0:
+        return []
+    luma = "st(0,(0.2126*r(X,Y)+0.7152*g(X,Y)+0.0722*b(X,Y))/255);"
+    def channel(i, c):
+        out = f"ld(0)*{255 * falsecolor.GREY_DIM:.3f}"
+        for lo, hi, _name, colour in reversed(falsecolor.BANDS):
+            if colour is not None:
+                out = f"if(gte(ld(0),{lo})*lt(ld(0),{hi}),{colour[i]},{out})"
+        return f"{luma}clip({c}(X,Y)*{1 - m:.4f}+({out})*{m:.4f},0,255)"
+    return [("avfilter.geq", {"av.r": channel(0, "r"), "av.g": channel(1, "g"), "av.b": channel(2, "b"),
                               "av.a": "alpha(X,Y)"})]
 
 
