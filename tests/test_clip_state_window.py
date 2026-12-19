@@ -294,7 +294,9 @@ def test_timeline_view_options(qapp, win):
     import time
     deadline = time.monotonic() + 10
     strip, last = middle_band(), None
-    while strip != last and time.monotonic() < deadline:       # the pictures load on a worker thread
+    # the pictures load on a worker thread: wait until they're in (several colours) and have stopped changing;
+    # waiting only for "unchanged" passed too early on a busy runner, before any picture had arrived
+    while (len(strip) < 3 or strip != last) and time.monotonic() < deadline:
         qapp.processEvents()
         time.sleep(0.2)
         strip, last = middle_band(), strip

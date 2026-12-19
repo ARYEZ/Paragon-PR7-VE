@@ -179,6 +179,7 @@ def test_qualifier_pick_ranges_highlight_and_off(qapp, tmp_path):
         settle(w)
         assert not grey(px(w, 10, 0.65), 60)
         w.acts["highlight"].trigger()                      # Shift+H: the unpicked part shows mid grey
+        settle(w)                                          # wait for the new frame (a busy runner showed black)
         img = w.viewer.image
         c = img.pixelColor(int(img.width() * 0.65), img.height() // 2)
         assert abs(c.red() - 128) < 6 and abs(c.blue() - 128) < 6
