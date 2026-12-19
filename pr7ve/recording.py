@@ -103,7 +103,21 @@ def check(p: Project, track_id: str | None):
     return t
 
 
-def place(p: Project, track_id: str, frame: int, media_id: str):
-    """The take on the armed track from where recording started (an overwrite edit, as Fairlight records)."""
+def punch(marks) -> tuple[int, int] | None:
+    """Fairlight's punch-in: the timeline's In and Out, when both are set (In first), are where a take starts and
+    stops; None records from the playhead until stopped."""
+    a, b = (tuple(marks) + (None, None))[:2]
+    if a is None or b is None or b < a:
+        return None
+    return int(a), int(b)
+
+
+def place(p: Project, track_id: str, frame: int, media_id: str, out: int | None = None):
+    """The take on the armed track from where recording started (an overwrite edit, as Fairlight records); `out` =
+    the last timeline frame it may cover (a punch-in's Out), the rest of the take left off."""
     check(p, track_id)
-    return p.place(media_id, None, track_id, max(0, frame))
+    m = p.media[media_id]
+    last = m.frames - 1 if out is None else min(m.frames - 1, out - max(0, frame))
+    if last < 0:
+        raise EditError("The take ends before the punch-in's In")
+    return p.place(media_id, None, track_id, max(0, frame), 0, last)

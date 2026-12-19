@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.344.0
+
+- **Record Between In and Out** (Playback menu, on by default), Fairlight's punch-in: with the timeline's In and Out both set, Record (Alt+Shift+R) starts at In, and when the playhead passes Out it **stops by itself**, so a retake drops exactly into the marked gap. The take only covers In to Out. Without both marks it records from the playhead as before; untick the option to ignore the marks.
+
 ## 0.343.0
 
 - **Sync Bin** (Timeline menu), as in Resolve: finds the other files that were recording at the moment under the timeline's playhead, matched by their source timecode, so a second camera's angle or a separate sound recording turns up without searching. PR7-VE chooses them in the media pool and opens the first in the source viewer **on that same moment**, ready for F9 / F10 or Source Overwrite. Files without a timecode, and clips with a speed change, are left out (it says why).

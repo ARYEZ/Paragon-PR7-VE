@@ -153,7 +153,8 @@ class MainWindow(QMainWindow):
     dual_viewer = False      # Workspace > Single Viewer Mode off (Resolve's dual viewer): see `set_dual_viewer`
     armed = None             # the audio track armed for recording (Fairlight's R), window only: never saved
     recording_input = None   # tests: a stand-in for mic.MicInput (rate, channels, start(on_data), stop())
-    _rec = None              # the take being recorded: {writer, input, track, frame}
+    _rec = None              # the take being recorded: {writer, input, track, frame, out (punch-in's Out | None)}
+    record_punch = True      # Playback > Record Between In and Out (Fairlight's punch-in; setting record_punch)
     follow_playhead = False  # Timeline > Selection Follows Playhead (Resolve's): see `_follow_selection`
     play_res = "full"        # Playback > Timeline Proxy Resolution (Resolve's): see `_frame_size`
     hw_mode = "auto"         # Playback > Hardware Decoding (hwdecode.MODES; setting `hw_decode`)
@@ -212,6 +213,8 @@ class MainWindow(QMainWindow):
             self.set_ripple_markers(True)
         if not settings.get_bool("single_viewer", True):     # the dual viewer was left on
             self.set_dual_viewer(True)
+        if not settings.get_bool("record_punch", True):    # recording between In and Out was switched off
+            self.set_record_punch(False)
         if settings.get_bool("follow_playhead", False):    # Selection Follows Playhead was left on
             self.set_follow_playhead(True)
         if settings.get("render_cache", "none") == "user":    # Render Cache as it was left
@@ -1066,6 +1069,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Live Media Preview", lambda: self.pool.set_hover_scrub(self.acts["livepreview"].isChecked()),
                   None, "livepreview", True)               # Resolve's View > Live Media Preview: hover scrub
         self._act(m, "Record", self.toggle_record, "Alt+Shift+R", "record", True)   # Fairlight's record
+        self._act(m, "Record Between In and Out", self.set_record_punch, None, "recordpunch", True)
+        self.acts["recordpunch"].setChecked(self.record_punch)
         self._act(m, "Play Reverse", lambda: self.jkl(-1), "J", "j")
         self._act(m, "Stop", lambda: self.jkl(0), "K", "k")
         self._act(m, "Play Forward", lambda: self.jkl(1), "L", "l")
@@ -6264,6 +6269,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.tl.update()
         self._sync()
 
+    def set_record_punch(self, on: bool):
+        """Fairlight's punch-in: with In and Out both set, Record starts at In and stops itself at Out (remembered)."""
+        self.record_punch = bool(on)
+        if "recordpunch" in self.acts:
+            self.acts["recordpunch"].setChecked(self.record_punch)
+        settings.set("record_punch", "1" if on else "0")
+
     def toggle_record(self):
         if self._rec is None:
             self.start_recording()
@@ -6280,6 +6292,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._say("warning", str(e))
             return False
         self.show_viewer("timeline")
+        punch = recording.punch(self.marks) if self.record_punch else None
         try:
             if self.recording_input is not None:
                 inp = self.recording_input
@@ -6291,7 +6304,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         except (OSError, ValueError) as e:
             self._say("warning", f"PR7-VE can't record: {e}")
             return False
-        self._rec = {"writer": writer, "input": inp, "track": t.id, "frame": self._tl_frame()}
+        if punch is not None:                           # punch-in: from In, so the take lines up with it
+            self.player.stop()
+            self.seek(punch[0])
+        self._rec = {"writer": writer, "input": inp, "track": t.id, "frame": self._tl_frame(),
+                     "out": punch[1] if punch is not None else None}
         try:
             inp.start(writer.write)
         except OSError as e:
@@ -6326,7 +6343,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         def job(p):
             m = p.add_media(str(path), info)
             made.append(m)
-            recording.place(p, rec["track"], rec["frame"], m.id)
+            recording.place(p, rec["track"], rec["frame"], m.id, rec.get("out"))
         if not self.edit(job, "Record"):
             return None
         self.analyser.add(made[0])
@@ -6409,6 +6426,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if self.transcript.media_id == self.source["media"] and self.transcript.words:
                 self.transcript.follow(transcripts.word_at_frame(self.transcript.words, position, self.project.rate))
             return
+        rec = self._rec
+        if rec is not None and rec.get("out") is not None and position > rec["out"] and not rec.get("ending"):
+            rec["ending"] = True                        # punch-out: past Out the take ends by itself
+            QTimer.singleShot(0, self.stop_recording)
         if self.follow_playhead and self.page in ("EDIT", "COLOR", "AUDIO"):
             self._follow_selection(position)
         if self.selected_title() is not None:
