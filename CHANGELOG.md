@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.347.0
+
+- **Fast Review** on the CUT page (and Playback > Fast Review), as Resolve's: plays what the viewer shows, In to Out when marked, else all of it, faster the longer it is. Anything up to 10 seconds plays at its own pace; a longer clip is played through in about 10 seconds (at most 32x), then it stops at its end.
+
 ## 0.346.0
 
 - **File > Open Recent Project**, as Resolve's recent projects: the last ten projects opened or saved, newest first, each once. A project that has been moved or deleted is greyed out. **Clear Recent Projects** empties the list.

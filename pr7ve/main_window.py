@@ -26,6 +26,7 @@ from . import keys as keyframes
 from . import transcripts
 from . import recent
 from . import syncbin
+from . import fastreview
 from . import matchmove, recording, denoise, dirt, hum, optflow, panfollow, reframe, sizing, timelinecompare, tracker
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip, wipes
 from .multicam_view import AngleGrid
@@ -1116,6 +1117,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Play to Out", self.play_to_out, None, "playtoout")
         self._act(m, "Loop", self.toggle_loop, "Ctrl+/", "loop", True)
         self._act(m, "Play Again", self.play_again, "Alt+L", "playagain")
+        self._act(m, "Fast Review", self.fast_review, None, "fastreview")
         m.addSeparator()
         rm = m.addMenu("Timeline Proxy Resolution")   # Resolve's: the viewer's frames at a fraction of the project's
         group = QActionGroup(self)
@@ -6998,6 +7000,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if how == "tape":
             self.load_tape()
             return
+        if how == "review":
+            self.fast_review()
+            return
         if how == "append":
             self.append_selected()
             return
@@ -7071,6 +7076,18 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return
         self.player.play_range(max(0, here - round(self.PRE_ROLL * rate)), min(last, here + round(self.POST_ROLL * rate)),
                                back_to=here)
+
+    def fast_review(self):
+        """Resolve's Fast Review: what the viewer shows (In to Out when marked, else all of it) played from its start
+        at `fastreview.speed`, stopping at its end; silent unless it plays at 1x."""
+        from_to = fastreview.span(self._side_length(), self._side_marks(), self.player.position)
+        if from_to is None:
+            return self._say("info", "There's nothing to review.")
+        first, last = from_to
+        self.player.stop()
+        self.player.position = first
+        self.player.loop_from = first
+        self.player.play(fastreview.speed(last - first + 1, self.project.rate), last)
 
     def play_to_out(self):
         """Resolve's Play to Out: from the playhead to the Out of the side the viewer shows, stopping there."""
