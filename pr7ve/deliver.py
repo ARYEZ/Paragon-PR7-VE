@@ -51,8 +51,14 @@ INTERMEDIATE = {"prores_proxy": (0, "yuv422p10le"), "prores_lt": (1, "yuv422p10l
                 "dnxhr_444": ("dnxhr_444", "yuv444p10le")}
 PRORES = {k for k in INTERMEDIATE if k.startswith("prores")}
 DNXHR = {k for k in INTERMEDIATE if k.startswith("dnxhr")}
-AUDIO = {"aac": "AAC · 320 kb/s · stereo", "pcm": "PCM · 24-bit · stereo", "opus": "Opus · 192 kb/s · stereo",
-         "none": "No audio"}
+AUDIO = {"aac": "AAC", "pcm": "PCM (uncompressed)", "opus": "Opus", "none": "No audio"}
+# Resolve's Deliver > Audio: sample rate, bit depth (PCM), data rate (AAC / Opus) and output channels
+SAMPLE_RATES = (44100, 48000, 96000)
+BIT_DEPTHS = {16: "pcm_s16le", 24: "pcm_s24le", 32: "pcm_s32le"}
+AUDIO_KBPS = (0, 128, 192, 256, 320)          # 0 = Automatic: the codec's own default below
+DEFAULT_KBPS = {"aac": 320, "opus": 192}
+AUDIO_CHANNELS = {2: "Stereo", 1: "Mono"}
+OPUS_RATE = 48000                             # libopus takes 48 / 24 / 16 / 12 / 8 kHz only: Opus is always 48 kHz
 SIZES = [(0, 0), (3840, 2160), (2560, 1440), (1920, 1080), (1280, 720), (854, 480)]      # (0, 0) = the timeline's
 # which video / audio codecs each container takes (FFmpeg refuses the rest when it opens the file)
 TAKES = {"mp4": ({"h264", "h265", "av1"}, {"aac", "none"}),
@@ -95,6 +101,10 @@ class Settings:
     keyframes: int = 0                # Resolve's Key Frames: every N frames (0 = Automatic, the encoder's choice)
     reorder: bool = True              # Resolve's Frame reordering (B-frames); off = each frame refers only backwards
     profile: str = "auto"             # Resolve's Encoding Profile (H.264 only): PROFILES
+    sample_rate: int = 48000          # Resolve's Sample Rate: SAMPLE_RATES (Opus is always OPUS_RATE)
+    bit_depth: int = 24               # Resolve's Bit Depth, PCM only: BIT_DEPTHS
+    audio_kbps: int = 0               # Resolve's Data Rate (AAC / Opus) in kb/s: AUDIO_KBPS, 0 = DEFAULT_KBPS
+    audio_channels: int = 2           # Resolve's Output Track channels: 2 stereo, 1 mono (the mix folded down)
     network: bool = True              # Resolve's Network Optimization (MP4 / MOV): the index (moov) first, so a web
                                       # player starts before the whole file has arrived (every render did before 0.163)
     alpha: bool = False               # Resolve's Export Alpha: a see-through background (ALPHA_VIDEO / ALPHA_SEQUENCES only)
@@ -189,7 +199,8 @@ def quick_settings(preset: str, path, marks=(None, None)) -> Settings:
 # Resolve's own render presets ("Save As New Preset"): what a preset holds (never the file name or folder)
 PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "quality", "use_proxies", "chapters",
                  "subtitles", "individual", "handles", "loudness", "stems", "levels",
-                 "bitrate", "keyframes", "reorder", "profile", "network", "alpha")
+                 "bitrate", "keyframes", "reorder", "profile", "sample_rate", "bit_depth", "audio_kbps",
+                 "audio_channels", "network", "alpha")
 # Export Alpha: the codecs and picture files that carry a see-through background (FFmpeg's pixel format for each)
 ALPHA_VIDEO = {"prores_4444": "yuva444p10le"}
 ALPHA_SEQUENCES = {"png": "rgba", "tiff": "rgba"}
@@ -282,9 +293,25 @@ def output_size(s: Settings, project: Project) -> tuple[int, int]:
 def describe(s: Settings, project: Project) -> str:
     """The queue's second line: "H.264 · 1920 × 1080 · AAC"."""
     if s.video is None:
-        return AUDIO[s.audio]
+        return audio_text(s)
     w, h = output_size(s, project)
     return f"{VIDEO[s.video][0]} · {w} × {h}"
+
+
+def audio_rate(s: Settings) -> int:
+    """The sample rate written: Opus is always OPUS_RATE."""
+    return OPUS_RATE if s.audio == "opus" else s.sample_rate
+
+
+def audio_text(s: Settings) -> str:
+    """"AAC · 320 kb/s · stereo · 48 kHz", "PCM · 16-bit · mono · 44.1 kHz", "No audio"."""
+    if s.audio == "none":
+        return AUDIO["none"]
+    name = AUDIO[s.audio].split(" (")[0]
+    detail = (f"{s.bit_depth}-bit" if s.audio == "pcm"
+              else f"{s.audio_kbps or DEFAULT_KBPS[s.audio]} kb/s")
+    return (f"{name} · {detail} · {AUDIO_CHANNELS.get(s.audio_channels, '?').lower()} · "
+            f"{audio_rate(s) / 1000:g} kHz")
 
 
 def problem(s: Settings, project: Project, marks=(None, None)) -> str | None:
@@ -311,6 +338,17 @@ def problem(s: Settings, project: Project, marks=(None, None)) -> str | None:
         return "Audio only with no audio would be an empty file."
     if s.audio not in audios:
         return f"{FORMATS[s.format][0]} can't hold {AUDIO[s.audio].split(' ·')[0]}: choose another audio setting."
+    if s.audio != "none" and not s.sequence:
+        if s.sample_rate not in SAMPLE_RATES:
+            return "Choose a sample rate of 44.1, 48 or 96 kHz."
+        if s.audio_channels not in AUDIO_CHANNELS:
+            return "Choose stereo or mono sound."
+        if s.audio == "pcm" and s.bit_depth not in BIT_DEPTHS:
+            return "Choose a bit depth of 16, 24 or 32 bits."
+        if s.audio == "pcm" and s.format == "mxf" and s.bit_depth == 32:
+            return "MXF holds 16- or 24-bit PCM: choose another bit depth."
+        if s.audio in DEFAULT_KBPS and s.audio_kbps not in AUDIO_KBPS:
+            return "Choose an audio data rate from the list."
     if s.bitrate and not 100 <= s.bitrate <= BITRATE_MAX:
         return f"Restrict the bit rate to between 100 and {BITRATE_MAX:,} kb/s (or choose Automatic quality)."
     if project.length <= 0:
@@ -359,7 +397,7 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
                 "pix_fmt": "rgb24" if s.format == "dpx" else None,
                 "acodec": None, "crf": None, "preset": None, "frequency": None, "channels": None,
                 **({"pix_fmt": ALPHA_SEQUENCES[s.format], "mlt_image_format": "rgba"} if alpha_on(s) else {})}
-    p = {"f": FORMATS[s.format][2], "threads": 0, "frequency": 48000, "channels": 2}
+    p = {"f": FORMATS[s.format][2], "threads": 0, "frequency": audio_rate(s), "channels": s.audio_channels}
     if s.video is None:
         p["vn"] = 1
     else:
@@ -413,12 +451,12 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
     if s.audio == "none":
         p["an"] = 1
     elif s.audio == "aac":
-        p.update(acodec="aac", ab="320k")
+        p.update(acodec="aac", ab=f"{s.audio_kbps or DEFAULT_KBPS['aac']}k")
     elif s.audio == "opus":
         # MLT sets libopus' frame_duration itself (40000: out of range, so libopus warns and keeps its own 20 ms)
-        p.update(acodec="libopus", ab="192k")
+        p.update(acodec="libopus", ab=f"{s.audio_kbps or DEFAULT_KBPS['opus']}k")
     else:
-        p["acodec"] = "pcm_s24le"
+        p["acodec"] = BIT_DEPTHS.get(s.bit_depth, "pcm_s24le")
     if s.network and s.format in NETWORK_FORMATS:
         p["movflags"] = "+faststart"            # the muxer writes the file, then moves its index to the front
     return p

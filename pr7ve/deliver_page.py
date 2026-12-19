@@ -212,6 +212,11 @@ class DeliverPage(QWidget):
                 ("Frame rate", combo("rate", [("", "timeline")])),
                 ("Encoder", combo("hardware", [("Hardware (NVENC) when there", "hw"), ("Software", "sw")])),
                 ("Audio", combo("audio", [(text, k) for k, text in AUDIO.items()])),
+                ("Sample rate", combo("sample_rate", [(f"{r / 1000:g} kHz", r) for r in deliver.SAMPLE_RATES])),
+                ("Bit depth", combo("bit_depth", [(f"{b}-bit", b) for b in deliver.BIT_DEPTHS])),
+                ("Data rate", combo("audio_kbps", [("Automatic" if k == 0 else f"{k} kb/s", k)
+                                                   for k in deliver.AUDIO_KBPS])),
+                ("Channels", combo("audio_channels", [(t, n) for n, t in deliver.AUDIO_CHANNELS.items()])),
                 ("Data levels", combo("levels", [(t, k) for k, t in deliver.LEVELS.items()])),
                 ("Profile", combo("profile", [(t, k) for k, t in deliver.PROFILES.items()])),
                 ("Normalize", combo("loudness", [("Off", "")] + [(f"{n} · {t:g} LUFS · {c:g} dBTP", k)
@@ -395,6 +400,16 @@ class DeliverPage(QWidget):
         c["hardware"].setCurrentIndex(0 if s.hardware else 1)
         c["audio"].setCurrentIndex(c["audio"].findData(s.audio))
         c["subtitles"].setCurrentIndex(max(0, c["subtitles"].findData(s.subtitles)))
+        sound = s.audio != "none" and not s.sequence              # Resolve's audio rows, greyed where they mean nothing
+        c["sample_rate"].setCurrentIndex(max(0, c["sample_rate"].findData(deliver.audio_rate(s))))
+        c["sample_rate"].setEnabled(sound and s.audio != "opus")
+        c["sample_rate"].setToolTip("Opus is always 48 kHz" if s.audio == "opus" else "")
+        c["bit_depth"].setCurrentIndex(max(0, c["bit_depth"].findData(s.bit_depth)))
+        c["bit_depth"].setEnabled(sound and s.audio == "pcm")
+        c["audio_kbps"].setCurrentIndex(max(0, c["audio_kbps"].findData(s.audio_kbps)))
+        c["audio_kbps"].setEnabled(sound and s.audio in deliver.DEFAULT_KBPS)
+        c["audio_channels"].setCurrentIndex(max(0, c["audio_channels"].findData(s.audio_channels)))
+        c["audio_channels"].setEnabled(sound)
         c["levels"].setCurrentIndex(max(0, c["levels"].findData(s.levels or "auto")))
         c["levels"].setEnabled(s.video is not None and not s.sequence)
         c["levels"].setToolTip("Resolve's Data Levels: Auto and Video keep video's 16-235, Full stores 0-255 (and says "

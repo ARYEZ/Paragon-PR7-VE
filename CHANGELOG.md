@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.291.0
+
+- **DELIVER's audio options**, as in Resolve's Deliver > Audio: Sample Rate (44.1, 48 or 96 kHz), Bit Depth for PCM (16, 24 or 32-bit), Data Rate for AAC and Opus (Automatic, 128 to 320 kb/s) and Channels (stereo, or mono: the mix folded down). Rows that don't apply are greyed (Opus is always 48 kHz), MXF refuses 32-bit PCM, render presets keep them, and the queue shows them for audio-only renders. Until now every render was 48 kHz stereo, AAC at 320 kb/s and PCM at 24-bit; those are still the defaults.
+
 ## 0.290.0
 
 - **Bins of your own** in the media pool, as in Resolve: File > New Bin (Ctrl+Shift+N), and in the pool's right-click menu Create Bin With Selected Clips and Move to Bin. Right-click a bin's button to make a new one, rename it or delete it. MASTER still shows everything. Deleting a bin never deletes media: what it held goes back to MASTER. Renaming a bin also updates smart bins whose rules name it. Each change is one Undo step and is saved with the project.
