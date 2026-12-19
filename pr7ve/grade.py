@@ -328,6 +328,30 @@ def rgb_mixer(g: dict, v: np.ndarray) -> np.ndarray:
     return out
 
 
+def _lgg(lift, gamma, gain, v):
+    v = v * gain + lift * (1 - v)
+    return np.maximum(v, 0) ** (1 / np.maximum(gamma, 0.05))
+
+
+def lgg(g: dict, v: np.ndarray) -> np.ndarray:
+    """Lift, gamma and gain. Each wheel's triple is a master (its mean) plus a colour push. With LUM MIX at 0 the
+    whole triple acts on R, G and B (the master brightens every channel alike); at 1, as Resolve's YRGB default,
+    the colour pushes act on R, G and B but the masters move only the Rec. 709 luma (saturation isn't dragged
+    along); between, the two results are mixed."""
+    trip = {k: np.array(g[k], np.float32) for k in ("lift", "gamma", "gain")}
+    full = _lgg(trip["lift"], trip["gamma"], trip["gain"], v)
+    mix = float(g.get("lum_mix", 0.0))
+    if mix <= 0:
+        return full
+    masters = {k: float(t.mean()) for k, t in trip.items()}
+    colour = {k: t - masters[k] + WHEELS[k][0] for k, t in trip.items()}
+    c = _lgg(colour["lift"], colour["gamma"], colour["gain"], v)
+    y = (c * LUMA).sum(axis=-1, keepdims=True)
+    y2 = _lgg(masters["lift"], masters["gamma"], masters["gain"], y)
+    luma_only = c + (y2 - y)
+    return full * (1 - mix) + luma_only * mix
+
+
 TONE_REACH = 0.3        # Shadows / Highlights at full: how far (in luma) black / white tones are moved
 TONE_SPLIT = 0.5        # the luma where Shadows stop and Highlights start acting
 
@@ -436,9 +460,7 @@ def run(g: dict, rgb: np.ndarray) -> np.ndarray:
     g = normal(g)
     v = before_wheels(g, rgb)
     v = rgb_mixer(g, v)
-    lift, gain = np.array(g["lift"], np.float32), np.array(g["gain"], np.float32)
-    v = v * gain + lift * (1 - v)
-    v = np.maximum(v, 0) ** (1 / np.maximum(np.array(g["gamma"], np.float32), 0.05))
+    v = lgg(g, v)
     y = (v * LUMA).sum(axis=-1, keepdims=True)
     v = y + (v - y) * g["saturation"]
     v = adjustments(g, v)

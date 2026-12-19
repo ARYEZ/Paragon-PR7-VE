@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.333.0
+
+- **LUM MIX** on the COLOR page's primaries bar, as Resolve's: how much the wheels' master rings move only the brightness (100) rather than red, green and blue alike (0). At 100 a brighter Gain no longer makes colours stronger too. It starts at 0, so grades made before look exactly the same.
+
 ## 0.332.0
 
 - **Gradient fill for title text**, as Text+'s gradient: the inspector's TITLE tab has a GRADIENT switch, an end colour and an angle. The letters run from their own colour to the end colour across the whole title, so several lines share one gradient. Off, titles look exactly as before.
