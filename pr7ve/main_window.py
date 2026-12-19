@@ -3514,6 +3514,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             else:
                 self.edit(lambda p: p.lift_range(a, b, ids), "Delete range")
             return
+        if self.shown_tl() is self.tl and self.tl.gap is not None and not self.tl.selected:
+            gap, self.tl.gap = self.tl.gap, None         # a chosen gap: Backspace and Delete both close it (Resolve)
+            self.edit(lambda p: edits.close_gap(p, *gap), "Delete gap")
+            return
         ids = sorted(self.tl.selected)
         if ids:
             self.tl.selected.clear()

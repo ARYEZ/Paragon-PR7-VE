@@ -825,6 +825,40 @@ def gaps(p: Project) -> list[tuple[int, int]]:
     return out
 
 
+def gap_at(p: Project, track_id: str, frame: int) -> tuple[int, int] | None:
+    """The gap on a track at `frame`: (end of the clip before it or 0, start of the clip after it); None on a clip or
+    after the track's last clip (nothing to close there)."""
+    t = next((x for x in p.tracks if x.id == track_id), None)
+    if t is None:
+        return None
+    a = 0
+    for c in sorted(t.clips, key=lambda c: c.start):
+        if c.start <= frame < c.end:
+            return None
+        if c.start > frame:
+            return (a, c.start) if c.start > a else None
+        a = c.end
+    return None
+
+
+def close_gap(p: Project, track_id: str, a: int, b: int) -> int:
+    """Resolve's chosen gap + Delete: the gap closes and what follows moves up on every track that ripples (unlocked,
+    Auto Track Selector on) and the gap's own track, so picture and sound stay in sync. Refused when another of those
+    tracks has something in that stretch: closing it would cut into that clip. Returns the frames removed."""
+    t = next((x for x in p.tracks if x.id == track_id), None)
+    if t is None or gap_at(p, track_id, a) != (a, b):
+        raise EditError("That gap isn't there any more.")
+    if t.locked:
+        raise EditError("The track is locked.")
+    ids = p.ripple_ids(track_id)
+    for other in p.tracks:
+        if other.id in ids and other.id != track_id and any(c.start < b and c.end > a for c in other.clips):
+            raise EditError(f"{other.name} has a clip in that gap: closing it would cut into the clip. Delete the "
+                            "gap on every track with Edit > Delete Gaps, or turn that track's Auto Track Selector off.")
+    p.delete_range(a, b, ids)
+    return b - a
+
+
 def delete_gaps(p: Project) -> int:
     """Resolve's Edit > Delete Gaps: every stretch where nothing plays on any unlocked track is closed up, so
     picture and sound stay in sync. Returns the frames removed."""

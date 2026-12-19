@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.279.0
+
+- **Choose a gap and delete it**, as in Resolve: click the empty space between two clips and it is outlined; Backspace or Delete closes it, and everything after moves up on every track that ripples, so picture and sound stay in sync. If another track has a clip in that stretch, PR7-VE says so instead of cutting into it (turn that track's Auto Track Selector off, or use Delete Gaps). One Undo step.
+
 ## 0.278.0
 
 - **Matte Finesse** for the COLOR page's qualifier, as in Resolve: CLEAN BLACK removes the weak, half-selected parts of the matte, CLEAN WHITE fills in the nearly selected parts, and BLUR RADIUS softens the matte's edge so the grade fades in. The COLOR preview and the render use the same rule.

@@ -160,6 +160,7 @@ class TimelineView(QWidget):
         self.key_sel: tuple | None = None    # the chosen key there: (clip id, row label, frame in the clip)
         self.retime_ids: set[str] = set()    # clips showing the retime controls (Ctrl+R)
         self.curve_ids: set[str] = set()     # clips showing the Retime Curve (Ctrl+Shift+C)
+        self.gap: tuple[str, int, int] | None = None   # a chosen gap (track id, first frame, end): Delete closes it
         self.tr_selected: str | None = None  # the chosen transition: the clip it goes into
         self._tr_drop = None                 # (track id, clip id) while a transition tile is over a cut
         self._fx_drop = None                 # (track id, clip id) while an effect tile is over a video clip
@@ -174,6 +175,8 @@ class TimelineView(QWidget):
         self.offline = {m.id for m in project.files() if not os.path.exists(m.path)}
         ids = {c.id for t in project.tracks for c in t.clips}
         self.selected &= ids
+        if self.gap is not None and edits.gap_at(project, self.gap[0], self.gap[1]) != self.gap[1:]:
+            self.gap = None
         self.refresh_dups()
 
     def refresh_dups(self):
@@ -673,9 +676,13 @@ class TimelineView(QWidget):
         if c is None:
             if not e.modifiers() & Qt.KeyboardModifier.ControlModifier:
                 self.selected.clear()
+                gap = edits.gap_at(self.project, t.id, self.frame_at(pos.x())) \
+                    if t is not None and self.tool == "select" else None
+                self.gap = (t.id, *gap) if gap else None          # Resolve: a click in a gap chooses it
                 self.selection_changed.emit()
                 self.update()
             return
+        self.gap = None
         if self.tool == "blade":
             at = self.frame_at(pos.x())
             ids = self.project.linked([c.id]) if self.linked else [c.id]
@@ -1240,6 +1247,7 @@ class TimelineView(QWidget):
             self._head(p, t, lane)
         self._key_lane(p)
         self._range_band(p)
+        self._gap_band(p)
         self._trim_marks(p)
         self._markers_and_playhead(p)
 
@@ -1310,6 +1318,28 @@ class TimelineView(QWidget):
                 p.drawPolygon([QPointF(pt.x(), pt.y() - d), QPointF(pt.x() + d, pt.y()), QPointF(pt.x(), pt.y() + d),
                                QPointF(pt.x() - d, pt.y())])
             p.restore()
+
+    def _gap_band(self, p):
+        """The chosen gap: shaded in its track, outlined in the family gradient."""
+        if self.gap is None:
+            return
+        tid, a, b = self.gap
+        lanes = self.lanes()
+        i = next((k for k, t in enumerate(lanes) if t.id == tid), None)
+        if i is None:
+            return
+        lane = self.lane_rect(i)
+        x0, x1 = max(self.HEAD, self.x_of(a)), self.x_of(b)
+        if x1 <= x0:
+            return
+        r = QRectF(x0, lane.top() + 3, x1 - x0, lane.height() - 6)
+        p.save()
+        p.setClipRect(QRectF(self.HEAD, 0, self.width() - self.HEAD, self.height()))
+        p.fillRect(r, QColor(255, 122, 26, 50))
+        p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, 4, 4)
+        p.restore()
 
     def _range_band(self, p):
         """The RANGE tool's stretch, shaded over its tracks (and marked on the ruler)."""
