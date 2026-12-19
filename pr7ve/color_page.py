@@ -1685,7 +1685,7 @@ class ColorPage(QWidget):
         here = self.clip_here()
         p = self.win.project
         items = []
-        for c in self.video_clips():
+        for c in self.filtered_clips(here):
             gid = groups.of(p, c)
             name = p.media[c.media].name + (f" · {p.groups[gid]['name'].upper()}" if gid else "")
             items.append((c, timecode(c.start + p.start_tc, p.rate), name, not nodes.neutral(c), self._thumb(c)))
@@ -2492,7 +2492,30 @@ class ColorPage(QWidget):
         p = self.win.project
         return [(c, timecode(c.start + p.start_tc, p.rate), p.media[c.media].name, not nodes.neutral(c), self._thumb(c),
                  versions.names(c)[versions.current(c)] if len(versions.names(c)) > 1 else "")
-                for c in self.video_clips()]
+                for c in self.filtered_clips(self.clip_here())]
+
+    def filtered_clips(self, here=None) -> list:
+        """The clips the strip and the Lightbox show under the clip filter (the current clip always stays)."""
+        from . import clipfilter
+        return clipfilter.shown(self.win.project, self.video_clips(), self.clip_filter, here)
+
+    @property
+    def clip_filter(self) -> str:
+        from . import clipfilter
+        mode = settings.get("color_clip_filter", "all")
+        return mode if mode in clipfilter.FILTERS else "all"
+
+    def set_clip_filter(self, mode: str):
+        """Resolve's thumbnail timeline filter (setting `color_clip_filter`)."""
+        from . import clipfilter
+        if mode not in clipfilter.FILTERS:
+            return
+        settings.set("color_clip_filter", mode)
+        for key in clipfilter.FILTERS:
+            a = self.win.acts.get("clipfilter_" + key)
+            if a is not None:
+                a.setChecked(key == mode)
+        self.fill()
 
     def lightbox_open(self) -> bool:
         return self.box is not None and self.box.isVisible()

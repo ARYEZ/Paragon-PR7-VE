@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.275.0
+
+- **Clip filter on the COLOR page** (Color > Clip Filter, Resolve's thumbnail timeline filter): show all clips, only the current clip's track, graded or ungraded clips, flagged clips, or clips with markers, in the clip strip and the Lightbox. The clip you're grading always stays in view, and the choice is remembered.
+
 ## 0.274.0
 
 - **Markers on source clips** (as in Resolve): press M while the source viewer shows a media pool file and the marker goes on the file itself, not on the timeline (before, M there put a timeline marker at the source's frame by mistake). Shift+Up and Shift+Down step through a file's markers in the source viewer, and the viewer names the one under the playhead. A clip you edit in from the file afterwards carries the markers inside its In..Out as clip markers, so they appear on the timeline at the right frames. Saved with the project; one Undo step each.

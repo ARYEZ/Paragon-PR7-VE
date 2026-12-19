@@ -1162,6 +1162,11 @@ class MainWindow(QMainWindow):
                       "splitmode_" + mode, True)
         self._act(m, "Lightbox", self.toggle_lightbox, None, "lightbox",
                   checkable=True)
+        from . import clipfilter
+        cf = m.addMenu("Clip Filter")                  # Resolve's thumbnail timeline filter
+        for key, label in clipfilter.FILTERS.items():
+            self._act(cf, label, lambda _=False, k=key: self.color.set_clip_filter(k), None, "clipfilter_" + key, True)
+            self.acts["clipfilter_" + key].setChecked(key == settings.get("color_clip_filter", "all"))
         self._act(m, "Timeline Grade", self.toggle_timeline_grade, None, "timelinegrade", checkable=True)
         gm = m.addMenu("Groups")                       # Resolve's colour groups (Pre-Clip / Post-Clip grades)
         self._act(gm, "Add into a New Group…", lambda: self.group_action("new"), None, "groupnew")
