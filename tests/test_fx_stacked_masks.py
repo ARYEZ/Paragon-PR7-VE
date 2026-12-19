@@ -88,7 +88,6 @@ def test_lens_reflections_after_glow_draws_its_ghosts(eng, light):
 
 def test_one_mask_effect_is_left_exactly_as_it_was(eng, light, monkeypatch):
     plain = render(eng, light, [HALATION])
-    monkeypatch.setattr(mlt, "STACKED_MASK_FORMAT", "yuv422")
     seen = []
     real = mlt.Producer.attach
 
@@ -102,4 +101,4 @@ def test_one_mask_effect_is_left_exactly_as_it_was(eng, light, monkeypatch):
     assert np.array_equal(plain, again)
     seen.clear()
     render(eng, light, [GLOW, HALATION])
-    assert seen == ["rgba", "yuv422"]
+    assert seen == ["rgba", mlt.stacked_mask_format()]   # yuv422 before MLT 7.42, rgb from 7.42 on

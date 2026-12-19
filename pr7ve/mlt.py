@@ -76,6 +76,7 @@ def _load():
     _lib = ctypes.CDLL(_library_path(root))
     I, D, S = ctypes.c_int, ctypes.c_double, ctypes.c_char_p
     _sig("mlt_factory_init", _P, S)
+    _sig("mlt_version_get_int", I)
     _sig("mlt_environment_set", I, S, S)
     _sig("mlt_profile_load_string", _P, S)
     _sig("mlt_profile_close", None, _P)
@@ -261,7 +262,17 @@ class Engine:
             self.profile = None
 
 
-STACKED_MASK_FORMAT = "yuv422"   # mask_apply's format from the second pair on a producer
+STACKED_MASK_FORMAT = "yuv422"   # mask_apply's format from the second pair on a producer (MLT before 7.42)
+STACKED_MASK_FORMAT_742 = "rgb"  # the same from MLT 7.42 on (Windows' engine): yuv422 / rgba lose the first pair there
+
+
+def version() -> int:
+    """MLT's version as major << 16 | minor << 8 | revision (7.42.0 = 0x072A00)."""
+    return _load().mlt_version_get_int()
+
+
+def stacked_mask_format() -> str:
+    return STACKED_MASK_FORMAT_742 if version() >= 0x072A00 else STACKED_MASK_FORMAT
 
 
 class Service:
@@ -302,8 +313,9 @@ class Producer(Service):
             # read the first pair's result in the wrong format: a Screen blend (Glow, Halation ...) after another
             # mask pair laid the plain picture over itself. A YUV format from the second pair on fixes it and leaves
             # a single pair exactly as before (mask_apply's own default is "rgba", which is what goes wrong).
+            # Which format works depends on MLT's version: yuv422 on 7.22 (rgb gave white), rgb on 7.42.
             if self.masks:
-                f["mlt_image_format"] = STACKED_MASK_FORMAT
+                f["mlt_image_format"] = stacked_mask_format()
             self.masks += 1
         _lib.mlt_producer_attach(self.producer_handle, f.handle)
         self.keep.append(f)

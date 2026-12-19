@@ -127,7 +127,8 @@ def fresh_settings():
         from PySide6.QtCore import QSettings
         from pr7ve import settings
         s = settings._s()
-        if s.format() == QSettings.Format.IniFormat and s.fileName().startswith(SETTINGS_DIR[0]):
+        same = os.path.normcase(os.path.abspath(s.fileName())).startswith(os.path.normcase(os.path.abspath(SETTINGS_DIR[0])))
+        if s.format() == QSettings.Format.IniFormat and same:     # Qt writes / on Windows, the temp path has \
             s.clear()
             s.sync()
     yield

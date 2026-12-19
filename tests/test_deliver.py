@@ -30,8 +30,12 @@ def codecs(p):
     for i in range(int(p["meta.media.nb_streams"] or 0)):
         kind = p[f"meta.media.{i}.stream.type"]
         if kind:                                   # a MOV / MP4 timecode track (0.158.0) is a data stream: no type
-            out[kind] = p[f"meta.media.{i}.codec.name"]
+            out[kind] = DECODERS.get(p[f"meta.media.{i}.codec.name"], p[f"meta.media.{i}.codec.name"])
     return out
+
+
+# MLT 7.42 (Windows') names the decoder FFmpeg picked where 7.22 named the format: the same streams either way
+DECODERS = {"libvpx-vp9": "vp9", "libvpx": "vp8", "libdav1d": "av1", "libaom-av1": "av1", "libopus": "opus"}
 
 
 def peak(snd):

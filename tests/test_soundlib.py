@@ -1,5 +1,6 @@
 """Fairlight's Sound Library: folders of sound files indexed once (outside every project), searched by name, previewed
 in the source viewer and imported only when used. Real WAV files in temp folders, the real window."""
+import os
 import struct
 import wave
 
@@ -75,7 +76,7 @@ def test_window_adds_a_library_previews_and_imports(win, sfx):  # noqa: F811
     panel.choose_sounds(["Door_Slam-02.wav", "Door creak 2.wav"])
     panel.add_sounds()                                               # ADD TO MEDIA POOL
     paths = sorted(m.path for m in win.project.media.values() if m.path.endswith(".wav"))
-    assert [p.rsplit("/", 1)[-1] for p in paths] == ["Door creak 2.wav", "Door_Slam-02.wav"]
+    assert [os.path.basename(p) for p in paths] == ["Door creak 2.wav", "Door_Slam-02.wav"]   # Windows: backslashes
     win.undo()
     assert len(win.project.media) == before
     panel.libraries.setCurrentIndex(1)

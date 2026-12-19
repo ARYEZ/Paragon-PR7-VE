@@ -234,6 +234,10 @@ class Timeline:
                 p["video_index"] = -1
             if stretch:
                 p["force_aspect_ratio"] = f"{stretch:.6f}"
+                if getattr(p, "source", None) is not None:
+                    # a still's playlist: MLT 7.42 reads the aspect from the picture inside it (filters on the clip then
+                    # saw the picture at its own shape: Blanking Fill / Tilt-Shift in Fill drew nothing in the bars)
+                    p.source["force_aspect_ratio"] = f"{stretch:.6f}"
             if not m.still:
                 for k, v in clipattrs.producer_props(m).items():      # Clip Attributes: levels, orientation
                     p[k] = v
