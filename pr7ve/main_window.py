@@ -26,6 +26,7 @@ from . import keys as keyframes
 from . import transcripts
 from . import recent
 from . import syncbin
+from . import metacsv
 from . import boring
 from . import imgseq
 from . import fastreview
@@ -851,6 +852,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Export Markers as CSV…", lambda: self.export_markers("csv"), None, "export_markers_csv")
         self._act(m, "Export Markers as EDL…", lambda: self.export_markers("edl"), None, "export_markers_edl")
         self._act(m, "Import Markers from EDL…", self.import_markers_edl, None, "import_markers_edl")
+        self._act(m, "Export Metadata from Media Pool Clips…", self.export_metadata, None, "export_metadata")
+        self._act(m, "Import Metadata to Media Pool…", self.import_metadata, None, "import_metadata")
         m.addSeparator()
         self._act(m, "Import Subtitle…", self.import_subtitle, None, "import_subtitle")
         self._act(m, "Export Subtitle…", self.export_subtitle, None, "export_subtitle")
@@ -4746,6 +4749,44 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.edit(lambda p: n.append(markeredl.import_into(p, found)), "Import markers"):
             self._say("info", f"{n[0]} marker{'s' if n[0] != 1 else ''} imported from {Path(path).name}.")
 
+    def export_metadata(self, path: str | None = None):
+        """Resolve's Export > Metadata From > Media Pool Clips: the chosen clips' metadata (every file's when none is
+        chosen) as a CSV (metacsv.py)."""
+        ids = [i for i in self.pool.selected() if i in self.project.media] or list(self.project.media)
+        path = path or self._ask("metadata_csv_save", self.project.name + " - metadata.csv")
+        if not path:
+            return
+        try:
+            metacsv.write(self.project, ids, path)
+        except (OSError, EditError) as e:
+            return self._say("warning", f"PR7-VE couldn't write the metadata: {e}")
+        self._say("info", f"Metadata written to {Path(path).name}.")
+
+    def import_metadata(self, path: str | None = None):
+        """Resolve's Import > Metadata To > Media Pool: a CSV's rows matched to the project's files by name (and
+        folder); one Undo step; says which rows matched no clip."""
+        path = path or self._ask("metadata_csv_open")
+        if not path:
+            return
+        try:
+            raw = Path(path).read_bytes()
+            try:
+                data = raw.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                data = raw.decode("cp1252", errors="replace")
+            rows = metacsv.parse(data)
+        except (OSError, EditError) as e:
+            return self._say("warning", f"PR7-VE couldn't read metadata from {Path(path).name}: {e}")
+        result = []
+        if not self.edit(lambda p: result.append(metacsv.apply(p, rows)), "Import metadata"):
+            return
+        changed, missing = result[0]
+        self.pool.set_project(self.project)
+        text = f"Metadata imported for {changed} clip{'s' if changed != 1 else ''}."
+        if missing:
+            text += "\nNo clip matched: " + ", ".join(missing[:10]) + (" ..." if len(missing) > 10 else "")
+        self._say("info", text)
+
     # ================================================================ timelines (timelines.py)
     def pool_open(self, media_id: str):
         """A double-click in the media pool (Resolve's): a file goes into the source viewer, a timeline opens, a
@@ -8032,6 +8073,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                              }.get(payload, (" - markers.csv", "CSV (*.csv)"))
             return QFileDialog.getSaveFileName(self, "Export markers", os.path.join(folder, self.project.name + suffix),
                                                kinds)[0]
+        if kind == "metadata_csv_save":
+            return QFileDialog.getSaveFileName(self, "Export metadata", os.path.join(folder, payload), "CSV (*.csv)")[0]
+        if kind == "metadata_csv_open":
+            return QFileDialog.getOpenFileName(self, "Import metadata", folder, "CSV (*.csv);;All files (*)")[0]
         if kind == "markers_edl_open":
             return QFileDialog.getOpenFileName(self, "Import markers from EDL", folder, "EDL (*.edl);;All files (*)")[0]
         if kind in ("paste_attributes", "remove_attributes"):

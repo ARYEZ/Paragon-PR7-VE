@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.351.0
+
+- **File > Export Metadata from Media Pool Clips… / Import Metadata to Media Pool…**, as Resolve's: the chosen clips' metadata (every file's when none is chosen) as a CSV with File Name, Clip Directory and a column per field (Scene, Shot, Take, Keywords, Good Take ...), which spreadsheets and Resolve read. Importing matches rows to clips by file name and folder; an empty cell clears that field, a column that isn't there is left alone, and rows that match no clip are named. One Undo step.
+
 ## 0.350.0
 
 - **Timeline > Timeline View Options > Boring Detector…**, as Resolve's: marks picture clips that stay on screen longer than a limit you set (boring: hatched) and ones shorter than another (jump cuts: outlined), on the EDIT and CUT timelines, so a long edit is easy to tighten. Switched-off clips, hidden tracks and adjustment clips are left out; the limits are remembered.
