@@ -2494,6 +2494,24 @@ class ColorPage(QWidget):
                  versions.names(c)[versions.current(c)] if len(versions.names(c)) > 1 else "")
                 for c in self.filtered_clips(self.clip_here())]
 
+    def step_clip(self, direction: int):
+        """Up / Down on COLOR: the clip before / after the current one in the strip's order (the clip filter's clips),
+        its first frame under the playhead. With no clip under the playhead: the next one after / before it."""
+        here = self.clip_here()
+        clips = self.filtered_clips(here)
+        if not clips:
+            return
+        if here is not None and any(c.id == here.id for c in clips):
+            i = next(n for n, c in enumerate(clips) if c.id == here.id) + direction
+        else:
+            at = self.win.player.position
+            later = [n for n, c in enumerate(clips) if c.start > at]
+            i = later[0] if direction > 0 and later else (later[0] - 1 if later else len(clips) - 1)
+        if 0 <= i < len(clips):
+            self.clip_id = clips[i].id
+            self.win.seek(clips[i].start)
+            self.fill()
+
     def filtered_clips(self, here=None) -> list:
         """The clips the strip and the Lightbox show under the clip filter (the current clip always stays)."""
         from . import clipfilter

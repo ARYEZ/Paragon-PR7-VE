@@ -5587,6 +5587,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.seek(self._side_length())                  # the end: after the last frame (Resolve's End)
 
     def jump_edit(self, direction: int):
+        """Up / Down: the previous / next edit point (any clip's start or end, or the end); on the COLOR page the
+        previous / next clip in the clip strip (Resolve's)."""
+        if self.page == "COLOR" and self.viewing == "timeline":
+            self.color.step_clip(direction)
+            return
         if self.viewing == "source":
             pts = [0, self.source["length"]]
         else:

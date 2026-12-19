@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.276.0
+
+- **Up / Down on the COLOR page** go to the previous / next clip, as in Resolve: the playhead moves to the start of the clip before or after the one you're grading, in the clip strip's order, so the Clip Filter's choice is followed. On the other pages they stay Previous / Next Edit.
+
 ## 0.275.0
 
 - **Clip filter on the COLOR page** (Color > Clip Filter, Resolve's thumbnail timeline filter): show all clips, only the current clip's track, graded or ungraded clips, flagged clips, or clips with markers, in the clip strip and the Lightbox. The clip you're grading always stays in view, and the choice is remembered.
