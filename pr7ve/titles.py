@@ -31,7 +31,7 @@ WEIGHTS = {"Light": QFont.Weight.Light, "Regular": QFont.Weight.Normal, "Medium"
            "SemiBold": QFont.Weight.DemiBold, "Bold": QFont.Weight.Bold, "Black": QFont.Weight.Black}
 STYLES = list(WEIGHTS) + [w + " Italic" for w in WEIGHTS]
 FAMILY_GRADIENT = ("#DE0639", "#CD6619")       # the family's accent (theme.family_gradient's stops)
-CACHE_VERSION = 7
+CACHE_VERSION = 8
 
 
 def _app():
@@ -55,6 +55,8 @@ def qfont(v: dict, size: float) -> QFont:
     f.setWeight(WEIGHTS.get(style.replace(" Italic", ""), QFont.Weight.Normal))
     f.setItalic(style.endswith("Italic"))
     f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, float(v["tracking"]) * size / 100)
+    f.setUnderline(bool(v.get("underline")))
+    f.setStrikeOut(bool(v.get("strikeout")))
     return f
 
 

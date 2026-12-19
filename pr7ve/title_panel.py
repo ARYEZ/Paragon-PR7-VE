@@ -196,6 +196,21 @@ class TitlePanel(QWidget):
             h.addWidget(k, 1)
             self.align_keys[a] = k
         v.addLayout(h)
+        self.line_keys = {}
+        h = QHBoxLayout()
+        lab = QLabel("LINES")
+        lab.setProperty("role", "field")
+        lab.setFixedWidth(92)
+        h.addWidget(lab)
+        for key, text in (("underline", "UNDERLINE"), ("strikeout", "STRIKEOUT")):
+            k = QPushButton(text)
+            k.setObjectName("bin")
+            k.setCheckable(True)
+            k.setCursor(Qt.CursorShape.PointingHandCursor)
+            k.clicked.connect(lambda on=False, key=key: self._set(key, bool(on)))
+            h.addWidget(k, 1)
+            self.line_keys[key] = k
+        v.addLayout(h)
 
         self.scroll_switch = Switch()
         self.scroll_switch.toggled.connect(lambda on: self._set("scroll", on))
@@ -336,6 +351,8 @@ class TitlePanel(QWidget):
             for a, k in self.align_keys.items():
                 k.setChecked(values["align"] == a)
             self.scroll_switch.set_on(bool(values["scroll"]))
+            for key, k in self.line_keys.items():
+                k.setChecked(bool(values.get(key)))
             self.bg_switch.set_on(float(values["bg"]) > 0)
             self.shadow_switch.set_on(float(values["shadow"]) > 0)
             self.stroke_switch.set_on(float(values.get("stroke") or 0) > 0)

@@ -97,7 +97,9 @@ TITLE = {"kind": "text", "text": "Title", "font": "Inter", "style": "SemiBold", 
          "shadow": 0.0, "softness": 8.0, "card": "",
          # Resolve's Text drop shadow: its colour, direction (degrees anticlockwise from pointing right; -45 = down and
          # right, the old fixed place) and opacity (%; 66.7 = the old fixed alpha 170)
-         "shadow_color": "#000000", "shadow_angle": -45.0, "shadow_opacity": 66.7, "scroll": False, "title_in": 0, "title_out": 0,
+         "shadow_color": "#000000", "shadow_angle": -45.0, "shadow_opacity": 66.7,
+         # Resolve's Text: Underline / Strikeout (the font's own lines, in the text colour, stroked and shadowed alike)
+         "underline": False, "strikeout": False, "scroll": False, "title_in": 0, "title_out": 0,
          # GENERATORS' patterns (titles.render): "" | "grey_scale" | "steps" | "gradient" (card -> card_end at angle)
          # | "four_color" (Resolve's Four Color Gradient: card top left, card_end top right, card_bl / card_br below)
          "pattern": "", "card_end": "#DE0639", "angle": 0.0, "card_bl": "#CD6619", "card_br": "#F4B49A",

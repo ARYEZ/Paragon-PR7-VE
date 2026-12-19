@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.320.0
+
+- **Title underline and strikeout**, as Resolve's Text options. The TITLE tab has a LINES row with UNDERLINE and STRIKEOUT keys; the lines are the font's own, in the text's colour, and take the stroke and drop shadow like the letters.
+
 ## 0.319.0
 
 - **Title drop shadow colour, angle and opacity**, as Resolve's Text drop shadow. The TITLE tab's Drop shadow section now has ANGLE (which way the shadow falls), OPACITY and a COLOR row beside Distance and Softness. Existing titles look exactly as before: black, 67 %, down and to the right.
