@@ -4092,6 +4092,19 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.edit(lambda p: timelines.new(p, str(name), at), "New timeline"):
             self._timeline_changed(0)
 
+    def timeline_from_clips(self, media_ids: list[str]):
+        """The media pool's Create New Timeline Using Selected Clips (Resolve's): the chosen clips end to end in the
+        order the pool shows them (a subclip by its own In / Out), in a new timeline that opens; one Undo step."""
+        shown = {m.id: n for n, m in enumerate(self.pool._shown())}
+        ids = sorted(media_ids, key=lambda i: shown.get(i, len(shown)))
+        name = self._ask("timeline_name", timelines._new_name(self.project))
+        if name is None:
+            return
+        at = self.player.position
+        items = [subclips.resolve(self.project, i) for i in ids]
+        if self.edit(lambda p: timelines.from_clips(p, items, str(name), at), "New timeline from clips"):
+            self._timeline_changed(0)
+
     def open_timeline(self, media_id: str):
         at = self.player.position
         if media_id == self.project.timeline and not self.project.stack:
@@ -6622,6 +6635,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             rm.setEnabled(payload.get("remove", False))
             acts[rm] = "remove"
             acts[menu.addAction("REMOVE UNUSED CLIPS…")] = "remove_unused"
+            nt = menu.addAction("CREATE NEW TIMELINE USING SELECTED CLIPS…")
+            nt.setEnabled(payload.get("newtimeline", False))
+            acts[nt] = "newtimeline"
             mc = menu.addAction("CREATE NEW MULTICAM CLIP USING SELECTED CLIPS…")
             mc.setEnabled(payload.get("multicam", False))
             acts[mc] = "multicam"

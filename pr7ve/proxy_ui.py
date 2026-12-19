@@ -220,6 +220,7 @@ class ProxyManager(QObject):
                 "linked": any(m.proxy for m in ms), "one": len(ms) == 1 and proxies.usable(ms[0]),
                 "busy": any(proxies.state(m, self.queue) in ("making", "waiting") for m in ms),
                 "power_bins": powerbins.Store().names() if any(m.kind == "file" for m in ms) else [],
+                "newtimeline": any(m.kind != "timeline" for m in ms),
                 "multicam": sum(1 for m in ms if m.kind == "file" and m.video) >= 2, "rename": len(ms) == 1,
                 "replace": len(ms) == 1 and ms[0].kind == "file",
                 "reveal": len(ms) == 1 and bool(ms[0].path) and ms[0].kind in ("file", "subclip"),
@@ -275,6 +276,8 @@ class ProxyManager(QObject):
             self.win.clear_transcripts(ids)
         elif a == "multicam":
             self.win.new_multicam(ids)
+        elif a == "newtimeline":
+            self.win.timeline_from_clips(ids)
         elif a in ("audiosync", "audiosync_append", "audiosync_tc", "audiosync_tc_append"):
             self.win.auto_sync_audio(ids, keep_camera=a.endswith("_append"), timecode="_tc" in a)
         elif isinstance(a, tuple) and a[0] == "color":

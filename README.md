@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Create New Timeline Using Selected Clips** in the media pool's right-click menu.
 - **Fade curves** for clip fades (inspector Fades section).
 - **Final Cut Pro 7 XML** import and export (.xml).
 - **Auto Sync Audio by timecode**: camera and recorder lined up by their start times.

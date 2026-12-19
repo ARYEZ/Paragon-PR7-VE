@@ -5,7 +5,7 @@ A timeline is media of kind "timeline" (it shows in the media pool). The one bei
 compound clip's inside does ({"tracks", "markers", "at"}: "at" = the playhead it had), so compound.py's code plays,
 opens and decomposes a timeline edited into another one exactly as a compound clip.
 
-- `new` (File > New Timeline), `switch` (a double-click on a timeline in the media pool), `duplicate`, `rename`,
+- `new` (File > New Timeline), `from_clips` (the media pool's Create New Timeline Using Selected Clips), `switch` (a double-click on a timeline in the media pool), `duplicate`, `rename`,
   `delete` (refused for the last one and for one used in another timeline).
 - Switching closes the compound clips open in the timeline left, stores it (its length becomes the media's; clips of
   it in other timelines that now run past its end are cut there: `compound.fit`) and loads the other.
@@ -101,6 +101,27 @@ def new(p: Project, name: str | None = None, at: int = 0) -> str:
                         "markers": {}, "at": 0}
     _enter(p, mid)
     return mid
+
+
+def from_clips(p: Project, items, name: str | None = None, at: int = 0) -> str:
+    """Resolve's Create New Timeline Using Selected Clips: a new timeline (opened) holding `items` = [(media id,
+    (In, Out) in its frames or (None, None))] end to end on V1 / A1, picture and sound linked; returns its id.
+    Timelines aren't clips here (Resolve offers it for clips only); EditError when nothing is left."""
+    from . import edits
+    items = [(mid, rng) for mid, rng in items if p.media[mid].kind != KIND]
+    if not items:
+        raise EditError("Choose clips in the media pool first: a timeline is made from clips, not timelines.")
+    for mid, _rng in items:
+        if p.media[mid].kind in compound.NESTED:
+            compound.check_placeable(p, mid)
+    tid = new(p, name, at)
+    end = 0
+    for mid, rng in items:
+        m = p.media[mid]
+        _where, s_in, s_out = edits.source_range(p, mid, end, (None, None), rng or (None, None))
+        made = p.place(mid, "v1" if m.video else None, "a1" if m.audio else None, end, s_in, s_out)
+        end = max([c.end for c in made] + [end])
+    return tid
 
 
 def switch(p: Project, mid: str, at: int = 0) -> int:

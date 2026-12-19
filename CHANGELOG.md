@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.289.0
+
+- **Create New Timeline Using Selected Clips** (the media pool's right-click menu, as in Resolve): the chosen clips go end to end into a new timeline, in the order the pool shows them, picture and sound linked, and the new timeline opens. It asks for a name ("Timeline 2" and so on). A subclip brings only its own part. It is one Undo step.
+
 ## 0.288.0
 
 - **Fade curves**: a clip's fade in and fade out can now bend, as Resolve's fade handles do when you drag their curve. In the inspector's new Fades section (VIDEO and AUDIO), FADE IN CURVE and FADE OUT CURVE go from SLOW (the level stays low and rises late) through STRAIGHT to FAST (it rises early and eases in). Picture and sound fades both follow it, and Paste Attributes carries it with the fades.
