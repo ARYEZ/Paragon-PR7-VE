@@ -20,7 +20,7 @@ from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
 
-from . import audio, automation, phase, theme
+from . import audio, automation, phase, spectrum, theme
 from .project import MAIN, MIX, EditError
 from .timeline_view import ORANGE, PEACH, PINK, RULER, TimelineView, font, timecode
 
@@ -184,15 +184,44 @@ class EQGraph(QWidget):
     change = Signal(dict)
     RANGE = 18.0
 
+    TOP_DB, BOTTOM_DB = 0.0, -72.0       # the analyser's range, top to bottom of the graph
+
     def __init__(self):
         super().__init__()
         self.track = None
         self._drag = None
+        self.bars = spectrum.Bars()          # Fairlight's analyser: the main output in third octaves (spectrum.py)
         self.setMinimumHeight(150)
 
     def set_track(self, track):
         self.track = track
         self.update()
+
+    def set_spectrum(self, reading):
+        """A played frame's bands (None: silence or stopped, the bars fall away)."""
+        self.bars.update(reading)
+        self.update()
+
+    def clear_spectrum(self):
+        self.bars.clear()
+        self.update()
+
+    def _analyser(self, p: QPainter, r: QRectF):
+        levels = self.bars.levels
+        if not levels:
+            return
+        p.save()
+        p.setOpacity(0.45)
+        grad = theme.family_gradient(0, r.bottom(), 0, r.top(), brightness=theme.DIM)
+        for c, db in zip(spectrum.CENTRES, levels):
+            lo, hi = spectrum.edges(c)
+            x0, x1 = self.x_of(max(20.0, lo)), self.x_of(min(20000.0, hi))
+            share = (max(self.BOTTOM_DB, min(self.TOP_DB, db)) - self.BOTTOM_DB) / (self.TOP_DB - self.BOTTOM_DB)
+            if share <= 0:
+                continue
+            p.fillRect(QRectF(x0 + 1, r.bottom() - r.height() * share, max(1.0, x1 - x0 - 2), r.height() * share),
+                       grad)
+        p.restore()
 
     def area(self) -> QRectF:
         return QRectF(self.rect()).adjusted(26, 6, -6, -18)
@@ -271,6 +300,7 @@ class EQGraph(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = self.area()
         p.fillRect(r, QColor(WELL))
+        self._analyser(p, r)
         p.setFont(font(8.5))
         for f, lab in ((50, "50"), (100, "100"), (200, "200"), (500, "500"), (1000, "1K"), (2000, "2K"),
                        (5000, "5K"), (10000, "10K")):
@@ -1642,10 +1672,13 @@ class AudioPage(QWidget):
         if meters is None:
             self.meters.update(None)
             self.phase_view.clear()
+            self.eq_graph.clear_spectrum()
         else:
             self.meters.update(meters.get("levels", {}))
             if "phase" in meters:
                 self.phase_view.update_reading(meters["phase"])
+            if "spectrum" in meters:
+                self.eq_graph.set_spectrum(meters["spectrum"])
             if meters.get("loudness") is not None:
                 self.loudness = meters["loudness"]
                 self.loud_view.set_values(self.loudness)

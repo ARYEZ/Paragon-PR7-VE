@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.307.0
+
+- **EQ analyser** (AUDIO page, as Fairlight's): while the timeline plays, the EQ graph shows the main output's level in 31 third-octave bands behind the curve, so you can see where a boom or a hiss sits before you cut it. The bars fall away when playback stops.
+
 ## 0.306.0
 
 - **Wipe styles** (Color > Wipe Style, Resolve's): the reference wipe against a gallery still can now be Horizontal (as before), Vertical, Mix (the two laid over each other), Box (the still in a box in the middle), Venetian Blind or Difference (only what differs shows, brightened; a perfect match is black). **Invert Wipe** (Alt+W) swaps the sides, and Move Wipe Left / Right and Reset move the line, the box's size or the mix. The style is remembered.

@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **EQ analyser**: the playing sound's spectrum behind the EQ curve.
 - **Wipe styles**: horizontal, vertical, mix, box, venetian blind and difference, plus Invert Wipe (Alt+W).
 - **Color Match**: correct a shot from a ColorChecker chart in two clicks.
 - **Phase meter** on the AUDIO page: left / right correlation of the main output.
