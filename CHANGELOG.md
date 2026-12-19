@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.271.0
+
+- **Ripple Node Changes to Selected Clips** (Color menu, as in Resolve): choose several clips, grade one of them, and this copies the node you're working on (its correction, window and qualifier) onto the same node of every other chosen clip, so a whole scene follows one change. Clips with fewer nodes are left alone and the note says how many. It's one Undo step.
+
 ## 0.270.0
 
 - **Source timecode and Source Overwrite** (Resolve's): PR7-VE now reads the timecode a camera writes into its files, shown in the media pool's new START TC column. Edit > Source Overwrite (also on the CUT page) puts the source viewer's clip on the track above the clip under the playhead, at the place where their timecodes meet, so a second camera's shot lands in sync with the first. It uses the source's In and Out when they're set, and says why when a file has no timecode, a clip is retimed, or the two recordings don't overlap.

@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Ripple Node Changes to Selected Clips**: one node's change copied to the other chosen clips.
 - **Source Overwrite**: lays a clip above the one under the playhead where their source timecodes match.
 - **Grade memories**: Alt+1..8 saves a grade, Ctrl+1..8 puts it back, on the COLOR page.
 - **Remove Silence**: cut the pauses out of interviews and talking-head clips in one go.

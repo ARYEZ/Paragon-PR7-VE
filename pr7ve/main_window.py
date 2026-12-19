@@ -1094,6 +1094,8 @@ class MainWindow(QMainWindow):
                   None, "resetkeepnodes")
         self._act(m, "Reset Selected Node Grade", lambda: self.page == "COLOR" and self.color.reset_node(), None,
                   "resetnode")
+        self._act(m, "Ripple Node Changes to Selected Clips", lambda: self.page == "COLOR" and self.color.ripple_node(),
+                  None, "ripplenode")
         self._act(m, "Auto Color", lambda: self.page == "COLOR" and self.color.auto_color(), "Alt+Shift+C",
                   "autocolor")
         mem = m.addMenu("Memories")                   # Resolve's Memories: the keys are Ctrl / Alt + 1..8 (number_key)

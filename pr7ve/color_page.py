@@ -2812,6 +2812,27 @@ class ColorPage(QWidget):
             self.win.edit(lambda p: p.set_props([clip.id], **nodes.reset_keep_nodes(p.find(clip.id)[1])),
                           "Reset grades, keep nodes")
 
+    def ripple_node(self):
+        """Resolve's Ripple Node Changes to Selected Clips: the current node of the clip under the playhead copied
+        onto the same node of every other chosen video clip (one Undo step)."""
+        from . import ripplenode
+        clip = self.current()
+        if clip is None or self.level != "clip":
+            return self.win._say("info", "Put the playhead over the clip whose node you want to ripple.")
+        ids = self.win._chosen_clips()
+        index, cid, out = self.node, clip.id, {}
+
+        def work(p):
+            out["n"] = ripplenode.ripple(p, cid, index, ids)
+
+        if self.win.edit(work, "Ripple node changes") is False or "n" not in out:
+            return
+        changed, skipped = out["n"]
+        note = f"Node {index + 1:02d} copied to {changed} clip{'s' if changed != 1 else ''}."
+        if skipped:
+            note += f" {skipped} clip{'s' if skipped != 1 else ''} had fewer nodes and kept {'their' if skipped != 1 else 'its'} grade."
+        self.win._say("info", note)
+
     def reset_node(self):
         """Resolve's Reset Selected Node Grade: the node shown in the node strip."""
         clip = self.current()
