@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.317.0
+
+- **Variables in the render file name** (DELIVER page), as in Resolve's render settings: type %{Timeline Name}, %{Project Name}, %{Date}, %{Time}, %{Resolution}, %{Frame Rate} or %{Start TC} in FILE NAME and each is filled in when the job is added to the queue (the name field keeps the variables for next time). With ADD TIMELINES…, %{Timeline Name} gives each timeline's file its own name. A misspelt variable is refused before anything is queued, and the field's tooltip lists them.
+
 ## 0.316.0
 
 - **Stereo Fixer** (Effects library > AUDIO FX), as Fairlight's: CHANNELS chooses what each side plays (as recorded, swapped, the left on both, the right on both, or both folded to mono), and INVERT LEFT / INVERT RIGHT flip a side upside down, which fixes a microphone wired out of phase. It works on clips and as a track effect.

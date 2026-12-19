@@ -335,6 +335,10 @@ def problem(s: Settings, project: Project, marks=(None, None)) -> str | None:
         return "Give the file a name."
     if any(c in s.name for c in '<>:"/\\|?*'):
         return 'A file name can\'t hold any of < > : " / \\ | ? *'
+    unknown = unknown_tokens(s.name)
+    if unknown:
+        return (f"The name holds %{{{unknown[0]}}}, which isn't a variable PR7-VE knows: use "
+                + ", ".join(f"%{{{t}}}" for t in NAME_TOKENS) + ".")
     if not s.folder or not Path(s.folder).is_dir():
         return "Choose a folder that exists for the render."
     videos, audios = TAKES[s.format]
@@ -580,6 +584,58 @@ def _counter():
 _ids = _counter()
 
 
+NAME_TOKENS = ("Project Name", "Timeline Name", "Date", "Time", "Resolution", "Frame Rate", "Start TC")
+_TOKEN = None
+
+
+def _token_re():
+    global _TOKEN
+    if _TOKEN is None:
+        import re
+        _TOKEN = re.compile(r"%\{([^{}]*)\}")
+    return _TOKEN
+
+
+def unknown_tokens(name: str) -> list[str]:
+    """The %{...} variables in a render name that PR7-VE doesn't know."""
+    return [t for t in _token_re().findall(name) if t.strip().casefold() not in {k.casefold() for k in NAME_TOKENS}]
+
+
+def token_values(project, now=None) -> dict:
+    """What each of Resolve's render name variables stands for now (file-safe: no < > : " / \\ | ? *)."""
+    import datetime
+    from . import starttc, timelines
+    now = now or datetime.datetime.now()
+    fps = project.fps[0] / project.fps[1]
+    try:
+        tl = timelines.current(project).name
+    except Exception:                       # noqa: BLE001  (a bare project in tests: no timeline media)
+        tl = "Timeline 1"
+    values = {"Project Name": project.name, "Timeline Name": tl, "Date": now.strftime("%Y-%m-%d"),
+              "Time": now.strftime("%H%M"), "Resolution": f"{project.width}x{project.height}",
+              "Frame Rate": f"{fps:.3f}".rstrip("0").rstrip("."),
+              "Start TC": starttc.text(project.start_tc, fps).replace(":", "-")}
+    return {k.casefold(): "".join("_" if ch in '<>:"/\\|?*' else ch for ch in str(v)) for k, v in values.items()}
+
+
+def expand_name(name: str, project, now=None) -> str:
+    """Resolve's render file name with variables: each %{Project Name}, %{Timeline Name}, %{Date}, %{Time},
+    %{Resolution}, %{Frame Rate}, %{Start TC} replaced (any case); unknown ones are left as typed."""
+    if "%{" not in name:
+        return name
+    values = token_values(project, now)
+    return _token_re().sub(lambda m: values.get(m.group(1).strip().casefold(), m.group(0)), name)
+
+
+def named(s: "Settings", project, now=None) -> "Settings":
+    """The settings with the render name's variables filled in (what a queued job is called)."""
+    return replace(s, name=expand_name(s.name, project, now))
+
+
+def names_timeline(name: str) -> bool:
+    return any(t.strip().casefold() == "timeline name" for t in _token_re().findall(name))
+
+
 def make_job(project: Project, s: Settings, marks=(None, None)) -> Job:
     if project.stack:                              # a compound clip open in the editor: the whole timeline renders
         from . import compound
@@ -697,7 +753,8 @@ def timeline_jobs(project: Project, s: Settings, timeline_ids) -> tuple[list[Job
             empty.append(m.name)
             continue
         label = "".join("_" if ch in '<>:"/\\|?*' else ch for ch in m.name)
-        one = replace(s, name=_unique(folder, f"{s.name}_{label}", s.ext, taken), individual=False, range="all")
+        name = expand_name(s.name, q) if names_timeline(s.name) else f"{expand_name(s.name, q)}_{label}"
+        one = replace(s, name=_unique(folder, name, s.ext, taken), individual=False, range="all")
         jobs.append(Job(one, q.to_dict(), 0, q.length - 1, one.path.name, describe(one, q)))
     return jobs, empty
 

@@ -185,6 +185,8 @@ class DeliverPage(QWidget):
         g.setHorizontalSpacing(12)
         g.setVerticalSpacing(8)
         self.name_edit = QLineEdit()
+        self.name_edit.setToolTip("The file's name. Variables are filled in when the job is added: "
+                                  + ", ".join(f"%{{{t}}}" for t in deliver.NAME_TOKENS))
         self.name_edit.textEdited.connect(lambda t: self._set(name=t))
         folder_row = QHBoxLayout()
         folder_row.setSpacing(4)
@@ -595,6 +597,7 @@ class DeliverPage(QWidget):
         if why:
             self.win._say("warning", why)
             return False
+        s = deliver.named(s, p)                 # %{Timeline Name} ... filled in (Resolve's render name variables)
         if any(j.settings.path == s.path and j.state in ("waiting", "rendering") for j in self.queue.jobs):
             self.win._say("warning", f"{s.path.name} is already in the queue.")
             return False
