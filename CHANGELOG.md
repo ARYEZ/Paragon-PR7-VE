@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.319.0
+
+- **Title drop shadow colour, angle and opacity**, as Resolve's Text drop shadow. The TITLE tab's Drop shadow section now has ANGLE (which way the shadow falls), OPACITY and a COLOR row beside Distance and Softness. Existing titles look exactly as before: black, 67 %, down and to the right.
+
 ## 0.318.0
 
 - **Curve power window** on the COLOR page, as Resolve's: a smooth closed shape drawn through points, for following a face or an object's outline where a polygon would leave corners. Choose CURVE in the Window palette (from a polygon it keeps the polygon's points), then drag each point on the viewer. It softens, inverts, tracks, copies and renders like every other window.

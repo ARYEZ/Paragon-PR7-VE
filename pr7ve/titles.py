@@ -31,7 +31,7 @@ WEIGHTS = {"Light": QFont.Weight.Light, "Regular": QFont.Weight.Normal, "Medium"
            "SemiBold": QFont.Weight.DemiBold, "Bold": QFont.Weight.Bold, "Black": QFont.Weight.Black}
 STYLES = list(WEIGHTS) + [w + " Italic" for w in WEIGHTS]
 FAMILY_GRADIENT = ("#DE0639", "#CD6619")       # the family's accent (theme.family_gradient's stops)
-CACHE_VERSION = 6
+CACHE_VERSION = 7
 
 
 def _app():
@@ -402,10 +402,10 @@ def render(v: dict, width: int, height: int, project_w: int, project_h: int) -> 
         layer.fill(Qt.GlobalColor.transparent)
         q = QPainter(layer)
         q.setRenderHint(QPainter.RenderHint.Antialiasing)
-        _text(q, lay, v, colour=QColor(0, 0, 0, 170))
+        _text(q, lay, v, colour=shadow_colour(v))
         q.end()
-        d = shadow * k
-        p.drawImage(QPointF(d, d), _blurred(layer, float(v["softness"]) * k))
+        dx, dy = shadow_offset(v)
+        p.drawImage(QPointF(dx * k, dy * k), _blurred(layer, float(v["softness"]) * k))
     _text(p, lay, v)
     p.end()
     return img
@@ -519,3 +519,21 @@ def scroll_files(v: dict, width: int, height: int, project_w: int, project_h: in
             q.end()
             _save(page, p)
     return [str(p) for p in paths], text_h
+
+
+def shadow_colour(v) -> QColor:
+    """The drop shadow's colour at its opacity (0.319.0; the old shadow was black at alpha 170 = 66.7 %)."""
+    c = QColor(str(v.get("shadow_color") or "#000000"))
+    if not c.isValid():
+        c = QColor(0, 0, 0)
+    op = max(0.0, min(100.0, float(v.get("shadow_opacity", 66.7))))
+    c.setAlpha(round(op * 255 / 100))
+    return c
+
+
+def shadow_offset(v) -> tuple:
+    """(dx, dy) in project pixels, Y down: `shadow` is the step along each axis of the old diagonal, so at the
+    default -45 degrees the shadow sits exactly where it always did; other angles keep that length."""
+    d = float(v.get("shadow") or 0.0) * math.sqrt(2.0)
+    a = math.radians(float(v.get("shadow_angle", -45.0)))
+    return d * math.cos(a), -d * math.sin(a)

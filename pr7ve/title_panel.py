@@ -261,6 +261,12 @@ class TitlePanel(QWidget):
         v.addLayout(section("Drop shadow", self.shadow_switch))
         knob("shadow", "Distance", 0.0, 40.0, lambda x: f"{x:.0f}")
         knob("softness", "Softness", 0.0, 40.0, lambda x: f"{x:.0f}")
+        knob("shadow_angle", "Angle", -180.0, 180.0, lambda x: f"{x:.0f}°")
+        knob("shadow_opacity", "Opacity", 0.0, 100.0, lambda x: f"{x:.0f} %")
+        self.shadow_colour = Swatches()
+        self.shadow_colour.chosen.connect(lambda c: self._set("shadow_color", c))
+        self.shadow_colour.more.connect(lambda: self.pick.emit("shadow_color"))
+        v.addLayout(row("Color", self.shadow_colour))
 
         v.addLayout(section("Fades", None))
         knob("title_in", "Fade in", 0.0, 125.0, lambda x: f"{x:.0f} F")
@@ -334,6 +340,7 @@ class TitlePanel(QWidget):
             self.shadow_switch.set_on(float(values["shadow"]) > 0)
             self.stroke_switch.set_on(float(values.get("stroke") or 0) > 0)
             self.stroke_colour.set_colour(str(values.get("stroke_color") or TITLE["stroke_color"]))
+            self.shadow_colour.set_colour(str(values.get("shadow_color") or TITLE["shadow_color"]))
             pattern = values.get("pattern") or ""
             self.card_row.setVisible(bool(values["card"]) and pattern in ("", "gradient", "four_color"))
             self.gradient_row.setVisible(pattern in ("gradient", "four_color"))

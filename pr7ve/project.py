@@ -94,7 +94,10 @@ MAIN = {"fader": 0.0, "limiter": False, "ceiling": -1.0, "target": -14.0}
 TITLE = {"kind": "text", "text": "Title", "font": "Inter", "style": "SemiBold", "color": "#FFFFFF", "size": 96.0,
          "tracking": 0.0, "line_spacing": 1.1, "align": "center", "tx": 0.0, "ty": 0.0, "two_tone": False,
          "sub_color": "#F4B49A", "sub_size": 0.55, "bg": 0.0, "bg_color": "#0C0A0C", "corner": 4.0, "rule": False,
-         "shadow": 0.0, "softness": 8.0, "card": "", "scroll": False, "title_in": 0, "title_out": 0,
+         "shadow": 0.0, "softness": 8.0, "card": "",
+         # Resolve's Text drop shadow: its colour, direction (degrees anticlockwise from pointing right; -45 = down and
+         # right, the old fixed place) and opacity (%; 66.7 = the old fixed alpha 170)
+         "shadow_color": "#000000", "shadow_angle": -45.0, "shadow_opacity": 66.7, "scroll": False, "title_in": 0, "title_out": 0,
          # GENERATORS' patterns (titles.render): "" | "grey_scale" | "steps" | "gradient" (card -> card_end at angle)
          # | "four_color" (Resolve's Four Color Gradient: card top left, card_end top right, card_bl / card_br below)
          "pattern": "", "card_end": "#DE0639", "angle": 0.0, "card_bl": "#CD6619", "card_br": "#F4B49A",
