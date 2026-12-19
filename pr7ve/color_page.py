@@ -3038,12 +3038,25 @@ class ColorPage(QWidget):
         label = "Grade from previous clip" if back == 1 else "Grade from two clips prior"
         self.win.edit(lambda p: p.set_props([clip.id], **data), label)
 
-    def reset_keep_nodes(self):
-        """Resolve's Reset Grades and Keep Nodes."""
+    def _reset_targets(self) -> list[str]:
+        """The clips a reset acts on: every chosen video clip when more than one is chosen (Resolve resets each clip
+        chosen in its clip strip), else the current one (on the timeline / group levels, their grade)."""
         clip = self.current()
-        if clip is not None:
-            self.win.edit(lambda p: p.set_props([clip.id], **nodes.reset_keep_nodes(p.find(clip.id)[1])),
-                          "Reset grades, keep nodes")
+        if self.level == "clip":
+            video = {c.id for c in self.video_clips()}
+            chosen = [cid for cid in self.win._chosen_clips() if cid in video]
+            if len(chosen) > 1:
+                return chosen
+        return [clip.id] if clip is not None else []
+
+    def reset_keep_nodes(self):
+        """Resolve's Reset Grades and Keep Nodes (every chosen clip; one Undo step)."""
+        ids = self._reset_targets()
+        if ids:
+            def reset(p):
+                for cid in ids:
+                    p.set_props([cid], **nodes.reset_keep_nodes(p.find(cid)[1]))
+            self.win.edit(reset, "Reset grades, keep nodes")
 
     def ripple_node(self):
         """Resolve's Ripple Node Changes to Selected Clips: the current node of the clip under the playhead copied
@@ -3149,10 +3162,11 @@ class ColorPage(QWidget):
                                      "and can't be matched.")
 
     def reset(self):
-        clip = self.current()
-        if clip is not None:
+        """Resolve's Reset All Grades and Nodes (every chosen clip; one Undo step)."""
+        ids = self._reset_targets()
+        if ids:
             self.node = 0
-            self.win.edit(lambda p: p.set_props([clip.id], **nodes.reset_props()), "Reset grade")
+            self.win.edit(lambda p: p.set_props(ids, **nodes.reset_props()), "Reset grade")
 
     def status(self) -> str:
         clips = self.video_clips()

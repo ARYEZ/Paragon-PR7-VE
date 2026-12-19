@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.329.0
+
+- **Reset Grade** and **Reset Grades and Keep Nodes** now act on every chosen clip, as Resolve resets each clip chosen in its clip strip; one Undo step. With one clip chosen (or none) they still reset the clip under the playhead.
+
 ## 0.328.0
 
 - **Grab All Stills** (Color > Grab All Stills > From First Frame / From Middle Frame), as Resolve's: a still of every video clip on the timeline in one go, graded as it plays and keeping each clip's grade, into the gallery. One Undo step; the playhead stays put.
