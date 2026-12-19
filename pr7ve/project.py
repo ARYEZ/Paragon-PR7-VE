@@ -208,6 +208,7 @@ class Media:
     meta: dict = field(default_factory=dict)   # Resolve's clip metadata (metadata.py): scene, shot, take ...
     attrs: dict = field(default_factory=dict)  # Resolve's Clip Attributes (clipattrs.py): data levels, orientation
     poster: int = -1               # Resolve's Set Poster Frame: the file frame the pool's thumbnail shows (-1 = auto)
+    tc: int = -1                   # the file's own start timecode in frames at the project's rate (-1 = none written)
 
 
 @dataclass
@@ -402,6 +403,7 @@ class Project:
         m = Media(self.new_id("m"), str(path), Path(path).name, int(info["frames"]), int(info.get("width", 0)),
                   int(info.get("height", 0)), bool(info.get("video", True)), bool(info.get("audio", False)),
                   bool(info.get("still", False)), bin)
+        m.tc = int(info.get("tc", -1))
         if bin not in self.bins:
             self.bins.append(bin)
         self.media[m.id] = m

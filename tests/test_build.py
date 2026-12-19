@@ -31,7 +31,7 @@ def frame(eng, p, n, x=160, y=90):
 
 def test_probe(eng, media):
     info = build.probe(eng, media["bands"])
-    assert info == {"frames": 100, "width": 320, "height": 180, "video": True, "audio": True, "still": False}
+    assert info == {"frames": 100, "width": 320, "height": 180, "video": True, "audio": True, "still": False, "tc": -1}
     assert build.probe(eng, media["blue"])["audio"] is False
 
 

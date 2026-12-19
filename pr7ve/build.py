@@ -43,9 +43,33 @@ def probe(engine: mlt.Engine, path) -> dict:
         # a picture: Linux's MLT reads it with its image modules, Windows' engine (no Qt / GDK modules) with FFmpeg
         still = service in STILL_SERVICES or (not audio and Path(path).suffix.lower() in PICTURES)
         return {"frames": STILL_FRAMES if still else p.length, "width": int(p["width"] or p["meta.media.width"] or 0),
-                "height": int(p["height"] or p["meta.media.height"] or 0), "video": video, "audio": audio, "still": still}
+                "height": int(p["height"] or p["meta.media.height"] or 0), "video": video, "audio": audio, "still": still,
+                "tc": -1 if still else source_tc(p, engine.fps)}
     finally:
         p.close()
+
+
+def tc_frames(text, rate: float) -> int:
+    """A file's timecode tag ("HH:MM:SS:FF", ";" before the frames for drop frame) -> frames at `rate`, counted as
+    Resolve shows it (whole-number base); -1 when it isn't one."""
+    import re
+    m = re.fullmatch(r"\s*(\d+):(\d\d):(\d\d)[:;.](\d+)\s*", str(text or ""))
+    if not m:
+        return -1
+    h, mi, s, f = (int(x) for x in m.groups())
+    base = max(1, round(rate))
+    if mi > 59 or s > 59 or f >= base:
+        return -1
+    return ((h * 60 + mi) * 60 + s) * base + f
+
+
+def source_tc(producer, rate: float) -> int:
+    """The start timecode FFmpeg read from the file: the container's tag, else the first stream that has one."""
+    for key in ["meta.attr.timecode.markup"] + [f"meta.attr.{n}.stream.timecode.markup" for n in range(8)]:
+        tc = tc_frames(producer[key], rate)
+        if tc >= 0:
+            return tc
+    return -1
 
 
 def still(engine: mlt.Engine, path: str) -> mlt.Producer:

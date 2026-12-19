@@ -433,6 +433,51 @@ def place_on_top(p: Project, media_id: str, playhead: int, marks=(None, None), s
     return [c.id for c in p.place(media_id, v, a, start, s_in, s_out)]
 
 
+def source_overwrite(p: Project, media_id: str, playhead: int, marks=(None, None), source=(None, None)) -> list[str]:
+    """Resolve's Source Overwrite (the CUT page): the source's In..Out laid on the first free track above the clip
+    under the playhead, where its own timecode matches that clip's, so a second camera lines up with the first
+    without a sync clap. Both files need a start timecode; the timeline's marks play no part."""
+    m = p.media[media_id]
+    if m.kind != "file" or m.still:
+        raise EditError("Source Overwrite needs a video or sound file from the media pool")
+    if m.tc < 0:
+        raise EditError(f"{m.name} has no source timecode, so Source Overwrite can't line it up")
+    c = clip_under(p, playhead)
+    if c is None:
+        raise EditError("Put the timeline's playhead over a clip to line the source up with")
+    under = p.media.get(c.media)
+    base = under
+    if under is not None and under.kind == "subclip":
+        base = p.media.get(under.parent)
+    if base is None or base.kind != "file" or base.tc < 0:
+        raise EditError("The clip under the playhead has no source timecode to line up with")
+    if c.props.get("retime"):
+        raise EditError("The clip under the playhead has a speed change: its timecode doesn't run with the timeline")
+    first = base.tc + (under.sub_in if under.kind == "subclip" else 0) + c.src_in   # timecode of the clip's first frame
+    s_in = source[0] if source[0] is not None else 0
+    s_out = source[1] if source[1] is not None else m.frames - 1
+    start = c.start + (m.tc + s_in) - first
+    if start < 0:                                       # the source starts before the timeline: cut its head off
+        s_in -= start
+        start = 0
+    if s_in > s_out:
+        raise EditError("The source's marked part ends before the timeline starts")
+    end = start + s_out - s_in + 1
+
+    def free(kind):
+        same = [t for t in p.tracks if t.kind == kind]
+        here = next((n for n, t in enumerate(same) if any(x.id == c.id for x in t.clips)), -1)
+        for t in same[here + 1 if kind == "video" else 0:]:
+            if not t.locked and not any(x.start < end and x.end > start for x in t.clips):
+                return t.id
+        return p.add_track(kind).id
+    v = free("video") if m.video and destination(p, "video") is not None else None
+    a = free("audio") if m.audio and destination(p, "audio") is not None else None
+    if not v and not a:
+        raise EditError("there's no destination track for it (unlocked and plugged in)")
+    return [x.id for x in p.place(media_id, v, a, start, s_in, s_out)]
+
+
 CLOSE_UP_ZOOM = 1.5                  # Resolve's Close Up: the shot over itself, tighter (Studio's face framing aside)
 
 

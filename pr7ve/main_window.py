@@ -898,6 +898,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Fit to Fill", lambda: self.edit_key("fit"), "Shift+F11", "fittofill")
         self._act(m, "Place on Top", lambda: self.edit_key("top"), "F12", "placeontop")
         self._act(m, "Close Up", lambda: self.edit_key("closeup"), None, "closeup")       # no default key, as Resolve
+        self._act(m, "Source Overwrite", lambda: self.edit_key("source"), None, "sourceoverwrite")
         self._act(m, "Append to End of Timeline", self.append_selected, "Shift+F12", "append")
         self._act(m, "Source / Timeline Viewer", self.toggle_viewer, "Q", "toggleviewer")
         self._act(m, "Match Frame", self.match_frame, "F", "matchframe")
@@ -3600,7 +3601,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     EDIT_KEYS = {"insert": (edits.insert, "Insert"), "overwrite": (edits.overwrite, "Overwrite"),
                  "replace": (edits.replace, "Replace"), "top": (edits.place_on_top, "Place on top"),
                  "ripple": (edits.ripple_overwrite, "Ripple Overwrite"), "fit": (edits.fit_to_fill, "Fit to Fill"),
-                 "closeup": (edits.close_up, "Close Up")}
+                 "closeup": (edits.close_up, "Close Up"), "source": (edits.source_overwrite, "Source Overwrite")}
 
     def edit_key(self, how: str):
         """F9 / F10 / F11 / F12 with the media pool's chosen clip (Resolve's edit keys): at the playhead, or by the

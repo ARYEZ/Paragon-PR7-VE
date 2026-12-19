@@ -16,7 +16,8 @@ KEYS = (("tape", "SOURCE TAPE", "Every clip in the bin end to end in the viewer:
         ("append", "APPEND", "Put the source clip at the end of the timeline (Shift+F12)"),
         ("ripple", "RIPPLE OVERWRITE", "Replace the clip under the playhead, the timeline moves (Shift+F10)"),
         ("closeup", "CLOSE UP", "Over the clip under the playhead, zoomed in"),
-        ("top", "PLACE ON TOP", "On the track above, at the playhead (F12)"))
+        ("top", "PLACE ON TOP", "On the track above, at the playhead (F12)"),
+        ("source", "SOURCE OVERWRITE", "On a free track above, lined up by the files' timecode"))
 
 
 class CutTimeline(TimelineView):

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.270.0
+
+- **Source timecode and Source Overwrite** (Resolve's): PR7-VE now reads the timecode a camera writes into its files, shown in the media pool's new START TC column. Edit > Source Overwrite (also on the CUT page) puts the source viewer's clip on the track above the clip under the playhead, at the place where their timecodes meet, so a second camera's shot lands in sync with the first. It uses the source's In and Out when they're set, and says why when a file has no timecode, a clip is retimed, or the two recordings don't overlap.
+
 ## 0.269.0
 
 - **Grade memories** on the COLOR page (Resolve's Memories A to H): Alt+1 to Alt+8 saves the current clip's whole grade (every node, window and qualifier) as memory A to H, and Ctrl+1 to Ctrl+8 loads it onto the current clip, or onto every chosen clip. They're also in Color > Memories. Memories are saved with the project, and each save and load is one Undo step. Off the COLOR page those keys still cut multicam angles, as before.

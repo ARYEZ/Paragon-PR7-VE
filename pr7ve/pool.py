@@ -22,7 +22,8 @@ SCRUB = (120, 68)          # hover scrub frames: half a thumbnail (they're drawn
 SCRUB_FRAMES = 16          # how many, evenly spread over the file
 
 # Resolve's list view: (column, heading, width in px; 0 = what's left)
-COLUMNS = (("name", "CLIP NAME", 0), ("duration", "DURATION", 84), ("resolution", "RESOLUTION", 92),
+COLUMNS = (("name", "CLIP NAME", 0), ("start_tc", "START TC", 84), ("duration", "DURATION", 84),
+           ("resolution", "RESOLUTION", 92),
            ("type", "TYPE", 74), ("scene", "SCENE", 56), ("shot", "SHOT", 50), ("take", "TAKE", 48),
            ("keywords", "KEYWORDS", 120))
 ROW_H = 24
@@ -34,6 +35,8 @@ def column_text(m, column: str, fps: float) -> str:
         return m.name
     if column == "duration":
         return "" if m.still else timecode(m.frames, fps)
+    if column == "start_tc":
+        return timecode(m.tc, fps) if getattr(m, "tc", -1) >= 0 else ""
     if column == "resolution":
         return f"{m.width} × {m.height}" if m.width and m.height else ""
     if column == "type":
@@ -46,6 +49,8 @@ def sort_value(m, column: str):
     import re
     if column == "duration":
         return (m.still, m.frames)
+    if column == "start_tc":
+        return getattr(m, "tc", -1)
     if column == "resolution":
         return (m.width * m.height, m.width)
     text = column_text(m, column, 25).casefold()
