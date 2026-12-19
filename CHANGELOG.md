@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.322.0
+
+- **Split edits**, as Resolve's. In the source viewer, Mark > Split Edit > Mark Audio In / Mark Audio Out set the sound's own In and Out beside the picture's. The next insert, overwrite or place on top puts the picture by its In / Out and the sound by these, still in sync: an Audio In before the In starts the sound early (a J cut), an Audio Out after the Out lets it run on (an L cut). Clear Audio In and Out takes them away.
+
 ## 0.321.0
 
 - **Lo-Fi** audio effect, as Fairlight's: BIT DEPTH (1 to 16 bits) rounds the sound to a few levels and SAMPLE RATE (down to 1 kHz) holds each sample for several, for the grit of early samplers, games and phone lines. In the Effects library's AUDIO FX, on clips and on tracks.

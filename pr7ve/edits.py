@@ -1329,3 +1329,39 @@ def nearest_edit(p, frame: int) -> int:
                 cuts.add(c.start)
                 cuts.add(c.end)
     return min(sorted(cuts), key=lambda f: (abs(f - frame), f))
+
+
+def split_sound(p: Project, ids, audio_marks) -> None:
+    """Resolve's split edit (0.322.0): the source viewer's own Audio In / Out move the sound placed with a picture
+    (`ids`, the clips an edit key just made) so it starts / ends on other frames than the picture: an Audio In before
+    the picture's In starts the sound early (a J cut), an Audio Out after its Out lets it run on (an L cut). The
+    sound keeps the picture's sync (source frame f lands where the picture's frame f is) and overwrites what's on its
+    track there. A mark left unset follows the picture's."""
+    ai, ao = audio_marks
+    if ai is None and ao is None:
+        return
+    for cid in list(ids):
+        t, v = p.find(cid)
+        if t.kind != "video" or not v.link:
+            continue
+        m = p.media[v.media]
+        for aid in [i for i in ids if i != cid]:
+            at, a = p.find(aid)
+            if at.kind != "audio" or a.link != v.link:
+                continue
+            s_in = v.src_in if ai is None else ai
+            s_out = v.src_out if ao is None else ao
+            if not m.still:
+                s_out = min(s_out, m.frames - 1)
+            if s_in > s_out:
+                raise EditError("the Audio In is after the Audio Out")
+            start = v.start + (s_in - v.src_in)
+            if start < 0:
+                raise EditError(f"the sound would start {-start} frames before the timeline does: put the picture "
+                                "later or the Audio In nearer the In")
+            at.clips.remove(a)
+            new = Clip(a.id, a.media, start, s_in, s_out, a.link)
+            new.props = a.props
+            p.clear(at, new.start, new.end)
+            at.clips.append(new)
+            at.sort()

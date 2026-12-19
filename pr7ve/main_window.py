@@ -1076,6 +1076,10 @@ class MainWindow(QMainWindow):
         self._act(m, "Mark In", lambda: self.mark(0), "I", "markin")
         self._act(m, "Mark Out", lambda: self.mark(1), "O", "markout")
         self._act(m, "Mark Clip", self.mark_clip, "X", "markclip")
+        split = m.addMenu("Split Edit")
+        self._act(split, "Mark Audio In", lambda: self.mark_audio(0), None, "markaudioin")
+        self._act(split, "Mark Audio Out", lambda: self.mark_audio(1), None, "markaudioout")
+        self._act(split, "Clear Audio In and Out", self.clear_audio_marks, None, "clearaudiomarks")
         self._act(m, "Go to In", lambda: self.go_mark(0), "Shift+I", "goin")
         self._act(m, "Go to Out", lambda: self.go_mark(1), "Shift+O", "goout")
         self._act(m, "Clear In", lambda: self.clear_mark(0), "Alt+I", "clearin")
@@ -4219,11 +4223,16 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         fn, label = self.EDIT_KEYS[how]
         at = self._tl_pos if self.viewing == "source" else self.player.position
         marks, made = tuple(self.marks), []
+        amarks = (None, None)
+        if self.source is not None and self.source.get("tape") is None and how in self.SPLIT_KEYS:
+            amarks = tuple(self.source.get("amarks") or (None, None))
         if how == "replace":
             s_in = source[0] or 0
             job = lambda p: made.extend(fn(p, m.id, at, s_in))           # noqa: E731
         else:
-            job = lambda p: made.extend(fn(p, m.id, at, marks, source))  # noqa: E731
+            def job(p):
+                made.extend(fn(p, m.id, at, marks, source))
+                edits.split_sound(p, made, amarks)
         if not self.edit(job, label):
             return
         self.tl.selected = set(made)
@@ -6636,6 +6645,26 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         m = self.project.media.get(self.project.timeline)
         return m.name if m else "the timeline"
 
+    SPLIT_KEYS = ("insert", "overwrite", "place_on_top")
+
+    def mark_audio(self, which: int):
+        """Mark > Split Edit (Resolve's): the source's Audio In / Out at the playhead. The next insert, overwrite or
+        place on top puts the picture by the In / Out and the sound by these (edits.split_sound): a J or L cut."""
+        if self.source is None or self.viewing != "source" or self.source.get("tape") is not None:
+            self._say("info", "Split edits are marked on a file in the source viewer (double-click it in the media "
+                              "pool).")
+            return
+        marks = self.source.setdefault("amarks", [None, None])
+        marks[which] = min(self.player.position, self.source["length"] - 1)
+        if marks[0] is not None and marks[1] is not None and marks[0] > marks[1]:
+            marks[1 - which] = None
+        self._sync()
+
+    def clear_audio_marks(self):
+        if self.source is not None:
+            self.source["amarks"] = [None, None]
+        self._sync()
+
     def clear_marks(self):
         marks = self._side_marks()
         marks[:] = [None, None]
@@ -6708,7 +6737,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         same = self.source is not None and self.source["media"] == m.id
         self.source = {"media": m.id, "name": m.name, "length": one.length,
                        "pos": self.source["pos"] if same else 0,
-                       "marks": self.source["marks"] if same else [None, None]}
+                       "marks": self.source["marks"] if same else [None, None],
+                       "amarks": self.source.get("amarks", [None, None]) if same else [None, None]}
         if self.viewing == "source":                    # another file in the source viewer: swap it in place
             self.player.set_producer(self.source_tl.producer, self.source["length"])
             self.player.seek(self.source["pos"])
