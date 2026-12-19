@@ -101,6 +101,7 @@ TITLE = {"kind": "text", "text": "Title", "font": "Inter", "style": "SemiBold", 
          # Resolve's Text: Underline / Strikeout (the font's own lines, in the text colour, stroked and shadowed alike)
          "underline": False, "strikeout": False, "scroll": False, "title_in": 0, "title_out": 0,
          # GENERATORS' patterns (titles.render): "" | "grey_scale" | "steps" | "gradient" (card -> card_end at angle)
+         # | "radial" (card in the middle -> card_end at the corners)
          # | "four_color" (Resolve's Four Color Gradient: card top left, card_end top right, card_bl / card_br below)
          "pattern": "", "card_end": "#DE0639", "angle": 0.0, "card_bl": "#CD6619", "card_br": "#F4B49A",
          # Resolve's Text: Stroke (an outline round every letter, its width in the project's pixels; 0 = none)
@@ -142,6 +143,7 @@ TITLE_KINDS = {
     "grey_scale": {"text": "", "pattern": "grey_scale"},   # Resolve's Grey Scale: black to white, left to right
     "ten_step": {"text": "", "pattern": "steps"},           # Resolve's 10 Step: ten flat greys, 0 to 100 %
     "gradient": {"text": "", "pattern": "gradient", "card": "#1A1214", "card_end": "#DE0639"},
+    "radial": {"text": "", "pattern": "radial", "card": "#DE0639", "card_end": "#1A1214"},
     "four_color": {"text": "", "pattern": "four_color", "card": "#1A1214", "card_end": "#DE0639",
                    "card_bl": "#CD6619", "card_br": "#F4B49A"},
     # animated templates (titleanim.py), as Resolve's Text+ ones: a look and the way it moves
@@ -160,7 +162,7 @@ TITLE_KINDS = {
 TITLE_NAMES = {"text": "Text", "scroll": "Scroll", "lower_left": "Lower third · left",
                "lower_middle": "Lower third · middle", "lower_right": "Lower third · right", "card": "Title card",
                "solid": "Solid color", "grey_scale": "Grey scale", "ten_step": "10 step", "gradient": "Gradient",
-               "four_color": "Four color gradient", "slide_lower": "Lower third · slide",
+               "radial": "Radial gradient", "four_color": "Four color gradient", "slide_lower": "Lower third · slide",
                "rise_title": "Rising title", "pop_title": "Pop title", "circle_title": "Circle title", "rectangle": "Rectangle",
                "ellipse": "Ellipse",
                "adjustment": "Adjustment clip"}

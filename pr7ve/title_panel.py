@@ -373,16 +373,16 @@ class TitlePanel(QWidget):
             self.fill_end.set_colour(str(values.get("fill_end") or GRADIENT_END))
             self.shadow_colour.set_colour(str(values.get("shadow_color") or TITLE["shadow_color"]))
             pattern = values.get("pattern") or ""
-            self.card_row.setVisible(bool(values["card"]) and pattern in ("", "gradient", "four_color"))
-            self.gradient_row.setVisible(pattern in ("gradient", "four_color"))
+            self.card_row.setVisible(bool(values["card"]) and pattern in ("", "gradient", "radial", "four_color"))
+            self.gradient_row.setVisible(pattern in ("gradient", "radial", "four_color"))
             self.knobs["angle"].setVisible(pattern == "gradient")
             self.corners_row.setVisible(pattern == "four_color")
             four = pattern == "four_color"           # the same two rows name the top corners there
-            self.card_label.setText("TOP LEFT" if four else "CARD")
+            self.card_label.setText("TOP LEFT" if four else "MIDDLE" if pattern == "radial" else "CARD")
             self.end_label.setText("TOP RIGHT" if four else "END COLOR")
             if values["card"]:
                 self.card.set_colour(str(values["card"]))
-            if pattern in ("gradient", "four_color"):
+            if pattern in ("gradient", "radial", "four_color"):
                 self.card_end.set_colour(str(values.get("card_end") or "#DE0639"))
             if pattern == "four_color":
                 self.card_bl.set_colour(str(values.get("card_bl") or TITLE["card_bl"]))

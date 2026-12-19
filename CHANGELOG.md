@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.334.0
+
+- **Radial gradient** generator, as Fusion's Background: one colour in the middle of the frame fading round to another at the corners. It's in the Effects library's GENERATORS; the TITLE tab sets the middle and end colours.
+
 ## 0.333.0
 
 - **LUM MIX** on the COLOR page's primaries bar, as Resolve's: how much the wheels' master rings move only the brightness (100) rather than red, green and blue alike (0). At 100 a brighter Gain no longer makes colours stronger too. It starts at 0, so grades made before look exactly the same.

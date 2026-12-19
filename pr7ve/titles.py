@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPen, QFont, QFontMetricsF, QGuiApplication, QImage, QPainter, QPainterPath
+from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPen, QRadialGradient, QFont, QFontMetricsF, QGuiApplication, QImage, QPainter, QPainterPath
 
 from .project import TITLE
 
@@ -340,6 +340,9 @@ def pattern(p: QPainter, v: dict, w: int, h: int):
             x0, x1 = round(w * i / STEPS), round(w * (i + 1) / STEPS)
             p.fillRect(QRectF(x0, 0, x1 - x0, h), QColor(g, g, g))
         return
+    if kind == "radial":
+        p.fillRect(QRectF(0, 0, w, h), radial_brush(v, w, h))
+        return
     if kind == "grey_scale":
         a, b, angle = QColor(0, 0, 0), QColor(255, 255, 255), 0.0
     else:
@@ -352,6 +355,15 @@ def pattern(p: QPainter, v: dict, w: int, h: int):
     grad.setColorAt(0, a)
     grad.setColorAt(1, b)
     p.fillRect(QRectF(0, 0, w, h), grad)
+
+
+def radial_brush(v: dict, w: int, h: int) -> QRadialGradient:
+    """Fusion's Background radial gradient: `card` in the middle of the frame, `card_end` at its corners (the
+    radius is half the diagonal, so the end colour just reaches them), round whatever the frame's shape."""
+    g = QRadialGradient(QPointF(w / 2, h / 2), math.hypot(w, h) / 2)
+    g.setColorAt(0, QColor(str(v["card"] or "#000000")))
+    g.setColorAt(1, QColor(str(v.get("card_end") or "#FFFFFF")))
+    return g
 
 
 def four_corners(v: dict) -> list:
