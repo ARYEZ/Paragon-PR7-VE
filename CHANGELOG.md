@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.337.0
+
+- **AIFF** on DELIVER, beside WAVE, FLAC and MP3: Apple's uncompressed audio file at 16, 24 or 32 bits. Choosing it switches the audio codec to PCM. Fixed: choosing a video codec and a container together while an audio-only format was selected (for example a preset) always gave MP4 with H.264 and AAC; the choices are now kept.
+
 ## 0.336.0
 
 - **Normalize Audio Levels by loudness**, as Resolve's Normalization Mode: besides Sample Peak Program it now offers ITU-R BS.1770-4 and EBU R128 (-23 LUFS) and ATSC A/85 (-24 LKFS). Each chosen clip's integrated loudness is measured and its volume set so it plays at the target. One Undo step, as before.

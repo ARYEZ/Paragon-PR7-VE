@@ -28,6 +28,7 @@ FORMATS = {"mp4": ("MP4", ".mp4", "mp4"), "mov": ("QuickTime (MOV)", ".mov", "mo
            "mkv": ("Matroska (MKV)", ".mkv", "matroska"), "mxf": ("MXF OP1a", ".mxf", "mxf"),
            "webm": ("WebM", ".webm", "webm"),
            "wav": ("WAVE (audio only)", ".wav", "wav"),
+           "aiff": ("AIFF (audio only)", ".aiff", "aiff"),
            "flac": ("FLAC (audio only)", ".flac", "flac"), "mp3": ("MP3 (audio only)", ".mp3", "mp3"),
            "tiff": ("TIFF sequence", ".tif", "image2"), "png": ("PNG sequence", ".png", "image2"),
            "dpx": ("DPX sequence", ".dpx", "image2"), "exr": ("OpenEXR sequence", ".exr", "image2")}
@@ -59,11 +60,13 @@ DNXHR = {k for k in INTERMEDIATE if k.startswith("dnxhr")}
 AUDIO = {"aac": "AAC", "pcm": "PCM (uncompressed)", "opus": "Opus", "flac": "FLAC (lossless)", "mp3": "MP3",
          "none": "No audio"}
 # the formats that hold sound only, and the one codec each takes (DELIVER switches to it with the format)
-AUDIO_FORMATS = {"wav": "pcm", "flac": "flac", "mp3": "mp3"}
+AUDIO_FORMATS = {"wav": "pcm", "aiff": "pcm", "flac": "flac", "mp3": "mp3"}
 FLAC_DEPTHS = {16: "s16", 24: "s32", 32: "s32"}   # FLAC's sample formats: 24-bit is written from 32-bit samples
 # Resolve's Deliver > Audio: sample rate, bit depth (PCM), data rate (AAC / Opus) and output channels
 SAMPLE_RATES = (44100, 48000, 96000)
 BIT_DEPTHS = {16: "pcm_s16le", 24: "pcm_s24le", 32: "pcm_s32le"}
+# AIFF stores its samples big-endian (Apple's order): the same depths, the other byte order
+BIG_ENDIAN_FORMATS = {"aiff"}
 AUDIO_KBPS = (0, 128, 192, 256, 320)          # 0 = Automatic: the codec's own default below
 DEFAULT_KBPS = {"aac": 320, "opus": 192, "mp3": 320}
 AUDIO_CHANNELS = {2: "Stereo", 1: "Mono"}
@@ -75,7 +78,7 @@ TAKES = {"mp4": ({"h264", "h265", "av1"}, {"aac", "none"}),
          "mkv": ({"h264", "h265", "av1", "vp9"} | PRORES | DNXHR, {"aac", "pcm", "opus", "none"}),
          "webm": ({"vp9", "av1"}, {"opus", "none"}),
          "mxf": (set(DNXHR), {"pcm", "none"}), "wav": (set(), {"pcm"}),
-         "flac": (set(), {"flac"}), "mp3": (set(), {"mp3"}),
+         "aiff": (set(), {"pcm"}), "flac": (set(), {"flac"}), "mp3": (set(), {"mp3"}),
          **{k: (set(VIDEO), set(AUDIO)) for k in SEQUENCES}}
 
 
@@ -509,6 +512,8 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
         p.update(acodec="libopus", ab=f"{s.audio_kbps or DEFAULT_KBPS['opus']}k")
     else:
         p["acodec"] = BIT_DEPTHS.get(s.bit_depth, "pcm_s24le")
+        if s.format in BIG_ENDIAN_FORMATS:
+            p["acodec"] = p["acodec"][:-2] + "be"
     if s.network and s.format in NETWORK_FORMATS:
         p["movflags"] = "+faststart"            # the muxer writes the file, then moves its index to the front
     return p

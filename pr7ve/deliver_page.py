@@ -527,12 +527,13 @@ class DeliverPage(QWidget):
                 if self.settings.format not in deliver.AUDIO_FORMATS:
                     changes.update(format="wav", audio="pcm")
             elif self.settings.format in deliver.AUDIO_FORMATS:
-                changes["format"] = "mp4"
-                if self.settings.audio in deliver.AUDIO_FORMATS.values():
+                if changes.get("format") in (None, *deliver.AUDIO_FORMATS):
+                    changes["format"] = "mp4"
+                if "audio" not in changes and self.settings.audio in deliver.AUDIO_FORMATS.values():
                     changes["audio"] = "aac"
         if changes.get("format") in deliver.AUDIO_FORMATS:
             changes.update(video=None, audio=deliver.AUDIO_FORMATS[changes["format"]])
-        elif "format" in changes and self.settings.video is None:
+        elif "format" in changes and self.settings.video is None and not changes.get("video"):
             changes["video"] = "h264"
         if "hardware" in changes:
             changes["hardware"] = changes["hardware"] == "hw"
