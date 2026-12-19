@@ -356,6 +356,9 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
                                       "invert_left": ("Invert left", 0.0, 1.0, 0.0, 1.0),
                                       "invert_right": ("Invert right", 0.0, 1.0, 0.0, 1.0)},
                      "Swaps, copies or folds the two channels, and turns either one upside down (out of phase)"),
+    "lofi": ("Lo-Fi", {"bits": ("Bit depth", 1.0, 16.0, 8.0, 1.0),
+                       "rate": ("Sample rate Hz", 1000.0, 48000.0, 11025.0, 25.0)},
+             "Fewer bits and a lower sample rate: the grit of early samplers, games and phone lines"),
     "ring": ("Ring Modulator", {"frequency": ("Frequency Hz", 20.0, 2000.0, 440.0, 1.0),
                                 "mix": ("Mix %", 0.0, 100.0, 100.0, 1.0)},
              "Multiplies the sound by a tone: metallic, robotic voices and bell-like clangs"),
@@ -597,6 +600,8 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
         elif k == "deesser":
             if e["ratio"] > 1 and e["threshold"] < 0:
                 out.append(("avfilter.mcompand", None, {"av.args": deesser_args(e)}))
+        elif k == "lofi":
+            out.extend(lofi_filters(e))
         elif k == "ring":                             # FFmpeg's aeval: each channel times (dry share + wet sine)
             if e["mix"] > 0:
                 m = e["mix"] / 100
@@ -2432,3 +2437,26 @@ def dehaze(e: dict) -> list:
         return f"clip(({c}(X,Y)-{a:.2f}*(1-{t}))/{t},0,255)"
     return [("avfilter.geq", {"av.r": channel("r"), "av.g": channel("g"), "av.b": channel("b"),
                               "av.a": "alpha(X,Y)"})]
+
+
+LOFI_RATE = 48000         # the sound's own rate (mlt.Producer.sound / render)
+
+
+def lofi_hold(e) -> int:
+    """Lo-Fi's sample rate as a hold: each sample is repeated this many times (1 = untouched)."""
+    return max(1, int(round(LOFI_RATE / max(1.0, float(e["rate"])))))
+
+
+def lofi_filters(e) -> list:
+    """Fairlight's Lo-Fi (0.321.0): FFmpeg's acrusher holds every n-th sample (bits 64 and no anti-aliasing, so only
+    the hold acts; its own bit crushing did nothing through MLT 7.22), then aeval rounds each sample to 2^(bits - 1)
+    steps either side of silence. Each is left out at its neutral value (16 bits, 48 kHz)."""
+    out = []
+    n = lofi_hold(e)
+    if n > 1:
+        out.append(("avfilter.acrusher", None, {"av.bits": "64", "av.samples": str(n), "av.mix": "1", "av.aa": "0"}))
+    bits = int(round(float(e["bits"])))
+    if bits < 16:
+        q = 2 ** (bits - 1)
+        out.append(("avfilter.aeval", None, {"av.exprs": f"round(val(ch)*{q})/{q}", "av.channel_layout": "same"}))
+    return out

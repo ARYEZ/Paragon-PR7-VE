@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.321.0
+
+- **Lo-Fi** audio effect, as Fairlight's: BIT DEPTH (1 to 16 bits) rounds the sound to a few levels and SAMPLE RATE (down to 1 kHz) holds each sample for several, for the grit of early samplers, games and phone lines. In the Effects library's AUDIO FX, on clips and on tracks.
+
 ## 0.320.0
 
 - **Title underline and strikeout**, as Resolve's Text options. The TITLE tab has a LINES row with UNDERLINE and STRIKEOUT keys; the lines are the font's own, in the text's colour, and take the stroke and drop shadow like the letters.

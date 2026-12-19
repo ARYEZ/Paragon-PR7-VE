@@ -216,6 +216,15 @@ def audio_picture(p: QPainter, r: QRectF, kind: str):
     elif kind == "stereo_fixer":                      # two channels crossing over: left (peach) and right (orange) swap
         wave(lambda u: 0.8 * (1 - 2 * u) * math.sin(u * math.pi * 9), "#F5A07A")
         wave(lambda u: 0.8 * (2 * u - 1) * math.sin(u * math.pi * 9 + 1), "#FF7A1A")
+    elif kind == "lofi":                              # the smooth wave (peach) and its stair-stepped copy (orange)
+        wave(lambda u: 0.8, "#F5A07A", width=0.6)
+        path = QPainterPath()
+        for i in range(steps + 1):
+            u = (i // 8 * 8) / steps
+            a = round(0.8 * math.sin(u * 90) * 3) / 3 * h * 0.36
+            (path.moveTo if i == 0 else path.lineTo)(QPointF(r.left() + i, mid - a))
+        p.setPen(QPen(QColor("#FF7A1A"), 2.2))
+        p.drawPath(path)
     elif kind == "ring":                              # the tone (peach) beating into a ring-modulated one (orange)
         wave(lambda u: 0.8, "#F5A07A", width=0.6)
         wave(lambda u: 0.9 * math.sin(u * math.pi * 7), "#FF7A1A")
