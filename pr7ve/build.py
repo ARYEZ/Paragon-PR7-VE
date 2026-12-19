@@ -1436,6 +1436,11 @@ class Timeline:
         if kind in transitions.WIPES:
             return eng.transition("luma", transitions.map_file(kind, c.get("tr_angle"), how, c.get("tr_reverse")),
                                   softness=f"{c.get('tr_feather') / 100:g}")
+        if kind in transitions.SPINS:                     # B turns and grows in over A
+            t = eng.transition("affine", rect=f"0{op}={self._scaled(transitions.SPIN_START)};{n - 1}={self._rect()}",
+                               fill=1, distort=0, repeat_off=1)
+            t["fix_rotate_x"] = f"0{op}={transitions.spin_turn(bool(c.get('tr_reverse'))):g};{n - 1}=0"
+            return t
         if kind in transitions.MOVES:
             angle = c.get("tr_angle") + (180 if c.get("tr_reverse") else 0)
             dx, dy = transitions.offset(angle)

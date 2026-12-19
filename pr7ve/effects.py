@@ -122,6 +122,15 @@ def transition_picture(p: QPainter, r: QRectF, kind: str, t: float):
         p.setOpacity(t)
         p.fillRect(r, QColor(0, 0, 0))
         shot(p, scaled(b0 + (b1 - b0) * t), 1)
+    elif kind in transitions.SPINS:              # B turns in from a speck in the middle over A
+        shot(p, r, 0)
+        s = transitions.SPIN_START + (1 - transitions.SPIN_START) * t
+        p.save()
+        p.translate(r.center())
+        p.rotate(transitions.spin_turn(False) * (1 - t))
+        p.scale(s, s)
+        shot(p, QRectF(-r.width() / 2, -r.height() / 2, r.width(), r.height()), 1)
+        p.restore()
     elif kind == "slide":
         shot(p, r, 0)
         shot(p, r.translated(r.width() * (1 - t), 0), 1)

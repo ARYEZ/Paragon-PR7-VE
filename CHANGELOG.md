@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.353.0
+
+- **Spin transition** (Effects library > TRANSITIONS), Resolve's Motion transition: the incoming shot turns in over the outgoing one, growing from a speck in the middle to full size while it makes a full turn. **REVERSE** turns it the other way. Ease and length work as on every transition.
+
 ## 0.352.0
 
 - **View > Media Pool Thumbnail Size** (Small, Medium, Large, Larger), as Resolve's pool size slider: every thumbnail in the media pool grows or shrinks, and the size is remembered. **Ctrl + mouse wheel** over the pool steps it too. Live Media Preview scrubs across the whole picture at any size.

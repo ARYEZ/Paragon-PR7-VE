@@ -37,11 +37,11 @@ KINDS = {"dissolve": "Cross Dissolve", "dip": "Dip to Color", "edge": "Edge Wipe
          "arrow": "Arrow Iris", "cross": "Cross Iris", "eye": "Eye Iris", "hexagon": "Hexagon Iris",
          "oval": "Oval Iris", "pentagon": "Pentagon Iris", "square": "Square Iris", "triangle": "Triangle Iris",
          "additive": "Additive Dissolve", "nonadditive": "Non-Additive Dissolve", "zoom": "Zoom",
-         "smooth": "Smooth Cut", "flash": "Brightness Flash"}
+         "smooth": "Smooth Cut", "flash": "Brightness Flash", "spin": "Spin"}
 AUDIO_KINDS = {"+3": "Cross Fade +3 dB", "0": "Cross Fade 0 dB", "-3": "Cross Fade -3 dB"}
 WIPES = ("edge", "clock", "iris", "barn", "center", "venetian", "band", "spiral", "x", "diamond", "box", "star",
          "heart", "radial", "arrow", "cross", "eye", "hexagon", "oval", "pentagon", "square", "triangle")
-NO_ANGLE = ("smooth", "blur", "flash", "iris", "barn", "x", "diamond", "box", "star", "heart", "cross", "eye", "hexagon", "oval", "pentagon",
+NO_ANGLE = ("spin", "smooth", "blur", "flash", "iris", "barn", "x", "diamond", "box", "star", "heart", "cross", "eye", "hexagon", "oval", "pentagon",
             "square", "triangle")
 # Brightness Flash (Resolve's Fusion transition): A brightens and burns out to white by the middle, B comes out of the
 # white; MLT's brightness filter at this level overexposes, a white dip under it makes the middle pure white
@@ -53,6 +53,16 @@ MOVES = ("push", "slide")
 # Resolve's Zoom (Motion): a dissolve while the camera seems to fly forward: A grows from full size to ZOOM_OUT about
 # the middle as it fades, B grows from ZOOM_IN to full size; reversed, the camera pulls back (A shrinks, B shrinks in)
 ZOOMS = ("zoom",)
+# Resolve's Spin (Motion): B spins in over A from a speck in the middle to full size, turning SPIN_TURN degrees on the
+# way (anticlockwise; reversed, clockwise); MLT's affine transition animates both its rect and fix_rotate_x
+SPINS = ("spin",)
+SPIN_START = 0.05
+SPIN_TURN = 360.0
+
+
+def spin_turn(reverse: bool) -> float:
+    """B's rotation (MLT degrees, positive = clockwise on screen) at the transition's first frame; 0 at its last."""
+    return SPIN_TURN if reverse else -SPIN_TURN
 ZOOM_OUT = 1.6
 ZOOM_IN = 0.6
 
