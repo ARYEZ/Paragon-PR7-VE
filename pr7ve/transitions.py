@@ -37,7 +37,8 @@ KINDS = {"dissolve": "Cross Dissolve", "dip": "Dip to Color", "edge": "Edge Wipe
          "arrow": "Arrow Iris", "cross": "Cross Iris", "eye": "Eye Iris", "hexagon": "Hexagon Iris",
          "oval": "Oval Iris", "pentagon": "Pentagon Iris", "square": "Square Iris", "triangle": "Triangle Iris",
          "additive": "Additive Dissolve", "nonadditive": "Non-Additive Dissolve", "zoom": "Zoom",
-         "smooth": "Smooth Cut", "flash": "Brightness Flash", "spin": "Spin"}
+         "smooth": "Smooth Cut", "flash": "Brightness Flash", "spin": "Spin",
+         "split": "Split"}
 AUDIO_KINDS = {"+3": "Cross Fade +3 dB", "0": "Cross Fade 0 dB", "-3": "Cross Fade -3 dB"}
 WIPES = ("edge", "clock", "iris", "barn", "center", "venetian", "band", "spiral", "x", "diamond", "box", "star",
          "heart", "radial", "arrow", "cross", "eye", "hexagon", "oval", "pentagon", "square", "triangle")
@@ -58,6 +59,43 @@ ZOOMS = ("zoom",)
 SPINS = ("spin",)
 SPIN_START = 0.05
 SPIN_TURN = 360.0
+
+
+# Resolve's Split (Motion): A is cut in two through the middle and the halves slide apart, B shows in the opening.
+# Angle 0 = the halves part left and right (90: up and down); geq draws both sides (build.py split_filters): inside a
+# playlist mix, FFmpeg's T counts from 0 at the transition's first frame on both clips
+SPLITS = ("split",)
+EASE_EXPR = {"linear": "{t}", "in": "(1-cos({t}*PI/2))", "out": "sin({t}*PI/2)", "inout": "((1-cos(PI*{t}))/2)"}
+
+
+def split_dir(angle: float) -> tuple[float, float]:
+    """The way the second half moves (x right, y down, unit length) for Split at `angle` (anticlockwise)."""
+    a = math.radians(angle)
+    return math.cos(a), -math.sin(a)
+
+
+def split_reach(angle: float, w: float, h: float) -> float:
+    """How far each half must move (px) to leave the frame: half the frame's extent along the direction."""
+    dx, dy = split_dir(angle)
+    return (w * abs(dx) + h * abs(dy)) / 2
+
+
+def split_progress(ease: str, fps: float, n: int) -> str:
+    """geq's 0..1 progress through an n-frame transition from T (seconds since its first frame), eased like keys."""
+    t = f"clip(T*{fps:.6f}/{max(1, n - 1)},0,1)"
+    return EASE_EXPR.get(ease, "{t}").format(t=t)
+
+
+def split_moved(x: float, y: float, w: float, h: float, angle: float, s: float):
+    """Python's Split (for tests and the tile): where A's pixel at (x, y) comes from at progress s (eased), or None
+    where B shows."""
+    dx, dy = split_dir(angle)
+    d = (x - w / 2) * dx + (y - h / 2) * dy
+    m = s * split_reach(angle, w, h)
+    if abs(d) < m:
+        return None
+    k = m if d >= 0 else -m
+    return x - k * dx, y - k * dy
 
 
 def spin_turn(reverse: bool) -> float:

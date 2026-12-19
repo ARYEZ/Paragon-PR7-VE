@@ -122,6 +122,16 @@ def transition_picture(p: QPainter, r: QRectF, kind: str, t: float):
         p.setOpacity(t)
         p.fillRect(r, QColor(0, 0, 0))
         shot(p, scaled(b0 + (b1 - b0) * t), 1)
+    elif kind in transitions.SPLITS:             # A's halves part left and right over B
+        shot(p, r, 1)
+        m = r.width() / 2 * t
+        left, right = QRectF(r.left(), r.top(), r.width() / 2, r.height()), \
+            QRectF(r.center().x(), r.top(), r.width() / 2, r.height())
+        for half, move in ((left, -m), (right, m)):
+            p.save()
+            p.setClipRect(half.translated(move, 0).intersected(r))
+            shot(p, r.translated(move, 0), 0)
+            p.restore()
     elif kind in transitions.SPINS:              # B turns in from a speck in the middle over A
         shot(p, r, 0)
         s = transitions.SPIN_START + (1 - transitions.SPIN_START) * t

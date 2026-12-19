@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.354.0
+
+- **Split transition** (Effects library > TRANSITIONS), Resolve's Motion transition: the outgoing shot is cut in two through the middle and the halves slide apart, showing the incoming shot in the opening. **Angle** sets the way they part (0: left and right, 90: up and down); ease and length work as on every transition.
+
 ## 0.353.0
 
 - **Spin transition** (Effects library > TRANSITIONS), Resolve's Motion transition: the incoming shot turns in over the outgoing one, growing from a speck in the middle to full size while it makes a full turn. **REVERSE** turns it the other way. Ease and length work as on every transition.

@@ -1436,6 +1436,8 @@ class Timeline:
         if kind in transitions.WIPES:
             return eng.transition("luma", transitions.map_file(kind, c.get("tr_angle"), how, c.get("tr_reverse")),
                                   softness=f"{c.get('tr_feather') / 100:g}")
+        if kind in transitions.SPLITS:                    # B (cut out to the opening by its geq) over A's halves
+            return eng.transition("affine", rect=self._rect(), fill=1, distort=0)
         if kind in transitions.SPINS:                     # B turns and grows in over A
             t = eng.transition("affine", rect=f"0{op}={self._scaled(transitions.SPIN_START)};{n - 1}={self._rect()}",
                                fill=1, distort=0, repeat_off=1)
@@ -1482,6 +1484,8 @@ class Timeline:
             (a0, a1), _b = transitions.zoom_scales(bool(c.get("tr_reverse")))
             rect = f"{first}{op}={self._scaled(a0)};{first + n - 1}={self._scaled(a1)}"
             return [self._affine("color:#000000", rect)]
+        if kind in transitions.SPLITS:                   # A's halves slide apart
+            return self.split_filters(c, first, n, False)
         if kind == "push":
             angle = c.get("tr_angle") + (180 if c.get("tr_reverse") else 0)
             dx, dy = transitions.offset(angle)
@@ -1511,10 +1515,31 @@ class Timeline:
             op = keys.MLT_OP.get(c.get("tr_ease"), "")
             _a, (b0, b1) = transitions.zoom_scales(bool(c.get("tr_reverse")))
             return [self._affine("color:#000000", f"0{op}={self._scaled(b0)};{n - 1}={self._scaled(b1)}")]
+        if kind in transitions.SPLITS:                   # B only in the opening between A's halves
+            return self.split_filters(c, 0, n, True)
         if kind in transitions.BLENDS:                   # up from black over the first half, then full
             op = keys.MLT_OP.get(c.get("tr_ease"), "")
             return [self._affine("color:#000000", f"0{op}={self._rect(o=0)};{n // 2}={self._rect()}")]
         return []
+
+    def split_filters(self, c, first: int, n: int, opening: bool) -> list:
+        """Split's geq (RGB) over the transition's n frames from `first`: A's halves moved apart along
+        transitions.split_dir by progress x split_reach (`opening` False), or B see-through outside the opening."""
+        eng = self.engine
+        dx, dy = transitions.split_dir(c.get("tr_angle"))
+        reach = transitions.split_reach(c.get("tr_angle"), eng.width, eng.height) / eng.width   # in frame widths
+        prog = transitions.split_progress(c.get("tr_ease"), eng.fps, n)
+        lead = f"st(0,(X-W/2)*{dx:.6f}+(Y-H/2)*{dy:.6f});st(1,{prog}*{reach:.6f}*W);"
+        if opening:
+            props = {"av.r": "r(X,Y)", "av.g": "g(X,Y)", "av.b": "b(X,Y)",
+                     "av.a": lead + "if(lt(abs(ld(0)),ld(1)),alpha(X,Y),0)"}
+        else:
+            src = lead + "st(2,if(gte(ld(0),0),ld(1),-ld(1)));{ch}(X-ld(2)*" + f"{dx:.6f}" + ",Y-ld(2)*" + f"{dy:.6f})"
+            props = {"av.r": src.format(ch="r"), "av.g": src.format(ch="g"), "av.b": src.format(ch="b"),
+                     "av.a": src.format(ch="alpha")}
+        f = eng.filter("avfilter.geq", **props)
+        f["in"], f["out"] = first, first + n - 1
+        return [f]
 
     @staticmethod
     def _levels(kind: str, first: int, n: int, side: int) -> str:
