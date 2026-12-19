@@ -60,7 +60,8 @@ SHAPE = {"filter.use_luminance": 1, "filter.use_mix": 1, "filter.mix": HI * 100,
 _T = np.linspace(0.0, 1.0, 4097)
 _S3 = _T * _T * (3 - 2 * _T)
 QUALIFIER = {"key": (200, 40, 40), "hue": 0.06, "sat": 0.2, "lum": 0.35, "soft": 0.15, "invert": False,
-             "clean_black": 0.0, "clean_white": 0.0, "blur": 0.0}
+             "clean_black": 0.0, "clean_white": 0.0, "blur": 0.0, "key_gain": 1.0, "key_offset": 0.0}
+KEY_OUT = {"key_gain": (0.0, 2.0), "key_offset": (-1.0, 1.0)}   # Resolve's Key palette, Key Output
 FINESSE = ("clean_black", "clean_white", "blur")     # Resolve's Matte Finesse, 0..1 each
 FINESSE_REACH = 0.03            # Blur Radius 1 = the matte averaged over a disc this many frame heights wide
 K32 = np.float32(math.sqrt(3.0) / 2.0)
@@ -166,12 +167,19 @@ def qualifier_of(value) -> dict | None:
     for k in FINESSE:
         q[k] = max(0.0, min(1.0, float(q[k])))
     q["clean_white"] = min(q["clean_white"], 0.95 - q["clean_black"])    # something stays between the two
+    for k, (lo, hi) in KEY_OUT.items():
+        q[k] = max(lo, min(hi, float(q[k])))
     return q
+
+
+def key_out_on(q) -> bool:
+    q = qualifier_of(q)
+    return q is not None and (q["key_gain"] != 1 or q["key_offset"] != 0)
 
 
 def finesse_on(q) -> bool:
     q = qualifier_of(q)
-    return q is not None and any(q[k] > 0 for k in FINESSE)
+    return q is not None and (any(q[k] > 0 for k in FINESSE) or key_out_on(q))
 
 
 def finesse_points(q) -> list[tuple[float, float]]:
@@ -196,7 +204,10 @@ def finesse_expr(q) -> str:
     for ox, oy in pts:
         a = f"alpha(X+({ox:.5f})*H,Y+({oy:.5f})*H)"
         taps.append(a if lo == 0 and hi == 255 else f"clip(({a}-{lo:.3f})*{255 / (hi - lo):.6f},0,255)")
-    return taps[0] if len(taps) == 1 else f"({'+'.join(taps)})/{len(taps)}"
+    out = taps[0] if len(taps) == 1 else f"({'+'.join(taps)})/{len(taps)}"
+    if key_out_on(q):                                # Key Output: gain, then offset, on the finished matte
+        out = f"clip(({out})*{q['key_gain']:.4f}+{q['key_offset'] * 255:.3f},0,255)"
+    return out
 
 
 def finesse_matte(m: np.ndarray, q) -> np.ndarray:
@@ -206,7 +217,7 @@ def finesse_matte(m: np.ndarray, q) -> np.ndarray:
     m = np.clip((m.astype(np.float32) - lo) / (hi - lo), 0, 1) if (lo, hi) != (0, 1) else m.astype(np.float32)
     pts = finesse_points(q)
     if len(pts) == 1:
-        return m
+        return _key_out(m, q)
     h, w = m.shape
     acc = np.zeros_like(m)
     ys, xs = np.arange(h), np.arange(w)
@@ -214,7 +225,11 @@ def finesse_matte(m: np.ndarray, q) -> np.ndarray:
         yi = np.clip(np.round(ys + oy * h).astype(int), 0, h - 1)
         xi = np.clip(np.round(xs + ox * h).astype(int), 0, w - 1)
         acc += m[yi][:, xi]
-    return acc / len(pts)
+    return _key_out(acc / len(pts), q)
+
+
+def _key_out(m: np.ndarray, q) -> np.ndarray:
+    return np.clip(m * q["key_gain"] + q["key_offset"], 0, 1) if key_out_on(q) else m
 
 
 def new_node(label: str = "") -> dict:

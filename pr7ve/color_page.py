@@ -1186,6 +1186,10 @@ class ColorPage(QWidget):
             "clean_white": Scrub("clean_white", "CLEAN WHITE", 0, 0.9, 0.001, lambda x: f"{x * 100:.1f}",
                                  default=Q["clean_white"]),
             "blur": Scrub("blur", "BLUR RADIUS", 0, 1, 0.001, lambda x: f"{x * 100:.1f}", default=Q["blur"]),
+            # Key palette: Key Output
+            "key_gain": Scrub("key_gain", "KEY GAIN", 0, 2, 0.001, lambda x: f"{x:.3f}", default=Q["key_gain"]),
+            "key_offset": Scrub("key_offset", "KEY OFFSET", -1, 1, 0.001, lambda x: f"{x * 100:+.1f}",
+                                default=Q["key_offset"]),
         }
         grid = QHBoxLayout()
         cols = [QVBoxLayout() for _ in range(4)]       # four across: Matte Finesse's three add no row

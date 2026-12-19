@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.281.0
+
+- **KEY GAIN and KEY OFFSET** on the COLOR page's qualifier, Resolve's Key Output: Gain scales how strongly the picked colour is selected (0.5 = the node's correction at half strength there) and Offset adds to or takes from the whole selection. They act after Matte Finesse and show in Highlight. Both are one Undo step and are copied with the grade.
+
 ## 0.280.0
 
 - **De-Esser** in the AUDIO FX tab, as Fairlight's: it turns down harsh s and sh sounds by compressing only the sound above a Frequency (default 6 kHz), so the rest of the voice keeps its level. Threshold says how loud the hiss must be before it is turned down, Ratio how hard. Measured: a loud 8 kHz tone drops to a seventh, a 300 Hz tone beside it is untouched.
