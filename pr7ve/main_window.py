@@ -833,6 +833,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Save Project As…", self.save_as, "Ctrl+Shift+S", "saveas")
         m.addSeparator()
         self._act(m, "Import Media…", self.import_media, "Ctrl+I", "import")
+        self._act(m, "Import Folders and Subfolders into Bins…", self.import_folder, None, "importfolder")
         m.addSeparator()
         self._act(m, "Export Markers as YouTube Chapters…", lambda: self.export_markers("youtube"), None,
                   "export_chapters")
@@ -2261,6 +2262,42 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self.analyser.add(m)
             self.pool.set_project(self.project)
             settings.set("media_folder", str(Path(paths[0]).parent))
+        if refused:
+            self._say("warning", "PR7-VE can't read:\n" + "\n".join(refused))
+        return added
+
+    def import_folder(self, folder=None):
+        """Resolve's Import Folders and Subfolders into Bins: every media file under a folder, each folder's files in
+        a bin of its own (folderimport.py), one Undo step; the pool then shows the first new bin."""
+        from . import folderimport
+        folder = folder if folder is not None else self._ask("media_folder_bins")
+        if not folder:
+            return []
+        try:
+            groups = folderimport.plan(folder)
+        except EditError as e:
+            self._say("warning", str(e))
+            return []
+        self.player.stop()
+        info, refused = {}, []
+        for _, paths in groups:
+            for path in paths:
+                try:
+                    info[path] = build.probe(self.engine, path)
+                except OSError:
+                    refused.append(Path(path).name)
+        added = []
+        if info:
+            self.edit(lambda p: added.extend(folderimport.add(p, groups, info)), "Import folder")
+            if self.proxy.auto_link():
+                self.links_changed = True
+                self._rebuild()
+            for m in added:
+                self.analyser.add(m)
+            self.pool.set_project(self.project)
+            if added:
+                self.pool.show_bin(added[0].bin)
+            settings.set("media_folder", str(Path(folder).parent))
         if refused:
             self._say("warning", "PR7-VE can't read:\n" + "\n".join(refused))
         return added
@@ -7212,6 +7249,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if kind == "save_path":
             return QFileDialog.getSaveFileName(self, "Save project", os.path.join(folder, self.project.name + SUFFIX),
                                                f"PR7-VE projects (*{SUFFIX})")[0]
+        if kind == "media_folder_bins":
+            return QFileDialog.getExistingDirectory(self, "Import folders and subfolders into bins",
+                                                    settings.get("media_folder", folder))
         if kind == "media_paths":
             return QFileDialog.getOpenFileNames(self, "Import media", settings.get("media_folder", folder),
                                                 MEDIA_FILTER)[0]

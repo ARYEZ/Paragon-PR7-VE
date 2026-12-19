@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.339.0
+
+- **File > Import Folders and Subfolders into Bins…**, as in Resolve: every media file under a folder comes in, each folder's files in a bin named after its path ("Shoot", "Shoot / Day 2", "Shoot / Day 2 / Cam A"), in natural order. Hidden files and folders with no media are left out, and the pool then shows the first new bin. One Undo takes it all back.
+
 ## 0.338.0
 
 - **Fast Noise** in the Effects library's GENERATORS, as Fusion's: soft clouds between a dark and a light colour, with DETAIL (how big the clouds are) and SEED (another pattern). The clouds keep their look at any render size. Unlike Fusion's, they stand still.
