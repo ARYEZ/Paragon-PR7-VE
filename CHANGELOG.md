@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.331.0
+
+- **10-bit** box on DELIVER, as Resolve's Main10 / 10-bit encoding: H.265, AV1 and VP9 files are written 10-bit (smoother gradients, what HDR deliveries ask for); NVIDIA's encoders too. H.264 and the intermediate codecs keep their own depth, so the box is greyed for them.
+
 ## 0.330.0
 
 - **Take Selector** (Timeline > Take Selector), as Resolve's: a timeline clip can hold other takes. Choose a file in the media pool and Add Take from Media Pool, then Next / Previous Take switches what the clip shows, keeping its place and length (its linked sound switches too); each take remembers where it started. Finalize Take keeps the one shown. A take shorter than the clip, or one without sound for a clip with linked sound, is refused with the reason.

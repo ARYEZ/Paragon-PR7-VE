@@ -117,6 +117,7 @@ class Settings:
                                       # Output Sizing and Output Blanking (the viewer keeps them)
     flat_pass: bool = False           # Resolve's Enable Flat Pass: the render without any colour grade (clips, groups,
                                       # the timeline grade), e.g. for a colourist's turnover
+    ten_bit: bool = False             # Resolve's Main10 (H.265) / 10-bit AV1 and VP9: TEN_BIT
     alpha: bool = False               # Resolve's Export Alpha: a see-through background (ALPHA_VIDEO / ALPHA_SEQUENCES only)
     loudness: str = ""                # Resolve's Normalize Audio: a LOUDNESS key (the render's own range measured
                                       # first, then a gain after MAIN's fader to hit the target), "" = off
@@ -210,7 +211,8 @@ def quick_settings(preset: str, path, marks=(None, None)) -> Settings:
 PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "quality", "use_proxies", "chapters",
                  "subtitles", "individual", "handles", "loudness", "stems", "levels",
                  "bitrate", "keyframes", "reorder", "profile", "sample_rate", "bit_depth", "audio_kbps",
-                 "audio_channels", "network", "alpha", "clip_naming", "flat_pass", "no_sizing", "gamma_tag")
+                 "audio_channels", "network", "alpha", "clip_naming", "flat_pass", "no_sizing", "gamma_tag",
+                 "ten_bit")
 # Resolve's "Filename uses" for individual clips: the custom name with the clip's name, the source's name alone, or
 # the custom name numbered in timeline order
 CLIP_NAMING = {"custom": "Custom name + clip name", "source": "Source name", "number": "Custom name + number"}
@@ -408,6 +410,17 @@ def colour_tags(height: int, full: bool = False) -> dict:
             "color_trc": "bt709" if hd else "smpte170m", "color_range": "pc" if full else "tv"}
 
 
+# 10-bit pixel formats per encoder (Resolve offers Main10 for H.265 and 10-bit AV1 / VP9; H.264 stays 8-bit)
+TEN_BIT = {"libx265": "yuv420p10le", "libsvtav1": "yuv420p10le", "libvpx-vp9": "yuv420p10le",
+           "hevc_nvenc": "p010le", "av1_nvenc": "p010le"}
+TEN_BIT_VIDEO = ("h265", "av1", "vp9")
+
+
+def can_ten_bit(s: Settings) -> bool:
+    """Whether the 10-bit box applies: H.265, AV1 or VP9 video, not an image sequence."""
+    return s.video in TEN_BIT_VIDEO and not getattr(s, "sequence", False)
+
+
 def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict:
     """MLT's avformat consumer settings (FFmpeg's names) for these settings, the video encoder chosen and the
     picture's height."""
@@ -462,7 +475,11 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
             p.update(rc="vbr", preset="p5", pix_fmt="yuv420p")
             if not rate:
                 p.update(cq=s.quality, b=0)
-        elif encoder == "prores_ks":
+        if s.ten_bit and can_ten_bit(s) and encoder in TEN_BIT:
+            p["pix_fmt"] = TEN_BIT[encoder]
+            if encoder == "hevc_nvenc":
+                p["profile"] = "main10"
+        if encoder == "prores_ks":
             profile, pix = INTERMEDIATE.get(s.video, INTERMEDIATE["prores"])
             p.update(profile=profile, vendor="apl0", pix_fmt=pix)              # 0 Proxy ... 3 422 HQ, 4 4444
             if alpha_on(s):

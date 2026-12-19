@@ -276,6 +276,11 @@ class DeliverPage(QWidget):
                               "TIFF only)")
         self.alpha.toggled.connect(lambda on: self._set(alpha=on))
         kr.addWidget(self.alpha)
+        self.ten_bit = QCheckBox("10-bit")
+        self.ten_bit.setToolTip("Resolve's Main10 / 10-bit encoding (H.265, AV1, VP9): smoother gradients, and what "
+                                "HDR deliveries ask for; H.264 and the intermediate codecs keep their own depth")
+        self.ten_bit.toggled.connect(lambda on: self._set(ten_bit=on))
+        kr.addWidget(self.ten_bit)
         self.flat_pass = QCheckBox("Flat pass")
         self.flat_pass.setToolTip("Resolve's Enable Flat Pass: render without any colour grade (clips, groups and the "
                                   "timeline grade), as the footage looks before grading")
@@ -478,6 +483,10 @@ class DeliverPage(QWidget):
         self.alpha.setChecked(s.alpha)
         self.alpha.blockSignals(False)
         self.alpha.setEnabled(deliver.can_alpha(s))
+        self.ten_bit.blockSignals(True)
+        self.ten_bit.setChecked(s.ten_bit)
+        self.ten_bit.blockSignals(False)
+        self.ten_bit.setEnabled(deliver.can_ten_bit(s))
         self.flat_pass.blockSignals(True)
         self.flat_pass.setChecked(s.flat_pass)
         self.flat_pass.blockSignals(False)
