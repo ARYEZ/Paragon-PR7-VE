@@ -922,6 +922,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Link Clips", self.link_clips, "Ctrl+Alt+L", "linkclips")
         self._act(m, "Auto Align Clips (Based on Waveform)", self.auto_align, None, "autoalign")
         self._act(m, "Remove Silence…", self.remove_silence, None, "removesilence")
+        self._act(m, "Detect Beats", self.detect_beats, None, "detectbeats")      # Resolve 19's beat markers
         self._act(m, "Match Move", self.match_move, None, "matchmove")     # Fusion's Tracker, onto Position
         self._act(m, "Track Shape Mask", self.track_mask, None, "trackmask")
         self._act(m, "Clear Shape Mask Tracking", self.clear_mask_track, None, "clearmasktrack")
@@ -3252,6 +3253,47 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             n = len(cut)
             self._say("info", f"Removed {n} pause{'s' if n > 1 else ''}, {removed[0] / rate:.1f} s in all.")
         return cut
+
+    def detect_beats(self):
+        """Resolve 19's beat detection: the chosen music clip's beats marked on it (clip markers Beat 1, Beat 2 ...,
+        amber), so cuts can be lined up with the music. Run again, it replaces its own markers."""
+        from . import beats
+        p = self.project
+        try:
+            c = beats.music_clip(p, self._chosen_clips())
+        except EditError as e:
+            return self._say("info", str(e))
+        path, first, last = beats.file_range(p, c)
+        clip_id, start, rate = c.id, c.start, p.rate
+
+        def work(eng, progress, stop):
+            prod = eng.media(path)
+            prod["video_index"] = -1
+            try:
+                samples = transcribe.read_sound(prod, first, last, progress, stop)
+            finally:
+                prod.close()
+            if samples is None:
+                return None
+            try:
+                return beats.detect(samples, beats.RATE)
+            except EditError as e:
+                return {"error": str(e)}
+
+        def done(result):
+            if result is None:
+                return
+            if isinstance(result, dict):
+                return self._say("warning", result["error"])
+            bpm, times = result
+            found = beats.frames(times, rate, start, last - first + 1)
+            n = [0]
+            if self.edit(lambda q: n.__setitem__(0, beats.mark(q, clip_id, found)), "Detect beats"):
+                self.beats_found = (bpm, n[0])
+                self._say("info", f"{n[0]} beats marked, about {bpm:.0f} beats a minute.")
+        self.player.stop()
+        if not self.run_job("DETECTING BEATS", work, done):
+            self._say("info", "Another job is still running.")
 
     def clip_color(self, color):
         ids = self._chosen_clips()

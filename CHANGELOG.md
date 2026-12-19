@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.284.0
+
+- **Detect Beats** (Timeline menu), like Resolve 19's beat markers: choose a music clip and PR7-VE listens to it, works out its tempo and puts an amber marker named Beat 1, Beat 2 ... on every beat, on the clip itself (and its linked picture), so the markers move with it and cuts can be lined up with the music. Running it again replaces its own markers. Tested on click tracks at 90, 120 and 140 beats a minute: every beat within 30 ms.
+
 ## 0.283.0
 
 - **A sound file shows its waveform in the source viewer**, as in Resolve: open a WAV, MP3 or other sound-only file from the media pool, Media Storage or a power bin and the viewer draws its waveform, the part already played in orange, In to Out shaded and the playhead as a pink line, so you can see where to mark before editing it in.
