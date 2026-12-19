@@ -24,7 +24,7 @@ from . import (__version__, audio, bins, build, transcribe, backups, compound, d
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import transcripts
-from . import matchmove, recording, tracker
+from . import matchmove, recording, timelinecompare, tracker
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
@@ -797,6 +797,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Duplicate Timeline", self.duplicate_timeline, None, "duplicatetimeline")
         self._act(m, "Rename Timeline…", self.rename_timeline, None, "renametimeline")
         self._act(m, "Delete Timeline", self.delete_timeline, None, "deletetimeline")
+        self._act(m, "Compare with Current Timeline…", self.compare_timeline, None, "comparetimeline")
         m.addSeparator()
         self._act(m, "New Bin…", self.new_bin, "Ctrl+Shift+N", "newbin")
         self._act(m, "Rename Bin…", self.rename_bin, None, "renamebin")
@@ -4462,6 +4463,39 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         elif choice == "delete":
             self.delete_bin(name)
 
+    def compare_timeline(self, other: str | None = None):
+        """Resolve's Compare with Current Timeline: the timeline chosen in the media pool (else asked for) against
+        the open one; the differences are listed and, if wanted, marked with timeline markers (one Undo step)."""
+        p = self.project
+        if other is None:
+            chosen = self._chosen_timeline()
+            if chosen.id != p.timeline:
+                other = chosen.id
+            else:
+                others = [(m.id, m.name) for m in timelines.all_of(p) if m.id != p.timeline]
+                if not others:
+                    self._say("info", "There's no other timeline to compare with.")
+                    return
+                other = others[0][0] if len(others) == 1 else self._ask("compare_with", others)
+                if not other:
+                    return
+        try:
+            diffs = timelinecompare.differences(p, other)
+        except EditError as e:
+            self._say("warning", str(e))
+            return
+        name = p.media[other].name
+        said = f"COMPARED WITH {name.upper()} · {timelinecompare.summary(diffs).upper()}"
+        if not diffs:
+            self.status_right.setText(said)
+            self._say("info", f"{timelines.current(p).name} and {name} match.")
+            return diffs
+        if self._ask("timeline_compare", (name, diffs)):
+            count = []
+            self.edit(lambda q: count.append(timelinecompare.mark(q, diffs, name)), "Compare timelines")
+        self.status_right.setText(said)          # after the edit: its _sync shows the playback line
+        return diffs
+
     # ================================================================ smart bins (smartbins.py)
     def new_smart_bin(self):
         """File > New Smart Bin: its rules asked, then it's shown."""
@@ -7007,6 +7041,22 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Timeline", "TIMELINE NAME", text=payload)
             return value if ok else None
+        if kind == "compare_with":                  # [(id, name)] -> the timeline to compare with
+            from PySide6.QtWidgets import QInputDialog
+            names = [n for _, n in payload]
+            value, ok = QInputDialog.getItem(self, "Compare with current timeline", "COMPARE WITH", names, 0, False)
+            return payload[names.index(value)][0] if ok and value in names else None
+        if kind == "timeline_compare":              # (other name, differences) -> True = add markers
+            name, diffs = payload
+            box = QMessageBox(self)
+            box.setWindowTitle("Compare with current timeline")
+            box.setText(f"{timelinecompare.summary(diffs)} against {name}.")
+            box.setDetailedText("\n".join(f"{starttc.at(self.project, d['frame'])}  {d['lane']}  {d['kind'].upper()}  {d['name']}"
+                                          f"  ({d['detail']})" for d in diffs))
+            add = box.addButton("ADD MARKERS", QMessageBox.AcceptRole)
+            box.addButton("CLOSE", QMessageBox.RejectRole)
+            box.exec()
+            return box.clickedButton() is add
         if kind == "timeline_tab":                  # +: the timelines without a tab, as a menu under the key
             from PySide6.QtWidgets import QMenu
             menu = QMenu(self)

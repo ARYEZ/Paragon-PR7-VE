@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.292.0
+
+- **Compare with Current Timeline** (File menu, as in Resolve): compares the open timeline with the one chosen in the media pool, or asks which one when there are several. Tracks are compared in order (V1 with V1, A1 with A1). Every clip that was added, removed or changed is listed: changed means its settings differ, or it was moved, trimmed or slipped. ADD MARKERS puts a marker on each difference, red for removed, orange for added and pink for changed, with the details in its note. Markers already there are left alone, and adding them is one Undo step.
+
 ## 0.291.0
 
 - **DELIVER's audio options**, as in Resolve's Deliver > Audio: Sample Rate (44.1, 48 or 96 kHz), Bit Depth for PCM (16, 24 or 32-bit), Data Rate for AAC and Opus (Automatic, 128 to 320 kb/s) and Channels (stereo, or mono: the mix folded down). Rows that don't apply are greyed (Opus is always 48 kHz), MXF refuses 32-bit PCM, render presets keep them, and the queue shows them for audio-only renders. Until now every render was 48 kHz stereo, AAC at 320 kb/s and PCM at 24-bit; those are still the defaults.

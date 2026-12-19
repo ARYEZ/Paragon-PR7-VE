@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Compare with Current Timeline** in the File menu: lists what was added, removed or changed between two timelines and can mark each difference.
 - DELIVER: audio **sample rate, bit depth, data rate and mono / stereo**.
 - **Bins**: New Bin (Ctrl+Shift+N), Create Bin With Selected Clips, Move to Bin, Rename / Delete Bin.
 - **Create New Timeline Using Selected Clips** in the media pool's right-click menu.
