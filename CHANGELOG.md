@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.336.0
+
+- **Normalize Audio Levels by loudness**, as Resolve's Normalization Mode: besides Sample Peak Program it now offers ITU-R BS.1770-4 and EBU R128 (-23 LUFS) and ATSC A/85 (-24 LKFS). Each chosen clip's integrated loudness is measured and its volume set so it plays at the target. One Undo step, as before.
+
 ## 0.335.0
 
 - **FLAC and MP3** on DELIVER, beside WAVE, for sound-only renders: FLAC is lossless at 16 or 24 bits, MP3 takes the usual data rates (320 kb/s unless you choose). Choosing either format switches the audio codec to it; choosing a video codec again goes back to MP4 with AAC.

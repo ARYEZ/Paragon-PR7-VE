@@ -275,6 +275,12 @@ def normalize_gain(measured: float | None, target: float, fader: float) -> float
 # ---------------------------------------------------------------------- Normalize Audio Levels (clips)
 NORMALIZE_TARGET = -9.0             # dBFS: Resolve's default sample peak target
 NORMALIZE_MODES = {"independent": "Independent", "relative": "Relative"}
+# Resolve's Normalization Mode: key -> (name, the target it starts at, its unit); "peak" measures the loudest sample,
+# the others the integrated loudness (libebur128 through MLT's loudness_meter: ITU-R BS.1770, gated)
+NORMALIZE_STANDARDS = {"peak": ("Sample Peak Program", NORMALIZE_TARGET, "dBFS"),
+                       "bs1770": ("ITU-R BS.1770-4", -23.0, "LUFS"),
+                       "ebu": ("EBU R128", -23.0, "LUFS"),
+                       "atsc": ("ATSC A/85", -24.0, "LKFS")}
 CLIP_DB = (-60.0, 12.0)             # the clip volume's range (the AUDIO page's drag, the inspector)
 MEASURE_HEADROOM = 24.0             # dB: decoders give floats past full scale (AAC: +3 dB and more), and 16-bit
 #                                     samples would clip them at 0 dBFS, so the sound is read this much quieter
@@ -299,6 +305,26 @@ def peak_db(engine, path: str, first: int, last: int, progress=None, stop=None):
             if progress is not None:
                 progress(n - first + 1, last - first + 1)
         return (db(top / 32768) + MEASURE_HEADROOM if top else -math.inf), at
+    finally:
+        src.close()
+
+
+def loudness_db(engine, path: str, first: int, last: int, progress=None, stop=None):
+    """(a file's integrated loudness in frames first..last in LUFS (-inf when silent or too short to gate), 0);
+    shaped like `peak_db`'s answer so Normalize can use either. None when stopped."""
+    src = engine.media(path)
+    try:
+        src["video_index"] = -1
+        meter = engine.filter("loudness_meter", calc_range=0, calc_true_peak=0)
+        src.attach(meter)
+        for n in range(first, last + 1):
+            if stop is not None and stop.is_set():
+                return None
+            src.sound(n, frequency=48000, channels=2)
+            if progress is not None:
+                progress(n - first + 1, last - first + 1)
+        got = read_loudness(meter).get("program")
+        return (-math.inf if got is None else got), 0
     finally:
         src.close()
 

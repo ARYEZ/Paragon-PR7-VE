@@ -3607,12 +3607,16 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             c = p.find(i)[1]
             jobs.append((i, p.media[c.media].path, c.src_in, c.src_out, repr(c)))
 
+        standard = a.get("standard", "peak")
+        measure = audio.peak_db if standard == "peak" else audio.loudness_db
+        unit = audio.NORMALIZE_STANDARDS.get(standard, audio.NORMALIZE_STANDARDS["peak"])[2]
+
         def work(eng, progress, stop):
             total = sum(b - s + 1 for _i, _p, s, b, _r in jobs)
             out, done = {}, 0
             for i, path, s, b, _r in jobs:
                 step = (lambda k, n, d=done: progress(d + k, total)) if progress else None
-                got = audio.peak_db(eng, path, s, b, step, stop)
+                got = measure(eng, path, s, b, step, stop)
                 if got is None:
                     return None
                 out[i] = got
@@ -3636,7 +3640,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if self.edit(apply, "Normalize audio levels"):
                 held = [i for i, g in gains.items() if g in audio.CLIP_DB]
                 n = len(gains)
-                self._say("info", f"Normalized {n} clip{'s' if n != 1 else ''} to {a['target']:g} dBFS"
+                self._say("info", f"Normalized {n} clip{'s' if n != 1 else ''} to {a['target']:g} {unit}"
                                   + (" (some couldn't go that far: the volume stops at +12 / -60 dB)." if held else "."))
 
         self.run_job("MEASURING AUDIO LEVELS", work, done)
@@ -8160,12 +8164,23 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             d = QDialog(self)
             d.setWindowTitle("Normalize Audio Levels")
             form = QFormLayout(d)
-            form.addRow(QLabel("NORMALIZATION MODE"), QLabel("Sample Peak Program"))
+            standard = QComboBox()
+            for key, (name, _t, _u) in audio.NORMALIZE_STANDARDS.items():
+                standard.addItem(name, key)
+            standard.setCurrentIndex(max(0, standard.findData(settings.get("normalize_standard", "peak"))))
+            form.addRow("NORMALIZATION MODE", standard)
             target = QDoubleSpinBox()
             target.setRange(-60.0, 0.0)
             target.setDecimals(1)
-            target.setSuffix(" dBFS")
-            target.setValue(float(settings.get("normalize_target", audio.NORMALIZE_TARGET)))
+            targets = {"peak": float(settings.get("normalize_target", audio.NORMALIZE_TARGET))}
+
+            def chosen(_i=0):
+                key = standard.currentData()
+                _n, start, unit = audio.NORMALIZE_STANDARDS[key]
+                target.setSuffix(f" {unit}")
+                target.setValue(targets.get(key, start))
+            standard.currentIndexChanged.connect(chosen)
+            chosen()
             form.addRow("TARGET LEVEL", target)
             mode = QComboBox()
             for key, name in audio.NORMALIZE_MODES.items():
@@ -8179,9 +8194,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             form.addRow(keys)
             if not d.exec():
                 return None
-            settings.set("normalize_target", target.value())
+            settings.set("normalize_standard", standard.currentData())
+            if standard.currentData() == "peak":
+                settings.set("normalize_target", target.value())
             settings.set("normalize_mode", mode.currentData())
-            return {"target": target.value(), "mode": mode.currentData()}
+            return {"target": target.value(), "mode": mode.currentData(), "standard": standard.currentData()}
         if kind == "transition_duration":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getInt(self, "Change duration", "FRAMES", int(payload), 2, 100000)
