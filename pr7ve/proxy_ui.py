@@ -275,8 +275,8 @@ class ProxyManager(QObject):
             self.win.clear_transcripts(ids)
         elif a == "multicam":
             self.win.new_multicam(ids)
-        elif a in ("audiosync", "audiosync_append"):
-            self.win.auto_sync_audio(ids, keep_camera=a == "audiosync_append")
+        elif a in ("audiosync", "audiosync_append", "audiosync_tc", "audiosync_tc_append"):
+            self.win.auto_sync_audio(ids, keep_camera=a.endswith("_append"), timecode="_tc" in a)
         elif isinstance(a, tuple) and a[0] == "color":
             self.win.media_color(ids, a[1])
         elif isinstance(a, tuple) and a[0] == "power":

@@ -4607,22 +4607,26 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._say("info", f"{made[0].name} is in the media pool: {len(ids)} angles, synced by "
                               f"{multicam.SYNCS[a.get('sync', 'in')].lower()}.")
 
-    def auto_sync_audio(self, ids=None, keep_camera: bool = False):
-        """Resolve's Auto Sync Audio > Based on Waveform: a camera clip and a sound recording lined up by their sound
-        into a new synced clip in the media pool (the camera's own sound kept, hidden, with `keep_camera`)."""
+    def auto_sync_audio(self, ids=None, keep_camera: bool = False, timecode: bool = False):
+        """Resolve's Auto Sync Audio > Based on Waveform (or Based on Timecode): a camera clip and a sound recording
+        lined up by their sound (or start timecodes) into a new synced clip in the media pool (the camera's own sound
+        kept, hidden, with `keep_camera`)."""
         p = self.project
         ids = [i for i in (ids if ids is not None else [m.id for m in self.pool.selected()]) if i in p.media]
         try:
-            audiosync.pair(p, ids)
+            audiosync.pair(p, ids, timecode)
         except EditError as e:
             return self._say("info", str(e))
         self.player.stop()
-        try:
-            envs = {i: self.analyser.peaks.get(i) or build.envelope(self.engine, p.media[i].path) for i in ids}
-        except OSError as e:
-            return self._say("warning", f"PR7-VE couldn't read the sound to sync by: {e}")
+        envs = None
+        if not timecode:
+            try:
+                envs = {i: self.analyser.peaks.get(i) or build.envelope(self.engine, p.media[i].path) for i in ids}
+            except OSError as e:
+                return self._say("warning", f"PR7-VE couldn't read the sound to sync by: {e}")
         made = []
-        if self.edit(lambda q: made.append(audiosync.make(q, ids, envs, keep_camera)), "Auto sync audio"):
+        if self.edit(lambda q: made.append(audiosync.make(q, ids, envs, keep_camera, timecode=timecode)),
+                     "Auto sync audio"):
             at = p.compounds[made[0].id]["synced"][2]
             when = "started with the camera" if at == 0 else (
                 f"started {abs(at)} frames {'after' if at > 0 else 'before'} the camera")
@@ -6634,6 +6638,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             sync.setEnabled(payload.get("audiosync", False))
             acts[sync.addAction("BASED ON WAVEFORM")] = "audiosync"
             acts[sync.addAction("BASED ON WAVEFORM AND APPEND TRACKS")] = "audiosync_append"
+            acts[sync.addAction("BASED ON TIMECODE")] = "audiosync_tc"
+            acts[sync.addAction("BASED ON TIMECODE AND APPEND TRACKS")] = "audiosync_tc_append"
             menu.addSeparator()
             for key, label, on in (("generate", "GENERATE PROXY MEDIA", payload["usable"]),
                                    ("link", "LINK PROXY MEDIA…", payload["one"]),

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.286.0
+
+- **Auto Sync Audio > Based on Timecode** (media pool right-click), as in Resolve: a camera clip and a sound recorder's file (a BWF WAV, which carries the time it started) are joined into a synced clip by their start timecodes instead of by their sound, so it works when the camera recorded no sound at all. BASED ON TIMECODE AND APPEND TRACKS also keeps the camera's own sound, hidden, when it has some. Files without timecode, and recordings that don't overlap the camera clip, are refused with the reason.
+
 ## 0.285.0
 
 - **Snapping to clip markers**: with snapping on (N), clips, the playhead and trims now also snap to markers on clips, as Resolve does, so a cut can be dropped straight onto a beat found by Detect Beats. A dragged clip is never pulled by its own markers, and markers trimmed out of view are not targets.
