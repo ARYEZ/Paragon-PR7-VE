@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.301.0
+
+- **Digital Glitch** (Effects > EFFECTS, Resolve FX's): bands of the picture torn sideways with red and blue split apart, like a broken digital signal. AMOUNT sets how many bands tear, STRENGTH how far, BLOCK SIZE how tall the bands are, CHANGES A SECOND how often a new set tears, and COLOR SPLIT how far red and blue separate. A frame always tears the same way, so playback, scrubbing and the render agree. Its settings aren't keyframed (each is part of one expression, as Mirrors' are).
+
 ## 0.300.0
 
 - **Automatic Dirt Removal** (Timeline menu, Resolve FX Revival's): dust, hairs and specks that last one frame (scanned film, a sensor spot that comes and goes) are replaced from the frames either side. Each frame is compared with its neighbours moved onto it along the measured motion, so moving things don't count as dirt, and only spots that differ from both neighbours while the neighbours agree are changed; everything else stays exactly as it was. STRENGTH sets how faint a speck may be and still be removed. The cleaned footage is written beside the media ("clip Dirt Removed.mp4") and the clip plays it with its grade and effects still live; one Undo step, and **Restore Original Footage** goes back later. Like Optical Flow it's a processing step, not live while playing.

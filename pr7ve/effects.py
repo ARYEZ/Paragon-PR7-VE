@@ -733,6 +733,18 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             col, row = i % 3, i // 3
             p.setBrush(QColor("#F6EEEA" if (col + row) % 2 == 0 else "#1A1214"))
             p.drawRect(QRectF(x0 + col * (cw + g), y0 + row * (ch + g), cw, ch))
+    elif kind == "glitch":                            # torn bands, colours split
+        p.setPen(Qt.PenStyle.NoPen)
+        bands = 7
+        h = r.height() / bands
+        for i in range(bands):
+            dx = (0, 10, -6, 0, 14, -10, 0)[i] * r.width() / 120
+            y = r.top() + i * h
+            for colour, off in (("#E02848", -3), ("#FF7A1A", 3), ("#F4ECE6", 0)):
+                p.setBrush(QColor(colour))
+                p.setOpacity(0.55 if off else 1.0)
+                p.drawRect(QRectF(r.left() + r.width() * 0.2 + dx + (off if dx else 0), y, r.width() * 0.6, h))
+        p.setOpacity(1.0)
     elif kind == "ca_removal":                        # a white bar: fringed above, clean below
         p.setPen(Qt.PenStyle.NoPen)
         top, low = r.top() + r.height() * 0.2, r.top() + r.height() * 0.58

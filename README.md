@@ -83,6 +83,7 @@ A video editor that works the way DaVinci Resolve works, in the Paragon family l
   a clip and moves everything after it.
 - **NODES AND POWER WINDOWS** (COLOR page): serial nodes (Alt+S adds, Ctrl+D switches one off), each with an
   optional Circle / Linear / Polygon / Gradient window (soft edge, invert) drawn over the viewer and dragged there.
+- **Digital Glitch** effect: torn bands and split colours.
 - **Automatic Dirt Removal** (Timeline menu): removes one-frame dust and specks.
 - **Smooth Cut** transition: hides jump cuts by morphing from one side to the other.
 - **Render Optical Flow** (Timeline menu): smooth slow motion for retimed clips, with in-between frames drawn from the measured motion.

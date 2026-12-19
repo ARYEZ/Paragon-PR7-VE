@@ -100,6 +100,12 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "row": ("Row", 1.0, 8.0, 1.0, 1.0),
                                   "gap": ("Gap", 0.0, 20.0, 2.0, 0.5)},
                 "Shrinks the clip into one cell of a grid: clips on several tracks make a collage"),
+    "glitch": ("Digital Glitch", {"amount": ("Amount", 0.0, 100.0, 30.0, 1.0),
+                                  "strength": ("Strength", 0.0, 100.0, 40.0, 1.0),
+                                  "size": ("Block size", 1.0, 20.0, 4.0, 0.5),
+                                  "speed": ("Changes a second", 1.0, 30.0, 8.0, 1.0),
+                                  "split": ("Color split", 0.0, 5.0, 1.0, 0.1)},
+               "Bands of the picture torn sideways with their colours split, new ones every few frames"),
     "ca_removal": ("Chromatic Aberration Removal", {"red": ("Red / cyan", -5.0, 5.0, 0.0, 0.1),
                                                     "blue": ("Blue / yellow", -5.0, 5.0, 0.0, 0.1)},
                    "Puts red and blue back on green where a lens drew them larger or smaller"),
@@ -1753,6 +1759,8 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(hsl_key(e))
         elif k == "ca_removal":
             out.extend(ca_removal(e))
+        elif k == "glitch":
+            out.extend(glitch(e))
         elif k == "dehaze":
             out.extend(dehaze(e))
         elif k == "edge_detect":
@@ -2217,6 +2225,33 @@ def mirrors(e: dict) -> list:
     d = f"min(0,(X-{cx})*{nx:.6f}+(Y-{cy})*{ny:.6f})"
     sx, sy = f"X-2*{d}*{nx:.6f}", f"Y-2*{d}*{ny:.6f}"
     return [("avfilter.geq", {f"av.{c}": f"{c}({sx},{sy})" for c in "rgb"} | {"av.a": f"alpha({sx},{sy})"})]
+
+
+GLITCH_MAX = 0.2        # Digital Glitch: Strength 100 tears a band up to this share of the width either way
+
+
+def glitch_parts(e: dict) -> tuple[str, str] | None:
+    """(the sideways move of the pixel's band, its colour split) as geq expressions of X / Y / T in pixels, or None
+    when nothing is torn. Bands are Block size % of the height; each Changes-a-second step a band is torn when its
+    hash falls under Amount, by a hashed share of Strength x GLITCH_MAX of the width."""
+    if e["amount"] <= 0 or e["strength"] <= 0 and e["split"] <= 0:
+        return None
+    step = f"floor(T*{e['speed']:g})"
+    band = f"floor(Y/(H*{e['size'] / 100:g}))"
+    on = f"lt({_hash(f'({band}*1.37+{step}*13.3+0.5)*12.9898')},{e['amount'] / 100:g})"
+    move = f"{on}*({_hash(f'({band}*7.91+{step}*3.1+0.25)*78.233')}-0.5)*2*W*{e['strength'] / 100 * GLITCH_MAX:g}"
+    return move, f"{on}*W*{e['split'] / 100:g}"
+
+
+def glitch(e: dict) -> list:
+    """Resolve FX Digital Glitch: one geq in RGB mode; each channel (and alpha) read from its torn band's place,
+    red and blue a Color split either side of green. The same frame tears the same way on every play (hashes of T)."""
+    parts = glitch_parts(e)
+    if parts is None:
+        return []
+    move, split = parts
+    return [("avfilter.geq", {"av.r": f"r(X+({move})+({split}),Y)", "av.g": f"g(X+({move}),Y)",
+                              "av.b": f"b(X+({move})-({split}),Y)", "av.a": f"alpha(X+({move}),Y)"})]
 
 
 def ca_removal(e: dict) -> list:
