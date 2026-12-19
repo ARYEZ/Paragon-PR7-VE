@@ -21,7 +21,7 @@ import math
 import os
 from pathlib import Path
 
-from . import audio, automation, clipattrs, dynzoom, fx, grade, gradekeys, hwdecode, keys, mlt, nodes, overlays, retime, scaling, speed, transitions
+from . import audio, automation, clipattrs, dynzoom, fx, grade, gradekeys, hwdecode, keys, mlt, nodes, overlays, retime, scaling, smoothcut, speed, transitions
 from .project import COMPOSITE_MODES, GROUP_GRADE, MATTE_MODES, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
 PAN_END = 10 ** 7
@@ -180,6 +180,7 @@ class Timeline:
         self.sources = sources if sources is not None else {}
         # clips shown without their grade (the COLOR page's "before"; ALL = Bypass Color Grades)
         self.ungraded = ungraded if ungraded is ALL else set(ungraded)
+        self._smoothed: set[str] = set()   # clips whose Smooth Cut was drawn (smoothcut.py)
         self.problems: list[str] = []     # what couldn't be applied (a LUT file gone)
         self.made: list = []              # everything this build made (not the shared sources): closed with it
         self.title_keys: set = set()      # the title pictures this build uses (`prune` closes the others)
@@ -1324,6 +1325,7 @@ class Timeline:
         clips = sorted((c for c in track.clips if not c.props.get("disabled") and not self.project.is_adjustment(c)),
                        key=lambda c: c.start)        # an adjustment clip is a gap too: `adjustments` plants it
         cursor = 0
+        prev = None                                    # (clip, its wrapper, its head) of the clip before
         for i, c in enumerate(clips):
             if c.start > cursor:
                 pl.gap(c.start - cursor)
@@ -1334,6 +1336,8 @@ class Timeline:
             extra = []
             if before + after:
                 extra += self.in_filters(track, c, before + after)
+                if track.kind == "video" and transitions.kind_of(c, False) == smoothcut.KIND:
+                    extra += self.smooth_filters(prev, c, wrap, before, before + after)
             if nb + na:                                # the next clip's transition starts nb frames before our end
                 extra += self.out_filters(track, nxt, before + c.frames - nb, nb + na)
             for f in extra:
@@ -1344,6 +1348,7 @@ class Timeline:
                 tr = self.mix_transition(track, c, before + after)
                 pl.mix(pl.count - 2, before + after, tr)
                 self.made.append(tr)
+            prev = (c, wrap, before)
             cursor = c.end
         # 1 = no picture, 2 = no sound, 3 = neither: each track carries only its own kind
         if track.kind == "video":
@@ -1374,6 +1379,30 @@ class Timeline:
         f["transition.repeat_off"] = 1
         return f
 
+    def smooth_filters(self, prev, c, wrap, before: int, n: int) -> list:
+        """Smooth Cut (smoothcut.py): the morphed frames from what the clip before and this one show over the
+        transition, laid over this clip's first n frames. [] (a cross dissolve) with no clip right before."""
+        if prev is None or prev[0].end != c.start:
+            return []
+        a, a_wrap, a_head = prev
+        first = a_head + a.frames - before               # where the transition starts in the clip before's wrapper
+        eng = self.engine
+        w, h = eng.width, eng.height
+        media = [self.project.media.get(x.media) for x in (a, c)]
+        k = smoothcut.key([repr(a), repr(c), [(m.path, smoothcut.stamp(m.path)) if m and m.path else None
+                                             for m in media], w, h, n, before])
+        try:
+            res = smoothcut.file(k, lambda i: smoothcut.rgba(a_wrap.picture(first + i, w, h)),
+                                 lambda i: smoothcut.rgba(wrap.picture(i, w, h)), n, c.get("tr_ease"))
+        except Exception as e:                           # never stop a build: a dissolve instead
+            self.problems.append(f"Smooth Cut couldn't be drawn ({e}): it plays as a cross dissolve")
+            return []
+        f = eng.filter("watermark", resource=res)
+        f["composite.distort"] = 1
+        f["in"], f["out"] = 0, n - 1
+        self._smoothed.add(c.id)
+        return [f]
+
     def mix_transition(self, track, c, n: int):
         """The MLT transition `mlt_playlist_mix` runs over the n overlapping frames (A = the clip going out)."""
         eng = self.engine
@@ -1381,6 +1410,8 @@ class Timeline:
             return eng.transition("mix", start=1, sum=1)       # both sides added; their levels are in the filters
         kind, how = transitions.kind_of(c, False), c.get("tr_ease")
         op = keys.MLT_OP.get(how, "")
+        if kind == smoothcut.KIND and c.id in self._smoothed:     # the drawn frames are on B: show B whole
+            return eng.transition("affine", rect=self._rect(), fill=1, distort=0)
         if kind in transitions.WIPES:
             return eng.transition("luma", transitions.map_file(kind, c.get("tr_angle"), how, c.get("tr_reverse")),
                                   softness=f"{c.get('tr_feather') / 100:g}")

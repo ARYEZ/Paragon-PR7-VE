@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.299.0
+
+- **Smooth Cut** (Effects > TRANSITIONS, Resolve's): put it on a jump cut (a pause or a stumble taken out of one long shot) and, instead of the picture jumping, each frame of the transition is drawn between the two sides with the motion measured between them (0.298.0's Optical Flow), so a head that moved slides to its new place. The frames are drawn from what each side shows (its grade, effects and transform included) the first time the transition plays, then kept, so later plays are immediate; changing either clip draws them again. Six to ten frames suit most jump cuts; it works best when the two sides are from the same shot. From a gap it plays as a cross dissolve.
+
 ## 0.298.0
 
 - **Optical Flow retiming** (Timeline > Render Optical Flow, Resolve's Retime Process > Optical Flow): a slowed-down clip no longer stutters (Nearest) or ghosts (Frame Blend). PR7-VE measures how every part of the picture moves between two source frames and draws each in-between frame with things part of the way along, then encodes the slowed clip to a new file beside the media ("clip Optical Flow.mp4", a few frames of handle each side for trims and transitions) and the clip plays it. Its grade, effects and transform stay live. One Undo step, and **Restore Original Retime** goes back later, keeping trims made since. Unlike Resolve it isn't live while playing: it's a processing step, like Render in Place. The linked sound keeps its own speed change.

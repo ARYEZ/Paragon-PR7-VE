@@ -36,11 +36,12 @@ KINDS = {"dissolve": "Cross Dissolve", "dip": "Dip to Color", "edge": "Edge Wipe
          "radial": "Radial Wipe", "blur": "Blur Dissolve",
          "arrow": "Arrow Iris", "cross": "Cross Iris", "eye": "Eye Iris", "hexagon": "Hexagon Iris",
          "oval": "Oval Iris", "pentagon": "Pentagon Iris", "square": "Square Iris", "triangle": "Triangle Iris",
-         "additive": "Additive Dissolve", "nonadditive": "Non-Additive Dissolve", "zoom": "Zoom"}
+         "additive": "Additive Dissolve", "nonadditive": "Non-Additive Dissolve", "zoom": "Zoom",
+         "smooth": "Smooth Cut"}
 AUDIO_KINDS = {"+3": "Cross Fade +3 dB", "0": "Cross Fade 0 dB", "-3": "Cross Fade -3 dB"}
 WIPES = ("edge", "clock", "iris", "barn", "center", "venetian", "band", "spiral", "x", "diamond", "box", "star",
          "heart", "radial", "arrow", "cross", "eye", "hexagon", "oval", "pentagon", "square", "triangle")
-NO_ANGLE = ("blur", "iris", "barn", "x", "diamond", "box", "star", "heart", "cross", "eye", "hexagon", "oval", "pentagon",
+NO_ANGLE = ("smooth", "blur", "iris", "barn", "x", "diamond", "box", "star", "heart", "cross", "eye", "hexagon", "oval", "pentagon",
             "square", "triangle")
 BLUR = 0.04             # Blur Dissolve: the blur's radius at its strongest, as a share of the frame's height
 POLYGONS = {"triangle": 3, "pentagon": 5, "hexagon": 6}    # regular, one corner up   # shapes that open from the centre

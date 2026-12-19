@@ -72,7 +72,7 @@ def transition_picture(p: QPainter, r: QRectF, kind: str, t: float):
                    for x in range(41)]
             p.setPen(QPen(QColor(colour), 3))
             p.drawPolyline(pts)
-    elif kind == "dissolve":
+    elif kind in ("dissolve", "smooth"):
         shot(p, r, 0)
         p.setOpacity(t)
         shot(p, r, 1)
