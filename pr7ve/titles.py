@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPen, QFont, QFontMetricsF, QGuiApplication, QImage, QPainter, QPainterPath
+from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPen, QFont, QFontMetricsF, QGuiApplication, QImage, QPainter, QPainterPath
 
 from .project import TITLE
 
@@ -144,6 +144,29 @@ def _blurred(img: QImage, radius: float) -> QImage:
                         Qt.TransformationMode.SmoothTransformation)
 
 
+def fill_ends(rect: QRectF, angle: float) -> tuple[QPointF, QPointF]:
+    """Where a gradient at `angle` (degrees anticlockwise from pointing right) starts and ends so that it just
+    covers `rect`: the corners furthest back and forward along that direction."""
+    a = math.radians(angle)
+    dx, dy = math.cos(a), -math.sin(a)                  # screen Y runs down
+    half = (abs(rect.width() * dx) + abs(rect.height() * dy)) / 2
+    c = rect.center()
+    return QPointF(c.x() - dx * half, c.y() - dy * half), QPointF(c.x() + dx * half, c.y() + dy * half)
+
+
+def fill_brush(lay: "Layout", v: dict, start: str, dy: float = 0.0) -> QBrush:
+    """The letters' fill: their colour, or (Text+'s gradient) a run from it to `fill_end` over the whole block, so
+    every line shares one gradient."""
+    end = str(v.get("fill_end") or "")
+    if not end:
+        return QBrush(QColor(start))
+    a, b = fill_ends(lay.block.translated(0, dy), float(v.get("fill_angle", -90.0)))
+    g = QLinearGradient(a, b)
+    g.setColorAt(0.0, QColor(start))
+    g.setColorAt(1.0, QColor(end))
+    return QBrush(g)
+
+
 def _text(p: QPainter, lay: Layout, v: dict, dy: float = 0.0, colour: QColor | None = None):
     """Every line's letters. A stroke (Resolve's Text: Stroke) is drawn first, twice its width with round joins, so
     the fill on top leaves exactly `stroke` pixels of outline outside each letter."""
@@ -174,7 +197,7 @@ def _text(p: QPainter, lay: Layout, v: dict, dy: float = 0.0, colour: QColor | N
             path.addText(QPointF(x, y + ln.ascent), ln.font, text)
             if pen is not None:
                 p.strokePath(path, pen)
-            p.fillPath(path, colour or QColor(ln.colour))
+            p.fillPath(path, colour or fill_brush(lay, v, ln.colour, dy))
         y += ln.height * spacing
 
 
@@ -217,6 +240,7 @@ def _follow(p: QPainter, lay, v: dict, y: float, spacing: float, pen, colour, at
     """The lines letter by letter, each at its own stage of arriving: placed where it sits in the whole line (so it
     lands exactly there), faded in, and moved up / down or grown about its middle by what's left of its way."""
     kind = follow_kind(v)
+    dy = y - lay.block.top()                      # the shadow pass's offset: the fill's gradient moves with it
     index = 0
     for ln in lay.lines:
         x0 = lay.block.left() if v["align"] == "left" else lay.block.right() - ln.width \
@@ -241,7 +265,7 @@ def _follow(p: QPainter, lay, v: dict, y: float, spacing: float, pen, colour, at
                 p.translate(-c)
             if pen is not None:
                 p.strokePath(path, pen)
-            p.fillPath(path, colour or QColor(ln.colour))
+            p.fillPath(path, colour or fill_brush(lay, v, ln.colour, dy))
             p.restore()
         y += ln.height * spacing
 
@@ -295,7 +319,7 @@ def _circle(p: QPainter, lay, v: dict, dy: float, spacing: float, pen, colour):
                     p.translate(-c)
             if pen is not None:
                 p.strokePath(path, pen)
-            p.fillPath(path, colour or QColor(ln.colour))
+            p.fillPath(path, colour or fill_brush(lay, v, ln.colour, dy))
             p.restore()
         radius -= ln.height * spacing
 
@@ -306,7 +330,6 @@ STEPS = 10                # Resolve's 10 Step generator: ten bars, black to whit
 def pattern(p: QPainter, v: dict, w: int, h: int):
     """A GENERATORS pattern over the whole frame: grey_scale (a smooth ramp, black at the left), steps (STEPS flat
     greys) or gradient (card -> card_end along `angle` degrees, 0 = left to right, 90 = bottom to top)."""
-    from PySide6.QtGui import QLinearGradient
     kind = v.get("pattern")
     if kind == "four_color":
         p.drawImage(QRectF(0, 0, w, h), four_color(v, w, h))
@@ -385,7 +408,6 @@ def render(v: dict, width: int, height: int, project_w: int, project_h: int) -> 
         p.drawRoundedRect(lay.box, float(v["corner"]) * k, float(v["corner"]) * k)
     if v["rule"]:
         g = QColor(FAMILY_GRADIENT[0]), QColor(FAMILY_GRADIENT[1])
-        from PySide6.QtGui import QLinearGradient
         if v["align"] == "center":
             bar = QRectF(lay.block.center().x() - lay.block.width() * 0.2, lay.block.bottom() + 0.12 * float(v["size"]) * k,
                          lay.block.width() * 0.4, max(1.0, 0.035 * float(v["size"]) * k))

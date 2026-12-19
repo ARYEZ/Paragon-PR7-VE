@@ -120,7 +120,11 @@ TITLE = {"kind": "text", "text": "Title", "font": "Inter", "style": "SemiBold", 
          # Fusion's Text+ Circle layout (titles.circle_*): the lines set round a circle of `circle` project px (0 = a
          # straight line), the first line's middle at `circle_angle` degrees (anticlockwise from pointing right: 90 =
          # the top), each further line on a smaller circle inside it
-         "circle": 0.0, "circle_angle": 90.0}
+         "circle": 0.0, "circle_angle": 90.0,
+         # Text+ gradient fill (titles.fill_brush): "" = the plain colour, else the letters run from their own colour
+         # to `fill_end` across the whole text block, in the direction `fill_angle` (degrees anticlockwise from
+         # pointing right: -90 = top to bottom)
+         "fill_end": "", "fill_angle": -90.0}
 # the Effects library's TITLES: each kind's own values (positions as fractions of the frame: `title_preset` turns them
 # into the project's pixels)
 TITLE_KINDS = {

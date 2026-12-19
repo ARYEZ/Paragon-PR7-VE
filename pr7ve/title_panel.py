@@ -104,6 +104,9 @@ class Switch(QWidget):
         p.drawEllipse(QRectF(r.right() - d - 2 if self.on else r.left() + 2, r.top() + 2, d, d))
 
 
+GRADIENT_END = "#DE0639"      # the gradient's end colour when GRADIENT is switched on: the family red
+
+
 def section(text: str, switch: Switch | None = None) -> QHBoxLayout:
     h = QHBoxLayout()
     lab = QLabel(text.upper())
@@ -271,6 +274,15 @@ class TitlePanel(QWidget):
         self.stroke_colour.more.connect(lambda: self.pick.emit("stroke_color"))
         v.addLayout(row("Color", self.stroke_colour))
 
+        self.gradient_switch = Switch()
+        self.gradient_switch.toggled.connect(lambda on: self._set("fill_end", GRADIENT_END if on else ""))
+        v.addLayout(section("Gradient", self.gradient_switch))
+        self.fill_end = Swatches()
+        self.fill_end.chosen.connect(lambda c: self._set("fill_end", c))
+        self.fill_end.more.connect(lambda: self.pick.emit("fill_end"))
+        v.addLayout(row("End color", self.fill_end))
+        knob("fill_angle", "Angle", -180.0, 180.0, lambda x: f"{x:.0f}°")
+
         self.shadow_switch = Switch()
         self.shadow_switch.toggled.connect(lambda on: self._switch("shadow", on, 4.0))
         v.addLayout(section("Drop shadow", self.shadow_switch))
@@ -357,6 +369,8 @@ class TitlePanel(QWidget):
             self.shadow_switch.set_on(float(values["shadow"]) > 0)
             self.stroke_switch.set_on(float(values.get("stroke") or 0) > 0)
             self.stroke_colour.set_colour(str(values.get("stroke_color") or TITLE["stroke_color"]))
+            self.gradient_switch.set_on(bool(values.get("fill_end")))
+            self.fill_end.set_colour(str(values.get("fill_end") or GRADIENT_END))
             self.shadow_colour.set_colour(str(values.get("shadow_color") or TITLE["shadow_color"]))
             pattern = values.get("pattern") or ""
             self.card_row.setVisible(bool(values["card"]) and pattern in ("", "gradient", "four_color"))

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.332.0
+
+- **Gradient fill for title text**, as Text+'s gradient: the inspector's TITLE tab has a GRADIENT switch, an end colour and an angle. The letters run from their own colour to the end colour across the whole title, so several lines share one gradient. Off, titles look exactly as before.
+
 ## 0.331.0
 
 - **10-bit** box on DELIVER, as Resolve's Main10 / 10-bit encoding: H.265, AV1 and VP9 files are written 10-bit (smoother gradients, what HDR deliveries ask for); NVIDIA's encoders too. H.264 and the intermediate codecs keep their own depth, so the box is greyed for them.
