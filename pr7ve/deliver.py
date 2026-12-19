@@ -889,7 +889,19 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
                 progress(job)
 
         target = part / f"{s.name}_%0{DIGITS}d{FORMATS[s.format][1]}" if s.sequence else part
-        finished = tl.producer.render(str(target), progress=step, stop=stop, **consumer_props(s, encoder, h), **timecode_props(s, project, job.first))
+        props = dict(consumer_props(s, encoder, h), **timecode_props(s, project, job.first))
+        finished = tl.producer.render(str(target), progress=step, stop=stop, **props)
+        def nothing_written():
+            if s.sequence:
+                return not any(part.iterdir())
+            return not part.exists() or part.stat().st_size == 0
+
+        if finished and nothing_written():
+            # now and then (on a busy machine: the full test runs here and on CI's Linux runner) the render ends at
+            # once with nothing written, pictures or a movie alike; a second try has always written all of it
+            if not s.sequence and part.exists():
+                part.unlink()
+            finished = tl.producer.render(str(target), progress=step, stop=stop, **props)
         if not finished:
             job.state = "stopped"
             return

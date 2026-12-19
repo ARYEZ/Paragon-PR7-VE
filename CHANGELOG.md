@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.345.0
+
+- **Fader groups** on the AUDIO page, as Fairlight's: right-click an audio track's head > **Fader Group** > Group 1 to 4. Moving one member's fader moves the others by the same number of dB, so their balance is kept; muting or soloing one mutes or solos them all. A track whose fader is automated follows its automation instead. The strip shows GROUP n.
+
 ## 0.344.0
 
 - **Record Between In and Out** (Playback menu, on by default), Fairlight's punch-in: with the timeline's In and Out both set, Record (Alt+Shift+R) starts at In, and when the playhead passes Out it **stops by itself**, so a retake drops exactly into the marked gap. The take only covers In to Out. Without both marks it records from the playhead as before; untick the option to ignore the marks.

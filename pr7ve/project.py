@@ -81,7 +81,8 @@ MIX = {"fader": 0.0, "pan": 0.0, "solo": False,
        # automation.py (Fairlight fader automation): [[timeline frame, dB], ...]; with keys the static fader isn't used
        "auto_fader": (),
        "auto_pan": (),
-       "invert": False}                # Fairlight's Ø (0.264.0): the track's polarity turned over                 # pan automation (0.260.0): [[timeline frame, pan -1..1], ...]
+       "invert": False,
+       "gang": ""}                # Fairlight's Ø (0.264.0): the track's polarity turned over                 # pan automation (0.260.0): [[timeline frame, pan -1..1], ...]
 # the MAIN bus: fader dB, the limiter (its ceiling in dBFS) and the loudness target (LUFS) NORMALIZE aims for
 MAIN = {"fader": 0.0, "limiter": False, "ceiling": -1.0, "target": -14.0}
 # the COLOR page's grade (grade.py explains each value; grade.DEFAULT is this table)

@@ -20,7 +20,7 @@ from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
 
-from . import audio, automation, phase, spectrum, theme
+from . import audio, automation, gangs, phase, spectrum, theme
 from .project import MAIN, MIX, EditError
 from .timeline_view import ORANGE, PEACH, PINK, RULER, TimelineView, font, timecode
 
@@ -1017,6 +1017,8 @@ class AudioTimeline(TimelineView):
         bits = ["STEREO", db_text(float(self.page.get(t.id, "fader"))) + " dB"]
         if automation.active(t):
             bits.append("AUTO")
+        if gangs.of(t):
+            bits.append("GROUP " + gangs.of(t))
         if t.locked:
             bits.append("LOCKED")
         p.drawText(QRectF(head.left() + 10, head.top() + 28, head.width() - 40, 14), Qt.AlignmentFlag.AlignLeft,
@@ -1470,6 +1472,13 @@ class AudioPage(QWidget):
             touch["value"] = float(value)
             self._write_touch(target, touch)
             return
+        if key == "fader" and target != "main":          # a fader group: the other members move as far
+            try:
+                old = float(self.win.project.track(target).get("fader"))
+            except KeyError:
+                old = None
+            if old is not None:
+                gangs.follow_fader(self.win.project, target, old, float(value))
         self.set_values(target, {key: value})
 
     def _write_touch(self, target: str, touch: dict):
@@ -1516,11 +1525,17 @@ class AudioPage(QWidget):
 
     def toggle(self, track_id: str, what: str):
         if what == "mute":
-            self.live(lambda p: setattr(p.track(track_id), "hidden", not p.track(track_id).hidden))
+            def mute(p):
+                p.track(track_id).hidden = not p.track(track_id).hidden
+                gangs.follow_switch(p, track_id, "mute")
+            self.live(mute)
         elif what == "invert":
             self.live(lambda p: p.set_track_props(track_id, invert=not p.track(track_id).get("invert")))
         else:
-            self.live(lambda p: p.set_track_props(track_id, solo=not p.track(track_id).get("solo")))
+            def solo(p):
+                p.set_track_props(track_id, solo=not p.track(track_id).get("solo"))
+                gangs.follow_switch(p, track_id, "solo")
+            self.live(solo)
 
     def chosen_track(self):
         if self.chosen == "main":

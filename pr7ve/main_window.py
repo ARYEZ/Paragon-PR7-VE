@@ -6673,6 +6673,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self.edit(lambda p: p.track(track_id).props.update(values), "Ducking")
         elif what.startswith("bus_"):
             self.route_to_bus(track_id, what[len("bus_"):])
+        elif what.startswith("gang_"):
+            from . import gangs
+            group = what[len("gang_"):]
+            if group != gangs.of(t):
+                self.edit(lambda p: gangs.set_group(p, track_id, group), "Fader Group")
         elif what.startswith("color_"):
             color = what[len("color_"):]
             color = None if color == "none" else color
@@ -8003,6 +8008,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                     choices[a] = "bus_" + bid
                 bm.addSeparator()
                 choices[bm.addAction("New Bus…")] = "bus_new"
+                from . import gangs                   # Fairlight's fader groups
+                gm = menu.addMenu("Fader Group")
+                for g in ("",) + gangs.GROUPS:
+                    a = gm.addAction("None" if not g else f"Group {g}")
+                    a.setCheckable(True)
+                    a.setChecked(g == gangs.of(t))
+                    choices[a] = "gang_" + g
             colors = menu.addMenu("Change Track Color")
             now = t.get("track_color")
             for name in (None,) + edits.CLIP_COLORS:
