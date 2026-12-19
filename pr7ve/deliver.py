@@ -112,6 +112,8 @@ class Settings:
     audio_channels: int = 2           # Resolve's Output Track channels: 2 stereo, 1 mono (the mix folded down)
     network: bool = True              # Resolve's Network Optimization (MP4 / MOV): the index (moov) first, so a web
                                       # player starts before the whole file has arrived (every render did before 0.163)
+    flat_pass: bool = False           # Resolve's Enable Flat Pass: the render without any colour grade (clips, groups,
+                                      # the timeline grade), e.g. for a colourist's turnover
     alpha: bool = False               # Resolve's Export Alpha: a see-through background (ALPHA_VIDEO / ALPHA_SEQUENCES only)
     loudness: str = ""                # Resolve's Normalize Audio: a LOUDNESS key (the render's own range measured
                                       # first, then a gain after MAIN's fader to hit the target), "" = off
@@ -205,7 +207,7 @@ def quick_settings(preset: str, path, marks=(None, None)) -> Settings:
 PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "quality", "use_proxies", "chapters",
                  "subtitles", "individual", "handles", "loudness", "stems", "levels",
                  "bitrate", "keyframes", "reorder", "profile", "sample_rate", "bit_depth", "audio_kbps",
-                 "audio_channels", "network", "alpha", "clip_naming")
+                 "audio_channels", "network", "alpha", "clip_naming", "flat_pass")
 # Resolve's "Filename uses" for individual clips: the custom name with the clip's name, the source's name alone, or
 # the custom name numbered in timeline order
 CLIP_NAMING = {"custom": "Custom name + clip name", "source": "Source name", "number": "Custom name + number"}
@@ -835,7 +837,8 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
             job.note = (job.note + " " if job.note else "") + note
             job.loudness_gain = gain or 0.0
         tl = build.Timeline(eng, project, proxies=used, subtitles=s.subtitles == "burn", burnin=s.burnin,
-                            output_gain=job.loudness_gain, alpha=alpha_on(s))
+                            output_gain=job.loudness_gain, alpha=alpha_on(s),
+                            ungraded=build.ALL if s.flat_pass else ())
         tl.producer.set_range(job.first, job.last)
 
         def step(done, total):

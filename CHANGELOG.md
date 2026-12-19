@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.323.0
+
+- **Flat pass** on DELIVER, as Resolve's Enable Flat Pass: tick FLAT PASS and the render leaves out every colour grade (clips, colour groups and the timeline grade), so you can hand the footage on ungraded or compare it with the grade. Saved with your render presets.
+
 ## 0.322.0
 
 - **Split edits**, as Resolve's. In the source viewer, Mark > Split Edit > Mark Audio In / Mark Audio Out set the sound's own In and Out beside the picture's. The next insert, overwrite or place on top puts the picture by its In / Out and the sound by these, still in sync: an Audio In before the In starts the sound early (a J cut), an Audio Out after the Out lets it run on (an L cut). Clear Audio In and Out takes them away.
