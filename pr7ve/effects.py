@@ -695,6 +695,17 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
             p.setBrush(col)
             p.drawEllipse(QPointF(r.left() + r.width() * (0.18 + 0.12 * i), r.center().y()), r.height() * 0.16,
                           r.height() * 0.16)
+    elif kind == "transform_fx":                      # a card turned and shrunk inside the frame
+        p.setPen(Qt.PenStyle.NoPen)
+        p.save()
+        p.translate(r.center())
+        p.rotate(-20)
+        p.setBrush(QColor("#E86A1E"))
+        p.drawRect(QRectF(-r.width() * 0.22, -r.height() * 0.22, r.width() * 0.44, r.height() * 0.44))
+        p.restore()
+        p.setPen(QPen(QColor("#F6EEEA"), 2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(r.adjusted(r.width() * 0.12, r.height() * 0.15, -r.width() * 0.12, -r.height() * 0.15))
     elif kind == "mirrors":                           # a disc reflected across a slanted line
         p.setPen(Qt.PenStyle.NoPen)
         rad = r.height() * 0.16

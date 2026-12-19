@@ -163,6 +163,13 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   for c, n in (("tl", "Top left"), ("tr", "Top right"), ("bl", "Bottom left"),
                                                ("br", "Bottom right")) for a in ("x", "y")},
                    "Moves each corner of the picture (percent of the frame) to fit it onto a screen or a sign"),
+    "transform_fx": ("Transform", {"zoom": ("Zoom", 10.0, 400.0, 100.0, 1.0),
+                                   "x": ("Pan", -100.0, 100.0, 0.0, 0.5),
+                                   "y": ("Tilt", -100.0, 100.0, 0.0, 0.5),
+                                   "angle": ("Rotate", -180.0, 180.0, 0.0, 0.5),
+                                   "edges": ("Edges", 0.0, 3.0, 0.0, 1.0)},
+                     "A second zoom, pan, tilt and turn among the effects; Edges: 0 see-through, 1 stretch the edge, "
+                     "2 repeat, 3 mirror"),
     "mirrors": ("Mirrors", {"angle": ("Angle", -180.0, 180.0, 0.0, 1.0),
                             "x": ("Position X", -50.0, 50.0, 0.0, 0.5),
                             "y": ("Position Y", -50.0, 50.0, 0.0, 0.5)},
@@ -1761,6 +1768,8 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 out.append((COLLAGE, e))
         elif k == "mirrors":
             out.extend(mirrors(e))
+        elif k == "transform_fx":
+            out.extend(transform_fx(e))
         elif k == "hsl_key":
             out.extend(hsl_key(e))
         elif k == "keyer_3d":
@@ -2263,6 +2272,49 @@ def mirrors_point(e: dict, w: float, h: float, px: float, py: float) -> tuple[fl
     cx, cy = w * (0.5 + e["x"] / 100), h * (0.5 - e["y"] / 100)
     d = min(0.0, (px - cx) * nx + (py - cy) * ny)
     return px - 2 * d * nx, py - 2 * d * ny
+
+
+EDGES = ("transparent", "stretch", "repeat", "mirror")
+
+
+def transform_point(e: dict, w: float, h: float, px: float, py: float) -> tuple[float, float]:
+    """Where Transform samples for the output pixel (px, py) of a w x h frame, before the edge rule: the picture is
+    zoomed about its middle, turned Rotate degrees anticlockwise and moved by Pan / Tilt (% of the frame, Tilt up), so
+    the sample is that move undone (the rule `transform_fx` writes as a geq)."""
+    a = math.radians(e["angle"])
+    z = e["zoom"] / 100
+    u = px - w / 2 - w * e["x"] / 100
+    v = h / 2 - py - h * e["y"] / 100
+    su, sv = (u * math.cos(a) + v * math.sin(a)) / z, (-u * math.sin(a) + v * math.cos(a)) / z
+    return w / 2 + su, h / 2 - sv
+
+
+def _edge(x: str, size: str, rule: str) -> str:
+    if rule == "repeat":
+        return f"mod(mod({x},{size})+{size},{size})"
+    if rule == "mirror":
+        return f"({size}-abs(mod(mod({x},2*{size})+2*{size},2*{size})-{size}))"
+    return x                                           # geq holds a sample past the edge at the edge (stretch)
+
+
+def transform_fx(e: dict) -> list:
+    """Resolve FX Transform: one geq in RGB mode sampling at `transform_point`, past the frame by the Edges rule
+    (EDGES); see-through edges take the alpha away outside. Nothing at the neutral settings."""
+    if e["zoom"] == 100 and e["x"] == 0 and e["y"] == 0 and e["angle"] == 0:
+        return []
+    a = math.radians(e["angle"])
+    z = e["zoom"] / 100
+    c, s = math.cos(a) / z, math.sin(a) / z
+    u = f"(X-W/2-W*{e['x'] / 100:.5f})"
+    v = f"(H/2-Y-H*{e['y'] / 100:.5f})"
+    sx = f"(W/2+{u}*{c:.6f}+{v}*{s:.6f})"
+    sy = f"(H/2+{u}*{s:.6f}-{v}*{c:.6f})"
+    rule = EDGES[max(0, min(3, int(round(e["edges"]))))]
+    x, y = _edge(sx, "W", rule), _edge(sy, "H", rule)
+    alpha = f"alpha({x},{y})"
+    if rule == "transparent":
+        alpha += f"*gte({sx},0)*lt({sx},W)*gte({sy},0)*lt({sy},H)"
+    return [("avfilter.geq", {f"av.{ch}": f"{ch}({x},{y})" for ch in "rgb"} | {"av.a": alpha})]
 
 
 def mirrors(e: dict) -> list:

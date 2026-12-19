@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.309.0
+
+- **Transform** (Effects > EFFECTS, Resolve FX's): a second zoom, pan, tilt and turn that sits among the clip's effects, so it can come before or after any of them (the inspector's Transform always comes after). EDGES sets what fills the frame outside the moved picture: 0 see-through (the tracks below show), 1 the edge pixels stretched, 2 the picture repeated, 3 the picture mirrored. Its settings aren't keyframed; use the inspector's Transform for movement.
+
 ## 0.308.0
 
 - **3D Keyer** (Effects > EFFECTS, Resolve FX's): keys out every colour near a KEY COLOUR, measured in colour space rather than by hue alone. RANGE sets how near a colour must be, SOFTNESS fades the edge, and LUMA WEIGHT sets how much brightness counts: low values also take out the shadows and highlights of an unevenly lit screen, 100 keeps them. INVERT keeps only the near colours. Pick the key colour with the swatch, as for Chroma Key.
