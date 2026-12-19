@@ -284,6 +284,7 @@ class Viewer(QWidget):
         super().__init__()
         self.aspect = aspect
         self.image = QImage()
+        self.wave = None            # a sound-only source: {peaks, pos, length, marks} drawn instead of a picture
         self.split: float | None = None      # the COLOR page's before / after: where the line is (0..1), None = off
         self.split_label = ""                # the left side's name ("" = BEFORE; the gallery's wipe names its still)
         self.box: QRectF | None = None       # the selected title's box in project pixels (dashed, dragged to move)
@@ -567,6 +568,36 @@ class Viewer(QWidget):
         self.image = img
         self.update()
 
+    def set_wave(self, wave: dict | None):
+        """A sound-only source's waveform (Resolve's viewer for an audio clip); None = the picture again."""
+        if wave != self.wave:
+            self.wave = wave
+            self.update()
+
+    def _draw_wave(self, p: QPainter, r: QRectF):
+        from . import waveview
+        w = self.wave
+        p.fillRect(r, QColor(theme.PANEL))
+        mid, half = r.center().y(), r.height() * 0.42
+        cols = max(1, int(r.width() / 2))
+        a, b = w["marks"]
+        if a is not None or b is not None:          # In to Out shaded, as the scrubber shows it
+            x0 = waveview.x_of(a or 0, w["length"], r.left(), r.width())
+            x1 = waveview.x_of((b + 1) if b is not None else w["length"], w["length"], r.left(), r.width())
+            p.fillRect(QRectF(x0, r.top(), max(1.0, x1 - x0), r.height()), QColor(255, 255, 255, 22))
+        played = waveview.x_of(w["pos"], w["length"], r.left(), r.width())
+        p.setPen(Qt.PenStyle.NoPen)
+        for i, v in enumerate(waveview.bars(w["peaks"], cols)):
+            x = r.left() + i * r.width() / cols
+            p.setBrush(QColor("#FF7A1A") if x < played else QColor("#F5A07A"))
+            h = max(1.0, v * half)
+            p.drawRect(QRectF(x, mid - h, max(1.0, r.width() / cols - 0.6), 2 * h))
+        p.setPen(QPen(QColor("#F06292"), 2))         # the playhead
+        p.drawLine(QPointF(played, r.top()), QPointF(played, r.bottom()))
+        if not w["peaks"]:
+            p.setPen(QColor(theme.TEXT_DIM))
+            p.drawText(r, Qt.AlignmentFlag.AlignCenter, "READING THE SOUND…")
+
     def set_aspect(self, aspect: float):
         """The project's shape (width / height): the picture's box, and the size frames are asked for, follow it."""
         self.aspect = max(0.05, float(aspect))
@@ -591,7 +622,9 @@ class Viewer(QWidget):
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         p.fillRect(self.rect(), QColor("#000000"))
         r = self.picture_rect()
-        if not self.image.isNull():
+        if self.wave is not None:
+            self._draw_wave(p, r)
+        elif not self.image.isNull():
             p.drawImage(r, self.image)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self.split is not None and not self.image.isNull():

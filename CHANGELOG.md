@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.283.0
+
+- **A sound file shows its waveform in the source viewer**, as in Resolve: open a WAV, MP3 or other sound-only file from the media pool, Media Storage or a power bin and the viewer draws its waveform, the part already played in orange, In to Out shaded and the playhead as a pink line, so you can see where to mark before editing it in.
+
 ## 0.282.0
 
 - **Record sound onto the timeline**, as on Fairlight: right-click an audio track's name and choose Arm for Recording, put the playhead where the take should start and press Alt+Shift+R (Playback > Record). The timeline plays so you can record against it; press Alt+Shift+R again to stop. The take is saved as a WAV (Track Take 1, Take 2 ... never overwriting) in a Recordings folder beside the project, added to the media pool and placed on the armed track from where you started, as one Undo step. It records from Windows' default microphone.

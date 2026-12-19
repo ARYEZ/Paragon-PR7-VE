@@ -185,7 +185,7 @@ class MainWindow(QMainWindow):
         self.player = Player(p.rate, audio=audio)
         self.player.probe = self._probe
         self.analyser = Analyser(p.width, p.height, p.fps)
-        self.analyser.changed = lambda _id: (self.pool.view.viewport().update(), self.tl.update())
+        self.analyser.changed = lambda _id: (self.pool.view.viewport().update(), self.tl.update(), self._wave_follow(_id))
         self._dragging_knob = False
         self.ripple_speed = settings.get_bool("speed_ripple", True)     # Resolve's Ripple Sequence for speed changes
         self.links_changed = False              # proxy links changed since the last save (they're not Undo steps)
@@ -1357,7 +1357,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.viewer.project_size = (p.width, p.height)
             self.viewer.set_aspect(p.width / p.height)    # a vertical or square project: a vertical / square viewer
         self.analyser = Analyser(p.width, p.height, p.fps) if not self.analyser.sync else self.analyser
-        self.analyser.changed = lambda _id: (self.pool.view.viewport().update(), self.tl.update())
+        self.analyser.changed = lambda _id: (self.pool.view.viewport().update(), self.tl.update(), self._wave_follow(_id))
         self.pool.analyser = self.analyser
         for m in p.files():
             if m.id not in self.analyser.thumbs and Path(m.path).exists():
@@ -5628,6 +5628,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._scopes_follow(img)
             img = self._viewer_picture(img)
             (self.source_viewer if self.dual_viewer else self.viewer).set_image(img)
+            self._source_wave(position)
             if self.cinema is not None:
                 self.cinema.set_image(img)
             self.tc.setText(timecode(position, self.project.rate))
@@ -5651,6 +5652,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             img = self.color.shown(img, position)
         self._scopes_follow(img)
         img = self._viewer_picture(img)
+        self.viewer.set_wave(None)
         self.viewer.set_image(img)
         if self.cinema is not None:
             self.cinema.set_image(img)
@@ -5670,6 +5672,34 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.page == "CUT":
             self.cut_page.shown(position)
         self._multicam_refresh(position)
+
+    def _source_wave(self, position: int):
+        """A sound-only file in the source viewer shows its waveform (the pool's peaks), played part, In / Out."""
+        s = self.source
+        target = self.source_viewer if self.dual_viewer else self.viewer
+        m = self._wave_media()
+        if m is None:
+            target.set_wave(None)
+            return
+        asked = self.__dict__.setdefault("_wave_asked", set())
+        if m.id not in self.analyser.peaks and m.id not in asked:
+            asked.add(m.id)                             # a file from Media Storage: read its peaks now
+            self.analyser.add(m)
+        target.set_wave({"peaks": list(self.analyser.peaks.get(m.id, ())), "pos": position, "length": s["length"],
+                         "marks": tuple(s["marks"])})
+
+    def _wave_follow(self, media_id: str):
+        m = self._wave_media()
+        if m is not None and m.id == media_id:
+            self._source_wave(self.source["pos"])
+
+    def _wave_media(self):
+        s = self.source
+        if not s or self.viewing != "source" or s.get("tape"):
+            return None
+        mid = s.get("media")
+        m = self.project.media.get(mid) or (self._source_media(mid) if hasattr(self, "_source_media") else None)
+        return m if m is not None and getattr(m, "audio", False) and not getattr(m, "video", True) else None
 
     def _probe(self, producer):
         """The player's thread, after each frame played with sound: the meters (the timeline is the player's then)."""
