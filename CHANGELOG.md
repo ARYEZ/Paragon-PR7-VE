@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.280.0
+
+- **De-Esser** in the AUDIO FX tab, as Fairlight's: it turns down harsh s and sh sounds by compressing only the sound above a Frequency (default 6 kHz), so the rest of the voice keeps its level. Threshold says how loud the hiss must be before it is turned down, Ratio how hard. Measured: a loud 8 kHz tone drops to a seventh, a 300 Hz tone beside it is untouched.
+
 ## 0.279.0
 
 - **Choose a gap and delete it**, as in Resolve: click the empty space between two clips and it is outlined; Backspace or Delete closes it, and everything after moves up on every track that ripples, so picture and sound stay in sync. If another track has a clip in that stretch, PR7-VE says so instead of cutting into it (turn that track's Auto Track Selector off, or use Delete Gaps). One Undo step.

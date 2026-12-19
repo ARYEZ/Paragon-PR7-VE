@@ -327,6 +327,10 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
                                            "low_cross": ("Low / Mid Hz", 40.0, 1000.0, 200.0, 10.0),
                                            "high_cross": ("Mid / High Hz", 1000.0, 12000.0, 3000.0, 50.0)},
                   "Three compressors, one per band (low, mid, high), so a boomy low end comes down without the voice"),
+    "deesser": ("De-Esser", {"frequency": ("Frequency Hz", 3000.0, 12000.0, 6000.0, 50.0),
+                             "threshold": ("Threshold dB", -60.0, 0.0, -30.0, 0.5),
+                             "ratio": ("Ratio", 1.0, 20.0, 6.0, 0.1)},
+                "Turns down harsh s and sh sounds: only what's above the frequency is compressed, the voice stays"),
     "ring": ("Ring Modulator", {"frequency": ("Frequency Hz", 20.0, 2000.0, 440.0, 1.0),
                                 "mix": ("Mix %", 0.0, 100.0, 100.0, 1.0)},
              "Multiplies the sound by a tone: metallic, robotic voices and bell-like clangs"),
@@ -532,6 +536,16 @@ def multiband_args(e: dict) -> str:
                        band(e["high_threshold"], MB_TOP)))
 
 
+def deesser_args(e: dict) -> str:
+    """FFmpeg's mcompand for the De-Esser: two bands split at Frequency, the low one passed 1 : 1, the high one
+    compressed Ratio : 1 above Threshold (the Multiband Compressor's band, its fast attack)."""
+    t = e["threshold"]
+    top = t + (0 - t) / e["ratio"]
+    low = f"{MB_ATTACK},{MB_DECAY} {MB_KNEE:g} -90/-90,0/0 {e['frequency']:.0f}"
+    high = f"{MB_ATTACK},{MB_DECAY} {MB_KNEE:g} -90/-90,{t:.1f}/{t:.1f},0/{top:.2f} {MB_TOP}"
+    return f"{low} | {high}"
+
+
 def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
     """The sound clip's audio effects that are on, in order, as (MLT service, resource, properties): a SoX effect line
     is the `sox` filter's resource."""
@@ -555,6 +569,9 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
         elif k == "multiband":
             if e["ratio"] > 1 and min(e["low_threshold"], e["mid_threshold"], e["high_threshold"]) < 0:
                 out.append(("avfilter.mcompand", None, {"av.args": multiband_args(e)}))
+        elif k == "deesser":
+            if e["ratio"] > 1 and e["threshold"] < 0:
+                out.append(("avfilter.mcompand", None, {"av.args": deesser_args(e)}))
         elif k == "ring":                             # FFmpeg's aeval: each channel times (dry share + wet sine)
             if e["mix"] > 0:
                 m = e["mix"] / 100

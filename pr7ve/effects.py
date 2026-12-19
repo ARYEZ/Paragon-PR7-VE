@@ -206,6 +206,10 @@ def audio_picture(p: QPainter, r: QRectF, kind: str):
         p.setPen(QPen(QColor(255, 255, 255, 120), 1, Qt.PenStyle.DashLine))
         for u in (0.33, 0.66):
             p.drawLine(QPointF(r.left() + r.width() * u, r.top()), QPointF(r.left() + r.width() * u, r.bottom()))
+    elif kind == "deesser":                           # sharp peaks (the s sounds) held down, the rest untouched
+        hiss = lambda u: 0.95 if int(u * 8) % 3 == 1 else 0.4  # noqa: E731
+        wave(hiss, "#F5A07A")
+        wave(lambda u: min(0.5, hiss(u)), "#FF7A1A")
     elif kind == "ring":                              # the tone (peach) beating into a ring-modulated one (orange)
         wave(lambda u: 0.8, "#F5A07A", width=0.6)
         wave(lambda u: 0.9 * math.sin(u * math.pi * 7), "#FF7A1A")
