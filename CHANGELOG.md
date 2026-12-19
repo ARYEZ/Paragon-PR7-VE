@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.343.0
+
+- **Sync Bin** (Timeline menu), as in Resolve: finds the other files that were recording at the moment under the timeline's playhead, matched by their source timecode, so a second camera's angle or a separate sound recording turns up without searching. PR7-VE chooses them in the media pool and opens the first in the source viewer **on that same moment**, ready for F9 / F10 or Source Overwrite. Files without a timecode, and clips with a speed change, are left out (it says why).
+
 ## 0.342.0
 
 - **Color Space Transform effect** (Effects > EFFECTS), as Resolve FX's: turns a camera's log picture (Sony S-Log3, Panasonic V-Log or ARRI LogC3) into normal Rec.709 contrast and colour on any clip, or on an adjustment clip over several. **Tone mapping** rolls the highlights off gently; set it to 0 to clip them. It uses the same transform as the COLOR page's node, so both give the same picture.

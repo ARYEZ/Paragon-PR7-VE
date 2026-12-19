@@ -24,6 +24,7 @@ from . import (__version__, audio, bins, build, transcribe, backups, compound, d
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import transcripts
+from . import syncbin
 from . import matchmove, recording, denoise, dirt, hum, optflow, panfollow, reframe, sizing, timelinecompare, tracker
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip, wipes
 from .multicam_view import AngleGrid
@@ -957,6 +958,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Track Shape Mask", self.track_mask, None, "trackmask")
         self._act(m, "Clear Shape Mask Tracking", self.clear_mask_track, None, "clearmasktrack")
         self._act(m, "Find in Media Pool", self.find_in_pool, "Alt+F", "findinpool")
+        self._act(m, "Sync Bin", self.sync_bin, None, "syncbin")
         view = m.addMenu("Timeline View Options")
         for key, label in VIDEO_VIEWS:
             self._act(view, label, lambda _=False, k=key: self.set_timeline_view(video=k), None, "tlview_" + key, True)
@@ -4175,6 +4177,27 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._say("info", "That clip has no item in the media pool (titles, captions and generators don't).")
             return
         self.show_left("MEDIA POOL")
+
+    def sync_bin(self) -> list:
+        """Resolve's Sync Bin: the other files rolling at the moment under the timeline's playhead (by source
+        timecode, syncbin.matches) chosen in the media pool, and the first opened in the source viewer on that same
+        moment. Returns the matches."""
+        try:
+            found = syncbin.matches(self.project, self._tl_frame(), self.shown_tl().selected)
+        except EditError as e:
+            self._say("info", str(e))
+            return []
+        if not found:
+            self._say("info", "No other file in the media pool was recording at this moment (by source timecode).")
+            return []
+        self.pool.reveal([i for i, _ in found])
+        self.show_left("MEDIA POOL")
+        first, at = found[0]
+        if self.load_source(first):
+            self.source["pos"] = at
+            if self.viewing == "source":
+                self.player.seek(at)
+        return found
 
     def _chosen_clips(self) -> list[str]:
         """The clips chosen on the timeline the user sees, with their linked ones while linked selection is on."""
