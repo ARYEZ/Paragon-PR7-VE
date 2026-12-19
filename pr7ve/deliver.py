@@ -28,6 +28,7 @@ FORMATS = {"mp4": ("MP4", ".mp4", "mp4"), "mov": ("QuickTime (MOV)", ".mov", "mo
            "mkv": ("Matroska (MKV)", ".mkv", "matroska"), "mxf": ("MXF OP1a", ".mxf", "mxf"),
            "webm": ("WebM", ".webm", "webm"),
            "wav": ("WAVE (audio only)", ".wav", "wav"),
+           "flac": ("FLAC (audio only)", ".flac", "flac"), "mp3": ("MP3 (audio only)", ".mp3", "mp3"),
            "tiff": ("TIFF sequence", ".tif", "image2"), "png": ("PNG sequence", ".png", "image2"),
            "dpx": ("DPX sequence", ".dpx", "image2"), "exr": ("OpenEXR sequence", ".exr", "image2")}
 # Resolve's image sequences: a folder "<name>" holding "<name>_00000.<ext>" ... (numbered from 0, one picture per
@@ -55,12 +56,16 @@ INTERMEDIATE = {"prores_proxy": (0, "yuv422p10le"), "prores_lt": (1, "yuv422p10l
                 "dnxhr_444": ("dnxhr_444", "yuv444p10le")}
 PRORES = {k for k in INTERMEDIATE if k.startswith("prores")}
 DNXHR = {k for k in INTERMEDIATE if k.startswith("dnxhr")}
-AUDIO = {"aac": "AAC", "pcm": "PCM (uncompressed)", "opus": "Opus", "none": "No audio"}
+AUDIO = {"aac": "AAC", "pcm": "PCM (uncompressed)", "opus": "Opus", "flac": "FLAC (lossless)", "mp3": "MP3",
+         "none": "No audio"}
+# the formats that hold sound only, and the one codec each takes (DELIVER switches to it with the format)
+AUDIO_FORMATS = {"wav": "pcm", "flac": "flac", "mp3": "mp3"}
+FLAC_DEPTHS = {16: "s16", 24: "s32", 32: "s32"}   # FLAC's sample formats: 24-bit is written from 32-bit samples
 # Resolve's Deliver > Audio: sample rate, bit depth (PCM), data rate (AAC / Opus) and output channels
 SAMPLE_RATES = (44100, 48000, 96000)
 BIT_DEPTHS = {16: "pcm_s16le", 24: "pcm_s24le", 32: "pcm_s32le"}
 AUDIO_KBPS = (0, 128, 192, 256, 320)          # 0 = Automatic: the codec's own default below
-DEFAULT_KBPS = {"aac": 320, "opus": 192}
+DEFAULT_KBPS = {"aac": 320, "opus": 192, "mp3": 320}
 AUDIO_CHANNELS = {2: "Stereo", 1: "Mono"}
 OPUS_RATE = 48000                             # libopus takes 48 / 24 / 16 / 12 / 8 kHz only: Opus is always 48 kHz
 SIZES = [(0, 0), (3840, 2160), (2560, 1440), (1920, 1080), (1280, 720), (854, 480)]      # (0, 0) = the timeline's
@@ -70,6 +75,7 @@ TAKES = {"mp4": ({"h264", "h265", "av1"}, {"aac", "none"}),
          "mkv": ({"h264", "h265", "av1", "vp9"} | PRORES | DNXHR, {"aac", "pcm", "opus", "none"}),
          "webm": ({"vp9", "av1"}, {"opus", "none"}),
          "mxf": (set(DNXHR), {"pcm", "none"}), "wav": (set(), {"pcm"}),
+         "flac": (set(), {"flac"}), "mp3": (set(), {"mp3"}),
          **{k: (set(VIDEO), set(AUDIO)) for k in SEQUENCES}}
 
 
@@ -326,7 +332,7 @@ def audio_text(s: Settings) -> str:
     if s.audio == "none":
         return AUDIO["none"]
     name = AUDIO[s.audio].split(" (")[0]
-    detail = (f"{s.bit_depth}-bit" if s.audio == "pcm"
+    detail = (f"{s.bit_depth}-bit" if s.audio in ("pcm", "flac")
               else f"{s.audio_kbps or DEFAULT_KBPS[s.audio]} kb/s")
     return (f"{name} · {detail} · {AUDIO_CHANNELS.get(s.audio_channels, '?').lower()} · "
             f"{audio_rate(s) / 1000:g} kHz")
@@ -356,7 +362,7 @@ def problem(s: Settings, project: Project, marks=(None, None)) -> str | None:
         return f"{FORMATS[s.format][0]} can't hold {VIDEO[s.video][0]}: choose another format."
     if s.sequence and s.video is None:
         return "An image sequence needs a picture: choose a video codec (it's not used for the pictures)."
-    if s.video is None and s.format != "wav" and s.audio == "none":
+    if s.video is None and s.format not in AUDIO_FORMATS and s.audio == "none":
         return "Audio only with no audio would be an empty file."
     if s.audio not in audios:
         return f"{FORMATS[s.format][0]} can't hold {AUDIO[s.audio].split(' ·')[0]}: choose another audio setting."
@@ -365,7 +371,7 @@ def problem(s: Settings, project: Project, marks=(None, None)) -> str | None:
             return "Choose a sample rate of 44.1, 48 or 96 kHz."
         if s.audio_channels not in AUDIO_CHANNELS:
             return "Choose stereo or mono sound."
-        if s.audio == "pcm" and s.bit_depth not in BIT_DEPTHS:
+        if s.audio in ("pcm", "flac") and s.bit_depth not in BIT_DEPTHS:
             return "Choose a bit depth of 16, 24 or 32 bits."
         if s.audio == "pcm" and s.format == "mxf" and s.bit_depth == 32:
             return "MXF holds 16- or 24-bit PCM: choose another bit depth."
@@ -492,6 +498,12 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
         p["an"] = 1
     elif s.audio == "aac":
         p.update(acodec="aac", ab=f"{s.audio_kbps or DEFAULT_KBPS['aac']}k")
+    elif s.audio == "mp3":
+        p.update(acodec="libmp3lame", ab=f"{s.audio_kbps or DEFAULT_KBPS['mp3']}k")
+    elif s.audio == "flac":
+        p.update(acodec="flac", sample_fmt=FLAC_DEPTHS.get(s.bit_depth, "s16"))
+        if s.bit_depth == 24:
+            p["bits_per_raw_sample"] = 24
     elif s.audio == "opus":
         # MLT sets libopus' frame_duration itself (40000: out of range, so libopus warns and keeps its own 20 ms)
         p.update(acodec="libopus", ab=f"{s.audio_kbps or DEFAULT_KBPS['opus']}k")

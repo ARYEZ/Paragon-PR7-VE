@@ -432,7 +432,7 @@ class DeliverPage(QWidget):
         c["sample_rate"].setEnabled(sound and s.audio != "opus")
         c["sample_rate"].setToolTip("Opus is always 48 kHz" if s.audio == "opus" else "")
         c["bit_depth"].setCurrentIndex(max(0, c["bit_depth"].findData(s.bit_depth)))
-        c["bit_depth"].setEnabled(sound and s.audio == "pcm")
+        c["bit_depth"].setEnabled(sound and s.audio in ("pcm", "flac"))
         c["audio_kbps"].setCurrentIndex(max(0, c["audio_kbps"].findData(s.audio_kbps)))
         c["audio_kbps"].setEnabled(sound and s.audio in deliver.DEFAULT_KBPS)
         c["audio_channels"].setCurrentIndex(max(0, c["audio_channels"].findData(s.audio_channels)))
@@ -524,13 +524,14 @@ class DeliverPage(QWidget):
         if "video" in changes:
             changes["video"] = changes["video"] or None
             if changes["video"] is None:
-                changes.update(format="wav", audio="pcm")
-            elif self.settings.format == "wav":
+                if self.settings.format not in deliver.AUDIO_FORMATS:
+                    changes.update(format="wav", audio="pcm")
+            elif self.settings.format in deliver.AUDIO_FORMATS:
                 changes["format"] = "mp4"
-                if self.settings.audio == "pcm":
+                if self.settings.audio in deliver.AUDIO_FORMATS.values():
                     changes["audio"] = "aac"
-        if changes.get("format") == "wav":
-            changes.update(video=None, audio="pcm")
+        if changes.get("format") in deliver.AUDIO_FORMATS:
+            changes.update(video=None, audio=deliver.AUDIO_FORMATS[changes["format"]])
         elif "format" in changes and self.settings.video is None:
             changes["video"] = "h264"
         if "hardware" in changes:

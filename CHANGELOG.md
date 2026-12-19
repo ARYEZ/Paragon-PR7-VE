@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.335.0
+
+- **FLAC and MP3** on DELIVER, beside WAVE, for sound-only renders: FLAC is lossless at 16 or 24 bits, MP3 takes the usual data rates (320 kb/s unless you choose). Choosing either format switches the audio codec to it; choosing a video codec again goes back to MP4 with AAC.
+
 ## 0.334.0
 
 - **Radial gradient** generator, as Fusion's Background: one colour in the middle of the frame fading round to another at the corners. It's in the Effects library's GENERATORS; the TITLE tab sets the middle and end colours.
