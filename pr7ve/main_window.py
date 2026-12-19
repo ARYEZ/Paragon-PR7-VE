@@ -25,7 +25,7 @@ from . import (__version__, audio, bins, build, transcribe, backups, compound, d
 from . import keys as keyframes
 from . import transcripts
 from . import matchmove, recording, denoise, dirt, hum, optflow, panfollow, reframe, sizing, timelinecompare, tracker
-from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip
+from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip, wipes
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import HIGHLIGHT_MODES, RECENT_LUTS, REBUILD_MS, ColorPage
@@ -195,6 +195,7 @@ class MainWindow(QMainWindow):
         self._menus()
         self.default_keys = {k: [s.toString() for s in a.shortcuts()] for k, a in self.acts.items()}
         self.apply_shortcuts()                          # Keyboard Customization: the user's keys over Resolve's
+        self._sync_wipe()
         self.restyle()
         self._load_project(p)
         self.set_timeline_view()                        # Timeline View Options as they were left
@@ -774,6 +775,11 @@ class MainWindow(QMainWindow):
             self.show_page("COLOR")
         self.color.set_split_screen(mode)
 
+    def _sync_wipe(self):
+        for style in wipes.STYLES:
+            self.acts["wipestyle_" + style].setChecked(style == self.color.wipe_style)
+        self.acts["invertwipe"].setChecked(self.color.wipe_invert)
+
     def _sync_split_screen(self):
         c = self.color
         self.acts["splitscreen"].setChecked(c.split_on)
@@ -1191,6 +1197,16 @@ class MainWindow(QMainWindow):
                   "applystill")
         self._act(m, "Show Reference Wipe", lambda: self.page == "COLOR" and self.color.toggle_wipe(), "Ctrl+W",
                   "wipe")
+        wm = m.addMenu("Wipe Style")                  # Resolve's wipe styles (wipes.py)
+        for style, name in wipes.STYLES.items():
+            self._act(wm, name, lambda _=False, s=style: self.color.set_wipe_style(s), None, "wipestyle_" + style,
+                      True)
+        wm.addSeparator()
+        self._act(wm, "Invert Wipe", lambda: self.page == "COLOR" and self.color.invert_wipe(), "Alt+W", "invertwipe",
+                  True)
+        self._act(wm, "Move Wipe Left / Smaller", lambda: self.color.move_wipe(-wipes.STEP), None, "wipeback")
+        self._act(wm, "Move Wipe Right / Larger", lambda: self.color.move_wipe(wipes.STEP), None, "wipeon")
+        self._act(wm, "Reset Wipe Position", lambda: self.color.move_wipe(None), None, "wipereset")
         self._act(m, "Split Screen", self.toggle_split_screen, "Ctrl+Alt+W", "splitscreen", checkable=True)
         sm = m.addMenu("Split Screen Mode")
         for mode in splitscreen.MODES:

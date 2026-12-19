@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLab
                                QWidget)
 
 from . import (build, colormatch, gallery, grade, gradekeys, groups, lightbox, mlt, nodes, powergrades, settings, shared, splitscreen, theme,
-               tracker, versions, widgets)
+               tracker, versions, widgets, wipes)
 from .player import to_image
 from .project import GRADE, EditError, Project
 from .timeline_view import ORANGE, PEACH, font, timecode
@@ -1001,6 +1001,9 @@ class ColorPage(QWidget):
         self.strips.setFixedHeight(THUMB_H + 46)
         sv.addWidget(self.strips)
         self.still: str | None = None           # the chosen still (the wipe's reference)
+        self.wipe_style = wipes.normal(settings.get("wipe_style", "horizontal"))   # Resolve's wipe styles (wipes.py)
+        self.wipe_pos = 0.5                     # where the wipe is (0..1; Mix: how much of the live frame)
+        self.wipe_invert = False                # Invert Wipe (Alt+W): the sides swapped
         self.album = "gallery"                  # the stills shown: "gallery" (the project's) or "powergrade"
         self.powergrades = powergrades.Store()
         self._still_images: dict = {}           # still id -> QImage
@@ -2486,10 +2489,15 @@ class ColorPage(QWidget):
                 return tiled
         after = self.highlighted(after, before)
         ref = self.wipe_image(after.size())
-        if ref is not None:                                  # Resolve's reference wipe: the still on the left
-            self.win.viewer.split = 0.5
+        if ref is not None:                                  # Resolve's reference wipe, in the chosen style
+            self.win.viewer.split = wipes.line(self.wipe_style, self.wipe_pos)
             self.win.viewer.split_label = "STILL " + self._still(self.still)["label"].upper()
-            return split_image(ref, after, 0.5)
+            if self.wipe_invert:
+                self.win.viewer.split_label = "LIVE"
+            if ref.size() != after.size():
+                return after
+            return as_image(wipes.compose(as_array(ref), as_array(after), self.wipe_style, self.wipe_pos,
+                                          self.wipe_invert))
         self.win.viewer.split_label = ""
         if not self.split_key.isChecked():
             self.win.viewer.split = None
@@ -2675,6 +2683,25 @@ class ColorPage(QWidget):
         if img is None:
             return None
         return img.scaled(size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+
+    def set_wipe_style(self, style: str):
+        """Color > Wipe Style: one of wipes.STYLES (remembered); shows the wipe if a still is chosen."""
+        self.wipe_style = wipes.normal(style)
+        settings.set("wipe_style", self.wipe_style)
+        self.win._sync_wipe()
+        if self.still is not None and not self.wipe_key.isChecked():
+            self.wipe_key.setChecked(True)
+        self.refresh_view()
+
+    def invert_wipe(self):
+        self.wipe_invert = not self.wipe_invert
+        self.win._sync_wipe()
+        self.refresh_view()
+
+    def move_wipe(self, delta: float):
+        """Move the wipe line (box size, mix amount) by `delta` (0..1 kept); `None` puts it back in the middle."""
+        self.wipe_pos = 0.5 if delta is None else max(0.0, min(1.0, round(self.wipe_pos + delta, 4)))
+        self.refresh_view()
 
     def toggle_wipe(self):
         if self.still is None:

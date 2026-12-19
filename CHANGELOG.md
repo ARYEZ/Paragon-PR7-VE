@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.306.0
+
+- **Wipe styles** (Color > Wipe Style, Resolve's): the reference wipe against a gallery still can now be Horizontal (as before), Vertical, Mix (the two laid over each other), Box (the still in a box in the middle), Venetian Blind or Difference (only what differs shows, brightened; a perfect match is black). **Invert Wipe** (Alt+W) swaps the sides, and Move Wipe Left / Right and Reset move the line, the box's size or the mix. The style is remembered.
+
 ## 0.305.0
 
 - **Color Match** (Color > Color Match (ColorChecker)…, Resolve's Color Match palette): film a ColorChecker Classic chart under the shot's light, choose the clip on the COLOR page, then click the middle of the chart's dark skin patch and of its black patch. The current node is set so all 24 patches come out as their published colours: a colour mix in the RGB Mixer plus a black level per channel in Lift (Gamma and Saturation go back to neutral). The chart may be upside down or mirrored, but not turned at an angle. Copy the grade to the other clips shot under the same light. If the clicks miss the chart, it says so and changes nothing.
