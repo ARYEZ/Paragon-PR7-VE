@@ -162,8 +162,10 @@ class Timeline:
 
     def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None, ungraded=(),
                  meter=False, proxies: dict | None = None, subtitles: bool = True, nested: tuple = (),
-                 length: int = 0, burnin: bool = False, peaks=None, output_gain: float = 0.0, alpha: bool = False):
+                 length: int = 0, burnin: bool = False, peaks=None, output_gain: float = 0.0, alpha: bool = False,
+                 outputs: bool = True):
         self.engine, self.project = engine, project
+        self.outputs = outputs            # Output Sizing and Output Blanking (DELIVER's Disable sizing and blanking: off)
         self.alpha = alpha                # Export Alpha: a see-through base instead of black (nested builds too)
         self.output_gain = output_gain    # dB after MAIN's fader, before its limiter: DELIVER's Normalize Audio
         self.peaks = peaks                # media id -> peaks per frame (the pool's analyser) or None: ducking's key
@@ -1633,8 +1635,9 @@ class Timeline:
         tractor["out"] = max(0, n - 1)
         if not self.nested:                          # the MAIN bus and the timeline grade are the outermost's only
             self.timeline_grade(tractor)
-            self.output_sizing(tractor)
-            self.blanking(tractor)
+            if self.outputs:
+                self.output_sizing(tractor)
+                self.blanking(tractor)
             if self.burnin:
                 self.burn_in(tractor)
             self.main(tractor)

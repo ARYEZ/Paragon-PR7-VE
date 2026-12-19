@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.324.0
+
+- **No sizing / blanking** on DELIVER, as Resolve's Disable sizing and blanking output: the render leaves out the timeline's Output Sizing and Output Blanking, so you can deliver the full frame while the viewer keeps showing them. Saved with your render presets.
+
 ## 0.323.0
 
 - **Flat pass** on DELIVER, as Resolve's Enable Flat Pass: tick FLAT PASS and the render leaves out every colour grade (clips, colour groups and the timeline grade), so you can hand the footage on ungraded or compare it with the grade. Saved with your render presets.
