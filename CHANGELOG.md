@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.313.0
+
+- **USAGE column** in the media pool's list view, as in Resolve: how many timeline clips use each item, counting every timeline and compound clip in the project (a clip's picture and its sound count as two). It updates with every edit and Undo, and a click on its heading sorts by it, so unused media sort to the end.
+
 ## 0.312.0
 
 - **File names for individual clips** on DELIVER, as Resolve's "Filename uses": with Individual clips chosen, FILENAME picks CUSTOM NAME + CLIP NAME (as before: "Reel_Interview.mp4"), SOURCE NAME (the clip's own file name: "Interview.mp4") or CUSTOM NAME + NUMBER ("Reel_0001.mp4", "Reel_0002.mp4" ... in timeline order). A name already taken still gets "_2" added. Render presets keep the choice.

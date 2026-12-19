@@ -45,6 +45,20 @@ def clips_using(p: Project, ids) -> int:
     return n
 
 
+def usage(p: Project) -> dict:
+    """Resolve's Usage column: how many timeline clips use each media (open timeline, other timelines and compound
+    insides, the compound clips open above this one)."""
+    out: dict = {}
+    for t in p.tracks:
+        for c in t.clips:
+            out[c.media] = out.get(c.media, 0) + 1
+    for d in list(p.compounds.values()) + p.stack:
+        for t in d["tracks"]:
+            for c in t["clips"]:
+                out[c["media"]] = out.get(c["media"], 0) + 1
+    return out
+
+
 def remove(p: Project, ids) -> tuple[int, int]:
     """Remove the media (and their subclips, compound insides) and every clip using them: (media, clips) removed."""
     ids = check(p, ids)

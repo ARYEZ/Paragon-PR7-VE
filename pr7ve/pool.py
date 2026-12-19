@@ -13,7 +13,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QListView, QPushButton, QStyle, QStyledItemDelegate,
                                QVBoxLayout, QWidget)
 
-from . import markers, metadata, mlt, powerbins, settings, smartbins, theme, widgets
+from . import markers, metadata, mlt, poolclean, powerbins, settings, smartbins, theme, widgets
 from .player import to_image
 from .timeline_view import MEDIA_MIME, font, timecode
 
@@ -24,13 +24,15 @@ SCRUB_FRAMES = 16          # how many, evenly spread over the file
 # Resolve's list view: (column, heading, width in px; 0 = what's left)
 COLUMNS = (("name", "CLIP NAME", 0), ("start_tc", "START TC", 84), ("duration", "DURATION", 84),
            ("resolution", "RESOLUTION", 92),
-           ("type", "TYPE", 74), ("scene", "SCENE", 56), ("shot", "SHOT", 50), ("take", "TAKE", 48),
+           ("type", "TYPE", 74), ("usage", "USAGE", 58), ("scene", "SCENE", 56), ("shot", "SHOT", 50), ("take", "TAKE", 48),
            ("keywords", "KEYWORDS", 120))
 ROW_H = 24
 NAME_MIN = 140
 
 
-def column_text(m, column: str, fps: float) -> str:
+def column_text(m, column: str, fps: float, usage: dict | None = None) -> str:
+    if column == "usage":                                  # Resolve's Usage: clips using it in the project
+        return str((usage or {}).get(m.id, 0))
     if column == "name":
         return m.name
     if column == "duration":
@@ -44,13 +46,15 @@ def column_text(m, column: str, fps: float) -> str:
     return str(metadata.get(m, column) or "")
 
 
-def sort_value(m, column: str):
+def sort_value(m, column: str, usage: dict | None = None):
     """What a column sorts by: numbers as numbers, words without case, natural order for names ("clip 2" < "clip 10")."""
     import re
     if column == "duration":
         return (m.still, m.frames)
     if column == "start_tc":
         return getattr(m, "tc", -1)
+    if column == "usage":
+        return (usage or {}).get(m.id, 0)
     if column == "resolution":
         return (m.width * m.height, m.width)
     text = column_text(m, column, 25).casefold()
@@ -312,7 +316,7 @@ class ListDelegate(QStyledItemDelegate):
             p.fillRect(QRectF(o.left(), o.top() + 3, 4, o.height() - 6), QColor(markers.COLORS[m.color]))
         p.setFont(font(11))
         for (col, _head, _w), (x, w) in zip(COLUMNS, self.pool.column_rects(o.width())):
-            text = column_text(m, col, self.pool.fps)
+            text = column_text(m, col, self.pool.fps, self.pool.usage)
             if col == "name":
                 if m.meta.get("good_take"):
                     text = "★ " + text
@@ -365,6 +369,7 @@ class MediaPool(QWidget):
         super().__init__()
         self.fps = fps
         self.project = None
+        self.usage = {}                             # media id -> clips using it (the USAGE column)
         self.offline: set = set()                # media whose file is missing (MEDIA OFFLINE badge)
         self.hover_scrub = settings.get_bool("live_preview", True)   # Resolve's Live Media Preview (hover scrub)
         self.hover: tuple | None = None          # (media id, fraction across its thumbnail) under the pointer
@@ -511,6 +516,7 @@ class MediaPool(QWidget):
 
     def set_project(self, project):
         self.project = project
+        self.usage = poolclean.usage(project)
         self.offline = {m.id for m in project.files() if not os.path.exists(m.path)}
         self.fps = project.rate
         if self.bin not in self._bin_names():
@@ -612,13 +618,14 @@ class MediaPool(QWidget):
             items = [m for m in items if search_matches(m, self.search_text)]
         if self.sort_by:
             col, desc = self.sort_by
-            items = sorted(items, key=lambda m: sort_value(m, col), reverse=desc)
+            items = sorted(items, key=lambda m: sort_value(m, col, self.usage), reverse=desc)
         return items
 
     def follow(self, project):
         """After an edit or Undo: the project's media again, refilled only when what's shown changed (a refill loses
         the pool's selection, which F9 ... F12 use)."""
         self.project = project
+        self.usage = poolclean.usage(project)
         self.offline = {m.id for m in project.files() if not os.path.exists(m.path)}
         if self.bin not in self._bin_names():
             self.bin = "MASTER"
