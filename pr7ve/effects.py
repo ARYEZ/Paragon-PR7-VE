@@ -704,6 +704,15 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         p.drawEllipse(QPointF(c.x() - r.width() * 0.18, c.y() - rad * 0.4), rad, rad)
         p.setPen(QPen(QColor("#1A1214"), 3))
         p.drawLine(QPointF(c.x(), r.top() + 4), QPointF(c.x(), r.bottom() - 4))
+    elif kind == "keyer_3d":                          # a sphere cut out of a red card
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#DE0639"))
+        p.drawRect(QRectF(r.left() + r.width() * 0.15, r.top() + r.height() * 0.2, r.width() * 0.7, r.height() * 0.6))
+        p.setBrush(QColor("#1A1214"))
+        d = r.height() * 0.42
+        p.drawEllipse(QRectF(r.center().x() - d / 2, r.center().y() - d / 2, d, d))
+        p.setBrush(QColor("#F6EEEA"))
+        p.drawEllipse(QRectF(r.center().x() - d / 4, r.center().y() - d / 3, d / 5, d / 5))
     elif kind == "hsl_key":                           # a hue wheel's slice cut out of a pearl card
         p.setPen(Qt.PenStyle.NoPen)
         box = QRectF(r.center().x() - r.height() * 0.32, r.center().y() - r.height() * 0.32, r.height() * 0.64,

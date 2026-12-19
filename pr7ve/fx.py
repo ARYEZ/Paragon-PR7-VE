@@ -167,6 +167,12 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                             "x": ("Position X", -50.0, 50.0, 0.0, 0.5),
                             "y": ("Position Y", -50.0, 50.0, 0.0, 0.5)},
                 "Reflects one side of the picture onto the other across a line (Angle 0: the right side kept)"),
+    "keyer_3d": ("3D Keyer", {"color": ("Key colour", 0, 0, "#00FF00", 0),
+                               "range": ("Range", 1.0, 100.0, 20.0, 1.0),
+                               "softness": ("Softness", 0.0, 100.0, 10.0, 1.0),
+                               "luma": ("Luma weight", 0.0, 100.0, 30.0, 1.0),
+                               "invert": ("Invert", 0.0, 1.0, 0.0, 1.0)},
+                 "Keys out the colours near a key colour in 3D colour space (light and shade of it too)"),
     "hsl_key": ("HSL Keyer", {"hue": ("Hue", 0.0, 360.0, 120.0, 1.0),
                               "width": ("Hue width", 5.0, 360.0, 60.0, 1.0),
                               "sat_low": ("Saturation low", 0.0, 100.0, 25.0, 1.0),
@@ -1757,6 +1763,8 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(mirrors(e))
         elif k == "hsl_key":
             out.extend(hsl_key(e))
+        elif k == "keyer_3d":
+            out.extend(keyer_3d(e))
         elif k == "ca_removal":
             out.extend(ca_removal(e))
         elif k == "glitch":
@@ -2199,6 +2207,46 @@ def hsl_key_expr(e: dict) -> str:
     inside = f"({in_hue}*{in_sat}*{in_lum})"
     keep = inside if e["invert"] >= 0.5 else f"(1-{inside})"
     return f"alpha(X,Y)*{keep}"
+
+
+KEY3D_SOFT = 0.5        # 3D Keyer: Softness 100 fades the edge over this distance (the colour cube's diagonal = 1)
+
+
+def ycc(r: float, g: float, b: float) -> tuple[float, float, float]:
+    """Rec. 709 luma and the two colour differences of an 0..255 RGB, each 0..1 (Cb / Cr within +-0.5)."""
+    y = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+    return y, (b / 255 - y) / 1.8556, (r / 255 - y) / 1.5748
+
+
+def keyer_3d_distance(e: dict, rgb) -> float:
+    """How far `rgb` lies from the key colour, the rule `keyer_3d_expr` writes: Euclidean in (luma x Luma weight, Cb,
+    Cr), so a shadow or highlight of the screen (the same colour differences, another luma) stays near it."""
+    c = _rgb(str(e["color"]))[2:]
+    key = ycc(int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16))
+    px = ycc(*rgb)
+    k = e["luma"] / 100
+    return math.sqrt((k * (px[0] - key[0])) ** 2 + (px[1] - key[1]) ** 2 + (px[2] - key[2]) ** 2)
+
+
+def keyer_3d_expr(e: dict) -> str:
+    """The 3D Keyer's alpha as a geq (RGB mode) expression: inside Range of the key colour (`keyer_3d_distance`) =
+    keyed out, faded over Softness x KEY3D_SOFT past it; Invert keeps only the near colours."""
+    c = _rgb(str(e["color"]))[2:]
+    ky, kb, kr = ycc(int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16))
+    r, g, b = "r(X,Y)", "g(X,Y)", "b(X,Y)"
+    y = f"((0.2126*{r}+0.7152*{g}+0.0722*{b})/255)"
+    cb, cr = f"(({b}/255-{y})/1.8556)", f"(({r}/255-{y})/1.5748)"
+    k = e["luma"] / 100
+    d = f"sqrt(pow({k:.4f}*({y}-{ky:.5f}),2)+pow({cb}-{kb:.5f},2)+pow({cr}-{kr:.5f},2))"
+    s = max(1e-3, e["softness"] / 100 * KEY3D_SOFT)
+    inside = f"clip(({e['range'] / 100 * 0.5:.5f}-{d})/{s:.5f}+0.5,0,1)"
+    keep = inside if e["invert"] >= 0.5 else f"(1-{inside})"
+    return f"alpha(X,Y)*{keep}"
+
+
+def keyer_3d(e: dict) -> list:
+    """Resolve FX 3D Keyer: one geq in RGB mode, the colours kept and the alpha from `keyer_3d_expr`."""
+    return [("avfilter.geq", {"av.r": "r(X,Y)", "av.g": "g(X,Y)", "av.b": "b(X,Y)", "av.a": keyer_3d_expr(e)})]
 
 
 def hsl_key(e: dict) -> list:

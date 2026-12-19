@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.308.0
+
+- **3D Keyer** (Effects > EFFECTS, Resolve FX's): keys out every colour near a KEY COLOUR, measured in colour space rather than by hue alone. RANGE sets how near a colour must be, SOFTNESS fades the edge, and LUMA WEIGHT sets how much brightness counts: low values also take out the shadows and highlights of an unevenly lit screen, 100 keeps them. INVERT keeps only the near colours. Pick the key colour with the swatch, as for Chroma Key.
+
 ## 0.307.0
 
 - **EQ analyser** (AUDIO page, as Fairlight's): while the timeline plays, the EQ graph shows the main output's level in 31 third-octave bands behind the curve, so you can see where a boom or a hiss sits before you cut it. The bars fall away when playback stops.
