@@ -358,6 +358,7 @@ class MediaPool(QWidget):
     import_media = Signal()
     menu = Signal(object)         # right-click: the global QPoint (the window's proxy menu)
     smart_menu = Signal(str, object)   # right-click on a smart bin's button: its name, the global QPoint
+    bin_menu = Signal(str, object)     # right-click on a plain bin's button (MASTER too): its name, the global QPoint
     power_menu = Signal(str, object)   # right-click on a power bin's button: its name, the global QPoint
 
     def __init__(self, fps: float = 25):
@@ -530,11 +531,14 @@ class MediaPool(QWidget):
             k = QPushButton(b.upper())
             k.setProperty("bin_name", b)
             k.setObjectName("smartbin" if sb else "bin")     # outlined: it fills itself
+            k.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             if sb:
                 k.setToolTip("SMART BIN · " + smartbins.describe(sb))
-                k.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
                 k.customContextMenuRequested.connect(
                     lambda pos, b=b, k=k: self.smart_menu.emit(b, k.mapToGlobal(pos)))
+            else:
+                k.customContextMenuRequested.connect(
+                    lambda pos, b=b, k=k: self.bin_menu.emit(b, k.mapToGlobal(pos)))
             k.setCheckable(True)
             k.setChecked(self.power is None and b == self.bin)
             k.setCursor(Qt.CursorShape.PointingHandCursor)

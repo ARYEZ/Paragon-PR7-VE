@@ -20,7 +20,7 @@ from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QScrollBar, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import (__version__, audio, build, transcribe, backups, compound, dynzoom, edits, finish, fx, hwdecode, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
+from . import (__version__, audio, bins, build, transcribe, backups, compound, dynzoom, edits, finish, fx, hwdecode, interchange, media_manage, project_settings, markers, mlt, powerbins, proxies, settings,
                smartbins, speed, subtitles, theme, timelines, titles, transitions, trims, widgets)
 from . import keys as keyframes
 from . import transcripts
@@ -330,6 +330,7 @@ class MainWindow(QMainWindow):
         self.pool.append.connect(self.pool_open)
         self.pool.smart_menu.connect(self.smart_bin_menu)
         self.pool.power_menu.connect(self.power_bin_menu)
+        self.pool.bin_menu.connect(self.bin_menu)
         self.pool.menu.connect(self.proxy.pool_menu)
         self.left.addWidget(self.pool)
         self.effects = EffectsLibrary()
@@ -797,6 +798,9 @@ class MainWindow(QMainWindow):
         self._act(m, "Rename Timeline…", self.rename_timeline, None, "renametimeline")
         self._act(m, "Delete Timeline", self.delete_timeline, None, "deletetimeline")
         m.addSeparator()
+        self._act(m, "New Bin…", self.new_bin, "Ctrl+Shift+N", "newbin")
+        self._act(m, "Rename Bin…", self.rename_bin, None, "renamebin")
+        self._act(m, "Delete Bin", self.delete_bin, None, "deletebin")
         self._act(m, "New Smart Bin…", self.new_smart_bin, None, "newsmartbin")
         self._act(m, "Edit Smart Bin…", self.edit_smart_bin, None, "editsmartbin")
         self._act(m, "Delete Smart Bin", self.delete_smart_bin, None, "deletesmartbin")
@@ -4397,6 +4401,67 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.edit(lambda p: back.append(timelines.delete(p, m.id, at)), "Delete timeline") and was_open:
             self._timeline_changed(back[0])
 
+    # ================================================================ bins (bins.py)
+    def _plain_bin(self, name: str | None) -> str | None:
+        """The bin a command acts on: `name`, else the plain bin the pool shows (None, said, for MASTER / others)."""
+        name = name if name is not None else (self.pool.bin if self.pool.power is None and not self.pool.smart()
+                                              else None)
+        if name is None or name == bins.MASTER or name not in self.project.bins:
+            self._say("info", "Show a bin of your own in the media pool first (MASTER can't be renamed or deleted).")
+            return None
+        return name
+
+    def new_bin(self, name: str | None = None):
+        """File > New Bin (Ctrl+Shift+N, Resolve's): an empty bin, named, shown."""
+        name = name if name is not None else self._ask("bin_name", bins.new_name(self.project))
+        if name is None:
+            return
+        made = []
+        if self.edit(lambda p: made.append(bins.add(p, name)), "New bin"):
+            self.pool.show_bin(made[0])
+
+    def bin_with_clips(self, media_ids: list[str]):
+        """The media pool's Create Bin With Selected Clips (Resolve's): a new bin holding the chosen items."""
+        name = self._ask("bin_name", bins.new_name(self.project))
+        if name is None:
+            return
+        made = []
+        if self.edit(lambda p: made.append(bins.with_clips(p, media_ids, name)), "New bin with clips"):
+            self.pool.show_bin(made[0])
+
+    def move_to_bin(self, media_ids: list[str], name: str):
+        """The chosen pool items into another bin (Resolve drags them onto it)."""
+        self.edit(lambda p: bins.move(p, media_ids, name), "Move to bin")
+
+    def rename_bin(self, name: str | None = None):
+        name = self._plain_bin(name)
+        if name is None:
+            return
+        new = self._ask("bin_name", name)
+        if new is None or str(new).strip() == name:
+            return
+        made = []
+        showing = self.pool.bin == name
+        if self.edit(lambda p: made.append(bins.rename(p, name, new)), "Rename bin") and showing:
+            self.pool.show_bin(made[0])
+
+    def delete_bin(self, name: str | None = None):
+        """Delete Bin: what it held goes back to MASTER (PR7-VE never deletes media with a bin)."""
+        name = self._plain_bin(name)
+        if name is None:
+            return
+        if self.edit(lambda p: bins.remove(p, name), "Delete bin") and self.pool.bin not in self.project.bins:
+            self.pool.show_bin(bins.MASTER)
+
+    def bin_menu(self, name: str, where):
+        choice = self._ask("bin_menu", {"name": name, "where": where, "master": name == bins.MASTER})
+        if choice == "new":
+            self.new_bin()
+        elif choice == "rename":
+            self.rename_bin(name)
+        elif choice == "delete":
+            self.delete_bin(name)
+
     # ================================================================ smart bins (smartbins.py)
     def new_smart_bin(self):
         """File > New Smart Bin: its rules asked, then it's shown."""
@@ -6638,6 +6703,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             nt = menu.addAction("CREATE NEW TIMELINE USING SELECTED CLIPS…")
             nt.setEnabled(payload.get("newtimeline", False))
             acts[nt] = "newtimeline"
+            acts[menu.addAction("CREATE BIN WITH SELECTED CLIPS…")] = "binwith"
+            if payload.get("bins"):
+                mv = menu.addMenu("MOVE TO BIN")
+                for name in payload["bins"]:
+                    acts[mv.addAction(name.upper())] = ("bin", name)
             mc = menu.addAction("CREATE NEW MULTICAM CLIP USING SELECTED CLIPS…")
             mc.setEnabled(payload.get("multicam", False))
             acts[mc] = "multicam"
@@ -6852,6 +6922,19 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             acts = {menu.addAction("APPEND TO END OF TIMELINE"): "append",
                     menu.addAction("REMOVE FROM POWER BIN"): "remove"}
             return acts.get(menu.exec(payload))
+        if kind == "bin_menu":
+            from PySide6.QtWidgets import QMenu
+            menu = QMenu(self)
+            acts = {menu.addAction("NEW BIN…"): "new"}
+            for label, key in (("RENAME BIN…", "rename"), ("DELETE BIN", "delete")):
+                a = menu.addAction(label)
+                a.setEnabled(not payload["master"])
+                acts[a] = key
+            return acts.get(menu.exec(payload["where"]))
+        if kind == "bin_name":
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getText(self, "Bin", "BIN NAME", text=payload)
+            return value if ok else None
         if kind == "smart_bin_menu":
             from PySide6.QtWidgets import QMenu
             menu = QMenu(self)

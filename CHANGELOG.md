@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.290.0
+
+- **Bins of your own** in the media pool, as in Resolve: File > New Bin (Ctrl+Shift+N), and in the pool's right-click menu Create Bin With Selected Clips and Move to Bin. Right-click a bin's button to make a new one, rename it or delete it. MASTER still shows everything. Deleting a bin never deletes media: what it held goes back to MASTER. Renaming a bin also updates smart bins whose rules name it. Each change is one Undo step and is saved with the project.
+
 ## 0.289.0
 
 - **Create New Timeline Using Selected Clips** (the media pool's right-click menu, as in Resolve): the chosen clips go end to end into a new timeline, in the order the pool shows them, picture and sound linked, and the new timeline opens. It asks for a name ("Timeline 2" and so on). A subclip brings only its own part. It is one Undo step.
