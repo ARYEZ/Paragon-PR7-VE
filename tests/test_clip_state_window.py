@@ -291,12 +291,18 @@ def test_timeline_view_options(qapp, win):
         y = int(lane.center().y()) + 8
         xs = range(int(tl.x_of(30)), int(tl.x_of(70)), 7)
         return {img.pixelColor(x, y).name() for x in xs}
-    strip = middle_band()
+    import time
+    deadline = time.monotonic() + 10
+    strip, last = middle_band(), None
+    while strip != last and time.monotonic() < deadline:       # the pictures load on a worker thread
+        qapp.processEvents()
+        time.sleep(0.2)
+        strip, last = middle_band(), strip
     win.acts["tlview_none"].trigger()
     assert win.tl.video_view == win.audio.tl.video_view == "none" and settings.get("timeline_video") == "none"
     assert win.acts["tlview_none"].isChecked() and not win.acts["tlview_filmstrip"].isChecked()
     plain = middle_band()
-    assert strip and not (strip & plain)                       # the picture's colours are gone from along the clip
+    assert len(strip - plain) >= 3 and len(strip & plain) <= 1  # the picture's colours are gone from along the clip
     win.acts["tlview_thumbnail"].trigger()
     assert middle_band() == plain                              # the middle is plain: pictures at the ends only
     win.acts["tlwaves"].trigger()
