@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.348.0
+
+- **Timeline > Fade In to Playhead / Fade Out from Playhead**, as Resolve's: the clips under the playhead (the chosen ones, else every unlocked video and audio track's) fade in from their start to the playhead, or out from the playhead to their end, picture and sound. If the two fades would overlap, the other one is shortened. One Undo step.
+
 ## 0.347.0
 
 - **Fast Review** on the CUT page (and Playback > Fast Review), as Resolve's: plays what the viewer shows, In to Out when marked, else all of it, faster the longer it is. Anything up to 10 seconds plays at its own pace; a longer clip is played through in about 10 seconds (at most 32x), then it stops at its end.

@@ -879,6 +879,8 @@ class MainWindow(QMainWindow):
                   "rippletrimstart")
         self._act(m, "Ripple Trim End", lambda: self.trim_to_playhead("end", True), ["Ctrl+Shift+]", "Ctrl+}"],
                   "rippletrimend")
+        self._act(m, "Fade In to Playhead", lambda: self.fade_to_playhead("in"), None, "fadeinplayhead")
+        self._act(m, "Fade Out from Playhead", lambda: self.fade_to_playhead("out"), None, "fadeoutplayhead")
         m.addSeparator()
         self._act(m, "Select Clips Forward", lambda: self.select_from(True, False), "Y", "selectforward")
         self._act(m, "Select Clips at Playhead", self.select_at_playhead, "Shift+V", "selectatplayhead")
@@ -3959,6 +3961,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         at, ids = self._tl_frame(), self._chosen_clips() or None
         self.edit(lambda p: edits.trim_to_playhead(p, at, side, ripple, ids),
                   ("Ripple trim " if ripple else "Trim ") + side)
+
+    def fade_to_playhead(self, side: str):
+        at, ids = self._tl_frame(), self._chosen_clips() or None
+        self.edit(lambda p: edits.fade_to_playhead(p, at, side, ids),
+                  "Fade in to playhead" if side == "in" else "Fade out from playhead")
 
     def select_from(self, forward: bool, this_track: bool):
         """Y / Ctrl+Y / Alt+Y / Ctrl+Alt+Y: choose the clips from the playhead on, or up to it. "This track" is the

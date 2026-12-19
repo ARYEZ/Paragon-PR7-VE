@@ -902,6 +902,35 @@ def trim_to_playhead(p: Project, frame: int, side: str, ripple: bool, clip_ids=N
     return count
 
 
+def fade_to_playhead(p: Project, frame: int, side: str, clip_ids=None) -> int:
+    """Resolve's Fade In to Playhead / Fade Out from Playhead: the clips under the playhead (the chosen ones, else
+    those on every unlocked video and audio track) fade in from their start to the playhead ("in") or out from the
+    playhead to their end ("out"). The other fade is shortened when the two would overlap. Captions and adjustment
+    clips are left alone. Returns how many clips changed."""
+    chosen = set(clip_ids) if clip_ids else None
+    count = 0
+    for t in p.tracks:
+        if t.locked or t.kind not in ("video", "audio") or (chosen is None and not p.ripples(t)):
+            continue
+        for c in t.clips:
+            if not (c.start < frame < c.end) or (chosen is not None and c.id not in chosen) or p.is_adjustment(c):
+                continue
+            n = c.end - c.start
+            if side == "in":
+                c.props["fade_in"] = frame - c.start
+                if c.get("fade_out") > n - c.props["fade_in"]:
+                    c.props["fade_out"] = n - c.props["fade_in"]
+            else:
+                c.props["fade_out"] = c.end - frame
+                if c.get("fade_in") > n - c.props["fade_out"]:
+                    c.props["fade_in"] = n - c.props["fade_out"]
+            count += 1
+    if not count:
+        raise EditError("There's no clip under the playhead to fade (the playhead must be inside a clip, not on its "
+                        "first frame).")
+    return count
+
+
 def clips_from(p: Project, frame: int, forward: bool, track_id: str | None = None) -> list[str]:
     """Resolve's Select Clips Forward (Y) / Backward (Ctrl+Y), on every track or one (Alt+Y / Ctrl+Alt+Y): the clips
     from the playhead on (a clip under it included), or up to it."""
