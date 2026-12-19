@@ -341,7 +341,7 @@ class Timeline:
                 src, v = self.title_source(clip)
                 wrap.append(src, 0, n - 1)
             self.made.append(wrap)
-            for f in self.title_filters(clip, v, head, tail) + self.filters(track.kind, clip, head):
+            for f in self.title_filters(clip, v, head, tail) + self.filters(track.kind, clip, head, length=n):
                 wrap.attach(f)
                 self.made.append(f)
             return wrap
@@ -376,7 +376,7 @@ class Timeline:
             self.grade_keyed(wrap, track, clip, head, fill, last - first + 1)
             return wrap
         fill(wrap)
-        for f in self.filters(track.kind, clip, head):
+        for f in self.filters(track.kind, clip, head, length=head + clip.frames + tail):
             wrap.attach(f)
             self.made.append(f)
         return wrap
@@ -397,7 +397,7 @@ class Timeline:
             lane = eng.playlist()
             fill(lane)
             self.made.append(lane)
-            fs = self.filters(track.kind, look, head, lane=True)
+            fs = self.filters(track.kind, look, head, lane=True, length=n)
             if alpha is not None:
                 fs.append(eng.filter("brightness", level=1, alpha=alpha))
             for f in fs:
@@ -721,7 +721,8 @@ class Timeline:
                 f["in"], f["out"] = c.start, c.end - 1    # after planting: MLT's plant sets them to 0 (= always)
                 self.made.append(f)
 
-    def filters(self, kind: str, clip, head: int = 0, adjust: bool = False, lane: bool = False) -> list:
+    def filters(self, kind: str, clip, head: int = 0, adjust: bool = False, lane: bool = False,
+                length: int = 0) -> list:
         """A clip's own filters (effects, crop, transform, opacity, grade; or volume and pan). `adjust`: an adjustment
         clip's, which act on the whole picture below it: no crop or opacity (they'd make the picture see-through),
         and a moved picture leaves black, as in Resolve."""
@@ -782,8 +783,14 @@ class Timeline:
                     continue
                 if service == fx.OVERLAY:
                     # the drawn picture at the engine's size, stretched over whatever size MLT asks for
-                    out.append(eng.filter("watermark", resource=overlays.file(props, eng.width, eng.height, scale),
-                                          **{"composite.distort": 1}))
+                    # transition "composite" named: MLT 7.42 (Windows) made "affine" the default, which lost the
+                    # overlay's colours (white lines); 7.22 (Linux) used composite already
+                    # a numbered sequence of the one picture (hard links), one per wrapper frame: watermark reads its
+                    # picture at the clip's frame, and MLT 7.42 (Windows) gives a plain picture white past frame 0
+                    # (CLAUDE.md, Stills); "composite" named: 7.42's default is affine
+                    png = overlays.file(props, eng.width, eng.height, scale)
+                    out.append(eng.filter("watermark", resource=overlays.sequence(png, length or head + clip.frames + 250),
+                                          transition="composite", **{"composite.distort": 1}))
                     continue
                 out.append(eng.filter(service, **props))
             # Transform's Flip keys: the picture turned over before cropping and the transform, as in Resolve (so
@@ -1399,7 +1406,7 @@ class Timeline:
         except Exception as e:                           # never stop a build: a dissolve instead
             self.problems.append(f"Smooth Cut couldn't be drawn ({e}): it plays as a cross dissolve")
             return []
-        f = eng.filter("watermark", resource=res)
+        f = eng.filter("watermark", resource=res, transition="composite")   # as the overlays: 7.42's default is affine
         f["composite.distort"] = 1
         f["in"], f["out"] = 0, n - 1
         self._smoothed.add(c.id)

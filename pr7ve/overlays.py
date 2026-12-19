@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import struct
 import tempfile
 import zlib
@@ -109,6 +110,25 @@ def lens_flare(e: dict, width: int, height: int, scale: float = 1.0) -> np.ndarr
 
 
 DRAW = {"grid": grid, "lens_flare": lens_flare}
+
+
+def sequence(png: str, frames: int) -> str:
+    """`png` as an FFmpeg picture sequence of at least `frames` frames ("avformat:<folder>/f_%06d.png"), every frame
+    the same picture: hard links where the file system has them (no space taken), else copies. Why: MLT's watermark
+    asks its picture for the frame the clip is at, and MLT 7.42 (Windows' engine) reads a single picture as a
+    one-frame video that is white past frame 0; a sequence has a frame for every position (Smooth Cut's way)."""
+    folder = png[:-4] + ".seq"
+    os.makedirs(folder, exist_ok=True)
+    have = len([n for n in os.listdir(folder) if n.startswith("f_") and n.endswith(".png")])
+    for i in range(have, max(1, int(frames))):
+        target = os.path.join(folder, f"f_{i:06d}.png")
+        if os.path.exists(target):
+            continue
+        try:
+            os.link(png, target)
+        except OSError:
+            shutil.copyfile(png, target)
+    return "avformat:" + os.path.join(folder, "f_%06d.png")
 
 
 def file(e: dict, width: int, height: int, scale: float) -> str:

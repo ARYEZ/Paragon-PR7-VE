@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.325.0
+
+- **Gamma tag** on DELIVER, as Resolve's: Gamma 2.2 or sRGB labels the file's transfer differently without touching a pixel, the usual fix for players (QuickTime) that show Rec.709 washed out. Same as standard keeps Rec.709 / Rec.601.
+
 ## 0.324.0
 
 - **No sizing / blanking** on DELIVER, as Resolve's Disable sizing and blanking output: the render leaves out the timeline's Output Sizing and Output Blanking, so you can deliver the full frame while the viewer keeps showing them. Saved with your render presets.

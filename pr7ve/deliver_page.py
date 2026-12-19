@@ -220,6 +220,7 @@ class DeliverPage(QWidget):
                                                    for k in deliver.AUDIO_KBPS])),
                 ("Channels", combo("audio_channels", [(t, n) for n, t in deliver.AUDIO_CHANNELS.items()])),
                 ("Data levels", combo("levels", [(t, k) for k, t in deliver.LEVELS.items()])),
+                ("Gamma tag", combo("gamma_tag", [(t, k) for k, t in deliver.GAMMA_TAGS.items()])),
                 ("Profile", combo("profile", [(t, k) for k, t in deliver.PROFILES.items()])),
                 ("Normalize", combo("loudness", [("Off", "")] + [(f"{n} · {t:g} LUFS · {c:g} dBTP", k)
                                                                 for k, (n, t, c) in deliver.LOUDNESS.items()])),
@@ -433,6 +434,10 @@ class DeliverPage(QWidget):
         c["audio_channels"].setEnabled(sound)
         c["levels"].setCurrentIndex(max(0, c["levels"].findData(s.levels or "auto")))
         c["levels"].setEnabled(s.video is not None and not s.sequence)
+        c["gamma_tag"].setCurrentIndex(max(0, c["gamma_tag"].findData(s.gamma_tag or "")))
+        c["gamma_tag"].setEnabled(s.video is not None and not s.sequence)
+        c["gamma_tag"].setToolTip("Resolve's Gamma Tag: only the file's label changes, not the picture. Gamma 2.2 or "
+                                  "sRGB stops some players (QuickTime) showing Rec.709 washed out")
         c["levels"].setToolTip("Resolve's Data Levels: Auto and Video keep video's 16-235, Full stores 0-255 (and says "
                                "so in the file)")
         c["loudness"].setCurrentIndex(max(0, c["loudness"].findData(s.loudness or "")))

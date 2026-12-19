@@ -112,6 +112,7 @@ class Settings:
     audio_channels: int = 2           # Resolve's Output Track channels: 2 stereo, 1 mono (the mix folded down)
     network: bool = True              # Resolve's Network Optimization (MP4 / MOV): the index (moov) first, so a web
                                       # player starts before the whole file has arrived (every render did before 0.163)
+    gamma_tag: str = ""               # a GAMMA_TAGS key: the transfer the file says it has
     no_sizing: bool = False           # Resolve's Disable sizing and blanking output: the render leaves out the timeline's
                                       # Output Sizing and Output Blanking (the viewer keeps them)
     flat_pass: bool = False           # Resolve's Enable Flat Pass: the render without any colour grade (clips, groups,
@@ -209,7 +210,7 @@ def quick_settings(preset: str, path, marks=(None, None)) -> Settings:
 PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "quality", "use_proxies", "chapters",
                  "subtitles", "individual", "handles", "loudness", "stems", "levels",
                  "bitrate", "keyframes", "reorder", "profile", "sample_rate", "bit_depth", "audio_kbps",
-                 "audio_channels", "network", "alpha", "clip_naming", "flat_pass", "no_sizing")
+                 "audio_channels", "network", "alpha", "clip_naming", "flat_pass", "no_sizing", "gamma_tag")
 # Resolve's "Filename uses" for individual clips: the custom name with the clip's name, the source's name alone, or
 # the custom name numbered in timeline order
 CLIP_NAMING = {"custom": "Custom name + clip name", "source": "Source name", "number": "Custom name + number"}
@@ -234,6 +235,9 @@ PROFILES = {"auto": "Auto", "baseline": "Baseline", "main": "Main", "high": "Hig
 GOP_ENCODERS = ("libx264", "libx265", "h264_nvenc", "hevc_nvenc")                       # what Key Frames / reordering touch
 KEYFRAMES_MAX = 1000
 LEVELS = {"auto": "Auto", "video": "Video", "full": "Full"}
+# Resolve's Gamma Tag: only the file's label for its transfer changes, never a pixel ("" = the standard's own:
+# Rec.709 / Rec.601). Gamma 2.2 / sRGB are the usual fix for players that show Rec.709 washed out (QuickTime)
+GAMMA_TAGS = {"": "Same as standard", "gamma22": "Gamma 2.2", "iec61966-2-1": "sRGB"}
 RATE_ENCODERS = ("libx264", "libx265", "libsvtav1", "libvpx-vp9", "h264_nvenc", "hevc_nvenc", "av1_nvenc")
 BITRATE_MAX = 400_000                 # kb/s (400 Mb/s: past any delivery format)
 
@@ -420,6 +424,8 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
     else:
         p["vcodec"] = encoder
         p.update(colour_tags(height, full_range(s)))
+        if s.gamma_tag in GAMMA_TAGS and s.gamma_tag:
+            p["color_trc"] = s.gamma_tag
         rate = restricted(s)
         if rate and encoder in RATE_ENCODERS:
             # an average rate with a ceiling, as Resolve's Restrict to: maxrate 1.5 x and a 2 s buffer keep the
