@@ -1095,6 +1095,9 @@ class MainWindow(QMainWindow):
             self.addAction(a)
             self.acts["tcnum" + name] = a
         self._act(m, "Play Around Current Frame", self.play_around, "/", "playaround")
+        self._act(m, "Play Around Current Clip", self.play_around_clip, None, "playaroundclip")
+        self._act(m, "Play Around Current Selection", self.play_around_selection, None, "playaroundselection")
+        self._act(m, "Play to Out", self.play_to_out, None, "playtoout")
         self._act(m, "Loop", self.toggle_loop, "Ctrl+/", "loop", True)
         self._act(m, "Play Again", self.play_again, "Alt+L", "playagain")
         m.addSeparator()
@@ -6937,6 +6940,47 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return
         self.player.play_range(max(0, here - round(self.PRE_ROLL * rate)), min(last, here + round(self.POST_ROLL * rate)),
                                back_to=here)
+
+    def play_to_out(self):
+        """Resolve's Play to Out: from the playhead to the Out of the side the viewer shows, stopping there."""
+        b = self._side_marks()[1]
+        if b is None:
+            return self._say("info", "Mark an Out first (O).")
+        here = self.player.position
+        if b <= here:
+            return self._say("info", "The Out is not after the playhead.")
+        self.player.play_range(here, b)
+
+    def _play_around_span(self, first: int, last: int):
+        """first..last with PRE_ROLL before and POST_ROLL after (inside the timeline), then back to the playhead."""
+        here = self.player.position
+        rate = self.project.rate
+        end = self._side_length() - 1
+        if end < 0:
+            return
+        self.player.play_range(max(0, first - round(self.PRE_ROLL * rate)),
+                               min(end, last + round(self.POST_ROLL * rate)), back_to=here)
+
+    def play_around_clip(self):
+        """Resolve's Play Around Current Clip: the clip under the playhead (a chosen one first, else the topmost
+        visible video track's) with the pre- and post-roll; the timeline's only."""
+        if self.viewing == "source":
+            self.show_viewer("timeline")
+        c = edits.clip_under(self.project, self.player.position, self.tl.selected)
+        if c is None:
+            return self._say("info", "There's no clip under the playhead.")
+        self._play_around_span(c.start, c.end - 1)
+
+    def play_around_selection(self):
+        """Resolve's Play Around Current Selection: from the first chosen clip's start to the last one's end, with the
+        pre- and post-roll."""
+        if self.viewing == "source":
+            self.show_viewer("timeline")
+        ids = set(self._chosen_clips())
+        clips = [c for t in self.project.tracks for c in t.clips if c.id in ids]
+        if not clips:
+            return self._say("info", "Choose clips on the timeline first.")
+        self._play_around_span(min(c.start for c in clips), max(c.end for c in clips) - 1)
 
     def toggle_loop(self):
         self.player.loop = not self.player.loop

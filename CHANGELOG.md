@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.327.0
+
+- **Play to Out**, **Play Around Current Clip** and **Play Around Current Selection** in the Playback menu, as Resolve's: from the playhead to the Out; the clip under the playhead, or the chosen clips, with the same pre- and post-roll as Play Around Current Frame, then back to where the playhead was. No keys yet (Workspace > Keyboard Customization gives them one).
+
 ## 0.326.0
 
 - **Texture Pop** effect, as Resolve's: fine detail (a weave, skin, leaves) gets more contrast while flat areas and the picture's broad shapes stay as they were. AMOUNT and DETAIL SIZE (finer than Contrast Pop's).
