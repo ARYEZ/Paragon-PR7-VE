@@ -237,12 +237,25 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                       "tone": ("Tone mapping", 0.0, 1.0, 1.0, 1.0)},
             "A camera's log picture turned into Rec.709 / Gamma 2.4 (1 Sony S-Log3, 2 Panasonic V-Log, 3 ARRI LogC3); "
             "Tone mapping 1 rolls the highlights off, 0 clips them"),
+    "aces": ("ACES Transform", {"input": ("Input 1 ACEScct 2 ACEScc 3 ACEScg 4 ACES2065-1", 1.0, 4.0, 1.0, 1.0),
+                                "exposure": ("Exposure (stops)", -4.0, 4.0, 0.0, 0.1)},
+             "ACES footage (ACEScct, ACEScc, ACEScg or ACES2065-1) shown as Rec.709 through a filmic tone curve "
+             "fitted to ACES's own rendering"),
     "keyer_3d": ("3D Keyer", {"color": ("Key colour", 0, 0, "#00FF00", 0),
                                "range": ("Range", 1.0, 100.0, 20.0, 1.0),
                                "softness": ("Softness", 0.0, 100.0, 10.0, 1.0),
                                "luma": ("Luma weight", 0.0, 100.0, 30.0, 1.0),
                                "invert": ("Invert", 0.0, 1.0, 0.0, 1.0)},
                  "Keys out the colours near a key colour in 3D colour space (light and shade of it too)"),
+    "delta_key": ("Delta Keyer", {"color": ("Screen colour", 0, 0, "#00FF00", 0),
+                                  "gain": ("Gain", 0.0, 200.0, 100.0, 1.0),
+                                  "balance": ("Balance", 0.0, 100.0, 50.0, 1.0),
+                                  "clean_black": ("Clean black", 0.0, 100.0, 0.0, 1.0),
+                                  "clean_white": ("Clean white", 0.0, 100.0, 0.0, 1.0),
+                                  "despill": ("Spill removal", 0.0, 100.0, 100.0, 1.0),
+                                  "invert": ("Invert", 0.0, 1.0, 0.0, 1.0)},
+                  "Fusion's Delta Keyer: a green or blue screen keyed by how much its colour stands above the other two, "
+                  "with clean-up and the screen's spill taken off what stays"),
     "hsl_key": ("HSL Keyer", {"hue": ("Hue", 0.0, 360.0, 120.0, 1.0),
                               "width": ("Hue width", 5.0, 360.0, 60.0, 1.0),
                               "sat_low": ("Saturation low", 0.0, 100.0, 25.0, 1.0),
@@ -2001,8 +2014,12 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(hsl_key(e))
         elif k == "cst":
             out.append(("avfilter.lut3d", {"av.file": cst_lut(e), "av.interp": "tetrahedral"}))
+        elif k == "aces":
+            out.append(("avfilter.lut3d", {"av.file": aces_lut(e), "av.interp": "tetrahedral"}))
         elif k == "keyer_3d":
             out.extend(keyer_3d(e))
+        elif k == "delta_key":
+            out.extend(delta_key(e))
         elif k == "ca_removal":
             out.extend(ca_removal(e))
         elif k == "glitch":
@@ -2471,6 +2488,67 @@ def cst_table(e: dict, size: int = 33):
     return np.clip(grade.color_space(cst_grade(e), v), 0.0, 1.0)
 
 
+ACES_ORDER = ("acescct", "acescc", "acescg", "aces2065")     # the ACES Transform's Input 1 .. 4
+# AP0 / AP1 (D60) -> Rec. 709 (D65, Bradford), from the ACES specification's published matrices
+AP0_TO_AP1 = ((1.4514393161, -0.2365107469, -0.2149285693), (-0.0765537734, 1.1762296998, -0.0996759264),
+              (0.0083161484, -0.0060324498, 0.9977163014))
+AP1_TO_709 = ((1.70505, -0.62179, -0.08326), (-0.13026, 1.14080, -0.01055), (-0.02400, -0.12897, 1.15297))
+# Stephen Hill's fit of ACES's RRT + Rec. 709 ODT on AP1 values (the "ACES fitted" curve; 18 % grey -> ~0.1)
+ACES_FIT = (0.0245786, 0.000090537, 0.983729, 0.4329510, 0.238081)
+
+
+def aces_decode(code, which: str):
+    """ACES code values (numpy) -> linear AP1 values."""
+    import numpy as np
+    v = np.asarray(code, dtype=np.float64)
+    if which == "acescct":
+        return np.where(v <= 0.155251141552511, (v - 0.0729055341958355) / 10.5402377416545,
+                        2.0 ** (v * 17.52 - 9.72))
+    if which == "acescc":
+        return np.where(v < (9.72 - 15) / 17.52, (2.0 ** (v * 17.52 - 9.72) - 2.0 ** -16) * 2.0,
+                        2.0 ** (v * 17.52 - 9.72))
+    if which == "aces2065":
+        return v @ np.array(AP0_TO_AP1).T
+    return v
+
+
+def aces_render(ap1, exposure: float = 0.0):
+    """Linear AP1 -> display Rec. 709 (2.4 gamma, 0..1): the fitted RRT + ODT, then AP1 -> Rec. 709."""
+    import numpy as np
+    x = np.asarray(ap1, dtype=np.float64) * (2.0 ** exposure)
+    a, b, c, d, f = ACES_FIT
+    t = (x * (x + a) - b) / (x * (c * x + d) + f)
+    rgb = np.clip(t @ np.array(AP1_TO_709).T, 0.0, 1.0)
+    return rgb ** (1 / 2.4)
+
+
+def aces_table(e: dict, size: int = 33):
+    """The effect as a 3D table [b, g, r, 3]."""
+    import numpy as np
+    axis = np.linspace(0.0, 1.0, size)
+    b, g, r = np.meshgrid(axis, axis, axis, indexing="ij")
+    which = ACES_ORDER[min(len(ACES_ORDER), max(1, round(e["input"]))) - 1]
+    return aces_render(aces_decode(np.stack([r, g, b], axis=-1), which), e["exposure"]).astype(np.float32)
+
+
+def aces_lut(e: dict) -> str:
+    """The table as a .cube in the LUT folder, kept by its settings."""
+    import os
+    which = ACES_ORDER[min(len(ACES_ORDER), max(1, round(e["input"]))) - 1]
+    k = hashlib.sha1(f"aces1|{which}|{e['exposure']:.3f}".encode()).hexdigest()[:20]
+    folder = grade.lut_folder()
+    path = os.path.join(folder, f"aces-{k}.cube")
+    if not os.path.exists(path):
+        os.makedirs(folder, exist_ok=True)
+        rows = aces_table(e).reshape(-1, 3)
+        body = "\n".join(f"{x:.6f} {y:.6f} {z:.6f}" for x, y, z in rows.tolist())
+        part = f"{path}.{os.getpid()}.part"
+        with open(part, "w", encoding="ascii", newline="\n") as fh:
+            fh.write(f"TITLE \"PR7-VE ACES Transform\"\nLUT_3D_SIZE 33\n{body}\n")
+        os.replace(part, path)
+    return path
+
+
 def cst_lut(e: dict) -> str:
     """The table as a .cube in the LUT folder, kept by its settings."""
     import os
@@ -2527,6 +2605,56 @@ def keyer_3d_expr(e: dict) -> str:
 def keyer_3d(e: dict) -> list:
     """Resolve FX 3D Keyer: one geq in RGB mode, the colours kept and the alpha from `keyer_3d_expr`."""
     return [("avfilter.geq", {"av.r": "r(X,Y)", "av.g": "g(X,Y)", "av.b": "b(X,Y)", "av.a": keyer_3d_expr(e)})]
+
+
+def _delta_parts(e: dict):
+    """(screen channel, the two others, balance 0..1, the screen colour's own difference) for the Delta Keyer."""
+    c = _rgb(str(e["color"]))[2:]
+    key = [int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)]
+    s = max(range(3), key=lambda i: key[i])
+    o1, o2 = [i for i in range(3) if i != s]
+    bal = e["balance"] / 100
+    own = key[s] - (bal * key[o1] + (1 - bal) * key[o2])
+    return s, o1, o2, bal, max(own, 1.0)
+
+
+def delta_alpha(e: dict, rgb) -> float:
+    """The Delta Keyer's alpha (0 = keyed out) for an RGB pixel 0..255, the rule `delta_key` writes as a geq: how far
+    the screen channel stands above the balanced mix of the other two, as a share of the screen colour's own (x Gain),
+    turned into alpha, then Clean Black / Clean White push the matte's greys to 0 / 1."""
+    s, o1, o2, bal, own = _delta_parts(e)
+    d = rgb[s] - (bal * rgb[o1] + (1 - bal) * rgb[o2])
+    a = 1 - min(1.0, max(0.0, e["gain"] / 100 * d / own))
+    lo, hi = e["clean_black"] / 200, 1 - e["clean_white"] / 200
+    a = min(1.0, max(0.0, (a - lo) / max(1e-3, hi - lo)))
+    return 1 - a if e["invert"] >= 0.5 else a
+
+
+def delta_colour(e: dict, rgb) -> tuple:
+    """What stays of a pixel's colour: the screen channel brought down towards the others' mix (Spill removal)."""
+    s, o1, o2, bal, _own = _delta_parts(e)
+    out = list(rgb)
+    mix = bal * rgb[o1] + (1 - bal) * rgb[o2]
+    out[s] = rgb[s] - e["despill"] / 100 * max(0.0, rgb[s] - mix)
+    return tuple(out)
+
+
+def delta_key(e: dict) -> list:
+    """Fusion's Delta Keyer as one geq in RGB mode (`delta_alpha` / `delta_colour` are the rule in Python)."""
+    s, o1, o2, bal, own = _delta_parts(e)
+    ch = ["r(X,Y)", "g(X,Y)", "b(X,Y)"]
+    mix = f"({bal:.4f}*{ch[o1]}+{1 - bal:.4f}*{ch[o2]})"
+    d = f"({ch[s]}-{mix})"
+    a = f"(1-clip({e['gain'] / 100:.4f}*{d}/{own:.4f},0,1))"
+    lo, hi = e["clean_black"] / 200, 1 - e["clean_white"] / 200
+    a = f"clip(({a}-{lo:.4f})/{max(1e-3, hi - lo):.4f},0,1)"
+    if e["invert"] >= 0.5:
+        a = f"(1-{a})"
+    colours = list(ch)
+    if e["despill"] > 0:
+        colours[s] = f"({ch[s]}-{e['despill'] / 100:.4f}*max(0,{ch[s]}-{mix}))"
+    return [("avfilter.geq", {"av.r": colours[0], "av.g": colours[1], "av.b": colours[2],
+                              "av.a": f"alpha(X,Y)*{a}"})]
 
 
 def hsl_key(e: dict) -> list:

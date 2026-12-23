@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.426.0
+
+**Layout Presets** (Workspace > Layout Presets), as in Resolve: **Save Layout as Preset…** keeps the sizes of the media pool, viewer, inspector and timeline under a name, and choosing the name puts them back. Saving with a name already used replaces it. **Delete Preset** removes one. Reset UI Layout still restores the default sizes.
+
+## 0.425.0
+
+**Trim several edit points at once**, as in Resolve: in Trim Edit mode (T), Ctrl+click more edit points (on any tracks) to add them to the choice, and Ctrl+click one again to take it out. Nudging (, and .), dragging any one of them, E and Dynamic Trim then move all of them by the same number of frames, in one Undo step. When one of them runs out of frames, the others stop at the same point, so they stay in step. U switches the side of each.
+
+## 0.424.0
+
+**ACES Transform** (Effects > Color), as in Resolve: shows ACES footage as Rec.709. Choose the input (ACEScct, ACEScc, ACEScg or ACES2065-1) and an Exposure in stops. The picture goes through a filmic tone curve: mid grey sits where ACES puts it and highlights roll off towards white instead of clipping. The curve is Stephen Hill's well-known fit of ACES's own rendering (RRT + Rec.709 output), not the full reference transform, so very saturated colours can differ slightly from Resolve's.
+
+## 0.423.0
+
+**Delta Keyer** (Effects > Key), as Fusion's: pick the screen's colour and a green or blue screen is keyed out by how far its colour stands above the other two. That keeps darker, unevenly lit parts of the screen going with it. **Gain** sets how hard it keys and **Balance** which of the other two colours counts more. **Clean Black** clears grey specks left in the keyed-out screen and **Clean White** fills thin spots in the subject. **Spill removal** takes the screen's colour cast off whatever stays, such as hair and edges. **Invert** keeps only the screen.
+
+## 0.422.0
+
+**Audio Assistant** (Timeline menu), as in Resolve 20: a first mix of the open timeline in one step. Choose what you deliver for: YouTube / streaming (-14 LUFS), podcast (-16), EBU R128 broadcast (-23) or ATSC A/85 (-24). Every sound clip is classified as dialogue, music or effects (where it isn't already) and measured. Dialogue is set to the target loudness, effects 6 dB under it and music 10 dB under it. Music tracks also duck under the main dialogue track while someone speaks. Clips that are silent or locked are left alone. One Undo step.
+
+## 0.421.0
+
+**Temporal Noise Reduction** (Timeline menu), as on Resolve's COLOR page: grain and sensor noise change every frame while the picture doesn't, so each frame of the chosen clips is averaged with 1 to 3 frames either side, moved onto it along the measured motion. A neighbour only counts where it agrees with the frame, so moving edges stay sharp and nothing smears. THRESHOLD sets how much difference still counts as noise; BLEND mixes the original back in. Like Dirt Removal, it renders the clip once beside the media and the clip plays that; Restore Original Footage goes back. Spatial noise reduction is the Beauty effect's edge-keeping smoothing.
+
+## 0.420.0
+
+**Smart Switch** (Clip > Multicam), as in Resolve 20: the chosen multicam clip, or the one under the playhead, is cut to whichever angle is talking. Each angle needs its own microphone, as two-person interviews and podcasts have. A switch needs the new angle about 3 dB louder for most of the next 1.5 seconds, so a cough or a laugh doesn't cut. Only the picture is cut; the sound stays as it was. Resolve also looks at faces and lips; PR7-VE listens only. One Undo step.
+
+## 0.419.0
+
+**Create Timeline from Script** (File menu), as Resolve 20's IntelliScript: type or paste a script, and PR7-VE finds each line (or sentence) in what the transcribed clips say, then builds a new timeline in the script's order. The best take of each line goes on V1 / A1. Other takes that also say it go on the tracks above at the same place, switched off, so you can swap one in. Lines no clip says are listed. Clips must be transcribed first (media pool > Audio Transcription). One Undo step.
+
 ## 0.418.0
 
 **Classify Audio** (media pool right-click), as in Resolve 20: the chosen clips with sound are sorted into dialogue, music or effects. The result shows in the pool's new AUDIO TYPE column (right-click the list header to show it), and a smart bin can gather them with the new Audio Type rule. PR7-VE measures the sound instead of using Resolve's trained model: speech pauses between words and rises and falls at the rate of syllables, voices and instruments are pitched, and rain, crowds, hits and engines are noise-like. A mix is called by its main part, so dialogue over music counts as dialogue. Silent clips get no type. One Undo step.

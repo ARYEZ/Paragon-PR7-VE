@@ -862,6 +862,26 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         for i, c in enumerate(("#1A1214", "#8A8082", "#F6EEEA")):
             p.fillRect(QRectF(r.left() + r.width() * 0.54, r.top() + r.height() * (0.15 + 0.24 * i),
                               r.width() * 0.38, r.height() * 0.22), QColor(c))
+    elif kind == "aces":                              # a dark-to-light curve bending over at the top
+        pen = QPen(QColor("#CD6619"), max(1.0, r.height() * 0.06))
+        p.setPen(pen)
+        path = QPainterPath()
+        for i in range(21):
+            x = i / 20
+            y = (x * (x + 0.0246) - 0.00009) / (x * (0.98 * x + 0.43) + 0.24) / 0.8
+            pt = QPointF(r.left() + r.width() * (0.12 + 0.76 * x), r.bottom() - r.height() * (0.15 + 0.7 * min(1, y)))
+            path.moveTo(pt) if i == 0 else path.lineTo(pt)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(path)
+    elif kind == "delta_key":                         # a figure in front of a screen, the screen gone
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#CD6619"))
+        p.drawRect(QRectF(r.left() + r.width() * 0.12, r.top() + r.height() * 0.15, r.width() * 0.38, r.height() * 0.7))
+        p.setBrush(QColor("#F6EEEA"))
+        d = r.height() * 0.22
+        p.drawEllipse(QRectF(r.center().x() - d / 2, r.top() + r.height() * 0.22, d, d))
+        p.drawRoundedRect(QRectF(r.center().x() - d * 0.8, r.top() + r.height() * 0.46, d * 1.6, r.height() * 0.39),
+                          d * 0.3, d * 0.3)
     elif kind == "keyer_3d":                          # a sphere cut out of a red card
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor("#DE0639"))

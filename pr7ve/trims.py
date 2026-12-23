@@ -213,13 +213,54 @@ def edit_at(p, track_id: str, frame: int) -> tuple:
 # ---------------------------------------------------------------------- a chosen edit, as the window keeps it
 # {"mode": "ripple", "clip": id, "edge": "in" | "out"} | {"mode": "roll", "left": id, "right": id}
 # | {"mode": "slip" | "slide", "clip": id}
-LABELS = {"ripple": "Ripple trim", "roll": "Roll", "slip": "Slip", "slide": "Slide"}
+LABELS = {"ripple": "Ripple trim", "roll": "Roll", "slip": "Slip", "slide": "Slide", "multi": "Trim edits"}
+
+
+def parts(sel: dict | None) -> list[dict]:
+    """The single edits a choice holds (a "multi" choice: Resolve's Ctrl+click on several edit points)."""
+    if not sel:
+        return []
+    return list(sel["sels"]) if sel["mode"] == "multi" else [sel]
+
+
+def same(a: dict, b: dict) -> bool:
+    return a == b
+
+
+def with_edit(sel: dict | None, extra: dict | None) -> dict | None:
+    """Ctrl+click: `extra` added to the choice, or taken out when it's already there (one left = a plain choice)."""
+    if extra is None:
+        return sel
+    have = parts(sel)
+    kept = [s for s in have if not same(s, extra)]
+    if len(kept) == len(have):
+        kept.append(extra)
+    if not kept:
+        return None
+    return kept[0] if len(kept) == 1 else {"mode": "multi", "sels": kept}
+
+
+def _apply_multi(p, sels: list[dict], n: int) -> int:
+    """Every edit by the same amount, so they stay in step: the most every one of them can go, tried on a copy
+    first (one at its limit holds the others back)."""
+    trial = type(p).from_dict(p.to_dict())
+    k = n
+    for s in sels:
+        done = apply(trial, s, k)
+        k = done if abs(done) < abs(k) else k
+        if not k:
+            return 0
+    for s in sels:
+        apply(p, s, k)
+    return k
 
 
 def apply(p, sel: dict, n: int) -> int:
     """The chosen edit moved `n` frames to the right (a drag, or , / . ). Slipping right shows earlier frames (the
     picture moves with the pointer, as in Resolve)."""
     mode = sel["mode"]
+    if mode == "multi":
+        return _apply_multi(p, sel["sels"], n)
     if mode == "ripple":
         return ripple_trim(p, sel["clip"], sel["edge"], n)
     if mode == "roll":
@@ -230,7 +271,9 @@ def apply(p, sel: dict, n: int) -> int:
 
 
 def edit_frame(p, sel: dict) -> int | None:
-    """Where a chosen edit point is on the timeline (None for slip / slide: a whole clip)."""
+    """Where a chosen edit point is on the timeline (None for slip / slide: a whole clip); a multi choice: its first."""
+    if sel["mode"] == "multi":
+        return edit_frame(p, sel["sels"][0])
     if sel["mode"] == "roll":
         return p.find(sel["left"])[1].end
     if sel["mode"] == "ripple":
@@ -243,6 +286,8 @@ def still_there(p, sel: dict | None) -> bool:
     """Whether a chosen edit still exists after other edits (Undo, a delete)."""
     if not sel:
         return False
+    if sel["mode"] == "multi":
+        return all(still_there(p, s) for s in sel["sels"])
     try:
         if sel["mode"] == "roll":
             return p.find(sel["left"])[1].end == p.find(sel["right"])[1].start
@@ -269,7 +314,10 @@ def nearest(p, frame: int) -> dict | None:
 
 
 def toggle_side(p, sel: dict) -> dict:
-    """Resolve's U at a cut: the left clip's tail, then both (roll), then the right clip's head."""
+    """Resolve's U at a cut: the left clip's tail, then both (roll), then the right clip's head (each edit of a multi
+    choice alike)."""
+    if sel["mode"] == "multi":
+        return {"mode": "multi", "sels": [toggle_side(p, s) for s in sel["sels"]]}
     if sel["mode"] == "roll":
         return {"mode": "ripple", "clip": sel["right"], "edge": "in"}
     if sel["mode"] != "ripple":

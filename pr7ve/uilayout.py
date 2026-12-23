@@ -44,3 +44,44 @@ def default_top(total: int) -> list[int]:
 def default_main(total: int) -> list[int]:
     top = round(total * TOP_SHARE)
     return [top, total - top]
+
+
+# ---------------------------------------------------------------- layout presets (Workspace > Layout Presets)
+LONGEST = 40                            # a preset's name, in characters
+
+
+def presets(text: str | None) -> dict[str, dict]:
+    """The saved presets {name: layout} from the `layout_presets` setting (JSON); unusable entries dropped."""
+    try:
+        d = json.loads(text or "")
+    except (TypeError, ValueError):
+        return {}
+    if not isinstance(d, dict):
+        return {}
+    out = {}
+    for name, v in d.items():
+        lay = normal(json.dumps(v)) if isinstance(name, str) and name.strip() else None
+        if lay:
+            out[name] = lay
+    return dict(sorted(out.items(), key=lambda kv: kv[0].casefold()))
+
+
+def name_problem(name: str) -> str | None:
+    name = (name or "").strip()
+    if not name:
+        return "Give the layout a name."
+    if len(name) > LONGEST:
+        return f"A layout name can have up to {LONGEST} characters."
+    return None
+
+
+def save_preset(text: str | None, name: str, top: list, main: list) -> str:
+    """The setting with `name` saved (replacing one of that name, any case), as JSON."""
+    name = name.strip()
+    d = {k: v for k, v in presets(text).items() if k.casefold() != name.casefold()}
+    d[name] = json.loads(dump(top, main))
+    return json.dumps(d)
+
+
+def delete_preset(text: str | None, name: str) -> str:
+    return json.dumps({k: v for k, v in presets(text).items() if k != name})

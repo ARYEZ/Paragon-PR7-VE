@@ -887,6 +887,7 @@ class MainWindow(QMainWindow):
         self._act(m, "New Project", self.new_project, None, "new")
         self._act(m, "Project Manager…", self.project_manager, "Shift+1", "projectmanager")
         self._act(m, "New Timeline…", self.new_timeline, "Ctrl+N", "newtimeline")
+        self._act(m, "Create Timeline from Script…", self.script_timeline, None, "intelliscript")
         self._act(m, "Project Settings…", self.project_settings, "Shift+9", "projectsettings")
         self._act(m, "Preferences…", self.preferences, "Ctrl+,", "preferences")
         self._act(m, "Project Backups…", self.project_backups, None, "projectbackups")
@@ -1084,6 +1085,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Noise Reduction…", lambda: self.clean_audio(False), None, "noisereduction")   # Fairlight's
         self._act(m, "Voice Isolation…", lambda: self.clean_audio(True), None, "voiceisolation")
         self._act(m, "De-Hummer…", self.remove_hum, None, "dehummer")
+        self._act(m, "Audio Assistant…", self.audio_assistant, None, "audioassistant")
         self._act(m, "Pan Sound with Picture…", self.pan_follow, None, "panfollow")       # Resolve 19's IntelliTrack
         self._act(m, "Restore Original Sound", self.restore_sound, None, "restoresound")
         self._act(m, "Enable / Disable Clip", self.toggle_enabled, "D", "enableclip")
@@ -1133,12 +1135,14 @@ class MainWindow(QMainWindow):
         self._act(m, "Render Optical Flow", self.render_optical_flow, None, "opticalflow")    # Retime Process
         self._act(m, "Restore Original Retime", self.restore_retime, None, "restoreretime")
         self._act(m, "Automatic Dirt Removal…", self.remove_dirt, None, "dirtremoval")       # Resolve FX Revival
+        self._act(m, "Temporal Noise Reduction…", self.temporal_nr, None, "temporalnr")
         self._act(m, "Restore Original Footage", self.restore_footage, None, "restorefootage")
         self._act(m, "Dust Buster", lambda: self.dust_buster(), None, "dustbuster")
         self._act(m, "Dust Buster (Auto)", lambda: self.dust_buster(auto=True), None, "dustauto")
         self._act(m, "Clear Dust Buster on This Frame", self.clear_dust, None, "dustclear")
         self._act(m, "Back to Parent Timeline", lambda: self.close_compound(1), None, "closecompound")
         self._act(m, "Flatten Multicam Clip", self.flatten_multicam, None, "flattenmulticam")
+        self._act(m, "Smart Switch", self.smart_switch, None, "smartswitch")
         sw = m.addMenu("Switch Multicam Clip Angle")
         for n in range(1, 10):                            # cut at the playhead: picture and sound / picture only
             self._act(sw, f"Angle {n}", lambda _=False, k=n: self.number_key(k, "ctrl"), f"Ctrl+{n}", f"angle{n}")
@@ -1441,6 +1445,8 @@ class MainWindow(QMainWindow):
         a.setCheckable(True)
         m.addSeparator()
         self._act(m, "Reset UI Layout", self.reset_layout, None, "resetlayout")
+        self.layout_menu = m.addMenu("Layout Presets")             # filled as it opens (_fill_layouts)
+        self.layout_menu.aboutToShow.connect(self._fill_layouts)
         self._act(m, "Keyboard Customization…", self.keyboard_customization, "Ctrl+Alt+K", "keyboard")
         m = mb.addMenu("&View")
         fm = m.addMenu("Finish")
@@ -3648,10 +3654,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return True
         return False
 
-    def remove_dirt(self):
+    def temporal_nr(self):
+        """Resolve's Temporal Noise Reduction: each chosen video clip averaged with its neighbours moved onto it where
+        they agree (tempnr.py), rendered like Dirt Removal; Restore Original Footage goes back."""
+        self.remove_dirt(nr=True)
+
+    def remove_dirt(self, nr: bool = False):
         """Resolve's Automatic Dirt Removal: each chosen video clip's one-frame specks replaced from the frames either
         side (dirt.py), rendered on a thread beside the media and swapped in as one Undo step; Restore Original
-        Footage goes back. Asked again while working: stop."""
+        Footage goes back. Asked again while working: stop. `nr`: Temporal Noise Reduction (tempnr.py) instead."""
+        from . import tempnr
+        title = "Noise reduction" if nr else "Dirt removal"
         if getattr(self, "_job", None) is not None:
             self._job[1].set()
             return
@@ -3662,17 +3675,26 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         try:
             plans = {i: dirt.plan(p, i) for i in ids}
         except EditError as e:
-            return self._say("warning", str(e))
-        strength = self._ask("dirt_removal", float(settings.get("dirt_strength", 50)))
-        if strength is None:
-            return
-        settings.set("dirt_strength", strength)
+            return self._say("warning", str(e).replace("Dirt Removal", title.title()))
+        if nr:
+            strength = self._ask("temporal_nr", {"frames": int(settings.get("nr_frames", 2)),
+                                                 "threshold": float(settings.get("nr_threshold", 30)),
+                                                 "blend": float(settings.get("nr_blend", 0))})
+            if strength is None:
+                return
+            for k in ("frames", "threshold", "blend"):
+                settings.set("nr_" + k, strength[k])
+        else:
+            strength = self._ask("dirt_removal", float(settings.get("dirt_strength", 50)))
+            if strength is None:
+                return
+            settings.set("dirt_strength", strength)
         folder = self._render_folder(ids)
         jobs, taken = [], set()
         for i in ids:
             c = p.find(i)[1]
             m = p.media[c.media]
-            out = dirt.out_path(folder, m.name or "Clip")
+            out = (tempnr if nr else dirt).out_path(folder, m.name or "Clip")
             while str(out) in taken:
                 out = out.with_name(out.stem + " b" + out.suffix)
             taken.add(str(out))
@@ -3695,13 +3717,14 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                     def read(k, src=src, w=w, h=h):
                         pic = src.picture(k, w, h)
                         return np.frombuffer(pic.rgba, np.uint8).reshape(pic.height, pic.width, 4).copy()
-                    with tempfile.TemporaryDirectory(prefix="pr7ve-dirt-") as tmp:
+                    with tempfile.TemporaryDirectory(prefix="pr7ve-nr-" if nr else "pr7ve-dirt-") as tmp:
                         def write(n, frame, tmp=tmp):
                             img = QImage(frame.data, frame.shape[1], frame.shape[0], frame.shape[1] * 4,
                                          QImage.Format.Format_RGBA8888)
                             img.save(f"{tmp}/f_{n:05d}.png")
                         step = (lambda k, n, d=done_n: progress(d + k, total * 2)) if progress else None
-                        if dirt.render(read, first, last, top, write, strength, step, stop) is None:
+                        run = tempnr.render if nr else dirt.render
+                        if run(read, first, last, top, write, strength, step, stop) is None:
                             return None
                         n = last - first + 1
                         seq = e2.media(f"avformat:{tmp}/f_%05d.png")
@@ -3722,9 +3745,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
 
         def done(got):
             if got is None:
-                return self._say("info", "Dirt Removal stopped: nothing was changed.")
+                return self._say("info", f"{title.title()} stopped: nothing was changed.")
             if "error" in got:
-                return self._say("warning", "Dirt Removal couldn't render: " + got["error"])
+                return self._say("warning", f"{title.title()} couldn't render: " + got["error"])
             states = {j[0]: j[8] for j in jobs}
             keep = {i: v for i, v in got.items() if self._clip_state(i) == states[i]}
 
@@ -3733,13 +3756,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                     dirt.swap(q, i, q.add_media(path, info).id, first)
             if keep:
                 try:
-                    if self.edit(apply, "Dirt removal"):
+                    if self.edit(apply, title):
                         n = len(keep)
                         self._say("info", f"Cleaned {n} clip{'s' if n != 1 else ''} to {folder}. "
                                           "Restore Original Footage goes back.")
                 except EditError as e:
                     self._say("warning", str(e))
-        if not self.run_job("Dirt removal", work, done):
+        if not self.run_job(title, work, done):
             self._say("info", "Another job is still running.")
 
     def restore_footage(self):
@@ -3747,7 +3770,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         p = self.project
         ids = [i for i in self._chosen_clips() if "dirt_from" in p.find(i)[1].props]
         if not ids:
-            return self._say("info", "Choose clips cleaned with Automatic Dirt Removal first.")
+            return self._say("info", "Choose clips cleaned with Automatic Dirt Removal or Temporal Noise Reduction "
+                                     "first.")
         try:
             self.edit(lambda q: [dirt.restore(q, i) for i in ids], "Restore original footage")
         except EditError as e:
@@ -4231,6 +4255,77 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._say("info", f"Removed {n} pause{'s' if n > 1 else ''}, {removed[0] / rate:.1f} s in all.")
         return cut
 
+    def audio_assistant(self, standard: str | None = None):
+        """Resolve 20's Audio Assistant: the open timeline's sound clips classified (where they aren't yet), measured
+        (LUFS of the part each plays) and set to their class's level for a delivery standard; music tracks duck under
+        the main dialogue track (mixassist.py). One Undo step."""
+        from . import mixassist
+        p = self.project
+        try:
+            work_clips = mixassist.clips(p)
+        except EditError as e:
+            return self._say("info", str(e))
+        if standard is None:
+            standard = self._ask("audio_assistant", settings.get("assistant_standard", "youtube"))
+            if not standard:
+                return
+        settings.set("assistant_standard", standard)
+        todo = [(mid, p.media[mid].path, (p.media[mid].sub_in, p.media[mid].sub_in + p.media[mid].frames - 1)
+                 if p.media[mid].kind == "subclip" else (0, p.media[mid].frames - 1))
+                for mid in mixassist.unclassified(p)]
+        jobs = [(c.id, m.path, c.src_in + (m.sub_in if m.kind == "subclip" else 0),
+                 c.src_out + (m.sub_in if m.kind == "subclip" else 0), repr(c)) for _t, c, m in work_clips]
+
+        def work(eng, progress, stop):
+            found, loud = {}, {}
+            steps = len(todo) + len(jobs)
+            for k, (mid, path, (first, last)) in enumerate(todo):
+                if stop.is_set():
+                    return None
+                prod = eng.media(path)
+                prod["video_index"] = -1
+                try:
+                    samples = transcribe.read_sound(prod, first, last, None, stop)
+                finally:
+                    prod.close()
+                if samples is None:
+                    return None
+                try:
+                    found[mid] = audioclass.classify(samples)
+                except EditError:
+                    found[mid] = None
+                if progress is not None:
+                    progress((k + 1) / steps)
+            for k, (cid, path, first, last, _r) in enumerate(jobs):
+                got = audio.loudness_db(eng, path, first, last, None, stop)
+                if got is None:
+                    return None
+                loud[cid] = got
+                if progress is not None:
+                    progress((len(todo) + k + 1) / steps)
+            return found, loud
+
+        def done(result):
+            if result is None:
+                return
+            found, loud = result
+            states = {i: r for i, _p, _a, _b, r in jobs}
+            loud = {i: v for i, v in loud.items() if self._clip_state(i) == states[i]}
+            n = [0, 0]
+
+            def apply(q):
+                audioclass.store(q, {k: v for k, v in found.items() if v})
+                n[0], n[1] = mixassist.apply(q, loud, standard)
+            self.edit(apply, "Audio Assistant")
+            self.assistant_result = tuple(n)
+            name = mixassist.STANDARDS[standard][0]
+            text = f"Audio Assistant set {n[0]} clip{'s' if n[0] != 1 else ''} for {name}"
+            text += f" and ducked {n[1]} music track{'s' if n[1] != 1 else ''} under the dialogue." if n[1] else "."
+            self._say("info", text)
+        self.player.stop()
+        if not self.run_job("AUDIO ASSISTANT", work, done):
+            self._say("info", "Another job is still running.")
+
     def classify_audio(self, ids=None):
         """Resolve 20's audio classification: each chosen sound file (pool) read and called dialogue, music or effects
         (audioclass.py: measured, no trained model), kept in its metadata; the pool's AUDIO TYPE column and smart bins'
@@ -4576,9 +4671,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     def trim_status(self) -> str:
         sel = self.trim_sel()
         if sel is None:
-            return "TRIM · CLICK AN EDGE (RIPPLE), A CUT (ROLL), A CLIP (SLIP) OR ITS NAME (SLIDE)"
+            return "TRIM · CLICK AN EDGE (RIPPLE), A CUT (ROLL), A CLIP (SLIP) OR ITS NAME (SLIDE) · CTRL+CLICK FOR MORE"
         what = {"ripple": "RIPPLE " + ("HEAD" if sel.get("edge") == "in" else "TAIL"), "roll": "ROLL",
-                "slip": "SLIP", "slide": "SLIDE"}[sel["mode"]]
+                "slip": "SLIP", "slide": "SLIDE", "multi": f"{len(trims.parts(sel))} EDIT POINTS"}[sel["mode"]]
         return f"{what} · NUDGE , . · SHIFT ×5 · E EXTEND · U SIDE · ESC"
 
     def delete(self, ripple: bool):
@@ -5167,6 +5262,52 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         main.setSizes(uilayout.default_main(sum(main.sizes()) or main.height()))
         settings.set("edit_layout", "")
 
+    def _fill_layouts(self) -> list:
+        """Workspace > Layout Presets (Resolve's): Save Layout as Preset…, then each preset to load, then a Delete
+        submenu. Returns the load actions (tests)."""
+        menu = self.layout_menu
+        menu.clear()
+        menu.addAction("Save Layout as Preset…", self.save_layout_preset)
+        menu.addSeparator()
+        made = []
+        found = uilayout.presets(settings.get("layout_presets", ""))
+        for name in found:
+            a = menu.addAction(name)
+            a.triggered.connect(lambda _=False, x=name: self.load_layout_preset(x))
+            made.append(a)
+        if found:
+            menu.addSeparator()
+            gone = menu.addMenu("Delete Preset")
+            for name in found:
+                gone.addAction(name, lambda x=name: self.delete_layout_preset(x))
+        else:
+            none = menu.addAction("No saved layouts")
+            none.setEnabled(False)
+        return made
+
+    def save_layout_preset(self, name: str | None = None):
+        """The panels' sizes now, saved under a name (a name already used is replaced)."""
+        if name is None:
+            name = self._ask("layout_name", "")
+            if name is None:
+                return
+        problem = uilayout.name_problem(name)
+        if problem:
+            return self._say("info", problem)
+        settings.set("layout_presets", uilayout.save_preset(settings.get("layout_presets", ""), name,
+                                                            self.edit_top.sizes(), self.edit_main.sizes()))
+
+    def load_layout_preset(self, name: str):
+        lay = uilayout.presets(settings.get("layout_presets", "")).get(name)
+        if lay is None:
+            return self._say("info", f"There's no saved layout called {name}.")
+        self.edit_top.setSizes(lay["top"])
+        self.edit_main.setSizes(lay["main"])
+        self._layout_moved()
+
+    def delete_layout_preset(self, name: str):
+        settings.set("layout_presets", uilayout.delete_preset(settings.get("layout_presets", ""), name))
+
     # ================================================================ timelines (timelines.py)
     def pool_open(self, media_id: str):
         """A double-click in the media pool (Resolve's): a file goes into the source viewer, a timeline opens, a
@@ -5222,6 +5363,35 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         items = [subclips.resolve(self.project, i) for i in ids]
         if self.edit(lambda p: timelines.from_clips(p, items, str(name), at), "New timeline from clips"):
             self._timeline_changed(0)
+
+    def script_timeline(self, script: str | None = None):
+        """Resolve 20's IntelliScript: a script (typed or pasted) matched against the transcribed clips and built into
+        a new timeline in the script's order (intelliscript.py): the best take of each line on V1 / A1, other takes
+        above it switched off. Lines nobody says are listed. One Undo step."""
+        from . import intelliscript
+        p = self.project
+        if not p.transcripts:
+            return self._say("info", "Transcribe the clips first (media pool > Audio Transcription): IntelliScript "
+                                     "matches the script against what they say.")
+        if script is None:
+            script = self._ask("intelliscript", "")
+            if not script:
+                return
+        try:
+            intelliscript.plan(Project.from_dict(p.to_dict()), script)
+        except EditError as e:
+            return self._say("info", str(e))
+        at = self.player.position
+        got = []
+        if self.edit(lambda q: got.append(intelliscript.build(q, script, timelines._new_name(q), at)),
+                     "Timeline from script"):
+            self._timeline_changed(0)
+            missing = got[0][1]
+            n = len(intelliscript.lines(script)) - len(missing)
+            text = f"{n} line{'s' if n != 1 else ''} of the script placed."
+            if missing:
+                text += f" Not found ({len(missing)}): " + " / ".join(missing[:4]) + ("…" if len(missing) > 4 else "")
+            self._say("info", text)
 
     def open_timeline(self, media_id: str):
         at = self.player.position
@@ -6007,6 +6177,45 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return
         self.edit(lambda q: multicam.switch(q, c.id, angle, at, which), f"Switch to {names[angle]}")
         self._multicam_refresh(at, force=True)
+
+    def smart_switch(self):
+        """Resolve 20's multicam Smart Switch: the chosen multicam clip (else the one under the playhead) cut to the
+        angle whose own mic is loudest (smartswitch.py: sound only, no face detection). Picture only; one Undo step."""
+        from . import smartswitch
+        p = self.project
+        chosen = [p.find(i) for i in self.tl.selected if p.find(i)[0] is not None]
+        c = next((x for t, x in chosen if t.kind == "video" and multicam.is_multicam(p, x.media)), None)
+        c = c or multicam.clip_under(p, self._tl_frame())
+        if c is None:
+            return self._say("info", "Choose a multicam clip (or put the playhead over one) for Smart Switch.")
+        clip_id, paths = c.id, smartswitch.files(p, c.media)
+        if not paths:
+            return self._say("info", "Smart Switch listens to each angle's own sound: these angles have none.")
+
+        def work(eng, progress, stop):
+            out = {}
+            for i, (mid, path) in enumerate(paths.items()):
+                if stop.is_set():
+                    return None
+                out[mid] = build.envelope(eng, path)
+                if progress is not None:
+                    progress((i + 1) / len(paths))
+            return out
+
+        def done(envelopes):
+            if envelopes is None:
+                return
+            try:
+                smartswitch.apply(Project.from_dict(self.project.to_dict()), clip_id, envelopes)
+            except EditError as e:
+                return self._say("info", str(e))
+            n = [0]
+            self.edit(lambda q: n.__setitem__(0, smartswitch.apply(q, clip_id, envelopes)), "Smart Switch")
+            self.smart_cuts = n[0]
+            self._say("info", f"Smart Switch made {n[0]} cut{'s' if n[0] != 1 else ''} to the angle that's talking.")
+        self.player.stop()
+        if not self.run_job("LISTENING TO THE ANGLES", work, done):
+            self._say("info", "Another job is still running.")
 
     def flatten_multicam(self):
         """Resolve's Flatten Multicam Clip: the chosen multicam clips become the clips of the angles they show."""
@@ -8767,6 +8976,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 a.setChecked(name == current)
                 acts[a] = ("color", name or None)
             return acts.get(menu.exec(payload["where"]))
+        if kind == "layout_name":
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getText(self, "Save Layout as Preset", "LAYOUT NAME", text=payload)
+            return value if ok else None
         if kind == "bin_name":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Bin", "BIN NAME", text=payload)
@@ -8872,6 +9085,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Timeline", "TIMELINE NAME", text=payload)
             return value if ok else None
+        if kind == "intelliscript":                 # the script to build a timeline from
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getMultiLineText(self, "Create Timeline from Script",
+                                                      "SCRIPT (ONE LINE OR SENTENCE PER SHOT)", payload or "")
+            return value if ok else None
         if kind == "colortrace_from":               # [(id, name)] -> the timeline to trace grades from
             from PySide6.QtWidgets import QInputDialog
             names = [n for _, n in payload]
@@ -8893,6 +9111,37 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             box.addButton("CLOSE", QMessageBox.RejectRole)
             box.exec()
             return box.clickedButton() is add
+        if kind == "audio_assistant":               # a delivery standard's key -> the chosen one, or None
+            from PySide6.QtWidgets import QInputDialog
+            from . import mixassist
+            names = [v[0] for v in mixassist.STANDARDS.values()]
+            keys = list(mixassist.STANDARDS)
+            at = keys.index(payload) if payload in keys else 0
+            value, ok = QInputDialog.getItem(self, "Audio Assistant", "DELIVER FOR", names, at, False)
+            return keys[names.index(value)] if ok else None
+        if kind == "temporal_nr":                   # {frames, threshold, blend} -> the chosen ones, or None
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QSpinBox
+            dlg = QDialog(self)
+            dlg.setWindowTitle("Temporal Noise Reduction")
+            form = QFormLayout(dlg)
+            frames = QSpinBox()
+            frames.setRange(1, 3)
+            frames.setValue(int(payload["frames"]))
+            form.addRow("FRAMES EACH SIDE", frames)
+            boxes = {}
+            for key, label in (("threshold", "THRESHOLD"), ("blend", "BLEND")):
+                b = QDoubleSpinBox()
+                b.setRange(0.0, 100.0)
+                b.setValue(float(payload[key]))
+                form.addRow(label, b)
+                boxes[key] = b
+            keys_ = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            keys_.accepted.connect(dlg.accept)
+            keys_.rejected.connect(dlg.reject)
+            form.addRow(keys_)
+            if not dlg.exec():
+                return None
+            return {"frames": frames.value(), **{k: b.value() for k, b in boxes.items()}}
         if kind == "dirt_removal":                  # Strength 0..100 -> the chosen one, or None
             from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
             dlg = QDialog(self)

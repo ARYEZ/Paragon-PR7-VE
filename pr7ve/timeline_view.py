@@ -710,7 +710,16 @@ class TimelineView(QWidget):
             self.update()
             return
         if self.tool == "trim":                          # choose an edit point (a drag trims it)
-            self.trim_sel = self.trim_hit(pos)
+            hit = self.trim_hit(pos)
+            if e.modifiers() & Qt.KeyboardModifier.ControlModifier:          # Ctrl+click: more edit points
+                self.trim_sel = trims.with_edit(self.trim_sel if trims.still_there(self.project, self.trim_sel)
+                                                else None, hit)
+                self.trim_changed.emit()
+                self.update()
+                return
+            if not (hit is not None and self.trim_sel and self.trim_sel["mode"] == "multi"
+                    and hit in trims.parts(self.trim_sel)):          # a drag on one of several drags them all
+                self.trim_sel = hit
             if self.trim_sel is not None and e.button() == Qt.MouseButton.LeftButton:
                 self._drag = {"kind": "trim", "sel": self.trim_sel, "x": pos.x(), "delta": 0, "moved": False,
                               "preview": None}
@@ -1914,9 +1923,13 @@ class TimelineView(QWidget):
     def _trim_marks(self, p):
         """Trim Edit mode's chosen edit in the family orange (Resolve's green): a bar inside each edge that will ripple
         (both sides of a roll), an outline round a clip being slipped or slid; on its linked clips too."""
-        sel = self._drag["sel"] if self._drag and self._drag.get("kind") == "trim" else self.trim_sel
-        if not trims.still_there(self.project, sel):
+        chosen = self._drag["sel"] if self._drag and self._drag.get("kind") == "trim" else self.trim_sel
+        if not trims.still_there(self.project, chosen):
             return
+        for sel in trims.parts(chosen):
+            self._trim_mark(p, sel)
+
+    def _trim_mark(self, p, sel: dict):
         lanes = self.lanes()
         where = {c.id: (i, c) for i, t in enumerate(lanes) for c in t.clips}
         bars = []                                        # (clip id, edge)
