@@ -27,7 +27,7 @@ def test_the_outline_rings_the_letter(qapp):
     ring = (stroked[..., 3] > 250) & ~(plain[..., 3] > 5)
     assert letter.any() and ring.any()
     # the fill is unchanged on top; the ring is the stroke colour
-    assert np.abs(stroked[letter][:, :3] - plain[letter][:, :3]).max() <= 2
+    assert np.abs(stroked[letter][:, :3] - plain[letter][:, :3]).max() <= 4     # CI's fonts round edges by 3
     red = stroked[ring][:, :3]
     assert np.abs(red - [0xDE, 0x06, 0x39]).max(axis=1).mean() < 4
     # about `stroke` pixels wide: the row through the letter's middle
