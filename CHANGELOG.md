@@ -4,6 +4,8 @@
 
 **Pre-roll and Post-roll** in Preferences (Ctrl+,), as Resolve's User > Editing settings: how many seconds Play Around Current Frame (/) and Play Around Clip / Selection start before and run after. 2 seconds each by default, up to 30.
 
+**Changed:** GoPro CineForm RGB no longer offers a see-through (alpha) render. FFmpeg's CineForm decoder in the Windows engine crashes reading 12-bit CineForm with alpha, so such a file couldn't even be brought back into PR7-VE. For see-through renders use ProRes 4444, PNG, TIFF or OpenEXR.
+
 ## 0.459.0
 
 **Color Palette** (Effects, Resolve FX's): a strip of swatches showing the picture's main colours, dark to light, along the bottom, top, left or right edge. COLORS sets how many (2 to 8), SIZE how thick the strip is, and UPDATE how often it looks again (every so many frames; in between it holds, so it doesn't flicker). Handy for building a look or showing a client a scene's palette. The colours are found by grouping the frame's pixels, so the same frame always gives the same swatches.

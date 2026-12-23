@@ -238,7 +238,9 @@ PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "qua
 # the custom name numbered in timeline order
 CLIP_NAMING = {"custom": "Custom name + clip name", "source": "Source name", "number": "Custom name + number"}
 # Export Alpha: the codecs and picture files that carry a see-through background (FFmpeg's pixel format for each)
-ALPHA_VIDEO = {"prores_4444": "yuva444p10le", "cineform_rgb": "gbrap12le"}
+# CineForm RGB carried alpha until 0.461.0: FFmpeg 9.1's cfhd decoder (Windows' engine) crashes reading 12-bit
+# CineForm with alpha, its own included, so such a file couldn't even be imported again on Windows
+ALPHA_VIDEO = {"prores_4444": "yuva444p10le"}
 ALPHA_SEQUENCES = {"png": "rgba", "tiff": "rgba", "exr": "gbrapf32le"}
 
 

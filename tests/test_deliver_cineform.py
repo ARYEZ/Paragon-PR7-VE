@@ -34,16 +34,16 @@ def test_renders_read_back(eng, proj, tmp_path, video, fmt, pix):
         assert close_to(back.picture(n).pixel(160, 90), band(n), 30), n
 
 
-def test_rgb_carries_alpha(gap_proj, tmp_path):
-    proj = gap_proj
+def test_rgb_has_no_alpha(gap_proj, tmp_path):
+    """Asked for alpha, CineForm RGB still writes 12-bit RGB without it (Windows' FFmpeg can't decode CineForm with
+    alpha); the gap is black, as without the box."""
     s = settings(tmp_path, format="mov", video="cineform_rgb", audio="none", alpha=True, range="inout")
-    assert deliver.can_alpha(s) and not deliver.can_alpha(settings(tmp_path, format="mov", video="cineform"))
-    deliver.render(job := deliver.make_job(proj, s, (95, 115)))
+    assert not deliver.can_alpha(s) and not deliver.can_alpha(settings(tmp_path, format="mov", video="cineform"))
+    deliver.render(job := deliver.make_job(gap_proj, s, (95, 115)))
     assert job.state == "done", job.note
     out = tmp_path / "out.mov"
-    assert probe(out)["pix_fmt"] == "gbrap12le"
-    assert rgba(out, 0)(160, 90)[3] == 255                  # the clip: opaque
-    assert rgba(out, 10)(160, 90)[3] <= 2                   # nothing at 105: see-through (CineForm is lossy: 0..2)
+    assert probe(out)["pix_fmt"] == "gbrp12le"
+    assert max(rgba(out, 10)(160, 90)[:3]) <= 3
 
 
 def test_settings_and_containers(proj, tmp_path):
