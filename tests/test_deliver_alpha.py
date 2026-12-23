@@ -3,6 +3,8 @@ background. What no clip covers comes out with alpha 0, a clip's picture opaque,
 space. Every render is read back (FFmpeg's RGBA for the movie, Qt for the pictures)."""
 import shutil
 import subprocess
+import tempfile
+from pathlib import Path
 
 import pytest
 from PySide6.QtGui import QColor, QImage
@@ -29,8 +31,14 @@ def settings(tmp_path, **kw):
 def rgba(path, frame, w=320, h=180):
     """Frame `frame` of a movie as RGBA bytes (FFmpeg decodes ProRes 4444's alpha plane). Read with the engine's own
     FFmpeg (the build that wrote it): the Windows runner's FFmpeg crashed on 12-bit CineForm with alpha."""
-    raw = subprocess.run([deliver.ffmpeg_program() or "ffmpeg", "-v", "error", "-i", str(path), "-vf", f"select=eq(n\\,{frame}),format=rgba",
-                          "-vsync", "0", "-frames:v", "1", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    # one decoding thread: the engine's FFmpeg on the Windows runner still crashed reading 12-bit CineForm with alpha
+    # with its default frame threads (0.448.0's CI); the picture is written to a file, not a pipe
+    out = Path(tempfile.mkdtemp()) / "frame.rgba"
+    subprocess.run([deliver.ffmpeg_program() or "ffmpeg", "-v", "error", "-threads", "1", "-i", str(path), "-vf",
+                    f"select=eq(n\\,{frame}),format=rgba", "-vsync", "0", "-frames:v", "1", "-f", "rawvideo", "-y",
+                    str(out)], capture_output=True, check=True)
+    raw = out.read_bytes()
+    shutil.rmtree(out.parent, ignore_errors=True)
     assert len(raw) == w * h * 4
     return lambda x, y: tuple(raw[(y * w + x) * 4:(y * w + x) * 4 + 4])
 
