@@ -24,7 +24,7 @@ TRANSITION_KINDS = list(transitions.KINDS) + list(transitions.AUDIO_KINDS)
 TABS = {"TRANSITIONS": TRANSITION_KINDS,
         "TITLES": ["text", "scroll", "lower_left", "lower_middle", "lower_right", "card", "slide_lower",
                    "rise_title", "pop_title", "circle_title"],
-        "GENERATORS": ["solid", "gradient", "radial", "four_color", "fast_noise", "grey_scale", "ten_step", "rectangle", "ellipse",
+        "GENERATORS": ["solid", "gradient", "radial", "four_color", "fast_noise", "grey_scale", "ten_step", "countdown", "rectangle", "ellipse",
                        "adjustment"],
         "EFFECTS": ["fx." + k for k in fx.ORDER],
         "AUDIO FX": ["fx." + k for k in fx.AUDIO_ORDER]}           # Resolve's Audio FX (Fairlight FX)
@@ -271,6 +271,9 @@ def audio_picture(p: QPainter, r: QRectF, kind: str):
             (path.moveTo if i == 0 else path.lineTo)(QPointF(r.left() + i, mid - a))
         p.setPen(QPen(QColor("#FF7A1A"), 2.2))
         p.drawPath(path)
+    elif kind == "autopan":                           # left (peach) and right (orange) levels swinging in turn
+        wave(lambda u: 0.8 * math.cos(u * math.pi * 3), "#F5A07A", width=1.4)
+        wave(lambda u: 0.8 * math.sin(u * math.pi * 3), "#FF7A1A")
     elif kind == "ring":                              # the tone (peach) beating into a ring-modulated one (orange)
         wave(lambda u: 0.8, "#F5A07A", width=0.6)
         wave(lambda u: 0.9 * math.sin(u * math.pi * 7), "#FF7A1A")

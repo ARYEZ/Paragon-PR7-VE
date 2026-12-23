@@ -174,7 +174,7 @@ class MainWindow(QMainWindow):
     play_res = "full"        # Playback > Timeline Proxy Resolution (Resolve's): see `_frame_size`
     hw_mode = "auto"         # Playback > Hardware Decoding (hwdecode.MODES; setting `hw_decode`)
     hw_method = None         # what it uses on this PC: "cuda" | "d3d11va" | None (the processor)
-    render_cache = "none"    # Playback > Render Cache (Resolve's): "none" | "user" (rendercache.py)
+    render_cache = "none"    # Playback > Render Cache (Resolve's): rendercache.MODES none / smart / user
     _cache_job = None        # (thread, stop event, clip id) while a cache file is being written
     sync = False        # tests set True: long jobs (media management, scene cuts) run inline, without progress boxes
     def __init__(self, project: Project | None = None, audio: bool = True):
@@ -217,7 +217,8 @@ class MainWindow(QMainWindow):
         self._load_project(p)
         self.set_timeline_view()                        # Timeline View Options as they were left
         self._apply_boring()                            # the Boring Detector as it was left
-        self.set_audio_scrub(settings.get_bool("audio_scrub", True))    # on unless turned off, as in Resolve
+        self.set_audio_scrub(settings.get_bool("audio_scrub", True))
+        self.set_scroll_mode(settings.get("timeline_scroll", "page") or "page")    # on unless turned off, as in Resolve
         if settings.get_bool("stacked_timelines", False):  # Stacked Timelines was left on
             self.set_stacked(True)
         self.acts["livepreview"].setChecked(self.pool.hover_scrub)     # Live Media Preview as it was left
@@ -241,8 +242,8 @@ class MainWindow(QMainWindow):
         self._count_timer.timeout.connect(self._countdown_tick)
         if settings.get_bool("follow_playhead", False):    # Selection Follows Playhead was left on
             self.set_follow_playhead(True)
-        if settings.get("render_cache", "none") == "user":    # Render Cache as it was left
-            self.render_cache = "user"
+        if settings.get("render_cache", "none") in ("user", "smart"):    # Render Cache as it was left
+            self.render_cache = settings.get("render_cache", "none")
             if "rendercache_user" in self.acts:
                 self.acts["rendercache_user"].setChecked(True)
         self._hw_news.connect(self._hw_found)
@@ -1047,6 +1048,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Restore Original Sound", self.restore_sound, None, "restoresound")
         self._act(m, "Enable / Disable Clip", self.toggle_enabled, "D", "enableclip")
         self._act(m, "Bus Format…", self.bus_format, None, "busformat")     # Resolve's Fairlight > Bus Format
+        self._act(m, "Aux Format…", self.aux_format, None, "auxformat")     # Fairlight's aux busses (sends)
         lv = m.addMenu("Audio Level")                 # Resolve's Clip > Audio level keys
         for db, key, name in ((1, "Ctrl+Alt+=", "levelup1"), (-1, "Ctrl+Alt+-", "leveldown1"),
                               (3, "Ctrl+Alt+Shift+=", "levelup3"), (-3, "Ctrl+Alt+Shift+-", "leveldown3")):
@@ -1215,7 +1217,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Proxy Settings…", self.proxy.settings_dialog, None, "proxysettings")
         cm = m.addMenu("Render Cache")                # Resolve's Playback > Render Cache (None / User)
         group = QActionGroup(self)
-        for key, name in (("none", "None"), ("user", "User")):
+        for key, name in rendercache.MODES.items():
             a = self._act(cm, name, lambda _=False, k=key: self.set_render_cache(k), None, "rendercache_" + key, True)
             a.setChecked(key == self.render_cache)
             group.addAction(a)
@@ -1401,6 +1403,10 @@ class MainWindow(QMainWindow):
             a = self._act(fm, name.upper(), lambda n=name: self.set_finish(n), checkable=True)
             group.addAction(a)
             self.finish_acts[name] = a
+        sm = m.addMenu("Timeline Scroll Mode")
+        sgroup = QActionGroup(self)
+        for k, label in TimelineView.SCROLL_MODES.items():
+            sgroup.addAction(self._act(sm, label, lambda k=k: self.set_scroll_mode(k), None, f"scroll_{k}", True))
         self._act(m, "False Color", lambda: self.set_false_color(self.acts["falsecolor"].isChecked()), None,
                   "falsecolor", True)
         self._act(m, "On-Screen Transform", lambda: self.set_transform_overlay(self.acts["onscreen"].isChecked()),
@@ -1603,9 +1609,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     def _cached_project(self):
         """(the project the viewer plays, {clip id: "done" | "wait"}): with Render Cache on User, clips marked
         Render Cache Clip Output play their cache file once it's written (rendercache.swapped)."""
-        if self.render_cache != "user":
+        if self.render_cache == "none":
             return self.project, {}
-        marked = rendercache.marked(self.project)
+        marked = rendercache.marked(self.project, self.render_cache == "smart")
         if not marked:
             return self.project, {}
         files = rendercache.cached(self.project, marked)
@@ -1618,10 +1624,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
 
     def _cache_next(self):
         """Write the next missing cache file on a thread (inline when `sync`), then rebuild to play it."""
-        if self.render_cache != "user" or self._cache_job is not None:
+        if self.render_cache == "none" or self._cache_job is not None:
             return
         failed = getattr(self, "_cache_failed", set())
-        todo = [i for i in rendercache.missing(self.project) if rendercache.key(self.project, i) not in failed]
+        todo = [i for i in rendercache.missing(self.project, self.render_cache == "smart") if rendercache.key(self.project, i) not in failed]
         if not todo:
             return
         cid = todo[0]
@@ -1640,7 +1646,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if isinstance(result, dict):
                 self._cache_failed = failed | {k}
                 self._say("warning", "The render cache couldn't be written: " + result["error"])
-            elif result is not None and self.render_cache == "user":
+            elif result is not None and self.render_cache != "none":
                 self._rebuild()
         if self.sync:
             self._cache_job = (None, stop, cid)
@@ -1652,8 +1658,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         th.start()
 
     def set_render_cache(self, mode: str):
-        """Resolve's Playback > Render Cache: None (everything live) or User (marked clips play their cache)."""
-        self.render_cache = "user" if mode == "user" else "none"
+        """Resolve's Playback > Render Cache: None (everything live), Smart (marked clips and every `rendercache.heavy`
+        one play their cache) or User (only marked clips)."""
+        self.render_cache = mode if mode in rendercache.MODES else "none"
         settings.set("render_cache", self.render_cache)
         if "rendercache_" + self.render_cache in self.acts:
             self.acts["rendercache_" + self.render_cache].setChecked(True)
@@ -1669,8 +1676,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return self._say("info", "Choose the video clips to cache first.")
         on = not all(p.find(i)[1].props.get(rendercache.PROP) for i in ids)
         if self.edit(lambda q: rendercache.set_marked(q, ids, on), "Render cache clip output") and on \
-                and self.render_cache != "user":
-            self._say("info", "Marked for the render cache: it's used while Playback > Render Cache is set to User.")
+                and self.render_cache == "none":
+            self._say("info", "Marked for the render cache: it's used while Playback > Render Cache is Smart or User.")
 
     def delete_render_cache(self):
         """Resolve's Playback > Delete Render Cache: every cache file goes (they're made again when needed)."""
@@ -1717,6 +1724,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
     history_window = None
     scopes_window = None
     false_color = False
+
+    def set_scroll_mode(self, mode: str):
+        """Resolve's View > Timeline Scroll Mode: how the EDIT and AUDIO timelines follow the playhead while playing
+        (Page / Smooth / No Scroll; remembered as `timeline_scroll`). The CUT page keeps its own centred view."""
+        if mode not in TimelineView.SCROLL_MODES:
+            mode = "page"
+        for tl in (self.tl, self.audio.tl):
+            tl.scroll_mode = mode
+        for k in TimelineView.SCROLL_MODES:
+            self.acts[f"scroll_{k}"].setChecked(k == mode)
+        settings.set("timeline_scroll", mode)
 
     def set_false_color(self, on: bool):
         """View > False Color: the viewer (and the Cinema Viewer) show brightness bands instead of the picture; the
@@ -5288,11 +5306,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         shared = clipattrs.common(ms)
         shared["has_video"] = any(m.video for m in ms)
         shared["has_audio"] = any(m.audio for m in ms)
+        shared["streams"] = max((clipattrs.streams_of(self.project, m) for m in ms if m.audio), default=1)
         values = self._ask("clip_attributes", ([m.name for m in ms], shared))
         if not values:
             return
         values = dict(values)
         channels = values.pop("channels", None)
+        stream = values.pop("stream", None)
         vids = [m.id for m in ms if m.video]
         sids = [m.id for m in ms if m.audio]
 
@@ -5300,6 +5320,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             n = clipattrs.set_attrs(p, vids, **values) if vids else 0
             if channels is not None and sids:
                 n += clipattrs.set_channels(p, sids, channels)
+            if stream is not None and sids:
+                n += clipattrs.set_stream(p, [i for i in sids if clipattrs.streams_of(p, p.media[i]) >= stream]
+                                          or sids, stream)
             return n
         try:
             if not apply(Project.from_dict(self.project.to_dict())):
@@ -7329,6 +7352,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self.edit(lambda p: p.track(track_id).props.update(values), "Ducking")
         elif what.startswith("bus_"):
             self.route_to_bus(track_id, what[len("bus_"):])
+        elif what.startswith("send_"):
+            self.track_send(track_id, what[len("send_"):])
         elif what.startswith("gang_"):
             from . import gangs
             group = what[len("gang_"):]
@@ -7357,6 +7382,46 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         bus = "" if bus == "main" else bus
         if bus != busses.of(self.project, t):
             self.edit(lambda p: busses.route(p, track_id, bus), "Bus Assign")
+
+    def track_send(self, track_id: str, aux_id: str):
+        """A track's send to an aux (Fairlight's Sends): asks its level (dB), or to remove it; "new" makes an aux
+        (asking its name, with a reverb on it) and sends to it at 0 dB."""
+        from . import auxsends
+        t = self.project.track(track_id)
+        if aux_id == "new":
+            name = self._ask("aux_name", f"Aux {len(self.project.auxes) + 1}")
+            if not name:
+                return
+
+            def made(p):
+                aux = auxsends.add(p, name)
+                aux["fx"] = [fx.new("reverb")]
+                auxsends.set_send(p, track_id, aux["id"], 0.0)
+            self.edit(made, "New Aux")
+            return
+        aux = auxsends.find(self.project, aux_id)
+        if aux is None:
+            return
+        now = auxsends.sends_of(t).get(aux_id)
+        got = self._ask("send_level", (t.name, aux["name"], now))
+        if got is None:
+            return
+        level = None if got == "remove" else float(got)
+        if level != now:
+            self.edit(lambda p: auxsends.set_send(p, track_id, aux_id, level), "Send")
+
+    def aux_format(self):
+        """Fairlight's aux busses: name, level, mute and effect of each aux; add and remove them (sends go with)."""
+        from . import auxsends
+        rows = self._ask("aux_format", [dict(a, effect=auxsends.effect_kind(a)) for a in self.project.auxes])
+        if rows is None:
+            return
+        clean = [{"id": r.get("id"), "name": r.get("name", ""), "level": float(r.get("level", 0.0)),
+                  "mute": bool(r.get("mute")), "effect": r.get("effect", "")} for r in rows]
+        if [(r["id"], r["name"], r["level"], r["mute"], r["effect"]) for r in clean] == \
+                [(a["id"], a["name"], a["level"], a["mute"], auxsends.effect_kind(a)) for a in self.project.auxes]:
+            return
+        self.edit(lambda p: auxsends.replace(p, clean), "Aux Format")
 
     def bus_format(self):
         """Resolve's Fairlight Bus Format: name, level and mute of every submix bus; add and remove them."""
@@ -8705,6 +8770,20 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from .bus_dialog import BusDialog
             d = BusDialog(self, payload)
             return d.rows() if d.exec() else None
+        if kind == "aux_format":
+            from .bus_dialog import BusDialog
+            d = BusDialog(self, payload, aux=True)
+            return d.rows() if d.exec() else None
+        if kind == "aux_name":
+            from PySide6.QtWidgets import QInputDialog
+            text, ok = QInputDialog.getText(self, "New Aux", "NAME", text=payload)
+            return text.strip() if ok and text.strip() else None
+        if kind == "send_level":                     # (track name, aux name, dB | None) -> dB | "remove" | None
+            from PySide6.QtWidgets import QInputDialog
+            track, aux, now = payload
+            value, ok = QInputDialog.getDouble(self, "Send", f"{track.upper()} TO {aux.upper()} (DB; -60 REMOVES IT)",
+                                               0.0 if now is None else now, -60.0, 12.0, 1)
+            return None if not ok else ("remove" if value <= -60.0 else value)
         if kind == "track_menu":                    # a track head's right-click menu
             from PySide6.QtWidgets import QMenu
             t, at = payload
@@ -8761,6 +8840,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                     choices[a] = "bus_" + bid
                 bm.addSeparator()
                 choices[bm.addAction("New Bus…")] = "bus_new"
+                from . import auxsends                # Fairlight's sends: a copy of the track to an aux bus
+                sm = menu.addMenu("Sends")
+                now_sends = auxsends.sends_of(t)
+                for aux in self.project.auxes:
+                    level = now_sends.get(aux["id"])
+                    a = sm.addAction(aux["name"] + ("" if level is None else f"  ·  {level:+.1f} dB") + "…")
+                    a.setCheckable(True)
+                    a.setChecked(level is not None)
+                    choices[a] = "send_" + aux["id"]
+                sm.addSeparator()
+                choices[sm.addAction("New Aux…")] = "send_new"
                 from . import gangs                   # Fairlight's fader groups
                 gm = menu.addMenu("Fader Group")
                 for g in ("",) + gangs.GROUPS:

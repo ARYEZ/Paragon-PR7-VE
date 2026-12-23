@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.396.0
+
+- **Countdown generator**, as Resolve's: Effects > GENERATORS > Countdown is a film leader that counts down the clip's own seconds (an 8-second clip shows 8, 7 ... 1). An orange sweep moves round from 12 o'clock every second, over two rings and cross lines. Trim the clip to change where it starts counting. It plays and renders like any generator: fades, opacity, transforms and blend modes all work.
+
+## 0.395.0
+
+- **Auto Pan**, Fairlight's audio effect: the sound swings from left to right and back with a sine. RATE sets how many swings a second (0.05 to 10 Hz) and DEPTH how far out it goes. The pan is equal power, so the level stays the same as it moves. Drag it from Effects > AUDIO FX onto a sound clip, or put it on a track as Track FX.
+
+## 0.394.0
+
+- **Aux sends**, as Fairlight's aux busses: Timeline > Aux Format… lists the aux busses (name, level, mute and an EFFECT: reverb, echo, chorus, flanger, phaser, modulation or pitch). An audio track's head menu > Sends feeds one: choose the aux and a send level in dB (-60 removes the send), or New Aux…, which makes one with a reverb and sends to it at 0 dB. A send is a copy of the track's sound after its own fader, so it follows the fader. The copy goes through the aux's effect and level and is mixed in beside the track, whose own sound plays as before: one reverb for several voices, say. Muting the aux silences every send to it, and removing an aux removes its sends. Saved with the project and in Undo.
+
+## 0.393.0
+
+- **Embedded captions** (DELIVER > Subtitles > Embed as captions, Resolve's Export as embedded captions): each subtitle track with captions in the render's range goes into the video file as its own caption stream, named after the track. Players and YouTube can switch these on and off. They're timed from the render's start, as the .srt files are. MP4 and MOV carry them as mov_text, MKV as SubRip and WebM as WebVTT; other formats say why they can't. The picture and sound aren't encoded again: FFmpeg copies them into a new file next to the render, which then replaces it, and the file's timecode is kept. The Windows engine now ships FFmpeg's own program for this.
+
+## 0.392.0
+
+- **Smart render cache** (Playback > Render Cache > Smart, as in Resolve): clips that are heavy to play are cached on their own, without marking them: any file clip with an effect switched on, more than one colour node, a window or qualifier, grade keyframes or a speed change. Plain clips, titles and nested clips stay live. User still caches only the clips you mark with Render Cache Clip Output, and Smart includes those too. Any change makes a new cache file, and a clip that stops being heavy goes back to playing live.
+
+## 0.391.0
+
+- **Timeline Scroll Mode** (View > Timeline Scroll Mode, as in Resolve): how the EDIT and AUDIO timelines follow the playhead while playing. Page Scroll turns a page when the playhead leaves the view (the old behaviour, still the default). Smooth Scroll keeps the playhead in the middle and slides the timeline under it. No Scroll leaves the view alone. Your choice is remembered.
+
+## 0.390.0
+
+- **HDR delivery** (DELIVER > HDR: HDR10 (PQ) or HLG, Rec.2020): the finished Rec.709 picture is mapped into HDR with SDR white at 203 nits, as BT.2408 recommends, and the file is tagged so HDR TVs and players read it as HDR. It needs 10-bit H.265, AV1 or VP9 (tick 10-BIT). Limits: PR7-VE grades in SDR, so this delivers SDR material in an HDR file, not an HDR grade. PR7-VE's pictures are 8-bit inside, so smooth gradients keep 8-bit steps. Only H.265 gets the BT.2020 matrix tag.
+
+## 0.389.0
+
+- **Audio stream** (Clip Attributes > AUDIO STREAM, as in Resolve's Audio tab): for files with several sound streams, such as camera or screen recordings, choose which one plays. Every clip of that file follows, and the choice is saved with the project. Before this, only the first stream ever played.
+
 ## 0.388.0
 
 - **Title glow** (Inspector > TITLE > GLOW, Text+'s glow): a soft halo round the letters in its own colour, with Radius and Strength. The letters keep their own colour on top.

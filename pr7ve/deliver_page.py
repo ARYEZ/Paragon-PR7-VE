@@ -221,6 +221,7 @@ class DeliverPage(QWidget):
                 ("Channels", combo("audio_channels", [(t, n) for n, t in deliver.AUDIO_CHANNELS.items()])),
                 ("Data levels", combo("levels", [(t, k) for k, t in deliver.LEVELS.items()])),
                 ("Gamma tag", combo("gamma_tag", [(t, k) for k, t in deliver.GAMMA_TAGS.items()])),
+                ("HDR", combo("hdr", [(t, k) for k, t in __import__("pr7ve.hdr", fromlist=["MODES"]).MODES.items()])),
                 ("Profile", combo("profile", [(t, k) for k, t in deliver.PROFILES.items()])),
                 ("Normalize", combo("loudness", [("Off", "")] + [(f"{n} · {t:g} LUFS · {c:g} dBTP", k)
                                                                 for k, (n, t, c) in deliver.LOUDNESS.items()])),
@@ -443,6 +444,10 @@ class DeliverPage(QWidget):
         c["gamma_tag"].setEnabled(s.video is not None and not s.sequence)
         c["gamma_tag"].setToolTip("Resolve's Gamma Tag: only the file's label changes, not the picture. Gamma 2.2 or "
                                   "sRGB stops some players (QuickTime) showing Rec.709 washed out")
+        c["hdr"].setCurrentIndex(max(0, c["hdr"].findData(s.hdr or "")))
+        c["hdr"].setEnabled(deliver.can_ten_bit(s) and s.ten_bit)
+        c["hdr"].setToolTip("Resolve's Rec.2020 HDR delivery: the Rec.709 picture mapped to HDR10 (PQ) or HLG with SDR "
+                            "white at 203 nits, and tagged so players read it as HDR. Needs 10-bit H.265, AV1 or VP9")
         c["levels"].setToolTip("Resolve's Data Levels: Auto and Video keep video's 16-235, Full stores 0-255 (and says "
                                "so in the file)")
         c["loudness"].setCurrentIndex(max(0, c["loudness"].findData(s.loudness or "")))

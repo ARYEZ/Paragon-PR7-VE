@@ -24,7 +24,7 @@ PARS = {"square": ("Square", 1.0), "sd43": ("4:3 Standard Definition", 10 / 11),
         "sd169": ("16:9 Standard Definition", 40 / 33), "ana133": ("Anamorphic 1.33x", 4 / 3),
         "ana15": ("Anamorphic 1.5x", 1.5), "ana18": ("Anamorphic 1.8x", 1.8), "scope": ("Cinemascope 2x", 2.0)}
 DEFAULT = {"levels": "auto", "rotate": 0, "deinterlace": False, "par": "square", "superscale": "off",
-           "sharpness": "medium", "input_space": "rec709", "channels": "stereo"}
+           "sharpness": "medium", "input_space": "rec709", "channels": "stereo", "stream": 1}
 # Clip Attributes > Audio (Resolve's channel mapping): how a file's two channels reach the timeline, as FFmpeg aeval's
 # "left|right" expressions; "" = as recorded
 CHANNELS = {"stereo": ("Stereo (as recorded)", ""), "left": ("Left on both", "val(0)|val(0)"),
@@ -96,6 +96,46 @@ def set_channels(p, ids, mapping: str) -> int:
     return n
 
 
+def stream(m) -> int:
+    """Which of the file's sound streams plays (1 = the first, FFmpeg's default)."""
+    try:
+        return max(1, int(of(m)["stream"]))
+    except (TypeError, ValueError):
+        return 1
+
+
+def streams_of(p, m) -> int:
+    """How many sound streams the file (a subclip: its file) has."""
+    root = p.media.get(m.parent) if m.kind == "subclip" and m.parent in p.media else m
+    return max(1, int(getattr(root, "streams", 1) or 1))
+
+
+def set_stream(p, ids, n: int) -> int:
+    """Resolve's Clip Attributes > Audio: which sound stream of a file with several plays (subclips follow their
+    file). EditError when a chosen file has no such stream."""
+    n = int(n)
+    targets = {}
+    for i in ids:
+        m = p.media.get(i)
+        if m is None or m.kind not in KINDS or not m.audio:
+            continue
+        if not 1 <= n <= streams_of(p, m):
+            raise EditError(f"{m.name} has {streams_of(p, m)} sound stream(s), not {n}.")
+        for x in _family(p, m):
+            targets[x.id] = x
+    if not targets:
+        raise EditError("Sound streams apply to sound files in the media pool.")
+    changed = 0
+    for m in targets.values():
+        a = of(m)
+        a["stream"] = n
+        new = {k: v for k, v in a.items() if v != DEFAULT[k]}
+        if new != (m.attrs or {}):
+            m.attrs = new
+            changed += 1
+    return changed
+
+
 def input_lut(m) -> str | None:
     """The .cube turning the media's input colour space into Rec.709, None for Rec.709 itself."""
     space = of(m)["input_space"]
@@ -144,6 +184,8 @@ def key(m) -> tuple:
         extra += (("input_space", a["input_space"]),)
     if a["channels"] != "stereo":
         extra += (("channels", a["channels"]),)
+    if a["stream"] != 1:
+        extra += (("stream", a["stream"]),)
     return tuple(sorted(producer_props(m).items())) + extra
 
 

@@ -130,6 +130,7 @@ class Settings:
                                       # Output Sizing and Output Blanking (the viewer keeps them)
     flat_pass: bool = False           # Resolve's Enable Flat Pass: the render without any colour grade (clips, groups,
                                       # the timeline grade), e.g. for a colourist's turnover
+    hdr: str = ""                     # hdr.MODES: HDR10 (PQ) / HLG, Rec.2020; needs 10-bit H.265 / AV1 / VP9
     ten_bit: bool = False             # Resolve's Main10 (H.265) / 10-bit AV1 and VP9: TEN_BIT
     alpha: bool = False               # Resolve's Export Alpha: a see-through background (ALPHA_VIDEO / ALPHA_SEQUENCES only)
     loudness: str = ""                # Resolve's Normalize Audio: a LOUDNESS key (the render's own range measured
@@ -225,7 +226,7 @@ PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "qua
                  "subtitles", "individual", "handles", "loudness", "stems", "levels",
                  "bitrate", "keyframes", "reorder", "profile", "sample_rate", "bit_depth", "audio_kbps",
                  "audio_channels", "network", "alpha", "clip_naming", "flat_pass", "no_sizing", "gamma_tag",
-                 "ten_bit")
+                 "ten_bit", "hdr")
 # Resolve's "Filename uses" for individual clips: the custom name with the clip's name, the source's name alone, or
 # the custom name numbered in timeline order
 CLIP_NAMING = {"custom": "Custom name + clip name", "source": "Source name", "number": "Custom name + number"}
@@ -347,6 +348,14 @@ def audio_text(s: Settings) -> str:
 
 def problem(s: Settings, project: Project, marks=(None, None)) -> str | None:
     """Why these settings can't be rendered (shown before the job goes in the queue), or None."""
+    if s.subtitles == "embed" and (s.format not in EMBED_CODECS or s.video is None or s.sequence):
+        return "Embedded captions need an MP4, MOV, MKV or WebM video."
+    if s.hdr:
+        from . import hdr as _hdr
+        if s.hdr not in _hdr.MODES:
+            return "Unknown HDR mode."
+        if not (can_ten_bit(s) and s.ten_bit):
+            return "HDR needs 10-bit H.265, AV1 or VP9 video: tick 10-BIT."
     if not 0 <= s.keyframes <= KEYFRAMES_MAX:
         return f"Key frames: every 1 to {KEYFRAMES_MAX} frames, or Automatic."
     if s.profile not in PROFILES:
@@ -431,6 +440,11 @@ TEN_BIT = {"libx265": "yuv420p10le", "libsvtav1": "yuv420p10le", "libvpx-vp9": "
 TEN_BIT_VIDEO = ("h265", "av1", "vp9")
 
 
+def hdr_on(s: Settings) -> bool:
+    """HDR output asked for, on video that can carry it."""
+    return bool(s.hdr) and can_ten_bit(s) and s.ten_bit
+
+
 def can_ten_bit(s: Settings) -> bool:
     """Whether the 10-bit box applies: H.265, AV1 or VP9 video, not an image sequence."""
     return s.video in TEN_BIT_VIDEO and not getattr(s, "sequence", False)
@@ -454,6 +468,9 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
         p.update(colour_tags(height, full_range(s)))
         if s.gamma_tag in GAMMA_TAGS and s.gamma_tag:
             p["color_trc"] = s.gamma_tag
+        if hdr_on(s):
+            from . import hdr
+            p.update(hdr.tags(s.hdr, encoder))
         rate = restricted(s)
         if rate and encoder in RATE_ENCODERS:
             # an average rate with a ceiling, as Resolve's Restrict to: maxrate 1.5 x and a 2 s buffer keep the
@@ -810,7 +827,57 @@ def timeline_jobs(project: Project, s: Settings, timeline_ids) -> tuple[list[Job
 
 
 SUBTITLE_MODES = {"off": "Off", "file": "Export as a separate file (.srt)", "vtt": "Export as a separate file (.vtt)",
-                  "burn": "Burn into video"}
+                  "embed": "Embed as captions", "burn": "Burn into video"}
+EMBED_CODECS = {"mp4": "mov_text", "mov": "mov_text", "mkv": "srt", "webm": "webvtt"}   # Resolve's embedded captions
+
+
+def ffmpeg_program() -> str | None:
+    """FFmpeg's own program for remuxing (embedded captions): the bundled engine's on Windows, else PATH's."""
+    root = mlt.engine_dir()
+    if root is not None:
+        for name in ("ffmpeg.exe", "ffmpeg"):
+            if (root / "bin" / name).is_file():
+                return str(root / "bin" / name)
+    return shutil.which("ffmpeg")
+
+
+def embed_captions(project, final: Path, fmt: str, first: int, end: int) -> int:
+    """Each subtitle track with captions in the render's range becomes a caption stream in `final` (stream copy of
+    the rest: nothing is encoded again), named after the track; written to "<name>.part<ext>" then os.replace. Returns
+    how many streams went in (0 = nothing to embed, the file untouched)."""
+    from . import subtitles
+    tracks = [(t, subtitles.cues(project, t.id, first, end)) for t in subtitles.tracks(project) if t.clips]
+    tracks = [(t, c) for t, c in tracks if c]
+    if not tracks:
+        return 0
+    exe = ffmpeg_program()
+    if exe is None:
+        raise OSError("Embedding captions needs FFmpeg's program, which wasn't found")
+    part = final.with_name(final.stem + ".part" + final.suffix)
+    with tempfile.TemporaryDirectory(prefix="pr7ve-captions-") as tmp:
+        args = [exe, "-v", "error", "-y", "-i", str(final)]
+        for i, (t, cues) in enumerate(tracks):
+            srt = Path(tmp) / f"{i}.srt"
+            srt.write_text(subtitles.to_srt(cues), encoding="utf-8")
+            args += ["-i", str(srt)]
+        # picture and sound only: MLT's MP4 carries a data stream FFmpeg won't copy into another MP4 (the file's
+        # timecode travels as metadata, which the muxer writes again)
+        args += ["-map", "0:v", "-map", "0:a?", "-map_metadata", "0"]
+        args += [x for i in range(len(tracks)) for x in ("-map", str(i + 1))]
+        args += ["-c", "copy", "-c:s", EMBED_CODECS[fmt]]
+        for i, (t, _c) in enumerate(tracks):
+            args += [f"-metadata:s:s:{i}", f"title={t.name}",         # MKV / WebM show the title,
+                     f"-metadata:s:s:{i}", f"handler_name={t.name}"]  # MP4 / MOV the handler's name
+        if fmt in ("mp4", "mov"):
+            args += ["-movflags", "+faststart"]
+        args.append(str(part))
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        done = subprocess.run(args, capture_output=True, text=True, creationflags=flags)
+        if done.returncode != 0 or not part.exists():
+            part.unlink(missing_ok=True)
+            raise OSError("The captions couldn't be embedded: " + (done.stderr.strip().splitlines() or ["FFmpeg failed"])[-1])
+    os.replace(part, final)
+    return len(tracks)
 
 
 def subtitle_files(project, final: Path, ext: str = ".srt") -> list[tuple[str, Path]]:
@@ -890,6 +957,10 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
                                ungraded=build.ALL if s.flat_pass else (), outputs=not s.no_sizing,
                                surround=SURROUND_EXPRS if s.audio != "none" and s.audio_channels == 6 else "")
             t.producer.set_range(job.first, job.last)
+            if hdr_on(s):                     # Rec.709 -> Rec.2020 PQ / HLG after everything else (hdr.py)
+                from . import grade as _grade, hdr
+                t.producer.attach(eng.filter("avfilter.lut3d", **{"av.file": hdr.lut_file(s.hdr, _grade.lut_folder()),
+                                                                    "av.interp": "tetrahedral"}))
             return t
 
         tl = built()
@@ -934,6 +1005,8 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
             problems = markers.chapter_problems(project, job.first, job.last + 1)
             if problems:
                 job.note = (job.note + " " if job.note else "") + " ".join(problems)
+        if s.subtitles == "embed" and not s.sequence:
+            embed_captions(project, final, s.format, job.first, job.last + 1)
         if s.subtitles in ("file", "vtt") and not s.sequence:
             from . import subtitles
             for tid, path in subtitle_files(project, final, ".vtt" if s.subtitles == "vtt" else ".srt"):

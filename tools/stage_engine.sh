@@ -26,6 +26,7 @@ for f in $FREI0R; do
   cp "$src" "$OUT/lib/frei0r-1/"
 done
 cp "$P/bin/ffprobe.exe" "$OUT/bin/" 2>/dev/null || true
+cp "$P/bin/ffmpeg.exe" "$OUT/bin/"    # DELIVER remuxes embedded captions with it (deliver.embed_captions)
 # PR7-VE's one change to MLT: its swscale filter with the RGB fix (engine_patch/pr7ve_scale.c), first among the rescalers
 "$(dirname "$0")/build_scaler.sh" "$OUT"
 # every DLL from /ucrt64/bin they load, recursively (ntldd -R lists the whole tree)

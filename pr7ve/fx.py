@@ -406,6 +406,9 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
     "lofi": ("Lo-Fi", {"bits": ("Bit depth", 1.0, 16.0, 8.0, 1.0),
                        "rate": ("Sample rate Hz", 1000.0, 48000.0, 11025.0, 25.0)},
              "Fewer bits and a lower sample rate: the grit of early samplers, games and phone lines"),
+    "autopan": ("Auto Pan", {"rate": ("Rate Hz", 0.05, 10.0, 0.5, 0.05),
+                             "depth": ("Depth %", 0.0, 100.0, 100.0, 1.0)},
+                "Moves the sound from side to side and back, again and again"),
     "ring": ("Ring Modulator", {"frequency": ("Frequency Hz", 20.0, 2000.0, 440.0, 1.0),
                                 "mix": ("Mix %", 0.0, 100.0, 100.0, 1.0)},
              "Multiplies the sound by a tone: metallic, robotic voices and bell-like clangs"),
@@ -662,6 +665,9 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
                 out.append(("avfilter.mcompand", None, {"av.args": deesser_args(e)}))
         elif k == "lofi":
             out.extend(lofi_filters(e))
+        elif k == "autopan":                          # equal-power pan swinging with a sine: left cos, right sin
+            if e["depth"] > 0:
+                out.append(("avfilter.aeval", None, {"av.exprs": autopan_exprs(e), "av.channel_layout": "stereo"}))
         elif k == "ring":                             # FFmpeg's aeval: each channel times (dry share + wet sine)
             if e["mix"] > 0:
                 m = e["mix"] / 100
@@ -2740,3 +2746,16 @@ def stylize(e: dict, scale: float) -> list:
     out.append(("avfilter.geq", {"av.r": channel("r"), "av.g": channel("g"), "av.b": channel("b"),
                                  "av.a": "alpha(X,Y)"}))
     return out
+
+
+def autopan_position(e: dict, t: float) -> float:
+    """Auto Pan's place at t seconds: -1 left .. 1 right (a sine at Rate, Depth of the way out)."""
+    return e["depth"] / 100 * math.sin(2 * math.pi * e["rate"] * t)
+
+
+def autopan_exprs(e: dict) -> str:
+    """aeval's "left|right": the stereo sum (mono) panned with equal power to `autopan_position` (0 = both at
+    cos(pi / 4), so the middle keeps the level)."""
+    p = f"({e['depth'] / 100:.4f}*sin(2*PI*{e['rate']:g}*t))"
+    a = f"(PI/4*(1+{p}))"
+    return f"(val(0)+val(1))/2*sqrt(2)*cos{a}|(val(0)+val(1))/2*sqrt(2)*sin{a}"

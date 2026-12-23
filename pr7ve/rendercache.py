@@ -40,12 +40,30 @@ def folder() -> Path:
     return powerbins.data_dir() / "RenderCache"
 
 
-def marked(p: Project) -> list[str]:
-    """The clips marked for caching in the open timeline (video tracks, not switched off, not adjustment clips)."""
+MODES = {"none": "None", "smart": "Smart", "user": "User"}
+HEAVY_KEYS = ("nodes", "window", "qualifier", "grade_keys", "retime")
+
+
+def heavy(p: Project, c) -> bool:
+    """Smart mode's rule (Resolve caches what can't play live): a file clip with an effect switched on, more than one
+    node, a window or qualifier, grade keyframes or a speed change. Titles, captions and nested clips stay live."""
+    m = p.media.get(c.media)
+    if m is None or getattr(m, "kind", "file") not in ("file", "subclip"):
+        return False
+    if any(e.get("on", True) for e in c.props.get("fx") or ()):
+        return True
+    return any(c.props.get(k) for k in HEAVY_KEYS)
+
+
+def marked(p: Project, smart: bool = False) -> list[str]:
+    """The clips to cache in the open timeline (video tracks, not switched off, not adjustment clips): the ones marked
+    Render Cache Clip Output, and with `smart` also every `heavy` one."""
     out = []
     for t in p.video_tracks():
         for c in t.clips:
-            if c.props.get(PROP) and not c.props.get("disabled") and not p.is_adjustment(c):
+            if c.props.get("disabled") or p.is_adjustment(c):
+                continue
+            if c.props.get(PROP) or (smart and heavy(p, c)):
                 out.append(c.id)
     return out
 
@@ -119,10 +137,11 @@ def cached(p: Project, ids=None) -> dict[str, str]:
     return out
 
 
-def missing(p: Project) -> list[str]:
-    """Marked clips still waiting for their cache file."""
-    have = cached(p)
-    return [cid for cid in marked(p) if cid not in have]
+def missing(p: Project, smart: bool = False) -> list[str]:
+    """Clips to cache still waiting for their cache file."""
+    want = marked(p, smart)
+    have = cached(p, want)
+    return [cid for cid in want if cid not in have]
 
 
 def isolated(p: Project, clip_id: str) -> Project:

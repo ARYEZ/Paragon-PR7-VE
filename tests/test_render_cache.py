@@ -74,7 +74,7 @@ def test_the_window_caches_marked_clips_and_plays_them(win):  # noqa: F811
     assert win.project.find(red.id)[1].props.get(rendercache.PROP) is True
     assert win.history.steps()[-1][0] == "Render cache clip output"
     assert win.timeline.project.find(red.id)[1].media == red.media      # None: everything still live
-    assert any("Render Cache is set to User" in t for t in win.said_list)
+    assert any("Render Cache is Smart or User" in t for t in win.said_list)
     before = win.timeline.producer.picture(130, 320, 180).pixel(160, 90)[:3]
     win.set_render_cache("user")                         # the cache is written (inline here), then played
     shown = win.timeline.project.find(red.id)[1]
@@ -105,3 +105,26 @@ def test_the_cache_file_is_lossless_rgb(proj):  # noqa: F811
                                      capture_output=True, text=True, check=True).stdout)["streams"][0]
     assert info["codec_name"] == "qtrle" and info["pix_fmt"] == "rgb24"
     assert (info["width"], info["height"]) == (proj.width, proj.height)
+
+
+def test_smart_mode_caches_heavy_clips_on_its_own(win):  # noqa: F811
+    """0.392.0, Resolve's Smart render cache: clips with effects / nodes / windows / speed are cached without being
+    marked; plain clips stay live; User mode ignores them."""
+    win.sync = True
+    p = win.project
+    plain, heavy = p.track("v1").clips[0], p.track("v1").clips[1]
+    assert not rendercache.heavy(p, plain)
+    win.edit(lambda q: q.set_props([heavy.id], fx=[{"kind": "blur", "on": True, "params": {}}]), "Effect")
+    heavy = win.project.find(heavy.id)[1]
+    assert rendercache.heavy(win.project, heavy)
+    assert rendercache.marked(win.project) == [] and rendercache.marked(win.project, smart=True) == [heavy.id]
+    win.set_render_cache("user")
+    assert win.tl.cache_state == {}                                   # User: only marked clips
+    win.set_render_cache("smart")
+    assert win.acts["rendercache_smart"].isChecked()
+    assert win.tl.cache_state == {heavy.id: "done"}
+    assert win.timeline.project.find(heavy.id)[1].media.startswith("cache:")
+    assert win.timeline.project.find(plain.id)[1].media == plain.media
+    win.edit(lambda q: q.set_props([heavy.id], fx=[{"kind": "blur", "on": False, "params": {}}]), "Effect off")
+    assert win.tl.cache_state == {}                                   # switched off: plays live again
+    win.set_render_cache("none")

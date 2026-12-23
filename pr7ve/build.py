@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 
 from . import imgseq
-from . import audio, automation, clipattrs, dustbuster, dynzoom, fx, grade, gradekeys, hwdecode, keys, mlt, nodes, overlays, project_settings, retime, scaling, smoothcut, speed, transitions, vca
+from . import audio, automation, auxsends, clipattrs, dustbuster, dynzoom, fx, grade, gradekeys, hwdecode, keys, mlt, nodes, overlays, project_settings, retime, scaling, smoothcut, speed, transitions, vca
 from .project import COMPOSITE_MODES, GROUP_GRADE, MATTE_MODES, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
 PAN_END = 10 ** 7
@@ -45,9 +45,18 @@ def probe(engine: mlt.Engine, path) -> dict:
         still = service in STILL_SERVICES or (not audio and Path(path).suffix.lower() in PICTURES)
         return {"frames": STILL_FRAMES if still else p.length, "width": int(p["width"] or p["meta.media.width"] or 0),
                 "height": int(p["height"] or p["meta.media.height"] or 0), "video": video, "audio": audio, "still": still,
-                "tc": -1 if still else source_tc(p, engine.fps)}
+                "tc": -1 if still else source_tc(p, engine.fps), "streams": len(audio_streams(p)) if audio else 0}
     finally:
         p.close()
+
+
+def audio_streams(producer) -> list[int]:
+    """The file's sound streams as FFmpeg numbers them (MLT's `audio_index` takes these), in order."""
+    try:
+        n = int(producer["meta.media.nb_streams"] or 0)
+    except ValueError:
+        n = 0
+    return [i for i in range(n) if producer[f"meta.media.{i}.stream.type"] == "audio"]
 
 
 def tc_frames(text, rate: float) -> int:
@@ -160,6 +169,8 @@ MASK_APPLY = {"transition.distort": 1}
 class Timeline:
     """One build of a project: `producer` plays or renders it. Rebuilt after every edit (it's quick: no file is
     read twice, the media producers are kept in `sources` between builds)."""
+
+    _sending = None              # (aux, send dB) while an aux send's copy of a track is built (auxsends.py)
 
     def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None, ungraded=(),
                  meter=False, proxies: dict | None = None, subtitles: bool = True, nested: tuple = (),
@@ -354,6 +365,16 @@ class Timeline:
             wrap = self.engine.playlist()
             if v["scroll"]:
                 wrap.append(self.scroll(v, n), 0, n - 1)
+            elif v.get("pattern") == "countdown":
+                # Countdown: a picture per (seconds left, sweep step), counted from the clip's start
+                runs = titles.countdown_steps(n - head, self.project.rate)
+                if head:
+                    runs = [(runs[0][0], head)] + runs
+                p = self.project
+                for look, length in runs:
+                    path = titles.image_file(dict(v, countdown=list(look)), self.engine.width, self.engine.height,
+                                             p.width, p.height)
+                    wrap.append(self.picture(path), 0, length - 1)
             elif titles.follow_span(v) > 0:
                 # the Follower: a picture per frame while the letters arrive (counted from the clip's start; a
                 # transition's head frames before it show the first frame's), then the whole title
@@ -513,7 +534,15 @@ class Timeline:
         return self.sources[key]
 
     def _channels(self, p, m, kind: str) -> None:
-        """Clip Attributes' channel mapping on a sound producer (aeval, as the Stereo Fixer)."""
+        """Clip Attributes' sound stream (before any frame is read: MLT opens the stream then) and channel mapping on a
+        sound producer (aeval, as the Stereo Fixer)."""
+        n = clipattrs.stream(m) if kind == "audio" and m.audio else 1
+        if n > 1:
+            streams = audio_streams(p)
+            if len(streams) >= n:
+                p["audio_index"] = streams[n - 1]
+            else:
+                self.problems.append(f"{m.name}: there's no sound stream {n}; the first one plays")
         exprs = clipattrs.channel_exprs(m) if kind == "audio" and m.audio else ""
         if exprs:
             p.attach(self.engine.filter("avfilter.aeval", **{"av.exprs": exprs, "av.channel_layout": "stereo"}))
@@ -1674,6 +1703,15 @@ class Timeline:
                                       **{"in": a, "out": b}))
         elif track.get("pan") != MIX["pan"]:
             out.append(eng.filter("panner", channel=-1, start=f"{(track.get('pan') + 1) / 2:g}"))
+        if self._sending is not None:                   # an aux send's copy (auxsends.py): send level, aux FX, aux level
+            aux, level = self._sending
+            if level:
+                out.append(eng.filter("volume", level=f"{level:g}"))
+            for service, resource, props in auxsends.effect_filters(aux):
+                out.append(eng.filter(service, resource, **props))
+            if float(aux.get("level", 0.0)):
+                out.append(eng.filter("volume", level=f"{float(aux['level']):g}"))
+            return out
         out.append(eng.filter("audiolevel", dbpeak=1, iec_scale=0))
         out.extend(self.bus_filters(track))
         return out
@@ -1769,11 +1807,21 @@ class Timeline:
         for t in videos + audios:
             self.track_index[t.id] = len(tracks)
             tracks.append(self._track(t))
+        sends = 0
+        if not self.nested:                          # Fairlight aux sends: one more audio track per send
+            for aux, members in auxsends.active(p):
+                for t, level in members:
+                    self._sending = (aux, level)
+                    try:
+                        tracks.append(self._track(t))
+                    finally:
+                        self._sending = None
+                    sends += 1
         tractor = eng.tractor(tracks)
         for i, t in enumerate(videos, start=1):
             self.composite(tractor, t, i)
             self.adjustments(tractor, t)
-        for i, t in enumerate(audios, start=1 + len(videos)):
+        for i in range(1 + len(videos), 1 + len(videos) + len(audios) + sends):
             tr = eng.transition("mix", always_active=1, sum=1)
             tractor.plant(tr, 0, i)
             self.made.append(tr)

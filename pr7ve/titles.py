@@ -31,7 +31,7 @@ WEIGHTS = {"Light": QFont.Weight.Light, "Regular": QFont.Weight.Normal, "Medium"
            "SemiBold": QFont.Weight.DemiBold, "Bold": QFont.Weight.Bold, "Black": QFont.Weight.Black}
 STYLES = list(WEIGHTS) + [w + " Italic" for w in WEIGHTS]
 FAMILY_GRADIENT = ("#DE0639", "#CD6619")       # the family's accent (theme.family_gradient's stops)
-CACHE_VERSION = 9
+CACHE_VERSION = 10
 
 
 def _app():
@@ -327,10 +327,58 @@ def _circle(p: QPainter, lay, v: dict, dy: float, spacing: float, pen, colour):
 STEPS = 10                # Resolve's 10 Step generator: ten bars, black to white
 
 
+COUNT_STEPS = 24          # the Countdown's sweep moves in 24 steps a second (pictures shared between frames)
+COUNT_DARK, COUNT_RING, COUNT_SWEEP = "#141012", "#E8E2E4", "#FF7A1A"
+
+
+def countdown_steps(frames: int, fps: float) -> list[tuple[tuple[int, int], int]]:
+    """Countdown as ((number, sweep step), frames) runs over a clip `frames` long: the number is the whole seconds
+    left (rounded up, so the last second shows 1), the sweep the share of the current second gone, in COUNT_STEPS."""
+    runs: list[list] = []
+    for t in range(frames):
+        left = (frames - t) / fps
+        number = max(1, math.ceil(left - 1e-9))
+        gone = number - left                       # 0 at a second's start .. nearly 1 at its end
+        look = (number, min(COUNT_STEPS - 1, int(gone * COUNT_STEPS + 1e-9)))
+        if runs and runs[-1][0] == look:
+            runs[-1][1] += 1
+        else:
+            runs.append([look, 1])
+    return [(a, b) for a, b in runs]
+
+
+def countdown(p: QPainter, v: dict, w: int, h: int):
+    """A film leader: dark ground, the swept share of the second in orange from 12 o'clock clockwise, two rings, the
+    cross lines and the number in the middle (`v["countdown"]` = (number, step))."""
+    number, step = v.get("countdown") or (8, 0)
+    p.fillRect(QRectF(0, 0, w, h), QColor(COUNT_DARK))
+    cx, cy, r = w / 2, h / 2, 0.42 * h
+    if step:
+        sweep = QColor(COUNT_SWEEP)
+        sweep.setAlphaF(0.55)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(sweep)
+        reach = math.hypot(w, h)
+        p.drawPie(QRectF(cx - reach, cy - reach, 2 * reach, 2 * reach), 90 * 16, -round(step / COUNT_STEPS * 360 * 16))
+    pen = QPen(QColor(COUNT_RING), max(1.0, h / 180))
+    p.setPen(pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    for k in (1.0, 0.82):
+        p.drawEllipse(QPointF(cx, cy), r * k, r * k)
+    p.drawLine(QPointF(0, cy), QPointF(w, cy))
+    p.drawLine(QPointF(cx, 0), QPointF(cx, h))
+    p.setFont(qfont(dict(v, style="Bold", tracking=0, underline=False, strikeout=False), 0.5 * h))
+    p.setPen(QColor(COUNT_RING))
+    p.drawText(QRectF(0, 0, w, h), int(Qt.AlignmentFlag.AlignCenter), str(number))
+
+
 def pattern(p: QPainter, v: dict, w: int, h: int, scale: float = 1.0):
     """A GENERATORS pattern over the whole frame: grey_scale (a smooth ramp, black at the left), steps (STEPS flat
     greys) or gradient (card -> card_end along `angle` degrees, 0 = left to right, 90 = bottom to top)."""
     kind = v.get("pattern")
+    if kind == "countdown":
+        countdown(p, v, w, h)
+        return
     if kind == "four_color":
         p.drawImage(QRectF(0, 0, w, h), four_color(v, w, h))
         return

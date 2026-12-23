@@ -70,6 +70,11 @@ class ClipAttributesDialog(QDialog):
         self.channels.setToolTip("How the file's two sound channels reach the timeline")
         self.channels.setEnabled(shared.get("has_audio", True))
         form.addRow("AUDIO CHANNELS", self.channels)
+        most = int(shared.get("streams") or 1)          # the most sound streams any chosen file has
+        self.stream = self._combo(shared.get("stream"), {n: (f"Stream {n}", None) for n in range(1, most + 1)})
+        self.stream.setToolTip("Files with several sound streams (cameras, screen recordings): the one that plays")
+        self.stream.setEnabled(shared.get("has_audio", True) and most > 1)
+        form.addRow("AUDIO STREAM", self.stream)
         self.deinterlace = QCheckBox("ENABLE DEINTERLACING")
         mixed = shared.get("deinterlace") is None
         self.deinterlace.setTristate(mixed)
@@ -101,4 +106,5 @@ class ClipAttributesDialog(QDialog):
                 "input_space": self.input_space.currentData(),
                 "timecode": self.timecode.text() if self.timecode.text() != self._timecode0 else None,
                 "channels": self.channels.currentData() if self.channels.isEnabled() else None,
+                "stream": self.stream.currentData() if self.stream.isEnabled() else None,
                 "deinterlace": None if state == Qt.CheckState.PartiallyChecked else state == Qt.CheckState.Checked}

@@ -398,6 +398,8 @@ class TimelineView(QWidget):
                 return c, "segment", self.frame_at(pos.x())
         return None
 
+    SCROLL_MODES = {"page": "Page Scroll", "smooth": "Smooth Scroll", "none": "No Scroll"}
+
     def x_of(self, frame: float) -> float:
         return self.HEAD + (frame - self.first) * self.ppf
 
@@ -587,11 +589,18 @@ class TimelineView(QWidget):
         self.update()
         return True
 
+    scroll_mode = "page"       # Resolve's View > Timeline Scroll Mode while playing: SCROLL_MODES
+
     def follow(self, frame: int):
-        """Keep the playhead in view while playing (page by page, as Resolve)."""
+        """Keep the playhead in view while playing, as Resolve's scroll modes: "page" turns a page when the playhead
+        leaves the view, "smooth" keeps it in the middle and slides the timeline under it (from the start it walks to
+        the middle first), "none" leaves the view where it is."""
         self.playhead = frame
-        if frame < self.first or frame > self.first + self.visible_frames():
-            self.first = max(0, frame - self.visible_frames() // 10)
+        span = self.visible_frames()
+        if self.scroll_mode == "smooth":
+            self.first = max(0, frame - span // 2)
+        elif self.scroll_mode != "none" and (frame < self.first or frame > self.first + span):
+            self.first = max(0, frame - span // 10)
         self.update()
 
     # ------------------------------------------------------------------ snapping

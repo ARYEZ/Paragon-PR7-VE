@@ -147,6 +147,7 @@ TITLE_KINDS = {
     "solid": {"text": "", "card": "#1A1214"},              # GENERATORS' solid colour: a card with no text
     "grey_scale": {"text": "", "pattern": "grey_scale"},   # Resolve's Grey Scale: black to white, left to right
     "ten_step": {"text": "", "pattern": "steps"},           # Resolve's 10 Step: ten flat greys, 0 to 100 %
+    "countdown": {"text": "", "pattern": "countdown"},      # Resolve's Countdown: a leader counting the clip's seconds
     "gradient": {"text": "", "pattern": "gradient", "card": "#1A1214", "card_end": "#DE0639"},
     "radial": {"text": "", "pattern": "radial", "card": "#DE0639", "card_end": "#1A1214"},
     "four_color": {"text": "", "pattern": "four_color", "card": "#1A1214", "card_end": "#DE0639",
@@ -167,7 +168,7 @@ TITLE_KINDS = {
 }
 TITLE_NAMES = {"text": "Text", "scroll": "Scroll", "lower_left": "Lower third · left",
                "lower_middle": "Lower third · middle", "lower_right": "Lower third · right", "card": "Title card",
-               "solid": "Solid color", "grey_scale": "Grey scale", "ten_step": "10 step", "gradient": "Gradient",
+               "solid": "Solid color", "grey_scale": "Grey scale", "ten_step": "10 step", "countdown": "Countdown", "gradient": "Gradient",
                "radial": "Radial gradient", "four_color": "Four color gradient", "fast_noise": "Fast noise", "slide_lower": "Lower third · slide",
                "rise_title": "Rising title", "pop_title": "Pop title", "circle_title": "Circle title", "rectangle": "Rectangle",
                "ellipse": "Ellipse",
@@ -238,6 +239,7 @@ class Media:
     #                                note, color, frames}], copied onto clips edited in from it
     seq: dict = field(default_factory=dict)      # an image sequence (imgseq.py): {pattern, start, count, digits};
     #                                `path` is its first file
+    streams: int = 1               # how many sound streams the file has (Clip Attributes' AUDIO STREAM offers them)
     dust: list = field(default_factory=list)     # Dust Buster repairs (dustbuster.py): [{frame (of the file), box
     #                                [x, y, w, h] frame shares, from -1 | 1, file (the patch PNG)}]
 
@@ -330,6 +332,7 @@ class Project:
         # names its group. Pre-Clip runs before the clip's own grade, Post-Clip after it.
         self.groups: dict[str, dict] = {}
         self.busses: list[dict] = []           # Fairlight submix busses (busses.py); a track's props["bus"] routes it
+        self.auxes: list[dict] = []            # Fairlight aux busses (auxsends.py); a track's props["sends"] feeds them
         self.tracks: list[Track] = [Track("v1", "video", "V1"), Track("a1", "audio", "A1")]
         self.markers: dict[int, str] = {}
         self.main: dict = {}                       # the MAIN bus (MAIN's keys; missing = the default)
@@ -442,6 +445,7 @@ class Project:
                   int(info.get("height", 0)), bool(info.get("video", True)), bool(info.get("audio", False)),
                   bool(info.get("still", False)), bin)
         m.tc = int(info.get("tc", -1))
+        m.streams = max(1, int(info.get("streams", 1) or 1))
         if info.get("seq"):                          # an image sequence: one clip, named plate.[1001-1240].png
             m.seq = dict(info["seq"])
             m.name = info.get("name") or m.name
@@ -1017,6 +1021,7 @@ class Project:
                 "transcripts": copy.deepcopy(self.transcripts),
                 "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "output_sizing": dict(self.output_sizing), "resize_filter": self.resize_filter, "start_tc": self.start_tc, "burnin": copy.deepcopy(self.burnin),
                 "groups": copy.deepcopy(self.groups), "busses": copy.deepcopy(self.busses),
+                "auxes": copy.deepcopy(self.auxes),
                 "markers": {str(k): v for k, v in self.markers.items()},
                 "main": dict(self.main),
                 "media": [asdict(m) for m in self.media.values()],
@@ -1049,6 +1054,7 @@ class Project:
         p.burnin = dict(d.get("burnin") or {})
         p.groups = copy.deepcopy(d.get("groups", {}))
         p.busses = copy.deepcopy(d.get("busses", []))
+        p.auxes = copy.deepcopy(d.get("auxes", []))
         p.markers = {int(k): v for k, v in d.get("markers", {}).items()}
         p.media = {m["id"]: Media(**m) for m in d["media"]}
         p.tracks = [track_from(t) for t in d["tracks"]]
