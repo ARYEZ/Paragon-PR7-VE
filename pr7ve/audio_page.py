@@ -1019,6 +1019,8 @@ class AudioTimeline(TimelineView):
             bits.append("AUTO")
         if gangs.of(t):
             bits.append("GROUP " + gangs.of(t))
+        if t.get("solo_safe"):
+            bits.append("SOLO SAFE")
         if t.locked:
             bits.append("LOCKED")
         p.drawText(QRectF(head.left() + 10, head.top() + 28, head.width() - 40, 14), Qt.AlignmentFlag.AlignLeft,

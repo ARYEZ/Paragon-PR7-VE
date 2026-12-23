@@ -39,6 +39,23 @@ class ClipAttributesDialog(QDialog):
         self.rotate.setToolTip("Turns the picture, for clips recorded without their rotation flag")
         form.addRow("DATA LEVELS", self.levels)
         form.addRow("IMAGE ORIENTATION", self.rotate)
+        self.par = QComboBox()
+        if shared.get("par") is None:
+            self.par.addItem(MIXED, None)
+        for k, (text, _v) in clipattrs.PARS.items():
+            self.par.addItem(text.upper(), k)
+        self.par.setCurrentIndex(max(0, self.par.findData(shared.get("par"))))
+        self.par.setToolTip("Anamorphic footage is recorded squeezed sideways: choose its lens to widen it back")
+        form.addRow("PIXEL ASPECT RATIO", self.par)
+        self.superscale = self._combo(shared.get("superscale"), clipattrs.SUPERSCALES)
+        self.superscale.setToolTip("Footage smaller than the timeline: enlarged and sharpened (no trained model, "
+                                   "unlike Resolve's)")
+        form.addRow("SUPER SCALE", self.superscale)
+        self.sharpness = self._combo(shared.get("sharpness"), clipattrs.SHARPNESS)
+        form.addRow("SHARPNESS", self.sharpness)
+        self.input_space = self._combo(shared.get("input_space"), {k: (v, None) for k, v in clipattrs.INPUT_SPACES.items()})
+        self.input_space.setToolTip("Log footage: PR7-VE turns it into normal Rec.709 contrast and colour wherever it's used")
+        form.addRow("INPUT COLOR SPACE", self.input_space)
         self.deinterlace = QCheckBox("ENABLE DEINTERLACING")
         mixed = shared.get("deinterlace") is None
         self.deinterlace.setTristate(mixed)
@@ -53,7 +70,19 @@ class ClipAttributesDialog(QDialog):
         keys.rejected.connect(self.reject)
         lay.addWidget(keys)
 
+    @staticmethod
+    def _combo(current, table) -> QComboBox:
+        c = QComboBox()
+        if current is None:
+            c.addItem(MIXED, None)
+        for k, (text, _v) in table.items():
+            c.addItem(text.upper(), k)
+        c.setCurrentIndex(max(0, c.findData(current)))
+        return c
+
     def values(self) -> dict:
         state = self.deinterlace.checkState()
-        return {"levels": self.levels.currentData(), "rotate": self.rotate.currentData(),
+        return {"levels": self.levels.currentData(), "rotate": self.rotate.currentData(), "par": self.par.currentData(),
+                "superscale": self.superscale.currentData(), "sharpness": self.sharpness.currentData(),
+                "input_space": self.input_space.currentData(),
                 "deinterlace": None if state == Qt.CheckState.PartiallyChecked else state == Qt.CheckState.Checked}

@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.370.0
+
+- **Input Color Space** in Clip Attributes (Resolve Color Management's): mark footage as Sony S-Log3, Panasonic V-Log or ARRI LogC3 and it's turned into normal Rec.709 contrast and colour wherever it's used, on every timeline, before any grade. It uses the COLOR page's own Color Space Transform with simple tone mapping, so highlights roll off instead of clipping. Rec.709 Gamma 2.4 (the default) leaves the picture alone.
+
+## 0.369.0
+
+- **Detect Transients** (Timeline menu), Fairlight's transient detection: PR7-VE finds where sounds start in the chosen audio clips (or the one under the playhead), such as drum hits, words and doors, and marks each with an orange clip marker named Transient. Shift+Up and Shift+Down jump between them, and they move with the clip. A steady hum or quiet noise isn't marked. Running it again replaces the clip's Transient markers; your own markers stay.
+
+## 0.368.0
+
+- **VCA masters**, as in Fairlight: right-click an audio track > VCA Master assigns it to VCA 1-4, and **Timeline > VCA Masters…** has the four master faders with the tracks each one controls. A master turns its tracks up or down on top of their own faders and their automation, without moving them, so the balance inside the group stays as you set it (a fader group moves the faders themselves). Each fader move is one Undo step; 0 dB puts a master back to no change.
+
+## 0.367.0
+
+- **Elastic Wave** (Timeline > Elastic Wave (In to Playhead)), as in Fairlight: put the In on a sound in an audio clip (a word, a hit) and the playhead where it should be, and the sound slides there while the clip's start and end stay put. The audio before it stretches and the audio after it squeezes, with the pitch kept. Doing it again on the same moment moves it again, and other moments can be moved too. PR7-VE writes the stretched sound as a WAV beside the media, as Noise Reduction does, always from the original recording; **Reset Elastic Wave** plays the recording again. The linked picture keeps its timing. A part can shrink to 5 % or grow to 20 times its length. It uses PR7-VE's own stretch rather than MLT's Rubber Band, which plays stretched sound 0.08-0.14 s late.
+
+## 0.366.0
+
+- **Solo Safe** (right-click an audio track > Solo Safe), as in Fairlight: that track keeps playing while other tracks are soloed, for a reference mix, a click track or a guide voice. Muting still silences it, Bounce Mix to Track still holds only the tracks you chose, and the AUDIO page's lane says SOLO SAFE.
+
+## 0.365.0
+
+- **Super Scale** in Clip Attributes (Resolve's, for footage smaller than the timeline): 2x, 3x or 4x with Low, Medium or High sharpness. The enlarged picture is sharpened, with a wider kernel the bigger the factor, so edges stay crisp instead of going soft. Unlike Resolve's, there's no trained model behind it: it sharpens what's there and can't invent detail the file doesn't hold.
+
+## 0.364.0
+
+- **ADR** (Timeline > ADR…), Fairlight's dialogue replacement panel: a cue list for the open timeline (ADD CUE takes the In and Out, or two seconds from the playhead; character and line for each), RECORD TAKE (the In and Out are set to the cue and the take is recorded on the armed track from the cue's In, with the Record Countdown if one is chosen; Record again stops), every take kept under its cue with star ratings, USE TAKE (or a double-click) puts a take back in the cue's place, as one Undo step. Cue lists import and export as CSV with Fairlight's columns (Cue In, Cue Out, Character, Dialogue), timecodes counted from the timeline's starting timecode. Each timeline keeps its own cues, saved with the project.
+
+## 0.363.0
+
+- **Pixel Aspect Ratio** in Clip Attributes (Resolve's): anamorphic footage recorded squeezed sideways is widened back. Choose Square, 4:3 or 16:9 Standard Definition, Anamorphic 1.33x, 1.5x or 1.8x, or Cinemascope 2x; the clip then fills the frame as it was shot, wherever it's used.
+
 ## 0.362.0
 
 - **Project Manager** (File > Project Manager…, Shift+1), as in Resolve: every project in the Project Manager's folder (Documents\PR7-VE Projects at first; FOLDER… changes it), newest first, with the recent projects kept elsewhere after them. Choosing one shows its timelines, clips, length and when it last changed. NEW PROJECT asks for a name, makes the project there with the current project's resolution and frame rate, and opens it. OPEN (or double-click), RENAME, DUPLICATE ("<name> Copy") and DELETE work on the chosen project. Delete moves the file to the Recycle Bin and never touches its media; the open project can't be deleted. Names Windows would refuse are caught before anything changes. Renaming the open project keeps working on it under the new name.

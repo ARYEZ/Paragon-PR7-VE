@@ -116,7 +116,8 @@ def test_the_dialog_offers_it(qapp):
     d = ClipAttributesDialog(None, ["a"], {"levels": "auto", "rotate": 0, "deinterlace": False})
     assert d.values()["deinterlace"] is False
     d.deinterlace.setChecked(True)
-    assert d.values() == {"levels": "auto", "rotate": 0, "deinterlace": True}
+    got = d.values()
+    assert {k: got[k] for k in ("levels", "rotate", "deinterlace")} == {"levels": "auto", "rotate": 0, "deinterlace": True}
     mixed = ClipAttributesDialog(None, ["a", "b"], {"levels": "auto", "rotate": 0, "deinterlace": None})
     assert mixed.deinterlace.checkState() == Qt.CheckState.PartiallyChecked
     assert mixed.values()["deinterlace"] is None          # left alone

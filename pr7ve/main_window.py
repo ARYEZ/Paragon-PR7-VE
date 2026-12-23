@@ -28,6 +28,7 @@ from . import transcripts
 from . import recent
 from . import syncbin
 from . import uilayout
+from . import adr
 from . import metacsv
 from . import boring
 from . import imgseq
@@ -166,6 +167,8 @@ class MainWindow(QMainWindow):
     record_countdown = 0     # Playback > Record Countdown: seconds counted before a take (setting record_countdown)
     COUNTDOWNS = (0, 3, 5, 10)
     _counting = None         # the seconds left while a countdown runs, else None
+    adr_next = None          # the ADR cue the next take is recorded for (adr_panel.py), else None
+    _adr = None              # the ADR panel once opened
     follow_playhead = False  # Timeline > Selection Follows Playhead (Resolve's): see `_follow_selection`
     play_res = "full"        # Playback > Timeline Proxy Resolution (Resolve's): see `_frame_size`
     hw_mode = "auto"         # Playback > Hardware Decoding (hwdecode.MODES; setting `hw_decode`)
@@ -1072,6 +1075,11 @@ class MainWindow(QMainWindow):
         self._act(m, "Decompose in Place", self.decompose_compound, None, "decompose")
         self._act(m, "Render in Place…", self.render_in_place, None, "renderinplace")
         self._act(m, "Bounce Mix to Track…", self.bounce_mix, None, "bounce")
+        self._act(m, "ADR…", self.adr_panel, None, "adr")                 # Fairlight's ADR panel
+        self._act(m, "Elastic Wave (In to Playhead)", self.elastic_wave, None, "elasticwave")
+        self._act(m, "VCA Masters…", self.vca_masters, None, "vcamasters")
+        self._act(m, "Detect Transients", self.detect_transients, None, "transients")
+        self._act(m, "Reset Elastic Wave", self.reset_elastic_wave, None, "resetelastic")
         self._act(m, "Render Cache Clip Output", self.toggle_cache_output, None, "cacheclip")
         self._act(m, "Delete Empty Tracks", self.delete_empty_tracks, None, "deleteemptytracks")
         self._act(m, "Decompose to Original", self.decompose_original, None, "decomposeoriginal")
@@ -6526,7 +6534,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._say("warning", str(e))
             return False
         self.show_viewer("timeline")
-        punch = recording.punch(self.marks) if self.record_punch else None
+        adr_cue, self.adr_next = self.adr_next, None    # an ADR take: always between the cue's In and Out
+        punch = recording.punch(self.marks) if self.record_punch or adr_cue else None
         try:
             if self.recording_input is not None:
                 inp = self.recording_input
@@ -6542,7 +6551,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.player.stop()
             self.seek(punch[0])
         self._rec = {"writer": writer, "input": inp, "track": t.id, "frame": self._tl_frame(),
-                     "out": punch[1] if punch is not None else None}
+                     "out": punch[1] if punch is not None else None, "adr": adr_cue}
         try:
             inp.start(writer.write)
         except OSError as e:
@@ -6578,12 +6587,138 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             m = p.add_media(str(path), info)
             made.append(m)
             recording.place(p, rec["track"], rec["frame"], m.id, rec.get("out"))
+            if rec.get("adr"):                       # an ADR take joins its cue in the same Undo step
+                try:
+                    adr.add_take(p, rec["adr"], m.id)
+                except EditError:
+                    pass                             # the cue went while recording: the take stays on the track
         if not self.edit(job, "Record"):
             return None
         self.analyser.add(made[0])
         self.pool.set_project(self.project)
         self.status_left.setText(f"{path.name} recorded: {rec['writer'].seconds():.1f} s")
+        if self._adr is not None:
+            self._adr.refresh(rec.get("adr"))
         return made[0]
+
+    def elastic_wave(self):
+        """Fairlight's Elastic Wave (elastic.py): the sound at the In moves to the playhead inside its audio clip, the
+        clip's ends staying put, pitch kept. Rendered on a thread as a WAV beside the media (Render in Place's folder),
+        then swapped in as one Undo step; Reset Elastic Wave goes back to the recording."""
+        from . import elastic
+        if getattr(self, "_job", None) is not None:
+            return self._say("info", "Another job is still running.")
+        at, to = self.marks[0], self._tl_frame()
+        if at is None:
+            return self._say("info", "Set an In on the sound to move, then put the playhead where it should be.")
+        p = self.project
+        try:
+            cid = elastic.clip_at(p, at, self.tl.selected)
+            _t, c, _m = elastic.audio_clip(p, cid)
+            marks = elastic.add_anchor(c, p.rate, at - c.start, to - c.start)
+        except EditError as e:
+            return self._say("info", str(e))
+        mid, first, last = elastic.original(p, c)
+        path = p.media[mid].path
+        out = denoise.out_path(self._render_folder([cid]), p.media[mid].name or "Sound", False)
+        out = out.with_name(out.name.replace("(noise reduced)", "(elastic)"))
+        state = self._clip_state(cid)
+
+        def work(eng, progress, stop):
+            x = denoise.read(eng, path, first, last, progress, stop)
+            if x is None:
+                return None
+            denoise.write_wav(out, elastic.render(x, [tuple(m) for m in marks]))
+            return {"path": str(out), "info": build.probe(eng, str(out))}
+
+        def done(got):
+            if got is None:
+                return
+            if "error" in got:
+                return self._say("warning", "Elastic Wave couldn't render the sound: " + got["error"])
+            if self._clip_state(cid) != state:
+                return self._say("info", "The clip changed while Elastic Wave worked: try again.")
+            self.edit(lambda q: elastic.apply(q, cid, q.add_media(got["path"], got["info"]).id,
+                                              got["info"]["frames"], marks), "Elastic Wave")
+        if not self.run_job("Elastic Wave", work, done):
+            self._say("info", "Another job is still running.")
+
+    def detect_transients(self):
+        """Fairlight's transient detection (transients.py) on the chosen audio clips, else the one under the playhead:
+        read on a thread, then orange "Transient" clip markers in one Undo step (Shift+Up / Shift+Down go to them)."""
+        from . import elastic, transients
+        if getattr(self, "_job", None) is not None:
+            return self._say("info", "Another job is still running.")
+        p = self.project
+        ids = [i for i in self._sound_clips() if p.find(i)[0].kind == "audio"]
+        if not ids:
+            try:
+                ids = [elastic.clip_at(p, self._tl_frame() + 1, self.tl.selected)]
+            except EditError:
+                return self._say("info", "Choose an audio clip, or put the playhead on one.")
+        jobs = []
+        for i in ids:
+            c = p.find(i)[1]
+            m = p.media[c.media]
+            if m.still or m.kind in ("compound", "timeline", "multicam") or c.get("retime"):
+                continue
+            jobs.append((i, m.path, c.src_in, c.src_out, self._clip_state(i)))
+        if not jobs:
+            return self._say("info", "Transients are found in sound files' clips at 100 % speed.")
+        fps = p.rate
+
+        def work(eng, progress, stop):
+            got = {}
+            for i, path, a, b, _s in jobs:
+                x = denoise.read(eng, path, a, b, None, stop)
+                if x is None:
+                    return None
+                got[i] = transients.frames(x, fps)
+            return got
+
+        def done(got):
+            if got is None or "error" in got:
+                return self._say("warning", "Transients couldn't be read: " + got["error"]) if got else None
+            ok = {i: f for i, f in got.items() if any(j[0] == i and j[4] == self._clip_state(i) for j in jobs)}
+            n = []
+            if ok and self.edit(lambda q: n.extend(transients.mark(q, i, f) for i, f in ok.items()),
+                                "Detect Transients"):
+                self.status_left.setText(f"{sum(n)} TRANSIENT{'S' if sum(n) != 1 else ''} MARKED")
+        if not self.run_job("Detect Transients", work, done):
+            self._say("info", "Another job is still running.")
+
+    def vca_masters(self, show: bool = True):
+        """Fairlight's VCA masters: four faders, each turning its tracks up or down on top of their own faders. A drag is
+        one Undo step (from press to release). Returns the window (tests)."""
+        from .vca_panel import VcaPanel
+        if getattr(self, "_vca", None) is None:
+            self._vca = VcaPanel(self)
+        self._vca.refresh()
+        if show:
+            self._vca.show()
+            self._vca.raise_()
+        return self._vca
+
+    def reset_elastic_wave(self):
+        from . import elastic
+        try:
+            cid = elastic.clip_at(self.project, self._tl_frame(), self.tl.selected)
+        except EditError as e:
+            return self._say("info", str(e).replace("at the In to stretch", "under the playhead"))
+        if self.project.find(cid)[1].props.get("elastic"):
+            self.edit(lambda p: elastic.reset(p, cid), "Reset Elastic Wave")
+
+    def adr_panel(self, show: bool = True):
+        """Fairlight's ADR panel (adr_panel.py), one per window, following the open timeline. Returns it (tests)."""
+        from .adr_panel import AdrPanel
+        if self._adr is None:
+            self._adr = AdrPanel(self)
+        else:
+            self._adr.refresh()
+        if show:
+            self._adr.show()
+            self._adr.raise_()
+        return self._adr
 
     def set_dual_viewer(self, on: bool):
         """Workspace > Single Viewer Mode (Resolve's): off = two viewers side by side, the source on the left and the
@@ -6884,6 +7019,14 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         elif what == "invert":
             self.edit(lambda p: p.set_track_props(track_id, invert=not p.track(track_id).get("invert")),
                       "Invert Polarity")
+        elif what.startswith("vca_"):
+            from . import vca
+            g = what[4:].replace("none", "")
+            if g != vca.of(t):
+                self.edit(lambda p: vca.assign(p, track_id, g), "VCA Master")
+        elif what == "solo_safe":
+            self.edit(lambda p: p.set_track_props(track_id, solo_safe=not p.track(track_id).get("solo_safe")),
+                      "Solo Safe")
         elif what == "clear_pan_automation":
             from . import automation
             if automation.active(t, "pan"):
@@ -7578,6 +7721,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             menu.addSeparator()
             acts[menu.addAction("DELETE STILL")] = "delete"
             return acts.get(menu.exec(QCursor.pos()))
+        if kind == "adr_csv_open":
+            return QFileDialog.getOpenFileName(self, "Import ADR cue list", folder, "Cue lists (*.csv)")[0]
+        if kind == "adr_csv_save":
+            return QFileDialog.getSaveFileName(self, "Export ADR cue list", str(Path(folder) / "ADR cues.csv"),
+                                               "Cue lists (*.csv)")[0]
         if kind == "project_name":                   # payload: the name to start from
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Project", "PROJECT NAME", text=payload)
@@ -8267,6 +8415,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 inv.setCheckable(True)
                 inv.setChecked(bool(t.get("invert")))
                 choices[inv] = "invert"
+                safe = menu.addAction("Solo Safe")            # Fairlight's: keeps playing while others are soloed
+                safe.setCheckable(True)
+                safe.setChecked(bool(t.get("solo_safe")))
+                choices[safe] = "solo_safe"
+                from . import vca
+                vm = menu.addMenu("VCA Master")                # Fairlight's VCA assignment
+                for g in ("",) + vca.MASTERS:
+                    a = vm.addAction(f"VCA {g}" if g else "None")
+                    a.setCheckable(True)
+                    a.setChecked(vca.of(t) == g)
+                    choices[a] = f"vca_{g or 'none'}"
                 from . import automation
                 if automation.active(t):
                     choices[menu.addAction("Clear Fader Automation")] = "clear_automation"

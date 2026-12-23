@@ -67,7 +67,7 @@ CHANNELS = {"": "As recorded", "left": "Mono from left", "right": "Mono from rig
 # an audio track's mixer strip (the AUDIO page): fader dB, pan, solo, the EQ (high-pass Hz, 0 = off; band 1 low shelf,
 # 2 and 3 bells, 4 high shelf: frequency Hz, gain dB, Q) and the compressor (threshold dBFS, ratio, attack / release
 # ms, make-up dB). Mute is the track's `hidden`, as on the EDIT page.
-MIX = {"fader": 0.0, "pan": 0.0, "solo": False,
+MIX = {"fader": 0.0, "pan": 0.0, "solo": False, "solo_safe": False,
        "eq_on": True, "eq_hp": 0.0,
        "eq1_freq": 100.0, "eq1_gain": 0.0, "eq1_q": 0.7,
        "eq2_freq": 500.0, "eq2_gain": 0.0, "eq2_q": 1.0,
@@ -307,6 +307,8 @@ class Project:
         self.media: dict[str, Media] = {}
         self.bins = ["MASTER"]
         self.smart_bins: list[dict] = []           # smartbins.py: [{"name", "match", "rules"}]
+        self.adr: list[dict] = []                  # adr.py: Fairlight's ADR cue list
+        self.vcas: dict = {}                       # vca.py: VCA master -> dB
         self.stills: list[dict] = []               # gallery.py: the COLOR page's stills
         self.albums: list[dict] = []               # albums.py: the gallery's albums ([] = "Stills 1" alone)
         self.memories: dict = {}                   # memories.py: the COLOR page's Memories A..H (letter -> grade)
@@ -347,7 +349,8 @@ class Project:
             # separate pieces together, so a click on one selected, moved or deleted the others)
             if i not in self.media and not any(i in (c.id, c.link) for t in self.tracks for c in t.clips) \
                     and not any(i == t.id for t in self.tracks) and i not in self._stored_ids() \
-                    and not any(i == s["id"] for s in self.stills):
+                    and not any(i == s["id"] for s in self.stills) \
+                    and not any(i == c["id"] for c in self.adr):
                 return i
 
     def _stored_ids(self) -> set:
@@ -990,14 +993,16 @@ class Project:
         return {t.id for t in self.audio_tracks() if t.get("solo")}
 
     def audible(self, t: Track) -> bool:
-        """Muted tracks are silent; while any track is soloed, only soloed ones play (Resolve's solo)."""
+        """Muted tracks are silent; while any track is soloed, only soloed ones play (Resolve's solo), and the ones set
+        Solo Safe (Fairlight's: a reference, a click track): soloing never silences them."""
         solo = self.soloed()
-        return not t.hidden and (not solo or t.id in solo)
+        return not t.hidden and (not solo or t.id in solo or bool(t.get("solo_safe")))
 
     # ------------------------------------------------------------------ files
     def to_dict(self) -> dict:
         return {"pr7ve": VERSION, "name": self.name, "width": self.width, "height": self.height,
                 "fps": list(self.fps), "bins": list(self.bins), "smart_bins": copy.deepcopy(self.smart_bins),
+                "adr": copy.deepcopy(self.adr), "vcas": dict(self.vcas),
                 "stills": copy.deepcopy(self.stills), "albums": copy.deepcopy(self.albums), "memories": copy.deepcopy(self.memories),
                 "transcripts": copy.deepcopy(self.transcripts),
                 "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "output_sizing": dict(self.output_sizing), "start_tc": self.start_tc, "burnin": copy.deepcopy(self.burnin),
@@ -1016,6 +1021,8 @@ class Project:
         p = cls(d["width"], d["height"], tuple(d["fps"]), d.get("name", "Untitled"))
         p.bins = list(d.get("bins", ["MASTER"]))
         p.smart_bins = copy.deepcopy(d.get("smart_bins", []))
+        p.adr = copy.deepcopy(d.get("adr", []))
+        p.vcas = dict(d.get("vcas", {}))
         p.stills = copy.deepcopy(d.get("stills", []))
         p.albums = copy.deepcopy(d.get("albums", []))
         p.memories = copy.deepcopy(d.get("memories", {}))

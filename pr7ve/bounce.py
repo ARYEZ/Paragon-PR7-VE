@@ -49,6 +49,7 @@ def job(p: Project, track_ids, folder, marks=(None, None)) -> deliver.Job:
     q = Project.from_dict(p.to_dict())
     for t in q.audio_tracks():
         t.props.pop("solo", None)
+        t.props.pop("solo_safe", None)               # a bounce holds the chosen tracks only
         if t.id in ids:
             t.props["solo"] = True
             t.hidden = False

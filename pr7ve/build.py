@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 
 from . import imgseq
-from . import audio, automation, clipattrs, dynzoom, fx, grade, gradekeys, hwdecode, keys, mlt, nodes, overlays, retime, scaling, smoothcut, speed, transitions
+from . import audio, automation, clipattrs, dynzoom, fx, grade, gradekeys, hwdecode, keys, mlt, nodes, overlays, retime, scaling, smoothcut, speed, transitions, vca
 from .project import COMPOSITE_MODES, GROUP_GRADE, MATTE_MODES, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
 PAN_END = 10 ** 7
@@ -243,8 +243,16 @@ class Timeline:
                     # saw the picture at its own shape: Blanking Fill / Tilt-Shift in Fill drew nothing in the bars)
                     p.source["force_aspect_ratio"] = f"{stretch:.6f}"
             if not m.still:
-                for k, v in clipattrs.producer_props(m).items():      # Clip Attributes: levels, orientation
+                for k, v in clipattrs.producer_props(m).items():      # Clip Attributes: levels, orientation, aspect
+                    if k == "force_aspect_ratio" and stretch:          # scaling's own aspect already holds it
+                        continue
                     p[k] = v
+                sharpen = clipattrs.superscale(m) if kind == "video" else None
+                if sharpen:                                            # Super Scale: the enlarged picture sharpened
+                    p.attach(self.engine.filter("avfilter.unsharp", **sharpen))
+                lut = clipattrs.input_lut(m) if kind == "video" else None
+                if lut:                                                # Input Color Space: log -> Rec.709
+                    p.attach(self.engine.filter("avfilter.lut3d", **{"av.file": lut, "av.interp": "tetrahedral"}))
             self.sources[key] = p
         return self.sources[key]
 
@@ -270,7 +278,8 @@ class Timeline:
         if scaling.active(clip, m, self.project) is None and self.blank_fill(clip) is None:
             return None
         mw, mh = clipattrs.oriented(m)
-        return scaling.stretch_factor(mw, mh, self.project.width or mw, self.project.height or mh)
+        # the shown shape's factor, times the pixels' own aspect (Clip Attributes > Pixel Aspect Ratio)
+        return scaling.stretch_factor(mw, mh, self.project.width or mw, self.project.height or mh) * clipattrs.par(m)
 
     def compound_source(self, media_id: str, angle: int | None = None) -> mlt.Producer:
         """A compound clip's inside as a nested timeline (one per build: its inside changes with edits). Its picture
@@ -473,7 +482,9 @@ class Timeline:
             if stretch:
                 p["force_aspect_ratio"] = f"{stretch:.6f}"
             if not m.still:
-                for k, v in clipattrs.producer_props(m).items():      # Clip Attributes: levels, orientation
+                for k, v in clipattrs.producer_props(m).items():      # Clip Attributes: levels, orientation, aspect
+                    if k == "force_aspect_ratio" and stretch:          # scaling's own aspect already holds it
+                        continue
                     p[k] = v
             self.sources[key] = p
         return self.sources[key]
@@ -1624,6 +1635,9 @@ class Timeline:
             out.append(eng.filter("volume", level=auto))
         elif track.get("fader") != MIX["fader"]:
             out.append(eng.filter("volume", level=f"{track.get('fader'):g}"))
+        master = vca.gain_db(self.project, track)
+        if master:                                      # a VCA master: on top of the fader and its automation
+            out.append(eng.filter("volume", level=f"{master:g}"))
         spans = automation.pan_spans(track, PAN_END)
         if spans:                                       # pan automation: one panner per stretch between keys
             for a, b, v0, v1 in spans:
