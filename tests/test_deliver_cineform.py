@@ -9,7 +9,6 @@ from conftest import band, close_to
 from pr7ve import build, deliver
 from tests.test_deliver import codecs, proj, settings  # noqa: F401  (proj is a fixture)
 from tests.test_deliver_alpha import proj as gap_proj  # noqa: F401  (a fixture: bands, then nothing)
-from tests.test_deliver_alpha import rgba
 
 
 def probe(path):
@@ -34,16 +33,19 @@ def test_renders_read_back(eng, proj, tmp_path, video, fmt, pix):
         assert close_to(back.picture(n).pixel(160, 90), band(n), 30), n
 
 
-def test_rgb_has_no_alpha(gap_proj, tmp_path):
+def test_rgb_has_no_alpha(eng, gap_proj, tmp_path):
     """Asked for alpha, CineForm RGB still writes 12-bit RGB without it (Windows' FFmpeg can't decode CineForm with
-    alpha); the gap is black, as without the box."""
+    alpha); the gap is black, as without the box. Read back through MLT, as PR7-VE reads it: Windows' ffmpeg.exe
+    crashes turning 12-bit CineForm RGB into rgba."""
     s = settings(tmp_path, format="mov", video="cineform_rgb", audio="none", alpha=True, range="inout")
     assert not deliver.can_alpha(s) and not deliver.can_alpha(settings(tmp_path, format="mov", video="cineform"))
     deliver.render(job := deliver.make_job(gap_proj, s, (95, 115)))
     assert job.state == "done", job.note
     out = tmp_path / "out.mov"
     assert probe(out)["pix_fmt"] == "gbrp12le"
-    assert max(rgba(out, 10)(160, 90)[:3]) <= 3
+    back = eng.media(out)
+    assert back.length == 21
+    assert max(back.picture(10).pixel(160, 90)[:3]) <= 3
 
 
 def test_settings_and_containers(proj, tmp_path):
