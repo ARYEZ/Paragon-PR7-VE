@@ -27,8 +27,9 @@ def settings(tmp_path, **kw):
 
 
 def rgba(path, frame, w=320, h=180):
-    """Frame `frame` of a movie as RGBA bytes (FFmpeg decodes ProRes 4444's alpha plane)."""
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"select=eq(n\\,{frame}),format=rgba",
+    """Frame `frame` of a movie as RGBA bytes (FFmpeg decodes ProRes 4444's alpha plane). Read with the engine's own
+    FFmpeg (the build that wrote it): the Windows runner's FFmpeg crashed on 12-bit CineForm with alpha."""
+    raw = subprocess.run([deliver.ffmpeg_program() or "ffmpeg", "-v", "error", "-i", str(path), "-vf", f"select=eq(n\\,{frame}),format=rgba",
                           "-vsync", "0", "-frames:v", "1", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
     assert len(raw) == w * h * 4
     return lambda x, y: tuple(raw[(y * w + x) * 4:(y * w + x) * 4 + 4])

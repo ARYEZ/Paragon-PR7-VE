@@ -78,7 +78,7 @@ def test_alt_p_in_the_window_and_undo(win):  # noqa: F811
     win.acts["addparallel"].trigger()
     clip = win.project.track("v1").clips[1]
     assert nodes.groups(clip) == [[0, 1]] and win.color.node == 1
-    assert win.color.node_strip.items[1][3] is True               # drawn as parallel
+    assert win.color.node_strip.items[1][3] == "PARALLEL"         # drawn as parallel
     win.color.set_value("gain", (0.5, 0.5, 0.5))
     settle(win)
     pic = win.timeline.producer.picture(130, 320, 180).pixel(160, 90)[:3]

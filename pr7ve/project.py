@@ -329,6 +329,7 @@ class Project:
         self.burnin: dict = {}                     # burnin.py: Data Burn-In (project-wide)
         self.start_tc: int = 0                      # the open timeline's Starting Timecode, in frames (Resolve's)
         self.drop_frame: bool = False               # drop-frame timecode at 29.97 / 59.94 (dropframe.py)
+        self.notes: str = ""                        # File > Project Notes (Resolve's): free text kept with the project
         self.blanking: float | None = None         # blanking.py: the open timeline's Output Blanking (None = off)
         self.resize_filter = "bilinear"           # project_settings.RESIZE_FILTERS (Image Scaling)
         self.output_space = "rec709"              # outspace.SPACES (Color Management's output color space)
@@ -1025,7 +1026,7 @@ class Project:
                 "adr": copy.deepcopy(self.adr), "vcas": dict(self.vcas),
                 "stills": copy.deepcopy(self.stills), "albums": copy.deepcopy(self.albums), "memories": copy.deepcopy(self.memories),
                 "transcripts": copy.deepcopy(self.transcripts),
-                "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "output_sizing": dict(self.output_sizing), "resize_filter": self.resize_filter, "output_space": self.output_space, "offline_refs": copy.deepcopy(self.offline_refs), "start_tc": self.start_tc, "drop_frame": self.drop_frame, "burnin": copy.deepcopy(self.burnin),
+                "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "output_sizing": dict(self.output_sizing), "resize_filter": self.resize_filter, "output_space": self.output_space, "offline_refs": copy.deepcopy(self.offline_refs), "start_tc": self.start_tc, "drop_frame": self.drop_frame, "notes": self.notes, "burnin": copy.deepcopy(self.burnin),
                 "groups": copy.deepcopy(self.groups), "busses": copy.deepcopy(self.busses),
                 "auxes": copy.deepcopy(self.auxes),
                 "markers": {str(k): v for k, v in self.markers.items()},
@@ -1061,6 +1062,7 @@ class Project:
         p.offline_refs = dict(d.get("offline_refs") or {})
         p.start_tc = max(0, int(d.get("start_tc", 0) or 0))
         p.drop_frame = bool(d.get("drop_frame", False))
+        p.notes = str(d.get("notes") or "")
         p.burnin = dict(d.get("burnin") or {})
         p.groups = copy.deepcopy(d.get("groups", {}))
         p.busses = copy.deepcopy(d.get("busses", []))

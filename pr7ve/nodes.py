@@ -267,7 +267,8 @@ def chain(clip) -> list[dict]:
         out.append({"grade": grade.normal(n.get("grade") or {}), "window": window_of(n.get("window")),
                     "on": bool(n.get("on", True)), "label": str(n.get("label") or ""),
                     "parallel": bool(n.get("parallel")), "shared": str(n.get("shared") or ""),
-                    "qualifier": qualifier_of(n.get("qualifier")), "outside": bool(n.get("outside"))})
+                    "qualifier": qualifier_of(n.get("qualifier")), "outside": bool(n.get("outside")),
+                    "mixer": n.get("mixer") if n.get("mixer") in grade.LAYER_MODES else ""})
         if out[-1]["outside"]:                       # Resolve's outside node: the node before's key, turned over
             out[-1]["window"], out[-1]["qualifier"] = outside_key(out[-2])
     return out
@@ -328,18 +329,56 @@ def in_parallel(clip, index: int) -> bool:
     return any(index in g and len(g) > 1 for g in groups(clip))
 
 
+def mixer(clip, index: int) -> str:
+    """The mixer of the group holding node `index`: "" = Resolve's Parallel Mixer (changes added up), else a Layer
+    Mixer mode (grade.LAYER_MODES; later members laid over earlier ones). A node on its own: ""."""
+    ch = chain(clip)
+    grp = next((g for g in groups(clip) if index in g), [index])
+    return next((ch[i]["mixer"] for i in grp[1:] if ch[i].get("mixer")), "")
+
+
+def set_mixer(clip, index: int, mode: str) -> dict:
+    """The group holding node `index` becomes a Layer Mixer with `mode`, or ("") a Parallel Mixer again."""
+    if mode and mode not in grade.LAYER_MODES:
+        raise EditError("There's no such layer mode.")
+    grp = next((g for g in groups(clip) if index in g), None)
+    if grp is None or len(grp) < 2:
+        raise EditError(f"Node {index + 1:02d} isn't in a parallel or layer group.")
+    nodes = _extra(clip)
+    for i in grp[1:]:
+        if mode:
+            nodes[i - 1]["mixer"] = mode
+        else:
+            nodes[i - 1].pop("mixer", None)
+    return {"nodes": nodes}
+
+
+def add_layer(clip, index: int) -> tuple[dict, int]:
+    """Resolve's Add Layer Node: a node beside `index` (as Add Parallel Node) whose group is a Layer Mixer; the new
+    node is laid over the others (Normal: it wins). A group that's already a layer group keeps its mode."""
+    mode = mixer(clip, index) or "normal"
+    props, at = add_parallel(clip, index)
+    nodes = props["nodes"]
+    i = at - 1                                       # the new node in `nodes`; its group runs back while parallel
+    while i >= 0 and nodes[i].get("parallel"):
+        nodes[i]["mixer"] = mode
+        i -= 1
+    return {"nodes": nodes}, at
+
+
 def stages(clip) -> list[dict]:
     """What plays, in order: a serial node as itself, or a parallel group's on / graded members as one stage
     {"mix": [grades], "grade": None, "window": None, "qualifier": None} (one member left: that node alone)."""
     ch = chain(clip)
     out = []
     for g in groups(clip):
-        live = [ch[i] for i in g if ch[i]["on"] and not grade.neutral(ch[i]["grade"])]
-        if len(g) == 1 or len(live) <= 1:
-            out.extend(live)
+        layer = next((ch[i]["mixer"] for i in g[1:] if ch[i].get("mixer")), "")
+        live = [ch[i] for i in g if ch[i]["on"] and (layer or not grade.neutral(ch[i]["grade"]))]
+        if len(g) == 1 or len(live) <= 1:            # a neutral layer member passes its input: nothing to play
+            out.extend(n for n in live if not grade.neutral(n["grade"]))
         else:
             out.append({"mix": [n["grade"] for n in live], "grade": None, "window": None, "qualifier": None,
-                        "on": True})
+                        "on": True, "layer": layer})
     return out
 
 
@@ -710,16 +749,18 @@ def preview(rgb8: np.ndarray, clip, tables: dict | None = None, upto: int | None
     for grp in groups(clip):
         if upto is not None and upto <= grp[-1]:     # a parallel member's input is its group's input
             break
-        live = [chain_[i] for i in grp if chain_[i]["on"] and not grade.neutral(chain_[i]["grade"])]
-        if len(live) > 1:                             # the Parallel Mixer: one table for the group
-            k = "mix:" + "|".join(grade.key(n["grade"]) for n in live)
+        layer = next((chain_[i]["mixer"] for i in grp[1:] if chain_[i].get("mixer")), "")
+        live = [chain_[i] for i in grp if chain_[i]["on"] and (layer or not grade.neutral(chain_[i]["grade"]))]
+        if len(live) > 1:                             # the Parallel / Layer Mixer: one table for the group
+            k = f"mix:{layer}:" + "|".join(grade.key(n["grade"]) for n in live)
             tbl = tables.get(k) if tables is not None else None
             if tbl is None:
-                tbl = grade.mix_table([n["grade"] for n in live])
+                tbl = grade.mix_table([n["grade"] for n in live], layer=layer)
                 if tables is not None:
                     tables[k] = tbl
             out = grade.apply(out, tbl)
             continue
+        live = [n for n in live if not grade.neutral(n["grade"])]     # a lone neutral layer member: nothing
         if not live:
             continue
         n = live[0]

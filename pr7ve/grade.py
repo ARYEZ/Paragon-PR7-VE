@@ -785,26 +785,65 @@ SHARPEN_MAX = 2.0                 # RADIUS 0.0: unsharp mask amount 2
 SHARPEN_SIZE = 0.005              # the unsharp mask's matrix: 0.5 % of the frame height (odd, 3..23 pixels)
 
 
-def mix_table(grades, size: int = SIZE) -> np.ndarray:
-    """Resolve's Parallel Mixer: every grade gets the same input and their changes add up (in + sum(out_i - in)),
-    clamped to 0..1. [b, g, r, 3]."""
-    axis = np.linspace(0.0, 1.0, size, dtype=np.float32)
-    b, gg, r = np.meshgrid(axis, axis, axis, indexing="ij")
-    rgb = np.stack([r, gg, b], axis=-1)
-    out = rgb.copy()
-    for g in grades:
-        out += np.clip(run(colour_only(g), rgb), 0.0, 1.0) - rgb
+# Resolve's Layer Mixer modes: how a later member (lower input in Resolve's graph: it wins) is laid over the ones before
+LAYER_MODES = {"normal": "Normal", "add": "Add", "subtract": "Subtract", "multiply": "Multiply", "screen": "Screen",
+               "overlay": "Overlay", "lighten": "Lighten", "darken": "Darken", "difference": "Difference"}
+
+
+def layer_blend(a, b, mode: str):
+    """`b` (the later member's result) laid over `a` by a Layer Mixer mode; 0..1 values."""
+    if mode == "add":
+        out = a + b
+    elif mode == "subtract":
+        out = a - b
+    elif mode == "multiply":
+        out = a * b
+    elif mode == "screen":
+        out = 1 - (1 - a) * (1 - b)
+    elif mode == "overlay":
+        out = np.where(a < 0.5, 2 * a * b, 1 - 2 * (1 - a) * (1 - b))
+    elif mode == "lighten":
+        out = np.maximum(a, b)
+    elif mode == "darken":
+        out = np.minimum(a, b)
+    elif mode == "difference":
+        out = np.abs(a - b)
+    else:                                            # normal: the later member wins
+        out = b
     return np.clip(out, 0.0, 1.0)
 
 
-def mix_lut_file(grades) -> str:
-    """The .cube for a parallel group (kept by the members' keys)."""
-    k = hashlib.sha1("|".join(key(g) for g in grades).encode()).hexdigest()[:20]
+def group_run(grades, rgb, layer: str = ""):
+    """A parallel / layer group on `rgb` (every member gets the same input). Parallel (layer ""): the changes add up
+    (in + sum(out_i - in)); a Layer Mixer: the members' results laid over each other in order by `layer`."""
+    outs = [np.clip(run(colour_only(g), rgb), 0.0, 1.0) for g in grades]
+    if layer:
+        out = outs[0]
+        for o in outs[1:]:
+            out = layer_blend(out, o, layer)
+        return out
+    out = rgb.copy()
+    for o in outs:
+        out += o - rgb
+    return np.clip(out, 0.0, 1.0)
+
+
+def mix_table(grades, size: int = SIZE, layer: str = "") -> np.ndarray:
+    """Resolve's Parallel Mixer (or, with `layer`, its Layer Mixer) as a table: [b, g, r, 3]."""
+    axis = np.linspace(0.0, 1.0, size, dtype=np.float32)
+    b, gg, r = np.meshgrid(axis, axis, axis, indexing="ij")
+    rgb = np.stack([r, gg, b], axis=-1)
+    return group_run(grades, rgb, layer)
+
+
+def mix_lut_file(grades, layer: str = "") -> str:
+    """The .cube for a parallel or layer group (kept by the members' keys and the mode)."""
+    k = hashlib.sha1(("|".join(key(g) for g in grades) + "|layer:" + layer).encode()).hexdigest()[:20]
     folder = lut_folder()
     path = os.path.join(folder, f"mix-{k}.cube")
     if not os.path.exists(path):
         os.makedirs(folder, exist_ok=True)
-        rows = mix_table(grades).reshape(-1, 3)
+        rows = mix_table(grades, layer=layer).reshape(-1, 3)
         body = "\n".join(f"{r:.6f} {gg:.6f} {b:.6f}" for r, gg, b in rows.tolist())
         part = f"{path}.{os.getpid()}.part"
         with open(part, "w", encoding="ascii", newline="\n") as fh:

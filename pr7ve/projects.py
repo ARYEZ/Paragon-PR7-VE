@@ -29,6 +29,7 @@ class Entry:
     rate: float = 25.0
     elsewhere: bool = False         # a recent project outside the folder
     broken: str = ""                # why it can't be read, else ""
+    notes: str = ""                 # the project's notes (File > Project Notes)
 
     @property
     def length(self) -> str:
@@ -45,6 +46,7 @@ def _details(e: Entry) -> Entry:
         e.clips = len([m for m in p.media.values() if m.kind not in ("title", "subtitle", "timeline")])
         e.frames = p.length
         e.rate = p.rate
+        e.notes = p.notes
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as x:
         e.broken = str(x) or type(x).__name__
     return e

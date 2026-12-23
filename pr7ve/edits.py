@@ -649,6 +649,11 @@ def media_color(p: Project, clip) -> str:
     return m.color if m is not None else ""
 
 
+def on_track(p: Project, track_id: str) -> set:
+    """Every clip on one track (Select All Clips on Track)."""
+    return {c.id for c in p.track(track_id).clips}
+
+
 def _clips(p: Project, clip_ids):
     out = []
     for i in clip_ids:
@@ -711,11 +716,12 @@ def set_clip_color(p: Project, clip_ids, color: str | None) -> None:
 
 
 def clips_with_color(p: Project, color: str | None) -> list[str]:
-    """Resolve's Timeline > Select Clips with Clip Color: every clip of the open timeline wearing that colour (None =
-    the clips with no colour of their own), on tracks that aren't locked (a locked track's clips can't be chosen)."""
+    """Resolve's Timeline > Select Clips with Clip Color: every clip of the open timeline showing that colour (its
+    own, else its media pool colour: `media_color`; None = the clips showing none), on tracks that aren't locked (a
+    locked track's clips can't be chosen)."""
     if color is not None and color not in CLIP_COLORS:
         raise EditError(f"There's no clip colour called {color}.")
-    return [c.id for t in p.tracks if not t.locked for c in t.clips if c.props.get("clip_color") == color]
+    return [c.id for t in p.tracks if not t.locked for c in t.clips if media_color(p, c) == (color or "")]
 
 
 def duplicate_move(p: Project, clip_ids, delta: int, track_delta: int = 0) -> list[str]:

@@ -485,6 +485,8 @@ class MainWindow(QMainWindow):
         self.viewer = Viewer()
         self.viewer.drag_data = lambda part: None if self.dual_viewer else self.source_mime(part)
         self.viewer.resized.connect(self._viewer_resized)
+        self.viewer.drop_zones = self._overlay_wanted
+        self.viewer.edit_dropped.connect(self.viewer_edit)
         self.viewer.zoom_changed.connect(
             lambda z: self.zoom_combo.setCurrentIndex(max(0, self.zoom_combo.findData(z)) if z is not None else 0))
         self.viewer.box_begin.connect(self._box_begin)
@@ -889,6 +891,7 @@ class MainWindow(QMainWindow):
         self._act(m, "New Timeline…", self.new_timeline, "Ctrl+N", "newtimeline")
         self._act(m, "Create Timeline from Script…", self.script_timeline, None, "intelliscript")
         self._act(m, "Project Settings…", self.project_settings, "Shift+9", "projectsettings")
+        self._act(m, "Project Notes…", self.project_notes, None, "projectnotes")
         self._act(m, "Preferences…", self.preferences, "Ctrl+,", "preferences")
         self._act(m, "Project Backups…", self.project_backups, None, "projectbackups")
         self._act(m, "Import Timeline…", self.import_timeline, "Ctrl+Shift+I", "importtimeline")
@@ -1236,6 +1239,10 @@ class MainWindow(QMainWindow):
         self._act(m, "Play to Out", self.play_to_out, None, "playtoout")
         self._act(m, "Loop", self.toggle_loop, "Ctrl+/", "loop", True)
         self._act(m, "Play Again", self.play_again, "Alt+L", "playagain")
+        self._act(m, "Dim Monitor", lambda: self.set_monitor(dim=self.acts["dimmonitor"].isChecked()), None,
+                  "dimmonitor", True)
+        self._act(m, "Mute Monitor", lambda: self.set_monitor(mute=self.acts["mutemonitor"].isChecked()), None,
+                  "mutemonitor", True)
         self._act(m, "Fast Review", self.fast_review, None, "fastreview")
         m.addSeparator()
         rm = m.addMenu("Timeline Proxy Resolution")   # Resolve's: the viewer's frames at a fraction of the project's
@@ -1321,6 +1328,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Add Serial Node", lambda: self.page == "COLOR" and self.color.add_node(), "Alt+S", "addnode")
         self._act(m, "Add Parallel Node", lambda: self.page == "COLOR" and self.color.add_parallel(), "Alt+P",
                   "addparallel")
+        self._act(m, "Add Layer Node", lambda: self.page == "COLOR" and self.color.add_layer(), None, "addlayer")
+        self._act(m, "Layer Mixer Mode…", lambda: self.page == "COLOR" and self.color.set_mixer(), None, "layermode")
         self._act(m, "Add Outside Node\tAlt+O", lambda: self.page == "COLOR" and self.color.add_outside(), None,
                   "addoutside")
         self._act(m, "Add Shared Node…", lambda: self.page == "COLOR" and self.color.add_shared_node(), None,
@@ -2596,9 +2605,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self.seek(end)
             self._selection_changed()
 
-    def append_selected(self):
+    def append_selected(self, pool_only: bool = False):
         """Shift+F12: the source viewer's clip (its In / Out), else every clip chosen in the media pool."""
-        if self.source is not None:
+        if self.source is not None and not pool_only:
             picked = self._source_pick()
             if picked is None:
                 return
@@ -2700,6 +2709,19 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         for tl in (self.tl,) + (self.cut_page.timelines() if hasattr(self, "cut_page") else ()):
             tl.boring_limits = limits
             tl.refresh_dups()
+
+    def set_monitor(self, dim: bool | None = None, mute: bool | None = None):
+        """Fairlight's Control Room DIM (player.DIM_DB) / MUTE: only what you hear changes; the meters, renders and
+        bounces keep the mix as it is. Not remembered (a new session starts at full level), shown on the status line."""
+        self.player.set_monitor(dim=dim, mute=mute)
+        self.acts["dimmonitor"].setChecked(self.player.dim)
+        self.acts["mutemonitor"].setChecked(self.player.mute)
+        self._sync()
+
+    def monitor_note(self) -> str:
+        if self.player.mute:
+            return "MONITOR MUTED"
+        return f"MONITOR DIM {self.player.dim_db:+.0f} dB" if self.player.dim else ""
 
     def set_audio_scrub(self, on: bool):
         """Resolve's Audio Scrubbing (Shift+S): every seek (a click or drag on the ruler, the arrow keys) plays the
@@ -4718,6 +4740,30 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return
         self.show_left("MEDIA POOL")
 
+    def find_in_timeline(self, media_ids) -> list:
+        """The media pool's Find in Timeline: every clip of the open timeline that uses the chosen media (a file's
+        subclips count) becomes the timeline's choice, and the playhead goes to the next one after it (from the start
+        again past the last). Returns the clip ids, in timeline order."""
+        p = self.project
+        wanted = set(media_ids)
+        wanted |= {m.id for m in p.media.values() if getattr(m, "parent", "") in wanted}
+        found = sorted(((c.start, t.id, c.id) for t in p.tracks for c in t.clips if c.media in wanted),
+                       key=lambda x: (x[0], [t.id for t in p.tracks].index(x[1])))
+        if not found:
+            self._say("info", "The open timeline doesn't use that clip.")
+            return []
+        if self.page not in ("EDIT", "CUT"):
+            self.show_page("EDIT")
+        tl = self.shown_tl()
+        tl.selected = {cid for _s, _t, cid in found}
+        at = self._tl_frame()
+        nxt = next((s for s, _t, _c in found if s > at), found[0][0])
+        self._timeline_seek(nxt)
+        tl.update()
+        self._sync()
+        self.status_left.setText(f"{len(found)} {'USE' if len(found) == 1 else 'USES'} IN THIS TIMELINE")
+        return [cid for _s, _t, cid in found]
+
     def sync_bin(self) -> list:
         """Resolve's Sync Bin: the other files rolling at the moment under the timeline's playhead (by source
         timecode, syncbin.matches) chosen in the media pool, and the first opened in the source viewer on that same
@@ -4815,12 +4861,34 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                  "ripple": (edits.ripple_overwrite, "Ripple Overwrite"), "fit": (edits.fit_to_fill, "Fit to Fill"),
                  "closeup": (edits.close_up, "Close Up"), "source": (edits.source_overwrite, "Source Overwrite")}
 
-    def edit_key(self, how: str):
+    def project_notes(self, text=None) -> bool:
+        """Resolve's File > Project Notes: free text saved with the project (shown in the Project Manager too). One
+        Undo step; True when the notes changed."""
+        if text is None:
+            text = self._ask("project_notes", self.project.notes)
+            if text is None:
+                return False
+        text = str(text).replace("\r\n", "\n").rstrip()
+        if text == self.project.notes:
+            return False
+        return bool(self.edit(lambda p: setattr(p, "notes", text), "Project notes"))
+
+    def viewer_edit(self, how: str, from_source: bool):
+        """Resolve's edit overlay: a clip dropped on one of the timeline viewer's zones. From the source viewer it's the
+        source and its marks; from the media pool its chosen clips (the source viewer left alone)."""
+        if how == "append":
+            return self.append_selected(pool_only=not from_source)
+        self.edit_key(how, pool_only=not from_source)
+
+    def _overlay_wanted(self) -> bool:
+        return self.page in ("EDIT", "CUT") and (self.dual_viewer or self.viewing == "timeline")
+
+    def edit_key(self, how: str, pool_only: bool = False):
         """F9 / F10 / F11 / F12 with the media pool's chosen clip (Resolve's edit keys): at the playhead, or by the
         timeline's In / Out (In = where, In and Out = how long). Afterwards the playhead goes to the end of the edit and
         the marks are cleared."""
         source = (None, None)
-        if self.source is not None:                       # the source viewer's clip and its In / Out (Resolve's)
+        if self.source is not None and not pool_only:     # the source viewer's clip and its In / Out (Resolve's)
             picked = self._source_pick()
             if picked is None:
                 return
@@ -4840,7 +4908,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         at = self._tl_pos if self.viewing == "source" else self.player.position
         marks, made = tuple(self.marks), []
         amarks = (None, None)
-        if self.source is not None and self.source.get("tape") is None and how in self.SPLIT_KEYS:
+        if (self.source is not None and not pool_only and self.source.get("tape") is None
+                and how in self.SPLIT_KEYS):
             amarks = tuple(self.source.get("amarks") or (None, None))
         if how == "replace":
             s_in = source[0] or 0
@@ -6355,6 +6424,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self._selection_changed()
         self.tl.update()
 
+    def select_track(self, track_id: str) -> set:
+        ids = edits.on_track(self.project, track_id)
+        self._choose(ids)
+        return ids
+
+    def _choose(self, ids):
+        tl = self.shown_tl()
+        tl.selected = set(ids)
+        self._selection_changed()
+        tl.update()
+
     def deselect(self):
         self.tl.selected.clear()
         self._selection_changed()
@@ -7683,6 +7763,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.edit(lambda p: edits.add_track_next_to(p, track_id, what == "add_above"), "Add Track")
         elif what == "duplicate":
             self.edit(lambda p: edits.duplicate_track(p, track_id), "Duplicate Track")
+        elif what == "select_all":
+            self.select_track(track_id)
         elif what in ("up", "down"):
             self.edit(lambda p: edits.move_track_order(p, track_id, what == "up"),
                       "Move Track Up" if what == "up" else "Move Track Down")
@@ -8440,7 +8522,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                                      if missing else "")
         elif self.page == "AUDIO":
             self.status_left.setText(rendering or self.audio.status())
-            self.status_right.setText("M MUTE · S SOLO · ALT+DRAG A FADE")
+            self.status_right.setText(" · ".join(x for x in (self.monitor_note(), "M MUTE · S SOLO · ALT+DRAG A FADE")
+                                                 if x))
             self.viewer_info.setText("")
         elif self.page == "DELIVER":
             self.status_right.setText(self.deliver.settings.folder)
@@ -8576,13 +8659,23 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             names = [label for _, label in payload]
             value, ok = QInputDialog.getItem(self, "Add Shared Node", "SHARED NODE", names, 0, False)
             return payload[names.index(value)][0] if ok and value in names else None
+        if kind == "layer_mode":                     # the group's mixer: "" parallel, else a Layer Mixer mode
+            from PySide6.QtWidgets import QInputDialog
+            keys = [""] + list(grade.LAYER_MODES)
+            names = ["Parallel Mixer (changes added up)"] + [f"Layer Mixer: {v}" for v in grade.LAYER_MODES.values()]
+            at = keys.index(payload) if payload in keys else 0
+            value, ok = QInputDialog.getItem(self, "Mixer", "MIXER", names, at, False)
+            return keys[names.index(value)] if ok and value in names else None
         if kind == "node_menu":                      # the node graph's right-click (payload: the node's index)
             from PySide6.QtGui import QCursor
             from PySide6.QtWidgets import QMenu
             menu = QMenu(self)
             acts = {menu.addAction("ADD SERIAL NODE"): "add", menu.addAction("ADD PARALLEL NODE"): "parallel",
-                    menu.addAction("ADD OUTSIDE NODE"): "outside"}
+                    menu.addAction("ADD LAYER NODE"): "layer", menu.addAction("ADD OUTSIDE NODE"): "outside"}
             clip = self.color.current()
+            lm = menu.addAction("LAYER MIXER MODE…")
+            lm.setEnabled(bool(clip is not None and nodes.in_parallel(clip, payload)))
+            acts[lm] = "layermode"
             s = menu.addAction("MAKE NODE SERIAL")
             s.setEnabled(bool(clip is not None and payload and nodes.chain(clip)[payload].get("parallel")))
             acts[s] = "serial"
@@ -8702,6 +8795,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             rp = menu.addAction("REPLACE SELECTED CLIP…")
             rp.setEnabled(payload.get("replace", False))
             acts[rp] = "replace"
+            ft = menu.addAction("FIND IN TIMELINE")
+            ft.setEnabled(payload.get("findtimeline", False))
+            acts[ft] = "findtimeline"
             rv = menu.addAction("REVEAL IN FILE EXPLORER")
             rv.setEnabled(payload.get("reveal", False))
             acts[rv] = "reveal"
@@ -9081,6 +9177,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             names, shared = payload
             d = MetadataDialog(self, names, shared)
             return d.values() if d.exec() == QDialog.DialogCode.Accepted else None
+        if kind == "project_notes":                  # the project's notes, multi-line
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getMultiLineText(self, "Project Notes", "NOTES", payload or "")
+            return value if ok else None
         if kind == "timeline_name":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Timeline", "TIMELINE NAME", text=payload)
@@ -9311,6 +9411,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             choices = {menu.addAction(f"Add {word} Track Above"): "add_above",
                        menu.addAction(f"Add {word} Track Below"): "add_below"}
             choices[menu.addAction("Duplicate Track")] = "duplicate"
+            choices[menu.addAction("Select All Clips on Track")] = "select_all"
             menu.addSeparator()
             choices[menu.addAction("Move Track Up")] = "up"
             choices[menu.addAction("Move Track Down")] = "down"

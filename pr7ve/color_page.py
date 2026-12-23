@@ -788,11 +788,11 @@ class NodeStrip(QWidget):
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor(ORANGE))
                 p.drawEllipse(QPointF(r.right() - 8, r.top() + 8), 3.5, 3.5)
-            if rest and rest[0]:                   # a parallel node: ∥ at the bottom
+            if rest and rest[0]:                   # a parallel / layer node: its mixer at the bottom
                 p.setPen(QColor(PEACH))
                 p.setFont(font(9, True))
                 p.drawText(r.adjusted(0, 0, 0, -2), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom,
-                           "PARALLEL")
+                           rest[0] if isinstance(rest[0], str) else "PARALLEL")
             if len(rest) > 1 and rest[1]:          # a shared node: SHARED along the top
                 p.setPen(QColor(ORANGE))
                 p.setFont(font(9, True))
@@ -1768,8 +1768,9 @@ class ColorPage(QWidget):
         self.key_label.setText(text)
         self.key_label.setVisible(bool(text))
         self.node_strip.set_items([(n["on"], not grade.neutral(n["grade"]), n["window"] is not None,
-                                    bool(n.get("parallel")), bool(n.get("shared")), bool(n.get("outside")))
-                                   for n in chain],
+                                    (("LAYER" if nodes.mixer(clip, i) else "PARALLEL") if n.get("parallel")
+                                     else False), bool(n.get("shared")), bool(n.get("outside")))
+                                   for i, n in enumerate(chain)],
                                   self.node)
         g = chain[self.node]["grade"]
         self._fill_window(chain[self.node]["window"])
@@ -1955,6 +1956,37 @@ class ColorPage(QWidget):
             self.fill()
             self.win._sync()
 
+    def add_layer(self, index: int | None = None):
+        """Resolve's Add Layer Node: a node beside the current one, fed the same picture, laid over the others by the
+        group's Layer Mixer mode (Normal: it wins)."""
+        made = {}
+        at = self.node if index is None else index
+
+        def fn(clip):
+            props, made["index"] = nodes.add_layer(clip, at)
+            return props
+        if self._clip_edit(fn, "Add layer node"):
+            self.node = made["index"]
+            self.fill()
+            self.win._sync()
+
+    def set_mixer(self, mode: str | None = None, index: int | None = None) -> bool:
+        """The current node's group as a Layer Mixer with `mode` ("" = a Parallel Mixer again); None asks."""
+        index = self.node if index is None else index
+        clip = self.current()
+        if clip is None:
+            return False
+        if mode is None:
+            mode = self.win._ask("layer_mode", nodes.mixer(clip, index))
+            if mode is None:
+                return False
+        if mode == nodes.mixer(clip, index):
+            return False
+        ok = self._clip_edit(lambda c: nodes.set_mixer(c, index, mode), "Layer mixer mode")
+        if ok:
+            self.fill()
+        return bool(ok)
+
     def add_outside(self, index: int | None = None):
         """Alt+O: a node grading everything outside the current node's window or qualifier (Resolve's Add Outside
         Node); it follows that node's key."""
@@ -2000,6 +2032,10 @@ class ColorPage(QWidget):
             self.add_outside(index)
         elif what == "parallel":
             self.add_parallel(index)
+        elif what == "layer":
+            self.add_layer(index)
+        elif what == "layermode":
+            self.set_mixer(None, index)
         elif what == "serial":
             self.make_serial(index)
         elif what == "share":

@@ -224,6 +224,8 @@ class ProxyManager(QObject):
                 "bins": [b for b in p.bins if any(m.bin != b for m in ms)],
                 "multicam": sum(1 for m in ms if m.kind == "file" and m.video) >= 2, "rename": len(ms) == 1,
                 "replace": len(ms) == 1 and ms[0].kind == "file",
+                "findtimeline": any(c.media in set(ids) | {m.id for m in p.media.values() if m.parent in ids}
+                                    for t in p.tracks for c in t.clips),
                 "reveal": len(ms) == 1 and bool(ms[0].path) and ms[0].kind in ("file", "subclip"),
                 "audiosync": len(ms) == 2 and all(m.kind == "file" for m in ms)
                 and sorted(bool(m.video) for m in ms) == [False, True],
@@ -258,6 +260,8 @@ class ProxyManager(QObject):
             self.win.replace_clip(ids[0])
         elif a == "reveal":
             self.win.reveal_media(ids[0])
+        elif a == "findtimeline":
+            self.win.find_in_timeline(ids)
         elif a == "metadata":
             self.win.edit_metadata(ids)
         elif a == "attributes":

@@ -32,6 +32,14 @@ def to_image(pic) -> QImage:
     return QImage(pic.rgba, pic.width, pic.height, pic.width * 4, QImage.Format.Format_RGBA8888).copy()
 
 
+DIM_DB = -20.0                        # Control Room DIM (Fairlight's default dim is a fixed cut like this)
+DIM_LOWEST = -60.0
+
+DROP_MIME = "application/x-pr7ve-media"         # timeline_view.MEDIA_MIME (not imported: timeline_view is heavier)
+DROP_SOURCE_MIME = "application/x-pr7ve-source"  # timeline_view.SOURCE_MIME
+DROP_ZONES = ((("insert", "INSERT"), ("overwrite", "OVERWRITE"), ("replace", "REPLACE"), ("fit", "FIT TO FILL")),
+              (("top", "PLACE ON TOP"), ("append", "APPEND AT END"), ("ripple", "RIPPLE OVERWRITE")))
+
 class Player(QObject):
     shown = Signal(QImage, int)          # a frame and its position
     _played = Signal(QImage, int, bytes, object, int)      # frame, position (-1: the end), sound, meters, which play
@@ -60,6 +68,8 @@ class Player(QObject):
         self._gen = 0
         self._played.connect(self._show_played, Qt.ConnectionType.QueuedConnection)
         self.sink = self.out = None
+        self.dim = self.mute = False          # Fairlight's Control Room DIM / MUTE: what you hear only
+        self.dim_db = DIM_DB
         if audio and not QMediaDevices.defaultAudioOutput().isNull():
             fmt = QAudioFormat()
             fmt.setSampleRate(RATE)
@@ -67,6 +77,24 @@ class Player(QObject):
             fmt.setSampleFormat(QAudioFormat.SampleFormat.Int16)
             self.sink = QAudioSink(QMediaDevices.defaultAudioOutput(), fmt, self)
             self.sink.setBufferSize(RATE * CHANNELS * 2 // 4)        # a quarter second
+            self.sink.setVolume(self.monitor_volume())
+
+    def monitor_volume(self) -> float:
+        """The monitor's gain as the sink's linear volume: 0 muted, DIM's dB down while dimmed, else 1. Only what is
+        heard: meters, renders and bounces never see it."""
+        if self.mute:
+            return 0.0
+        return 10 ** (self.dim_db / 20) if self.dim else 1.0
+
+    def set_monitor(self, dim: bool | None = None, mute: bool | None = None, dim_db: float | None = None):
+        if dim is not None:
+            self.dim = bool(dim)
+        if mute is not None:
+            self.mute = bool(mute)
+        if dim_db is not None:
+            self.dim_db = max(DIM_LOWEST, min(0.0, float(dim_db)))
+        if self.sink is not None:
+            self.sink.setVolume(self.monitor_volume())
 
     # ------------------------------------------------------------------ the timeline
     def set_producer(self, producer, length: int):
@@ -303,6 +331,7 @@ class Viewer(QWidget):
     picked = Signal(float, float)            # the qualifier's picker: a click while `picking`, as frame fractions
     stroke_done = Signal(list)               # Annotations: a line drawn on the picture, [[x, y], ...] frame fractions
     pressed = Signal()                       # any mouse press (the dual viewer makes the clicked side the live one)
+    edit_dropped = Signal(str, bool)         # the edit overlay: a clip dropped on zone `how` (True = from the source viewer)
     zoom_changed = Signal(object)            # Resolve's viewer zoom: None = fit, else 1.0 = one project pixel a screen pixel
     ZOOMS = (0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0)
 
@@ -325,6 +354,9 @@ class Viewer(QWidget):
         self.annotating = False              # Resolve's Annotations overlay: a left drag draws on the picture
         self.annotation_color = "#F06292"    # the colour new lines are drawn in
         self.strokes: list[dict] = []        # the marker's annotations shown now (markers.strokes_of, colour names)
+        self.drop_zones = None               # Resolve's edit overlay: a callable saying whether a clip dragged here
+        self.setAcceptDrops(True)            # shows DROP_ZONES (None = never)
+        self._drop_hover = None              # the zone under a drag (None = no drag here)
         self._stroke = None                  # the line being drawn: [[x, y], ...] frame fractions
         self.safe = True                     # the safe-area corners (off in the Cinema Viewer)
         self.guides: set[str] = set()        # View > Safe Area / Grid (guides.KINDS) drawn over the picture
@@ -643,7 +675,78 @@ class Viewer(QWidget):
         self._emit_size()
         super().resizeEvent(e)
 
-    def paintEvent(self, _):
+    # ------------------------------------------------------------------ the edit overlay (Resolve's)
+    def zone_rects(self) -> list:
+        """[(how, label, QRectF)] over the picture: two rows, the edits Resolve's overlay offers."""
+        r = self.picture_rect()
+        out = []
+        for row, items in enumerate(DROP_ZONES):
+            w = r.width() / len(items)
+            h = r.height() / len(DROP_ZONES)
+            for i, (how, label) in enumerate(items):
+                out.append((how, label, QRectF(r.left() + i * w, r.top() + row * h, w, h).adjusted(4, 4, -4, -4)))
+        return out
+
+    def zone_at(self, pos) -> str | None:
+        return next((how for how, _l, rect in self.zone_rects() if rect.contains(QPointF(pos))), None)
+
+    def _drop_wanted(self, e) -> bool:
+        return self.drop_zones is not None and self.drop_zones() and e.mimeData().hasFormat(DROP_MIME)
+
+    def dragEnterEvent(self, e):
+        if self._drop_wanted(e):
+            self._drop_hover = self.zone_at(e.position()) or ""
+            e.acceptProposedAction()
+            self.update()
+        else:
+            e.ignore()
+
+    def dragMoveEvent(self, e):
+        if self._drop_wanted(e):
+            self._drop_hover = self.zone_at(e.position()) or ""
+            e.acceptProposedAction()
+            self.update()
+        else:
+            e.ignore()
+
+    def dragLeaveEvent(self, _e):
+        self._drop_hover = None
+        self.update()
+
+    def dropEvent(self, e):
+        if not self._drop_wanted(e):
+            return e.ignore()
+        how = self.zone_at(e.position()) or "overwrite"          # off the zones: Resolve overwrites
+        self._drop_hover = None
+        self.update()
+        e.acceptProposedAction()
+        self.edit_dropped.emit(how, e.mimeData().hasFormat(DROP_SOURCE_MIME))
+
+    def _paint_zones(self):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.fillRect(self.picture_rect(), QColor(0, 0, 0, 150))
+        f = QFont("Inter", 10)
+        f.setBold(True)
+        p.setFont(f)
+        for how, label, rect in self.zone_rects():
+            on = how == self._drop_hover
+            if on:
+                p.setBrush(theme.family_gradient(rect.left(), 0, rect.right(), 0))
+            else:
+                p.setBrush(QColor(20, 16, 22, 190))
+            p.setPen(QPen(QColor(theme.ACCENT if on else theme.TEXT_DIM), 1))
+            p.drawRoundedRect(rect, 6, 6)
+            p.setPen(QColor("#FFFFFF" if on else theme.ON_DARK))
+            p.drawText(rect, Qt.AlignmentFlag.AlignCenter, label)
+        p.end()
+
+    def paintEvent(self, e):
+        self._paint_viewer(e)
+        if self._drop_hover is not None:
+            self._paint_zones()
+
+    def _paint_viewer(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         p.fillRect(self.rect(), QColor("#000000"))

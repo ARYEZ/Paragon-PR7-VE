@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.433.0
+
+**Layer Mixer** on the COLOR page, as in Resolve. **Add Layer Node** (Color menu, or right-click a node) puts a node beside the current one, and both are fed the same picture, like parallel nodes. Instead of adding their changes up, the later node is laid over the earlier one. With the Normal mode, the later node simply wins. **Layer Mixer Mode…** picks how the layers combine: Add, Subtract, Multiply, Screen, Overlay, Lighten, Darken or Difference. Choosing Parallel Mixer turns the group back into parallel nodes. The node graph labels these nodes LAYER, and exported LUTs include the mix. Like parallel nodes, layer nodes mix colour only: windows and qualifiers aren't used inside the group.
+
+## 0.432.0
+
+**Project Notes** (File menu), as in Resolve: free text kept inside the project file, for things like a client's requests, what's left to do, or where the music came from. Editing them is one Undo step. The Project Manager shows the first line under a project's details, and all of it when you point at them.
+
+## 0.431.0
+
+**Edit overlay on the viewer**, as in Resolve: drag a clip from the media pool, or from the source viewer, onto the timeline's viewer, and the picture shows seven zones: INSERT, OVERWRITE, REPLACE, FIT TO FILL, PLACE ON TOP, APPEND AT END and RIPPLE OVERWRITE. Drop on one to make that edit at the playhead, or by the timeline's In and Out. Dropping anywhere else on the picture overwrites. A clip dragged from the media pool is used even while the source viewer holds another one. The overlay appears on the EDIT and CUT pages while the viewer shows the timeline, or always on the timeline side with dual viewers.
+
+## 0.429.0
+
+**Select All Clips on Track** (a track's right-click menu), as in Resolve: chooses every clip on that track. **Timeline > Select Clips with Clip Color** now also counts a clip's media pool colour, which is the colour the clip shows when it has none of its own, as Resolve does.
+
+## 0.428.0
+
+**Find in Timeline** (media pool right-click), as in Resolve: every place the open timeline uses the chosen clip (its picture and sound, and its subclips) is chosen on the timeline, and the playhead jumps to the next use after it. Choosing it again steps on, and after the last use it goes back to the first. The status line counts the uses. The item is greyed out when the timeline doesn't use the clip.
+
+## 0.427.0
+
+**Dim Monitor / Mute Monitor** (Playback menu), as Fairlight's Control Room DIM and MUTE: Dim turns what you hear down 20 dB, for example to talk over playback, and Mute silences it. Only the speakers change: the mix, the meters, renders and bounces stay exactly as they are, and nothing is added to Undo. The AUDIO page's status line shows MONITOR DIM or MONITOR MUTED while either is on. They start off in each session.
+
 ## 0.426.0
 
 **Layout Presets** (Workspace > Layout Presets), as in Resolve: **Save Layout as Preset…** keeps the sizes of the media pool, viewer, inspector and timeline under a name, and choosing the name puts them back. Saving with a name already used replaces it. **Delete Preset** removes one. Reset UI Layout still restores the default sizes.

@@ -41,8 +41,7 @@ def table(clip, size: int = 33) -> np.ndarray:
     rgb = np.stack([r, gg, b], axis=-1)
     for node in nodes.stages(clip):
         if node.get("mix"):                           # parallel nodes: each change on the same input, added up
-            rgb = np.clip(rgb + sum(np.clip(grade.run(grade.colour_only(g), rgb), 0.0, 1.0) - rgb
-                                    for g in node["mix"]), 0.0, 1.0)
+            rgb = grade.group_run(node["mix"], rgb, node.get("layer", ""))
             continue
         rgb = np.clip(grade.run(grade.colour_only(node["grade"]), rgb), 0.0, 1.0)
     return rgb

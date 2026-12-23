@@ -22,6 +22,8 @@ def folder() -> str:
     return settings.get("projects_folder", "") or default_folder()
 
 
+NOTE_LONGEST = 120                  # the notes' first line shown under the details
+
 class ProjectManager(QDialog):
     def __init__(self, win):
         super().__init__(win)
@@ -94,7 +96,9 @@ class ProjectManager(QDialog):
         else:
             when = time.strftime("%Y-%m-%d %H:%M", time.localtime(e.modified))
             self.details.setText(f"{e.timelines} TIMELINE{'S' if e.timelines != 1 else ''}   ·   {e.clips} CLIP"
-                                 f"{'S' if e.clips != 1 else ''}   ·   {e.length}   ·   CHANGED {when}")
+                                 f"{'S' if e.clips != 1 else ''}   ·   {e.length}   ·   CHANGED {when}"
+                                 + ("\n" + e.notes.splitlines()[0][:NOTE_LONGEST] if e.notes.strip() else ""))
+            self.details.setToolTip(e.notes)
 
     def _is_open(self, e) -> bool:
         return bool(self.win.path) and Path(self.win.path) == Path(e.path)
