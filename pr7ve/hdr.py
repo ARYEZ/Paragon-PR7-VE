@@ -84,10 +84,11 @@ X265 = {"hdr10": "smpte2084", "hlg": "arib-std-b67"}
 
 
 def tags(mode: str, encoder: str = "") -> dict:
-    """The colour tags an HDR file carries (FFmpeg's names). MLT 7.22's `colorspace` is a number it knows only as 601 /
-    709 (the matrix it converts with), so the BT.2020 matrix tag doesn't reach the file that way: x265 writes all
-    three into the stream itself (VUI), with HDR10's repeat-headers for players that join late."""
-    out = {"color_primaries": "bt2020", "color_trc": TAGS[mode]}
+    """The colour tags an HDR file carries (FFmpeg's names). x265 writes all three into the stream itself (VUI), with
+    HDR10's repeat-headers for players that join late. MLT's `colorspace` 2020 as well: Windows' MLT 7.42 + FFmpeg 9
+    otherwise tag the file with the matrix MLT converted with (BT.601 for SD), over x265's (0.396.0's CI); Linux's
+    7.22 converts a grey the same either way."""
+    out = {"color_primaries": "bt2020", "color_trc": TAGS[mode], "colorspace": 2020}
     if encoder == "libx265":
         out["x265-params"] = (f"colorprim=bt2020:transfer={X265[mode]}:colormatrix=bt2020nc:range=limited"
                               + (":hdr10=1:repeat-headers=1" if mode == "hdr10" else ""))

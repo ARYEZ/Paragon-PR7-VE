@@ -56,6 +56,11 @@ class ClipAttributesDialog(QDialog):
         self.input_space = self._combo(shared.get("input_space"), {k: (v, None) for k, v in clipattrs.INPUT_SPACES.items()})
         self.input_space.setToolTip("Log footage: PR7-VE turns it into normal Rec.709 contrast and colour wherever it's used")
         form.addRow("INPUT COLOR SPACE", self.input_space)
+        self.fps = self._combo(shared.get("fps"), clipattrs.FRAME_RATES)
+        self.fps.setToolTip("Read the file as if shot at this rate: high-frame-rate footage plays every frame (slow "
+                            "motion) and gets longer. Its sound is left out meanwhile. Only before it's on a timeline")
+        self._fps0 = self.fps.currentData()
+        form.addRow("VIDEO FRAME RATE", self.fps)
         from PySide6.QtWidgets import QLineEdit
         from .interchange import tc as _tc
         rate = getattr(parent, "project", None).rate if getattr(parent, "project", None) else 25
@@ -104,6 +109,7 @@ class ClipAttributesDialog(QDialog):
         return {"levels": self.levels.currentData(), "rotate": self.rotate.currentData(), "par": self.par.currentData(),
                 "superscale": self.superscale.currentData(), "sharpness": self.sharpness.currentData(),
                 "input_space": self.input_space.currentData(),
+                "fps": self.fps.currentData() if self.fps.currentData() != self._fps0 else None,
                 "timecode": self.timecode.text() if self.timecode.text() != self._timecode0 else None,
                 "channels": self.channels.currentData() if self.channels.isEnabled() else None,
                 "stream": self.stream.currentData() if self.stream.isEnabled() else None,

@@ -184,6 +184,13 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "softness": ("Softness", 0.0, 100.0, 5.0, 1.0),
                                   "invert": ("Invert", 0.0, 1.0, 0.0, 1.0)},
                    "Keeps the picture inside an ellipse or rectangle (Invert: outside it); the rest is see-through"),
+    "object_removal": ("Object Removal", {"x": ("Center X", -100.0, 100.0, 0.0, 1.0),
+                                          "y": ("Center Y", -100.0, 100.0, 0.0, 1.0),
+                                          "width": ("Width", 1.0, 400.0, 30.0, 1.0),
+                                          "height": ("Height", 1.0, 400.0, 30.0, 1.0),
+                                          "softness": ("Softness", 0.0, 100.0, 20.0, 1.0)},
+                       "Paints out whatever passes through the box with the background the rest of the clip shows "
+                       "there (a camera on a tripod; no trained model)"),
     "corner_pin": ("Corner Pin", {f"{c}_{a}": (f"{n} {a.upper()}", -100.0, 100.0, 0.0, 1.0)
                                   for c, n in (("tl", "Top left"), ("tr", "Top right"), ("bl", "Bottom left"),
                                                ("br", "Bottom right")) for a in ("x", "y")},
@@ -1087,6 +1094,7 @@ def pin_window(e: dict) -> dict:
 MATTE_REACH = 0.02          # Alpha Matte Shrink and Grow at +-100: the edge moves this share of the frame height
 COLOR_STAB = "pr7ve.color_stab"   # build.py: lift_gamma_gain keyed per frame from colorstab.py's measurements
 DEFLICKER = "pr7ve.deflicker"   # build.py: brightness keyed per frame from deflicker.py's measurements
+REMOVAL = "pr7ve.object_removal"  # build.py: objremove.py's clean plate laid over the box by MLT's watermark
 DAMAGE = "pr7ve.film_damage"  # build.py: scratches (white) and dust (black), each a mask pair with fx.damage_alpha
 DAMAGE_SIGMA = 3.0           # Softness 100: gblur's sigma at the project's size (x the engine's scale)
 DAMAGE_RATE = 12             # the marks jump this many times a second (film's damage changes every frame or two)
@@ -1875,6 +1883,8 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
         elif k == "deflicker":
             if e["strength"] > 0:
                 out.append((DEFLICKER, dict(e)))
+        elif k == "object_removal":
+            out.append((REMOVAL, dict(e)))
         elif k == "film_damage":
             if e["softness"] > 0:
                 out.append(("avfilter.gblur", {"av.sigma": f"{e['softness'] / 100 * DAMAGE_SIGMA * scale:g}",

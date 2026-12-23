@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.418.0
+
+**Classify Audio** (media pool right-click), as in Resolve 20: the chosen clips with sound are sorted into dialogue, music or effects. The result shows in the pool's new AUDIO TYPE column (right-click the list header to show it), and a smart bin can gather them with the new Audio Type rule. PR7-VE measures the sound instead of using Resolve's trained model: speech pauses between words and rises and falls at the rate of syllables, voices and instruments are pitched, and rain, crowds, hits and engines are noise-like. A mix is called by its main part, so dialogue over music counts as dialogue. Silent clips get no type. One Undo step.
+
+- Fix: HDR renders on Windows were tagged with the BT.601 colour matrix instead of BT.2020 (players could show the wrong colours). MLT is now told the BT.2020 matrix too.
+
+## 0.417.0
+
+**Every track of a kind at once**: Alt+click a track's lock or eye (mute on sound tracks) to lock, hide or mute every track of that kind, and Alt+click again to undo it. The track menu's **All Video / Audio / Subtitle Tracks** submenu does the same (Lock All, Unlock All, Hide / Mute All, Show / Unmute All). One Undo step each.
+
+## 0.416.0
+
+**Offline reference clip** (Timeline > Link Offline Reference Clip / Unlink / Show Offline Reference), as in Resolve: choose the finished movie you're matching (an offline edit, a client's cut) in the media pool and link it to the timeline. It shows in the left viewer at the same frame as the timeline, so a conform can be checked shot by shot. It follows the playhead whenever playback stops and while you step or scrub; while the timeline plays it waits, because MLT reads one thing at a time (Resolve plays both). Each timeline keeps its own reference. Opening a clip in the source viewer gives the left viewer back to it.
+
+## 0.415.0
+
+**ColorTrace** (Color > ColorTrace from Timeline…), as in Resolve: after a re-cut, copy the grades from the old timeline (the one chosen in the media pool, else you're asked) onto the same shots in the open one. Each clip is matched with the clip of the other timeline that shows the same file over the most of the same frames, so clips that moved, were trimmed or split keep their grade, with every node, window and qualifier. Clips with no match keep their own grade and are named. One Undo step.
+
+## 0.414.0
+
+**Object Removal** joins the EFFECTS library (ResolveFX Revival's): put a box over where something passes through the shot (a person walking by, a car, a bird) and it's painted out with the background the rest of the clip shows there. Resolve finds the object with its Magic Mask model; PR7-VE has no trained model, so the box is yours (Center, Width, Height and Softness, as Shape Mask's), and the fill is the middle value of 25 frames spread over the clip at each pixel. It needs a camera that holds still, and an object that doesn't stay in the box for most of the clip.
+
+## 0.413.0
+
+**Video Frame Rate** in Clip Attributes, as in Resolve: read a file as if it was shot at another rate. 50 or 60 fps footage set to the timeline's rate plays every recorded frame, as smooth slow motion, and the clip gets longer to match. As recorded puts it back. Set it before the file is on a timeline (its cuts count the old frames, so PR7-VE says so). The file's sound is left out while it's set, since it would no longer line up; Resolve does the same.
+
 ## 0.412.0
 
 **Drop-frame timecode**, Resolve's Project Settings > Use drop frame timecode, for 29.97 and 59.94 fps projects. Without it, timecode counting 30 frames a second falls 3.6 seconds behind the clock every hour. With it, the timecode skips a few frame numbers at the start of most minutes so it keeps up, and timecodes are written with a semicolon (01:00:00;00). No frames are dropped, only the numbering changes. The viewer, ruler, markers, timecodes you type, the data burn-in, exported and imported EDLs (FCM: DROP FRAME), and the timecode written into rendered files all follow the setting. It's greyed out at other frame rates.

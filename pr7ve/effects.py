@@ -1021,6 +1021,17 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         g.setColorAt(0.45, QColor(0, 0, 0, 0))
         g.setColorAt(1.0, QColor(0, 0, 0, 235))
         p.fillRect(r, g)
+    elif kind == "object_removal":                    # a dashed box with the figure inside it fading out
+        box = QRectF(r.left() + r.width() * 0.3, r.top() + r.height() * 0.22, r.width() * 0.4, r.height() * 0.56)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 60))
+        p.drawEllipse(QRectF(box.center().x() - box.width() * 0.12, box.top() + box.height() * 0.1,
+                             box.width() * 0.24, box.width() * 0.24))
+        p.drawRoundedRect(QRectF(box.center().x() - box.width() * 0.2, box.top() + box.height() * 0.45,
+                                 box.width() * 0.4, box.height() * 0.5), 4, 4)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(255, 255, 255, 200), 2, Qt.PenStyle.DashLine))
+        p.drawRect(box)
     elif kind == "deflicker":                         # wavering bands on the left, evened out on the right
         for i, a in enumerate((70, 0, 150, 30, 110)):
             band = QRectF(r.left() + r.width() * i / 10, r.top(), r.width() / 10 + 1, r.height())

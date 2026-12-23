@@ -38,6 +38,8 @@ FIELDS = {
     "comments": ("Comments", TEXT_OPS, None, "text"),
     "description": ("Description", TEXT_OPS, None, "text"),
     "good_take": ("Good Take", {"is": "is"}, {"yes": "yes", "no": "no"}, None),
+    "audio_class": ("Audio Type", IS_OPS, {"dialogue": "dialogue", "music": "music", "effects": "effects",
+                                           "none": "not classified"}, None),
     "color": ("Clip Color", IS_OPS, {**{c: c for c in ("pink", "rose", "red", "orange", "amber", "peach", "pearl",
                                                        "onyx")}, "none": "none"}, None),
 }
@@ -92,6 +94,8 @@ def rule_matches(p: Project, m: Media, rule: dict, in_use: set) -> bool:
         return bool(m.meta.get("good_take")) == (value == "yes")
     if field == "color":
         return ((m.color or "none") == value) == (op == "is")
+    if field == "audio_class":
+        return ((m.meta.get("audio_class") or "none") == value) == (op == "is")
     if field in metadata.TEXT:
         return _text(value, m.meta.get(field, ""), op)
     return False

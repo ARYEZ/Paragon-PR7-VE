@@ -1394,3 +1394,19 @@ def split_sound(p: Project, ids, audio_marks) -> None:
             p.clear(at, new.start, new.end)
             at.clips.append(new)
             at.sort()
+
+
+# ================================================================ Lock / show every track of a kind (0.417.0)
+TRACK_FLAGS = ("locked", "hidden")
+
+
+def set_all_tracks(p: Project, kind: str, flag: str, on: bool) -> int:
+    """Every track of `kind` (video / audio / subtitle) locked / hidden (muted for sound) or not; how many changed."""
+    if flag not in TRACK_FLAGS or kind not in ("video", "audio", "subtitle"):
+        raise EditError(f"Can't set {flag} on {kind} tracks.")
+    changed = 0
+    for t in p.tracks:
+        if t.kind == kind and getattr(t, flag) != bool(on):
+            setattr(t, flag, bool(on))
+            changed += 1
+    return changed

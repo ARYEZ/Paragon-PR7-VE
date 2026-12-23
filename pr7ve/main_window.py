@@ -35,7 +35,7 @@ from . import imgseq
 from . import fastreview
 from . import dustbuster
 from . import matchmove, recording, denoise, dirt, hum, optflow, panfollow, reframe, sizing, timelinecompare, tracker
-from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip, wipes
+from . import archive, audioclass, blanking, bounce, colortrace, guides, offline, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip, wipes
 from .multicam_view import AngleGrid
 from .audio_page import AudioPage
 from .color_page import HIGHLIGHT_MODES, RECENT_LUTS, REBUILD_MS, ColorPage
@@ -161,6 +161,8 @@ class MainWindow(QMainWindow):
     transform_overlay = False  # View > On-Screen Transform (Resolve's Transform overlay): see `_xform_box`
     crop_overlay = False       # View > On-Screen Crop (Resolve's Crop overlay); one of the two at a time
     dual_viewer = False      # Workspace > Single Viewer Mode off (Resolve's dual viewer): see `set_dual_viewer`
+    show_offline = False     # the left viewer shows the offline reference clip (offline.py): see `set_show_offline`
+    _offline_src = None      # (engine, path, producer) of the reference being shown
     armed = None             # the audio track armed for recording (Fairlight's R), window only: never saved
     recording_input = None   # tests: a stand-in for mic.MicInput (rate, channels, start(on_data), stop())
     _rec = None              # the take being recorded: {writer, input, track, frame, out (punch-in's Out | None)}
@@ -1050,6 +1052,11 @@ class MainWindow(QMainWindow):
         self._act(m, "Clear Shape Mask Tracking", self.clear_mask_track, None, "clearmasktrack")
         self._act(m, "Find in Media Pool", self.find_in_pool, "Alt+F", "findinpool")
         self._act(m, "Sync Bin", self.sync_bin, None, "syncbin")
+        self._act(m, "Link Offline Reference Clip", self.link_offline, None, "linkoffline")
+        self._act(m, "Unlink Offline Reference Clip", self.unlink_offline, None, "unlinkoffline")
+        a = self._act(m, "Show Offline Reference", lambda: self.set_show_offline(self.acts["showoffline"].isChecked()),
+                      None, "showoffline")
+        a.setCheckable(True)
         view = m.addMenu("Timeline View Options")
         for key, label in VIDEO_VIEWS:
             self._act(view, label, lambda _=False, k=key: self.set_timeline_view(video=k), None, "tlview_" + key, True)
@@ -1273,6 +1280,7 @@ class MainWindow(QMainWindow):
                   "remotegrade")
         self._act(m, "Use Local Grade", lambda: self.page == "COLOR" and self.color.use_remote_grade(False), None,
                   "localgrade")
+        self._act(m, "ColorTrace from Timeline…", self.color_trace, None, "colortrace")
         self._act(m, "Auto Color", lambda: self.page == "COLOR" and self.color.auto_color(), "Alt+Shift+C",
                   "autocolor")
         mem = m.addMenu("Memories")                   # Resolve's Memories: the keys are Ctrl / Alt + 1..8 (number_key)
@@ -4223,6 +4231,57 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._say("info", f"Removed {n} pause{'s' if n > 1 else ''}, {removed[0] / rate:.1f} s in all.")
         return cut
 
+    def classify_audio(self, ids=None):
+        """Resolve 20's audio classification: each chosen sound file (pool) read and called dialogue, music or effects
+        (audioclass.py: measured, no trained model), kept in its metadata; the pool's AUDIO TYPE column and smart bins'
+        Audio Type rule show it. One Undo step; silence clears a class."""
+        p = self.project
+        try:
+            ms = audioclass.candidates(p, ids if ids is not None else [m.id for m in self.pool.selected()])
+        except EditError as e:
+            return self._say("info", str(e))
+        jobs = [(m.id, m.path, (m.sub_in, m.sub_in + m.frames - 1) if m.kind == "subclip" else (0, m.frames - 1))
+                for m in ms]
+
+        def work(eng, progress, stop):
+            found, errors = {}, []
+            for i, (mid, path, (first, last)) in enumerate(jobs):
+                if stop.is_set():
+                    return None
+                prod = eng.media(path)
+                prod["video_index"] = -1
+                try:
+                    samples = transcribe.read_sound(prod, first, last, None, stop)
+                finally:
+                    prod.close()
+                if samples is None:
+                    return None
+                try:
+                    found[mid] = audioclass.classify(samples)
+                except EditError as e:
+                    errors.append(f"{p.media[mid].name}: {e}")
+                if progress is not None:
+                    progress((i + 1) / len(jobs))
+            return found, errors
+
+        def done(result):
+            if result is None:
+                return
+            found, errors = result
+            if found:
+                self.edit(lambda q: audioclass.store(q, found), "Classify audio")
+            counts = {c: sum(1 for v in found.values() if v == c) for c in audioclass.CLASSES}
+            parts = [f"{n} {audioclass.CLASSES[c].lower()}" for c, n in counts.items() if n]
+            silent = sum(1 for v in found.values() if v is None)
+            text = "Classified: " + (", ".join(parts) or "nothing") + (f"; {silent} silent" if silent else "") + "."
+            if errors:
+                text += " " + " ".join(errors)
+            self.audio_classes = dict(found)
+            self._say("info", text)
+        self.player.stop()
+        if not self.run_job("CLASSIFYING AUDIO", work, done):
+            self._say("info", "Another job is still running.")
+
     def detect_beats(self):
         """Resolve 19's beat detection: the chosen music clip's beats marked on it (clip markers Beat 1, Beat 2 ...,
         amber), so cuts can be lined up with the music. Run again, it replaces its own markers."""
@@ -5385,6 +5444,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         values = dict(values)
         channels = values.pop("channels", None)
         stream = values.pop("stream", None)
+        fps = values.pop("fps", None)
+        native = {}
+        if fps:                                          # the recorded rate, read from each file once
+            for m in ms:
+                if m.video and not clipattrs.of(m)["native"]:
+                    native[m.id] = build.native_rate(self.engine, m.path)
         vids = [m.id for m in ms if m.video]
         sids = [m.id for m in ms if m.audio]
 
@@ -5395,6 +5460,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if stream is not None and sids:
                 n += clipattrs.set_stream(p, [i for i in sids if clipattrs.streams_of(p, p.media[i]) >= stream]
                                           or sids, stream)
+            if fps is not None and vids:
+                n += clipattrs.set_fps(p, vids, fps, native)
             return n
         try:
             if not apply(Project.from_dict(self.project.to_dict())):
@@ -5542,6 +5609,36 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.rename_bin(name)
         elif choice == "delete":
             self.delete_bin(name)
+
+    def color_trace(self, source: str | None = None):
+        """Resolve's ColorTrace: the grades of another timeline (the one chosen in the media pool, else asked for)
+        copied onto the same shots here, matched by media and source frames (colortrace.py). One Undo step."""
+        p = self.project
+        if source is None:
+            chosen = self._chosen_timeline()
+            if chosen.id != p.timeline:
+                source = chosen.id
+            else:
+                others = [(m.id, m.name) for m in timelines.all_of(p) if m.id != p.timeline]
+                if not others:
+                    self._say("info", "ColorTrace copies grades from another timeline: this project has only one.")
+                    return
+                source = others[0][0] if len(others) == 1 else self._ask("colortrace_from", others)
+                if not source:
+                    return
+        try:
+            changed, missing = colortrace.trace(Project.from_dict(p.to_dict()), source)
+        except EditError as e:
+            self._say("warning", str(e))
+            return
+        if changed:
+            self.edit(lambda q: colortrace.trace(q, source), "ColorTrace")
+        name = p.media[source].name
+        text = f"{changed} clip{'s' if changed != 1 else ''} graded from {name}."
+        if missing:
+            text += f" No match for {len(missing)}: {', '.join(sorted(set(missing))[:5])}" + (
+                "…" if len(set(missing)) > 5 else ".")
+        self._say("info", text)
 
     def compare_timeline(self, other: str | None = None):
         """Resolve's Compare with Current Timeline: the timeline chosen in the media pool (else asked for) against
@@ -7212,6 +7309,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.page == "CUT":
             self.cut_page.shown(position)
         self._multicam_refresh(position)
+        if self.show_offline:
+            self._offline_follow(position)
 
     def _source_wave(self, position: int):
         """A sound-only file in the source viewer shows its waveform (the pool's peaks), played part, In / Out."""
@@ -7378,6 +7477,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         elif what in ("up", "down"):
             self.edit(lambda p: edits.move_track_order(p, track_id, what == "up"),
                       "Move Track Up" if what == "up" else "Move Track Down")
+        elif what in ("all_lock", "all_unlock", "all_hide", "all_show"):
+            flag = "locked" if what in ("all_lock", "all_unlock") else "hidden"
+            on = what in ("all_lock", "all_hide")
+            kind = t.kind
+            self.edit(lambda p: edits.set_all_tracks(p, kind, flag, on),
+                      {"all_lock": "Lock tracks", "all_unlock": "Unlock tracks", "all_hide": "Hide tracks",
+                       "all_show": "Show tracks"}[what])
         elif what == "rename":
             name = self._ask("track_name", t.name)
             if name is not None and name != t.name:
@@ -7621,6 +7727,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         m = self._source_media(media_id)
         if m is None or m.kind != "file":
             return False
+        if self.show_offline:                          # the left viewer goes back to being the source viewer
+            self.set_show_offline(False)
         if not Path(m.path).exists():
             self._say("warning", f"PR7-VE can't find {m.name}:\n{m.path}")
             return False
@@ -7694,7 +7802,83 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         return True
 
     def _source_title(self) -> str:
+        if self.show_offline and offline.of(self.project) is not None:
+            return "OFFLINE · " + self.project.media[offline.of(self.project)["media"]].name.upper()
         return "SOURCE TAPE" if self.source is not None and self.source.get("tape") is not None else "SOURCE VIEWER"
+
+    # ------------------------------------------------------------------ Offline reference clip
+    def link_offline(self, media_id: str | None = None):
+        """Resolve's Link Offline Reference Clip: the media pool's chosen video file becomes the open timeline's
+        reference (offline.py), shown at once beside the timeline. One Undo step."""
+        if media_id is None:
+            ids = [m.id for m in self.pool.selected()]
+            media_id = ids[0] if ids else None
+        if media_id is None:
+            self._say("info", "Choose the reference movie in the media pool first.")
+            return
+        try:
+            offline.link(Project.from_dict(self.project.to_dict()), media_id)
+        except EditError as e:
+            self._say("info", str(e))
+            return
+        self.edit(lambda p: offline.link(p, media_id), "Link offline reference")
+        self.set_show_offline(True)
+
+    def unlink_offline(self):
+        if offline.of(self.project) is None:
+            self._say("info", "This timeline has no offline reference clip.")
+            return
+        self.set_show_offline(False)
+        self.edit(lambda p: offline.unlink(p), "Unlink offline reference")
+
+    def set_show_offline(self, on: bool):
+        """The left viewer shows the timeline's offline reference at the timeline's playhead (dual viewers; the
+        source viewer gives way). It follows the playhead whenever playback stops, and moves frame by frame while
+        you step or scrub: MLT reads one thing at a time, so it waits while the timeline plays."""
+        on = bool(on) and offline.of(self.project) is not None
+        if on and not self.show_offline and offline.of(self.project) is None:
+            return
+        self.show_offline = on
+        self.acts["showoffline"].setChecked(on)
+        if on:
+            if self.viewing == "source":
+                self.show_viewer("timeline")
+            self.set_dual_viewer(True)
+            self._offline_follow(self._tl_frame())
+        elif self.dual_viewer:
+            self.source_viewer.set_image(QImage())
+            self._source_still()
+        self._viewer_titles()
+
+    def _offline_producer(self, path: str):
+        held = self._offline_src
+        if held is None or held[0] is not self.engine or held[1] != path:
+            if held is not None:
+                held[2].close()
+            self._offline_src = (self.engine, path, self.engine.media(path))
+        return self._offline_src[2]
+
+    def _offline_follow(self, position: int):
+        """The reference's frame for timeline frame `position` into the left viewer (black where it has none)."""
+        ref = offline.of(self.project)
+        if ref is None and self.show_offline:            # unlinked (Undo, another timeline opened)
+            QTimer.singleShot(0, lambda: self.set_show_offline(False))
+            return
+        if not (self.show_offline and self.dual_viewer) or self.player.playing:
+            return
+        at = offline.frame_for(self.project, position)
+        m = self.project.media[ref["media"]]
+        img = None
+        if at is not None and Path(m.path).exists():
+            try:
+                src = self._offline_producer(m.path)
+                img = self._still(src, at, src.length)
+            except OSError:
+                img = None
+        if img is None:
+            img = QImage(max(2, self.viewer.width()), max(2, self.viewer.height()), QImage.Format.Format_RGB32)
+            img.fill(QColor("#000000"))
+        self.source_viewer.set_image(img)
 
     def _drop_source(self):
         if self.viewing == "source":
@@ -8357,6 +8541,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             cl = tr.addAction("CLEAR TRANSCRIPTION")
             cl.setEnabled(payload.get("transcribed", False))
             acts[cl] = "clear_transcript"
+            ca = menu.addAction("CLASSIFY AUDIO")                 # Resolve 20: dialogue / music / effects
+            ca.setEnabled(payload.get("classify", False))
+            acts[ca] = "classify"
             sync = menu.addMenu("AUTO SYNC AUDIO")
             sync.setEnabled(payload.get("audiosync", False))
             acts[sync.addAction("BASED ON WAVEFORM")] = "audiosync"
@@ -8685,6 +8872,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Timeline", "TIMELINE NAME", text=payload)
             return value if ok else None
+        if kind == "colortrace_from":               # [(id, name)] -> the timeline to trace grades from
+            from PySide6.QtWidgets import QInputDialog
+            names = [n for _, n in payload]
+            value, ok = QInputDialog.getItem(self, "ColorTrace", "COPY GRADES FROM", names, 0, False)
+            return payload[names.index(value)][0] if ok and value in names else None
         if kind == "compare_with":                  # [(id, name)] -> the timeline to compare with
             from PySide6.QtWidgets import QInputDialog
             names = [n for _, n in payload]
@@ -8875,6 +9067,15 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             choices[menu.addAction("Move Track Down")] = "down"
             menu.addSeparator()
             choices[menu.addAction("Change Track Name…")] = "rename"
+            plural = "Video" if t.kind == "video" else "Audio" if t.kind == "audio" else "Subtitle"
+            others = [x for x in self.project.tracks if x.kind == t.kind]
+            locks = menu.addMenu(f"All {plural} Tracks")      # Alt+click on a head's lock / eye does the same
+            choices[locks.addAction("Lock All")] = "all_lock"
+            choices[locks.addAction("Unlock All")] = "all_unlock"
+            seen = "Mute" if t.kind == "audio" else "Hide"
+            choices[locks.addAction(f"{seen} All")] = "all_hide"
+            choices[locks.addAction("Unmute All" if t.kind == "audio" else "Show All")] = "all_show"
+            locks.setEnabled(len(others) > 0)
             if t.kind == "subtitle":
                 choices[menu.addAction("Caption Style…")] = "caption_style"
                 choices[menu.addAction("Language…")] = "language"

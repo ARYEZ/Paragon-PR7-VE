@@ -234,7 +234,8 @@ class ProxyManager(QObject):
                 "poster": len(ms) == 1 and ms[0].kind in ("file", "subclip") and ms[0].video and not ms[0].still,
                 "clear_poster": any(m.poster >= 0 for m in ms),
                 "transcribe": any(transcripts.can_transcribe(m) for m in ms),
-                "transcribed": any(transcripts.has(p, m.id) for m in ms)}
+                "transcribed": any(transcripts.has(p, m.id) for m in ms),
+                "classify": any(m.kind in ("file", "subclip") and m.audio and not m.still for m in ms)}
         a = self.win._ask("pool_menu", info)
         if a == "generate":
             self.generate(ids)
@@ -271,6 +272,8 @@ class ProxyManager(QObject):
             self.win.remove_unused()
         elif a == "transcribe":
             self.win.transcribe_media(ids)
+        elif a == "classify":
+            self.win.classify_audio(ids)
         elif a == "show_transcript":
             self.win.show_transcript(next(i for i in ids if transcripts.has(p, i)))
         elif a == "clear_transcript":

@@ -646,7 +646,7 @@ class TimelineView(QWidget):
                 if t is not None:
                     self.track_menu.emit(t.id, self.mapToGlobal(pos.toPoint()))
                 return
-            self._head_click(pos)
+            self._head_click(pos, bool(e.modifiers() & Qt.KeyboardModifier.AltModifier))
             return
         band = self.key_band()
         if band is not None and band.contains(pos):
@@ -1073,7 +1073,7 @@ class TimelineView(QWidget):
             self.first = max(0, int(self.first - steps * 60 / self.ppf))
             self.update()
 
-    def _head_click(self, pos):
+    def _head_click(self, pos, alt: bool = False):
         t = self.lane_at(pos.y())
         if t is None:
             return
@@ -1087,10 +1087,16 @@ class TimelineView(QWidget):
         elif self.auto_rect(head).adjusted(-2, -3, 1, 3).contains(pos) and t.kind in ("video", "audio"):
             self.edit(lambda p, tid=t.id: edits.set_auto(p, tid), "Auto Track Selector")
         elif lock.adjusted(-3, -3, 3, 3).contains(pos):
-            self.edit(lambda p, tid=t.id: setattr(p.track(tid), "locked", not p.track(tid).locked), "Lock track")
+            if alt:                                    # Alt+click: every track of this kind follows the new state
+                self.edit(lambda p, k=t.kind, on=not t.locked: edits.set_all_tracks(p, k, "locked", on), "Lock tracks")
+            else:
+                self.edit(lambda p, tid=t.id: setattr(p.track(tid), "locked", not p.track(tid).locked), "Lock track")
         elif eye.adjusted(-3, -3, 3, 3).contains(pos):
-            self.edit(lambda p, tid=t.id: setattr(p.track(tid), "hidden", not p.track(tid).hidden),
-                      "Mute track" if t.kind == "audio" else "Hide track")
+            word = "Mute" if t.kind == "audio" else "Hide"
+            if alt:
+                self.edit(lambda p, k=t.kind, on=not t.hidden: edits.set_all_tracks(p, k, "hidden", on), f"{word} tracks")
+            else:
+                self.edit(lambda p, tid=t.id: setattr(p.track(tid), "hidden", not p.track(tid).hidden), f"{word} track")
 
     # ------------------------------------------------------------------ dropping media from the pool
     def dragEnterEvent(self, e):

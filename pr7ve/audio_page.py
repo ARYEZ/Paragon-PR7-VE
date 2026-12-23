@@ -953,7 +953,7 @@ class AudioTimeline(TimelineView):
         return {"head": head, "m": QRectF(head.left() + 10, head.bottom() - 30, 26, 20),
                 "s": QRectF(head.left() + 40, head.bottom() - 30, 26, 20)}
 
-    def _head_click(self, pos):
+    def _head_click(self, pos, alt: bool = False):
         t = self.lane_at(pos.y())
         if t is None:
             return

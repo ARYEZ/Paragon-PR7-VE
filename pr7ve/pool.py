@@ -46,7 +46,8 @@ COLUMNS = (("name", "CLIP NAME", 0), ("start_tc", "START TC", 84), ("duration", 
            ("keywords", "KEYWORDS", 120),
            # more of Resolve's list columns, off until chosen from the header's right-click menu
            ("end_tc", "END TC", 84), ("frames", "FRAMES", 64), ("file_name", "FILE NAME", 140),
-           ("file_path", "FILE PATH", 200), ("size", "SIZE", 70), ("modified", "DATE MODIFIED", 120))
+           ("file_path", "FILE PATH", 200), ("size", "SIZE", 70), ("modified", "DATE MODIFIED", 120),
+           ("audio_class", "AUDIO TYPE", 84))
 SHOWN = ("name", "start_tc", "duration", "resolution", "type", "usage", "scene", "shot", "take", "keywords")
 
 
@@ -82,6 +83,8 @@ def column_text(m, column: str, fps: float, usage: dict | None = None) -> str:
         return str((usage or {}).get(m.id, 0))
     if column == "name":
         return m.name
+    if column == "audio_class":                            # Resolve 20's audio classification (audioclass.py)
+        return {"dialogue": "Dialogue", "music": "Music", "effects": "Effects"}.get(m.meta.get("audio_class", ""), "")
     if column == "duration":
         return "" if m.still else timecode(m.frames, fps)
     if column == "start_tc":

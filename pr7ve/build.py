@@ -59,6 +59,17 @@ def audio_streams(producer) -> list[int]:
     return [i for i in range(n) if producer[f"meta.media.{i}.stream.type"] == "audio"]
 
 
+def native_rate(engine, path) -> float:
+    """The frame rate a file was recorded at (0.0 when FFmpeg doesn't say), read after its first frame."""
+    try:
+        p = engine.media(str(path))
+        p.picture(0)
+        num, den = p["meta.media.frame_rate_num"], p["meta.media.frame_rate_den"]
+        return float(num) / float(den) if num and den and float(den) else 0.0
+    except (OSError, ValueError, TypeError, ZeroDivisionError):
+        return 0.0
+
+
 def tc_frames(text, rate: float) -> int:
     """A file's timecode tag ("HH:MM:SS:FF", ";" before the frames for drop frame) -> frames at `rate`, counted as
     Resolve shows it (whole-number base); -1 when it isn't one."""
@@ -263,6 +274,9 @@ class Timeline:
                     if k == "force_aspect_ratio" and stretch:          # scaling's own aspect already holds it
                         continue
                     p[k] = v
+                if clipattrs.frame_rate(m):          # Video Frame Rate: MLT keeps the recorded length; ours is longer
+                    p["length"] = max(int(p["length"] or 0), m.frames)
+                    p["out"] = int(p["length"]) - 1
                 sharpen = clipattrs.superscale(m) if kind == "video" else None
                 if sharpen:                                            # Super Scale: the enlarged picture sharpened
                     p.attach(self.engine.filter("avfilter.unsharp", **sharpen))
@@ -539,6 +553,9 @@ class Timeline:
                     if k == "force_aspect_ratio" and stretch:          # scaling's own aspect already holds it
                         continue
                     p[k] = v
+                if clipattrs.frame_rate(m):          # Video Frame Rate: MLT keeps the recorded length; ours is longer
+                    p["length"] = max(int(p["length"] or 0), m.frames)
+                    p["out"] = int(p["length"]) - 1
                 self._channels(p, m, kind)
             self.sources[key] = p
         return self.sources[key]
@@ -883,6 +900,11 @@ class Timeline:
                     continue
                 if service == fx.COLOR_STAB:
                     f = self.color_stab_filter(clip, props, head)
+                    if f is not None:
+                        out.append(f)
+                    continue
+                if service == fx.REMOVAL:
+                    f = self.removal_filter(clip, props, head, length)
                     if f is not None:
                         out.append(f)
                     continue
@@ -1424,6 +1446,24 @@ class Timeline:
             return None
         keys = deflicker.level(deflicker.gains(deflicker.clip_means(clip, means), e), head)
         return None if keys is None else self.engine.filter("brightness", level=keys)
+
+    def removal_filter(self, clip, e: dict, head: int = 0, length: int | None = None):
+        """Object Removal (objremove.py): the clip's clean plate inside the box, laid on with watermark as the
+        overlays are (a picture sequence: MLT 7.42 reads a lone picture as white past frame 0). Files and subclips
+        with a picture only; a file that can't be read plays as shot and is a problem."""
+        from . import deflicker, objremove
+        m = self.project.media.get(clip.media)
+        if m is None or m.kind not in ("file", "subclip") or not m.video or m.still:
+            return None
+        sources = objremove.sample_frames(deflicker.source_frames(clip))
+        try:
+            png = objremove.file(self.engine, self.path(clip.media, "video"), sources, e, overlays._folder(),
+                                 overlays.write_png)
+        except (OSError, ValueError) as err:
+            self.problems.append(f"Object Removal on {m.name} couldn't read the file: {err}")
+            return None
+        return self.engine.filter("watermark", resource=overlays.sequence(png, length or head + clip.frames + 250),
+                                  transition="composite", **{"composite.distort": 1})
 
     def rect(self, clip, head: int = 0) -> str:
         """The affine filter's rect for a clip's zoom and position, keyframed when they're animated. One rect holds
