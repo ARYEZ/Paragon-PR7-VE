@@ -584,6 +584,7 @@ class MainWindow(QMainWindow):
         self.inspector.title.begin.connect(self._knob_begin)
         self.inspector.title.change.connect(self._title_change)
         self.inspector.title.pick.connect(self._pick_colour)
+        self.inspector.title.said.connect(lambda text: self._say("warning", text))
         self.inspector.speed.speed.connect(lambda pct: self.retime("segment", None, pct))
         self.inspector.speed.reverse.connect(lambda _on: self.retime("reverse", None))
         self.inspector.speed.pitch.connect(self.set_pitch)
@@ -1297,6 +1298,10 @@ class MainWindow(QMainWindow):
                   None, "colormatch")
         self._act(m, "Pick Neutral (Gamma)", lambda: self.page == "COLOR" and self.color.start_neutral_pick(), None,
                   "pickneutral")
+        self._act(m, "Pick Neutral (Lift)", lambda: self.page == "COLOR" and self.color.start_neutral_pick("lift"),
+                  None, "pickneutrallift")
+        self._act(m, "Pick Neutral (Gain)", lambda: self.page == "COLOR" and self.color.start_neutral_pick("gain"),
+                  None, "pickneutralgain")
         gen = m.addMenu("Generate LUT")
         for size in lutexport.SIZES:
             self._act(gen, f"{size} Point Cube", lambda _=False, s=size: self.generate_lut(s), None, f"genlut{size}")
@@ -1597,6 +1602,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
 
     def _rebuild(self):
         """The timeline built again from the project (after every change)."""
+        from . import dropframe
+        dropframe.use(self.project)                   # every timecode shown follows the project's choice
         playing = self.player.speed if self.player.playing else 0
         self.player.stop()
         old = self.timeline
@@ -1898,6 +1905,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         missing = [m.name for m in p.files() if not Path(m.path).exists()]
         self._load_project(p, Path(path))
         self._remember_project(path)
+        self._restore_render_queue(path)
         if found or luts:
             self.links_changed = True                 # the new paths are worth a Save
             self._sync()
@@ -1912,6 +1920,24 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if show:
             pm.exec()
         return pm
+
+    def _keep_render_queue(self):
+        """The render jobs still to do go with the saved project (renderqueue.py), as in Resolve."""
+        from . import renderqueue
+        try:
+            renderqueue.save(self.path, self.deliver.queue.jobs)
+        except OSError:
+            pass                                      # the project itself is saved; a lost queue is no reason to fail
+
+    def _restore_render_queue(self, path):
+        """Opening a project: the earlier project's waiting jobs leave the queue, this one's come back."""
+        from . import renderqueue
+        q = self.deliver.queue
+        for j in [j for j in q.jobs if j.state != "rendering" and j is not q.current]:
+            q.remove(j)
+        for j in renderqueue.load(path):
+            q.add(j)
+        self.deliver.refresh()
 
     def _remember_project(self, path):
         settings.set("recent_projects", recent.add(settings.get_list("recent_projects"), path))
@@ -1953,6 +1979,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self._saved_count = self.change_count
         settings.set("folder", str(self.path.parent))
         self._remember_project(self.path)
+        self._keep_render_queue()
         self._sync()
         return True
 
@@ -2028,6 +2055,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         space = outspace.normal(a.get("space") or p.output_space)
         if space != p.output_space:
             self.edit(lambda q: setattr(q, "output_space", space), "Output color space")
+            p = self.project
+        drop = bool(a.get("drop", p.drop_frame))
+        if drop != p.drop_frame:
+            self.edit(lambda q: setattr(q, "drop_frame", drop), "Drop frame timecode")
             p = self.project
         if (int(a["width"]), int(a["height"]), tuple(a["fps"])) == (p.width, p.height, tuple(p.fps)):
             return
@@ -2894,7 +2925,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             segs = transcribe.transcribe(samples, a["model"], a["language"], progress, stop, backend=backend)
             if segs is None:
                 return None
-            return {"cues": transcribe.captions(segs, a["chars"], a["lines"], a["gap"] / fps, offset=first / fps)}
+            cues, starts = transcribe.timed_captions(segs, a["chars"], a["lines"], a["gap"] / fps, offset=first / fps)
+            return {"cues": cues, "starts": starts}
 
         def done(result):
             if result is None:
@@ -2906,7 +2938,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 self._say("subtitles", "No speech was found.")
                 return
             text = subtitles.to_srt(result["cues"])
-            self.edit(lambda q: subtitles.import_srt(q, text), "Create subtitles from audio")
+            self.edit(lambda q: subtitles.import_srt(q, text, word_starts=result.get("starts")),
+                      "Create subtitles from audio")
             self._say("subtitles", f"{len(result['cues'])} subtitles made from the audio.")
         self.run_job("Creating subtitles", work, done)
 
@@ -6192,8 +6225,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         clip = self.selected_title()
         if clip is None:
             return
-        colour = self._ask("colour", str(clip.get(key) or "#FFFFFF"))
-        if colour:
+        colour = self._ask("colour", str(clip.get(key) or "#FFFFFF") if key != "span" else "#FF7A1A")
+        if colour and key == "span":                  # Text+ character level styling: the selected letters
+            self.inspector.title.style_letters(str(colour).upper())
+        elif colour:
             self.inspector.title._set(key, str(colour).upper())
 
     def _title_box(self):
@@ -7351,6 +7386,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             values = self._ask("caption_style", (t.name, subtitles.style(t)))
             if values and values != subtitles.style(t):
                 self.edit(lambda p: subtitles.set_style(p, track_id, **values), "Caption Style")
+        elif what == "language":                       # Resolve's subtitle track language
+            code = self._ask("subtitle_language", (t.name, subtitles.language(t)))
+            if code is not None and code != subtitles.language(t):
+                self.edit(lambda p: subtitles.set_language(p, track_id, code), "Subtitle Language")
         elif what == "clear_automation":
             from . import automation
             if automation.active(t):
@@ -8838,6 +8877,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             choices[menu.addAction("Change Track Name…")] = "rename"
             if t.kind == "subtitle":
                 choices[menu.addAction("Caption Style…")] = "caption_style"
+                choices[menu.addAction("Language…")] = "language"
             if t.kind == "audio":
                 duck = menu.addAction("Ducking…")             # Resolve's Ducker (Fairlight Dynamics)
                 duck.setCheckable(True)
@@ -8928,8 +8968,14 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 sp.setValue(float(s[key]) * scale)
                 spins[key] = (sp, scale)
                 form.addRow(label, sp)
-            picked = {"color": s["color"], "bg_color": s["bg_color"]}
-            for key, label in (("color", "TEXT COLOUR"), ("bg_color", "BACKGROUND COLOUR")):
+            anim = QComboBox()
+            for key, label in subtitles.ANIMATIONS.items():
+                anim.addItem(label.upper(), key)
+            anim.setCurrentIndex(max(0, anim.findData(s.get("animate", ""))))
+            form.addRow("ANIMATION", anim)
+            picked = {"color": s["color"], "bg_color": s["bg_color"], "word_color": s.get("word_color", "#FF7A1A")}
+            for key, label in (("color", "TEXT COLOUR"), ("bg_color", "BACKGROUND COLOUR"),
+                               ("word_color", "SPOKEN WORD COLOUR")):
                 b = QPushButton(picked[key].upper())
 
                 def pick(_=False, k=key, btn=b):
@@ -8947,7 +8993,16 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 return None
             out = dict(s)
             out.update({k: round(sp.value() / scale, 3) for k, (sp, scale) in spins.items()}, **picked)
+            out["animate"] = anim.currentData()
             return out
+        if kind == "subtitle_language":             # a subtitle track's language
+            from PySide6.QtWidgets import QInputDialog
+            name, code = payload
+            codes = list(subtitles.LANGUAGES)
+            labels = [subtitles.LANGUAGES[c] + (f" ({c})" if c else "") for c in codes]
+            text, ok = QInputDialog.getItem(self, f"Language of {name}", "LANGUAGE", labels,
+                                            codes.index(code) if code in codes else 0, False)
+            return codes[labels.index(text)] if ok else None
         if kind == "track_name":                    # Change Track Name
             from PySide6.QtWidgets import QInputDialog
             text, ok = QInputDialog.getText(self, "Change Track Name", "NAME", text=payload)

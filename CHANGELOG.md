@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.412.0
+
+**Drop-frame timecode**, Resolve's Project Settings > Use drop frame timecode, for 29.97 and 59.94 fps projects. Without it, timecode counting 30 frames a second falls 3.6 seconds behind the clock every hour. With it, the timecode skips a few frame numbers at the start of most minutes so it keeps up, and timecodes are written with a semicolon (01:00:00;00). No frames are dropped, only the numbering changes. The viewer, ruler, markers, timecodes you type, the data burn-in, exported and imported EDLs (FCM: DROP FRAME), and the timecode written into rendered files all follow the setting. It's greyed out at other frame rates.
+
+## 0.411.0
+
+**Subtitle track languages**, as in Resolve: right-click a subtitle track's name > Language… and choose one. DELIVER then names its caption file like `film.en.srt`, the form YouTube and players read the language from. Embedded captions are tagged with the language, so players list them by it. A second track in the same language keeps its track name in the file name too.
+
+## 0.410.0
+
+**Animated captions follow the speech.** Captions made with Create Subtitles from Audio now remember when each word is spoken, so Highlight each word lights every word as it's said, not by its length. Imported or typed captions still spread the words by length. Trimming a caption keeps the words in time.
+
+## 0.409.0
+
+**The render queue is saved with the project**, as in Resolve: when you save, the DELIVER jobs that haven't rendered yet are kept, and when you open the project again they're back in the queue, waiting. Each job still renders the project as it was when you queued it. Opening another project takes the previous project's waiting jobs off the queue. The jobs are stored in PR7-VE's own data folder, not in the project file.
+
+## 0.408.0
+
+**Letter colours in titles** (Resolve's Text+ Character Level Styling): select letters in the TITLE tab's text, then pick a chip in the new LETTERS row (or … for any colour) to colour just those letters. Each choice is one Undo step, and CLEAR LETTER COLOURS takes them all off. Letter colours aren't shown while letters animate in or on a circle.
+
+## 0.407.0
+
+**Pick Neutral (Lift) and Pick Neutral (Gain)** on the Color menu, as Resolve's neutral pickers on the Lift and Gain wheels: click a shadow or highlight that should be grey, and that wheel takes the colour cast out. Lift keeps white where it was and Gain keeps black, and the picked point keeps its brightness. Pick Neutral (Gamma) works as before.
+
+## 0.406.0
+
+**Animated captions** (Resolve 19's animated subtitles): a subtitle track's Caption Style has a new ANIMATION choice, Highlight each word. Each word then lights up in the SPOKEN WORD COLOUR (orange by default) for its share of the caption's time, by its length, in the viewer and in burned-in renders. Resolve can time words from the speech; PR7-VE spreads them over the caption.
+
 ## 0.405.0
 
 **Output color space** (Project Settings, Resolve's Color Management): the timeline keeps working in Rec.709 Gamma 2.4, and at the very end the picture is turned into Rec.709 Gamma 2.2, sRGB, P3-D65 (Gamma 2.6) or Rec.2020, in the viewer and in every render. It's saved with the project and is one Undo step. This is a display transform only: it doesn't tag the file's colour metadata.

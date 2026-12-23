@@ -99,7 +99,10 @@ TITLE = {"kind": "text", "text": "Title", "font": "Inter", "style": "SemiBold", 
          # Resolve's Text drop shadow: its colour, direction (degrees anticlockwise from pointing right; -45 = down and
          # right, the old fixed place) and opacity (%; 66.7 = the old fixed alpha 170)
          "shadow_color": "#000000", "shadow_angle": -45.0, "shadow_opacity": 66.7,
-         "glow": 0.0, "glow_color": "#FF7A1A", "glow_strength": 100.0,   # Text+'s glow: radius (project px), 0 = off
+         "glow": 0.0, "glow_color": "#FF7A1A", "glow_strength": 100.0,
+         "animate": "", "word_color": "#FF7A1A",
+         "spans": (),
+         "word_at": (),                                   # animated captions: each word's first source frame                                     # Text+ character level styling: ((first, end, colour), ...)          # animated captions (subtitles.ANIMATIONS): the spoken word's colour   # Text+'s glow: radius (project px), 0 = off
          # Resolve's Text: Underline / Strikeout (the font's own lines, in the text colour, stroked and shadowed alike)
          "underline": False, "strikeout": False, "scroll": False, "title_in": 0, "title_out": 0,
          # GENERATORS' patterns (titles.render): "" | "grey_scale" | "steps" | "gradient" (card -> card_end at angle)
@@ -325,6 +328,7 @@ class Project:
         self.timeline_grade: dict = {}
         self.burnin: dict = {}                     # burnin.py: Data Burn-In (project-wide)
         self.start_tc: int = 0                      # the open timeline's Starting Timecode, in frames (Resolve's)
+        self.drop_frame: bool = False               # drop-frame timecode at 29.97 / 59.94 (dropframe.py)
         self.blanking: float | None = None         # blanking.py: the open timeline's Output Blanking (None = off)
         self.resize_filter = "bilinear"           # project_settings.RESIZE_FILTERS (Image Scaling)
         self.output_space = "rec709"              # outspace.SPACES (Color Management's output color space)
@@ -1020,7 +1024,7 @@ class Project:
                 "adr": copy.deepcopy(self.adr), "vcas": dict(self.vcas),
                 "stills": copy.deepcopy(self.stills), "albums": copy.deepcopy(self.albums), "memories": copy.deepcopy(self.memories),
                 "transcripts": copy.deepcopy(self.transcripts),
-                "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "output_sizing": dict(self.output_sizing), "resize_filter": self.resize_filter, "output_space": self.output_space, "start_tc": self.start_tc, "burnin": copy.deepcopy(self.burnin),
+                "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "output_sizing": dict(self.output_sizing), "resize_filter": self.resize_filter, "output_space": self.output_space, "start_tc": self.start_tc, "drop_frame": self.drop_frame, "burnin": copy.deepcopy(self.burnin),
                 "groups": copy.deepcopy(self.groups), "busses": copy.deepcopy(self.busses),
                 "auxes": copy.deepcopy(self.auxes),
                 "markers": {str(k): v for k, v in self.markers.items()},
@@ -1054,6 +1058,7 @@ class Project:
         from .outspace import normal as _space
         p.output_space = _space(d.get("output_space"))
         p.start_tc = max(0, int(d.get("start_tc", 0) or 0))
+        p.drop_frame = bool(d.get("drop_frame", False))
         p.burnin = dict(d.get("burnin") or {})
         p.groups = copy.deepcopy(d.get("groups", {}))
         p.busses = copy.deepcopy(d.get("busses", []))

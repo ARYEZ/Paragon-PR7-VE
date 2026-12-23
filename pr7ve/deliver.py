@@ -897,6 +897,8 @@ def embed_captions(project, final: Path, fmt: str, first: int, end: int) -> int:
         for i, (t, _c) in enumerate(tracks):
             args += [f"-metadata:s:s:{i}", f"title={t.name}",         # MKV / WebM show the title,
                      f"-metadata:s:s:{i}", f"handler_name={t.name}"]  # MP4 / MOV the handler's name
+            if subtitles.language(t):                                  # players list the stream by its language
+                args += [f"-metadata:s:s:{i}", f"language={subtitles.LANGUAGE_3[subtitles.language(t)]}"]
         if fmt in ("mp4", "mov"):
             args += ["-movflags", "+faststart"]
         args.append(str(part))
@@ -911,12 +913,20 @@ def embed_captions(project, final: Path, fmt: str, first: int, end: int) -> int:
 
 def subtitle_files(project, final: Path, ext: str = ".srt") -> list[tuple[str, Path]]:
     """(track id, file) per subtitle track with captions: "<name>.srt" for the first, "<name> - ST2.srt" ... after
-    (players and YouTube pick up an .srt / .vtt named like the video)."""
+    (players and YouTube pick up an .srt / .vtt named like the video). A track with a language is "<name>.<code>.srt"
+    (the form players and YouTube read the language from); a second track with the same language adds its name."""
     from . import subtitles
-    out = []
+    out, taken = [], set()
     for t in subtitles.tracks(project):
         if t.clips:
-            name = final.stem + ext if not out else f"{final.stem} - {t.name}{ext}"
+            code = subtitles.language(t)
+            if code and code not in taken:
+                name = f"{final.stem}.{code}{ext}"
+            elif code:
+                name = f"{final.stem} - {t.name}.{code}{ext}"
+            else:
+                name = final.stem + ext if not out else f"{final.stem} - {t.name}{ext}"
+            taken.add(code)
             out.append((t.id, final.with_name(name)))
     return out
 

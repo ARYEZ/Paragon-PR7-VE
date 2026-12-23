@@ -105,17 +105,27 @@ def nominal(fps: float) -> int:
 
 
 def tc(frame: int, fps: float) -> str:
+    from . import dropframe
+    if dropframe.active(fps):                     # the project's drop-frame timecode (FCM: DROP FRAME)
+        return dropframe.text(frame, fps)
     n = nominal(fps)
     frame = max(0, int(frame))
     f, s = frame % n, frame // n
     return f"{s // 3600:02d}:{s // 60 % 60:02d}:{s % 60:02d}:{f:02d}"
 
 
-def frames_of(text: str, fps: float) -> int:
+def frames_of(text: str, fps: float, drop: bool = False) -> int:
+    """HH:MM:SS:FF -> frames; `drop` reads drop-frame labels (an EDL's FCM: DROP FRAME, at 29.97 / 59.94)."""
+    from . import dropframe
     parts = re.split(r"[:;.]", text.strip())
     if len(parts) != 4 or not all(x.isdigit() for x in parts):
         raise EditError(f"{text} isn't a timecode")
     h, m, s, f = (int(x) for x in parts)
+    if drop and dropframe.applies(fps):
+        try:
+            return dropframe.frames_of(h, m, s, f, fps)
+        except ValueError as e:
+            raise EditError(str(e)) from None
     return ((h * 60 + m) * 60 + s) * nominal(fps) + f
 
 
@@ -127,7 +137,8 @@ def export_edl(p: Project, name: str, lane: int = 1) -> tuple[str, list[str]]:
     start = START_HOURS * 3600 * nominal(fps)
     video = [i for i in items if i.kind == "video" and i.lane == lane]
     sound = {i.group for i in items if i.kind == "audio" and i.group}
-    lines = [f"TITLE: {name}", "FCM: NON-DROP FRAME", ""]
+    from . import dropframe
+    lines = [f"TITLE: {name}", "FCM: DROP FRAME" if dropframe.active(fps) else "FCM: NON-DROP FRAME", ""]
     num = 0
     prev = None                   # (the item before,)
     for it in video:
@@ -191,19 +202,22 @@ def _cut_back(lines: list[str], fps: float) -> str:
 def parse_edl(text: str, fps: float) -> Parsed:
     """CMX 3600 events -> items (V picture, A / A2 / AA sound, B / A/V / AA/V both, linked). Record times start where the
     first event's hour starts (01:00:00:00 in Resolve), so a timeline starting at 00:00:00:00 works too."""
-    events, title = [], "Imported EDL"
+    events, title, drop = [], "Imported EDL", False
     for raw in text.splitlines():
         line = raw.rstrip()
         if line.upper().startswith("TITLE:"):
             title = line.split(":", 1)[1].strip() or title
             continue
+        if line.upper().startswith("FCM:"):
+            drop = "NON" not in line.upper() and "DROP" in line.upper()
+            continue
         m = _EVENT.match(line)
         if m:
             kind = m.group(4).replace(" ", "")
             events.append({"num": m.group(1), "reel": m.group(2), "chan": m.group(3).upper(), "kind": kind,
-                           "dur": int(m.group(5) or 0), "s_in": frames_of(m.group(6), fps),
-                           "s_out": frames_of(m.group(7), fps), "r_in": frames_of(m.group(8), fps),
-                           "r_out": frames_of(m.group(9), fps), "name": "", "path": "", "to": ""})
+                           "dur": int(m.group(5) or 0), "s_in": frames_of(m.group(6), fps, drop),
+                           "s_out": frames_of(m.group(7), fps, drop), "r_in": frames_of(m.group(8), fps, drop),
+                           "r_out": frames_of(m.group(9), fps, drop), "name": "", "path": "", "to": ""})
             continue
         if not events:
             continue

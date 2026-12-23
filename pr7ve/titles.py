@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 import json
 import os
 import tempfile
@@ -31,7 +32,7 @@ WEIGHTS = {"Light": QFont.Weight.Light, "Regular": QFont.Weight.Normal, "Medium"
            "SemiBold": QFont.Weight.DemiBold, "Bold": QFont.Weight.Bold, "Black": QFont.Weight.Black}
 STYLES = list(WEIGHTS) + [w + " Italic" for w in WEIGHTS]
 FAMILY_GRADIENT = ("#DE0639", "#CD6619")       # the family's accent (theme.family_gradient's stops)
-CACHE_VERSION = 10
+CACHE_VERSION = 12
 
 
 def _app():
@@ -186,7 +187,10 @@ def _text(p: QPainter, lay: Layout, v: dict, dy: float = 0.0, colour: QColor | N
     if at is not None and follow_kind(v):
         _follow(p, lay, v, y, spacing, pen, colour, float(at))
         return
-    for ln in lay.lines:
+    lit = v.get("word")                           # animated captions: this word (counted over every line) in its colour
+    spans = word_spans([ln.text for ln in lay.lines]) if lit is not None else []
+    styled = line_styles(v) if colour is None else {}
+    for li, ln in enumerate(lay.lines):
         text = ln.text
         if left is not None:
             text, left = text[:max(0, left)], max(0, left - len(text))
@@ -198,7 +202,99 @@ def _text(p: QPainter, lay: Layout, v: dict, dy: float = 0.0, colour: QColor | N
             if pen is not None:
                 p.strokePath(path, pen)
             p.fillPath(path, colour or fill_brush(lay, v, ln.colour, dy))
+            over = list(styled.get(li, ()))
+            if colour is None and lit is not None and 0 <= int(lit) < len(spans) and spans[int(lit)][0] == li:
+                over.append((spans[int(lit)][1], spans[int(lit)][2], str(v.get("word_color") or "#FF7A1A")))
+            fm = QFontMetricsF(ln.font)
+            for a, b, c in over:                  # styled letters / the lit word, refilled on top in their colour
+                b = min(b, len(text))
+                if a < b:
+                    part = QPainterPath()
+                    part.addText(QPointF(x + fm.horizontalAdvance(text[:a]), y + ln.ascent), ln.font, text[a:b])
+                    p.fillPath(part, QBrush(QColor(c)))
         y += ln.height * spacing
+
+
+_HEX = re.compile(r"#[0-9A-Fa-f]{6}")
+
+
+def spans_of(v: dict) -> list[tuple[int, int, str]]:
+    """Text+ character level styling: (first character, end, colour) over the whole text ("\n" counts as one), later
+    ones on top; bad entries dropped."""
+    out = []
+    for s in v.get("spans") or ():
+        try:
+            a, b, c = int(s[0]), int(s[1]), str(s[2])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if 0 <= a < b and _HEX.fullmatch(c):
+            out.append((a, b, c.upper()))
+    return out
+
+
+def add_span(v: dict, first: int, end: int, colour: str) -> tuple:
+    """The spans with `colour` on characters first..end (end exclusive, clamped to the text); ValueError when that
+    holds no letter or the colour isn't #RRGGBB."""
+    text = str(v.get("text") or "")
+    a, b = max(0, min(first, end)), min(len(text), max(first, end))
+    if not _HEX.fullmatch(str(colour)):
+        raise ValueError(f"{colour} isn't a colour.")
+    if not text[a:b].strip():
+        raise ValueError("Select some letters in the title's text first.")
+    return tuple(tuple(s) for s in spans_of(v)) + ((a, b, str(colour).upper()),)
+
+
+def line_styles(v: dict) -> dict[int, list[tuple[int, int, str]]]:
+    """The spans cut per line: {line: [(first, end, colour) within that line]}."""
+    out: dict[int, list] = {}
+    spans = spans_of(v)
+    if not spans:
+        return out
+    start = 0
+    for li, line in enumerate(str(v.get("text") or "").split("\n")):
+        end = start + len(line)
+        for a, b, c in spans:
+            lo, hi = max(a, start), min(b, end)
+            if lo < hi:
+                out.setdefault(li, []).append((lo - start, hi - start, c))
+        start = end + 1
+    return out
+
+
+def word_spans(lines: list[str]) -> list[tuple[int, int, int]]:
+    """Every word as (line, first character, end), in reading order (animated captions)."""
+    out = []
+    for li, text in enumerate(lines):
+        for m in re.finditer(r"\S+", text):
+            out.append((li, m.start(), m.end()))
+    return out
+
+
+def word_steps(text: str, frames: int, at=(), src_in: int = 0) -> list[tuple[int, int]]:
+    """Animated captions: (word index, frames) runs over a caption `frames` long (shown from source frame `src_in`).
+    With `at` (each word's first source frame, from the speech) a word stays lit until the next one starts (the first
+    from the start); else each word gets a share of the time by its letters (+1 for the pause round it); -1 = none."""
+    words = re.findall(r"\S+", text)
+    if not words or frames < 1:
+        return [(-1, max(1, frames))]
+    at = [int(x) for x in at or ()]
+    if len(at) == len(words) and at == sorted(at):
+        out, start = [], 0
+        for i in range(len(words)):
+            end = frames if i + 1 == len(words) else max(0, min(frames, at[i + 1] - src_in))
+            if end > start:
+                out.append((i, end - start))
+                start = end
+        return out or [(len(words) - 1, frames)]
+    weights = [len(w) + 1 for w in words]
+    total, out, start, acc = sum(weights), [], 0, 0
+    for i, w in enumerate(weights):
+        acc += w
+        end = round(frames * acc / total)
+        if end > start:
+            out.append((i, end - start))
+            start = end
+    return out
 
 
 FOLLOW_KINDS = ("", "fade", "rise", "drop", "grow")
@@ -646,7 +742,7 @@ def _save(img: QImage, path: Path):
     os.replace(part, path)
 
 
-TIMING = ("title_in", "title_out", "anim_in", "anim_out", "anim_in_frames", "anim_out_frames")
+TIMING = ("title_in", "title_out", "anim_in", "anim_out", "anim_in_frames", "anim_out_frames", "word_at")
 
 
 def _name(v: dict, width: int, height: int, project_w: int, project_h: int) -> str:

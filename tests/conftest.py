@@ -99,6 +99,15 @@ def no_real_dialogs(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def straight_timecode():
+    """Drop-frame timecode is the open project's choice, held by the module (dropframe.ON): each test starts without."""
+    from pr7ve import dropframe
+    dropframe.ON = False
+    yield
+    dropframe.ON = False
+
+
+@pytest.fixture(autouse=True)
 def own_data(tmp_path_factory, monkeypatch):
     """Power bins live outside projects (<data>/powerbins.json): each test starts with none of its own, never the
     real ones (a folder of its own: some tests count what's in tmp_path)."""

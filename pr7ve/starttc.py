@@ -5,6 +5,7 @@ Edit Index, markers, data burn-in). Positions inside PR7-VE stay counted from 0;
 Durations never move. Each timeline keeps its own (timelines.py stores it with the rest of the timeline)."""
 from __future__ import annotations
 
+from . import dropframe
 from .project import EditError, Project
 
 LONGEST_HOURS = 23                     # 23:59:59:ff is the last timecode there is
@@ -20,10 +21,17 @@ def frames_of(text: str, rate: float) -> int:
     if m > 59 or s > 59 or f >= r or h > LONGEST_HOURS:
         raise EditError(f"That isn't a timecode at {r} frames a second: minutes and seconds go up to 59, frames "
                         f"up to {r - 1}, hours up to {LONGEST_HOURS}.")
+    if dropframe.active(rate):
+        try:
+            return dropframe.frames_of(h, m, s, f, rate)
+        except ValueError as e:
+            raise EditError(str(e)) from None
     return ((h * 60 + m) * 60 + s) * r + f
 
 
 def text(frames: int, rate: float) -> str:
+    if dropframe.active(rate):
+        return dropframe.text(frames, rate)
     r = max(1, round(rate))
     s, f = divmod(max(0, int(frames)), r)
     m, s = divmod(s, 60)

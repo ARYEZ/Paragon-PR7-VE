@@ -72,10 +72,17 @@ def frame_expr(fps: float, offset: int = 0) -> str:
 
 def tc_text(fps: float, offset: int = 0) -> str:
     """HH:MM:SS:FF of the frame at `t` (+ offset), counted at the rounded rate as the viewer's timecode is."""
+    from . import dropframe
     r = max(1, round(fps))
     f = frame_expr(fps, offset)
+    sep = ":"
+    if dropframe.active(fps):                     # drop-frame labels (dropframe.text) worked out by drawtext
+        d = 2 * round(fps / 30)
+        p10, pm = r * 600 - d * 9, r * 60 - d
+        f = (f"({f}+{d * 9}*trunc({f}/{p10})+if(lt(mod({f},{p10}),{d}),0,{d}*trunc((mod({f},{p10})-{d})/{pm})))")
+        sep = ";"
     return (f"%{{eif:trunc({f}/{r * 3600}):d:2}}:%{{eif:mod(trunc({f}/{r * 60}),60):d:2}}:"
-            f"%{{eif:mod(trunc({f}/{r}),60):d:2}}:%{{eif:mod({f},{r}):d:2}}")
+            f"%{{eif:mod(trunc({f}/{r}),60):d:2}}{sep}%{{eif:mod({f},{r}):d:2}}")
 
 
 def frame_text(fps: float, offset: int = 0) -> str:

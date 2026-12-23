@@ -1062,3 +1062,31 @@ def neutral_gamma(g: dict, rgb) -> dict:
 
 
 NEUTRAL_EDGE = 0.02          # the neutral picker refuses colours this close to black or white
+
+
+def neutral_wheel(g: dict, rgb, wheel: str) -> dict:
+    """Resolve's neutral pickers on Lift (shadows) and Gain (highlights): the colour clicked should be grey, so that
+    wheel is set per channel to bring each channel to the colour's Rec. 709 luma (after lift / gain), the other end
+    staying where it is (Lift keeps white, Gain keeps black). "gamma" is `neutral_gamma`. Returns {wheel: (r, g, b)};
+    ValueError for a colour Lift / Gain can't reach or a change past the wheel's range."""
+    if wheel == "gamma":
+        return neutral_gamma(g, rgb)
+    if wheel not in ("lift", "gain"):
+        raise ValueError(f"There's no neutral picker on {wheel}.")
+    g = normal(g)
+    v = rgb_mixer(g, before_wheels(g, _floats(rgb))).mean(axis=0)
+    lift, gain = np.array(g["lift"], np.float64), np.array(g["gain"], np.float64)
+    u = lift + v * (gain - lift)
+    target = float((u * LUMA).sum())
+    if wheel == "lift":
+        if (v >= 1 - NEUTRAL_EDGE).any():
+            raise ValueError("Pick something darker: Lift can't balance white.")
+        out = (target - v * gain) / (1 - v)              # lift + v (gain - lift) = target
+    else:
+        if (v <= NEUTRAL_EDGE).any():
+            raise ValueError("Pick something brighter: Gain can't balance black.")
+        out = (target - lift * (1 - v)) / v
+    lo, hi = WHEELS[wheel][2]
+    if (out < lo).any() or (out > hi).any():
+        raise ValueError(f"That colour is too far from grey for the {wheel.title()} wheel to balance.")
+    return {wheel: tuple(round(float(x), 4) for x in out)}

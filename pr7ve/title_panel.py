@@ -132,6 +132,7 @@ class TitlePanel(QWidget):
     begin = Signal()
     change = Signal(str, object)            # a TITLE key, its new value
     pick = Signal(str)                      # "…": choose any colour for this key
+    said = Signal(str)                      # a warning for the window to show
 
     def __init__(self):
         super().__init__()
@@ -214,6 +215,17 @@ class TitlePanel(QWidget):
             h.addWidget(k, 1)
             self.line_keys[key] = k
         v.addLayout(h)
+        # Text+ character level styling: select letters in the text above, then pick their colour
+        self.span_colour = Swatches()
+        self.span_colour.chosen.connect(self.style_letters)
+        self.span_colour.more.connect(lambda: self.pick.emit("span"))
+        self.span_colour.setToolTip("Select letters in the text, then choose their colour")
+        v.addLayout(row("Letters", self.span_colour))
+        self.span_clear = QPushButton("CLEAR LETTER COLOURS")
+        self.span_clear.setObjectName("bin")
+        self.span_clear.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.span_clear.clicked.connect(lambda: self._set("spans", ()))
+        v.addWidget(self.span_clear)
 
         self.scroll_switch = Switch()
         self.scroll_switch.toggled.connect(lambda on: self._set("scroll", on))
@@ -442,6 +454,16 @@ class TitlePanel(QWidget):
 
     def _switch(self, key: str, on: bool, default: float):
         self._set(key, default if on else 0.0)
+
+    def style_letters(self, colour: str):
+        """The letters selected in the text box take `colour` (titles.add_span); nothing selected says so."""
+        c = self.text.textCursor()
+        try:
+            spans = titles.add_span(self.values, c.selectionStart(), c.selectionEnd(), colour)
+        except ValueError as e:
+            self.said.emit(str(e))
+            return
+        self._set("spans", spans)
 
     def _typed(self):
         if self._loading:

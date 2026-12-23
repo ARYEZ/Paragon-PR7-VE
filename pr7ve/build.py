@@ -365,6 +365,16 @@ class Timeline:
             wrap = self.engine.playlist()
             if v["scroll"]:
                 wrap.append(self.scroll(v, n), 0, n - 1)
+            elif v.get("animate") == "highlight" and m.kind == "subtitle":
+                # animated captions: a picture per lit word over the caption's frames (head frames light the first)
+                runs = titles.word_steps(v.get("text") or "", n - head, v.get("word_at") or (), clip.src_in)
+                if head:
+                    runs = [(runs[0][0], head)] + runs
+                p = self.project
+                for word, length in runs:
+                    look = dict(v, word=word) if word >= 0 else v
+                    path = titles.image_file(look, self.engine.width, self.engine.height, p.width, p.height)
+                    wrap.append(self.picture(path), 0, length - 1)
             elif v.get("pattern") == "countdown":
                 # Countdown: a picture per (seconds left, sweep step), counted from the clip's start
                 runs = titles.countdown_steps(n - head, self.project.rate)

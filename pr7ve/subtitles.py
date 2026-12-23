@@ -24,7 +24,8 @@ SUBTITLE_MEDIA = "subtitle"
 # a caption track's look, the family's: Inter, white words on an onyx box near the bottom (`position` = the bottom of
 # the text above the frame's foot, as a fraction of its height; size at 1080 lines)
 STYLE = {"font": "Inter", "style": "Medium", "size": 46.0, "color": "#FFFFFF", "bg": 62.0, "bg_color": "#0C0A0C",
-         "position": 0.08, "line_spacing": 1.15}
+         "position": 0.08, "line_spacing": 1.15, "animate": "", "word_color": "#FF7A1A"}
+ANIMATIONS = {"": "None", "highlight": "Highlight each word"}     # Resolve 19's animated subtitles
 CHARS_PER_LINE = 42                  # the usual broadcast / streaming limit
 MAX_LINES = 2
 MIN_SECONDS = 0.8
@@ -124,6 +125,36 @@ def is_subtitle(p, c: Clip) -> bool:
     return m is not None and m.kind == "subtitle"
 
 
+# Resolve's subtitle track language (the track's menu): ISO 639-1 codes, written into file names and embedded streams
+LANGUAGES = {"": "None", "en": "English", "es": "Spanish", "fr": "French", "de": "German", "it": "Italian",
+             "pt": "Portuguese", "nl": "Dutch", "sv": "Swedish", "da": "Danish", "no": "Norwegian", "fi": "Finnish",
+             "pl": "Polish", "cs": "Czech", "hu": "Hungarian", "el": "Greek", "tr": "Turkish", "ru": "Russian",
+             "uk": "Ukrainian", "he": "Hebrew", "ar": "Arabic", "hi": "Hindi", "ja": "Japanese", "ko": "Korean",
+             "zh": "Chinese", "th": "Thai", "vi": "Vietnamese", "id": "Indonesian"}
+# ISO 639-2 (what MP4 / MKV stream tags take)
+LANGUAGE_3 = {"en": "eng", "es": "spa", "fr": "fre", "de": "ger", "it": "ita", "pt": "por", "nl": "dut", "sv": "swe",
+              "da": "dan", "no": "nor", "fi": "fin", "pl": "pol", "cs": "cze", "hu": "hun", "el": "gre", "tr": "tur",
+              "ru": "rus", "uk": "ukr", "he": "heb", "ar": "ara", "hi": "hin", "ja": "jpn", "ko": "kor", "zh": "chi",
+              "th": "tha", "vi": "vie", "id": "ind"}
+
+
+def language(t: Track) -> str:
+    code = str(t.props.get("language") or "")
+    return code if code in LANGUAGES else ""
+
+
+def set_language(p, track_id: str, code: str) -> None:
+    t = p.track(track_id)
+    if t.kind != "subtitle":
+        raise EditError("Languages belong to subtitle tracks.")
+    if code not in LANGUAGES:
+        raise EditError(f"PR7-VE doesn't know the language {code!r}.")
+    if code:
+        t.props["language"] = code
+    else:
+        t.props.pop("language", None)
+
+
 def style(t: Track) -> dict:
     return {k: t.props.get(k, v) for k, v in STYLE.items()}
 
@@ -146,7 +177,10 @@ def set_style(p, track_id: str, **values) -> None:
         if k in STYLE_RANGES:
             lo, hi = STYLE_RANGES[k]
             v = round(max(lo, min(hi, float(v))), 3)
-        elif k in ("color", "bg_color"):
+        elif k == "animate":
+            if v not in ANIMATIONS:
+                raise EditError(f"There's no caption animation called {v}.")
+        elif k in ("color", "bg_color", "word_color"):
             if not _HEX.fullmatch(str(v)):
                 raise EditError(f"{v} isn't a colour.")
             v = str(v).upper()
@@ -193,16 +227,21 @@ def at(p, frame: int) -> list[str]:
     return out
 
 
-def import_srt(p, srt_text: str, track_id: str | None = None, offset: int = 0) -> tuple[Track, int]:
-    """The file's cues as captions (on a new track unless told), `offset` frames later. Returns (track, cues)."""
+def import_srt(p, srt_text: str, track_id: str | None = None, offset: int = 0,
+               word_starts: list | None = None) -> tuple[Track, int]:
+    """The file's cues as captions (on a new track unless told), `offset` frames later. Returns (track, cues).
+    `word_starts` (one list of seconds per cue, from transcribe.timed_captions) keeps when each word is spoken, as the
+    caption's `word_at` (frames into the caption's own source, so trims keep them in place)."""
     cues = parse_srt(srt_text)
     if not cues:
         raise EditError("there are no subtitles in that file")
     t = p.track(track_id) if track_id else add_track(p)
-    for a, b, words in cues:
+    for i, (a, b, words) in enumerate(cues):
         start = offset + int(round(a * p.rate))
         end = offset + int(round(b * p.rate))
-        add(p, t.id, start, max(1, end - start), words)
+        c = add(p, t.id, start, max(1, end - start), words)
+        if word_starts and i < len(word_starts) and len(word_starts[i]) == len(words.split()):
+            c.props["word_at"] = [max(0, offset + int(round(s * p.rate)) - start) for s in word_starts[i]]
     return t, len(cues)
 
 
@@ -266,7 +305,8 @@ def title_values(p, t: Track, c: Clip) -> dict:
     return {"kind": "text", "text": text(c), "font": s["font"], "style": s["style"], "color": s["color"],
             "size": round(size, 1), "line_spacing": float(s["line_spacing"]), "align": "center", "tx": 0.0,
             "ty": round(-(bottom - block / 2), 1), "bg": float(s["bg"]), "bg_color": s["bg_color"], "corner": 6.0,
-            "shadow": 0.0 if float(s["bg"]) > 0 else 3.0}
+            "shadow": 0.0 if float(s["bg"]) > 0 else 3.0, "animate": s["animate"], "word_color": s["word_color"],
+            "word_at": list(c.props.get("word_at") or ())}
 
 
 def burn_tracks(p) -> list[Track]:

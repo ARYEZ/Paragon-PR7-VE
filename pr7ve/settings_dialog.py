@@ -92,6 +92,13 @@ class ProjectSettingsDialog(QDialog):
         self.space.setToolTip("What the viewer shows and DELIVER writes: the timeline works in Rec.709 Gamma 2.4 "
                               "and is turned into this space at the end (Resolve's Color Management)")
         grid.addWidget(self.space, 11, 1)
+        self.drop = QCheckBox("Use drop frame timecode")
+        self.drop.setChecked(bool(getattr(p, "drop_frame", False)))
+        self.drop.setToolTip("At 29.97 and 59.94 fps: skip timecode labels so the timecode keeps up with the clock "
+                             "(no frames are dropped)")
+        grid.addWidget(self.drop, 12, 0, 1, 2)
+        self.rate.currentIndexChanged.connect(self._drop_allowed)
+        self._drop_allowed()
         sec2 = QLabel("SAVE")
         sec2.setProperty("role", "dim")
         grid.addWidget(sec2, 5, 0, 1, 2)
@@ -143,7 +150,12 @@ class ProjectSettingsDialog(QDialog):
         return {"width": self.w.value(), "height": self.h.value(), "fps": (num, den),
                 "live_save": self.live.isChecked(), "backups": self.backups.isChecked(),
                 "minutes": self.minutes.value(), "keep": self.keep.value(), "resize": self.resize.currentData(),
-                "space": self.space.currentData()}
+                "space": self.space.currentData(), "drop": self.drop.isChecked()}
+
+    def _drop_allowed(self):
+        from . import dropframe
+        num, den = (int(x) for x in self.rate.currentData().split("/"))
+        self.drop.setEnabled(dropframe.applies(num / den))
 
     def _ok(self):
         v = self.values()

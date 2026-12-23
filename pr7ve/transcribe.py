@@ -182,6 +182,13 @@ def captions(segments: list[Segment], chars: int = CHARS, lines: int = LINES, ga
     """Subtitle cues (start, end, text) in seconds + `offset`: words gathered until another would need more than
     `lines` lines of `chars` characters, or a sentence ends, or the speaker pauses past a second; captions never
     overlap and keep `gap` seconds apart."""
+    return timed_captions(segments, chars, lines, gap, offset)[0]
+
+
+def timed_captions(segments: list[Segment], chars: int = CHARS, lines: int = LINES, gap: float = GAP,
+                   offset: float = 0.0) -> tuple[list[tuple[float, float, str]], list[list[float]]]:
+    """`captions` plus, per cue, when each of its words starts (seconds + `offset`): animated captions light the
+    word being spoken (subtitles.import_srt's `word_starts`)."""
     words = _words_of(segments)
     groups: list[list[Word]] = []
     cur: list[Word] = []
@@ -197,7 +204,7 @@ def captions(segments: list[Segment], chars: int = CHARS, lines: int = LINES, ga
         cur.append(w)
     if cur:
         groups.append(cur)
-    cues = []
+    cues, starts = [], []
     for i, g in enumerate(groups):
         start, end = g[0].start, g[-1].end
         nxt = groups[i + 1][0].start - gap if i + 1 < len(groups) else None
@@ -208,7 +215,8 @@ def captions(segments: list[Segment], chars: int = CHARS, lines: int = LINES, ga
         if end <= start:
             continue
         cues.append((round(start + offset, 3), round(end + offset, 3), "\n".join(_lines([w.text for w in g], chars))))
-    return cues
+        starts.append([round(w.start + offset, 3) for w in g])
+    return cues, starts
 
 
 def text_of(segments: list[Segment]) -> str:

@@ -87,6 +87,9 @@ def font(px, bold=False):
 
 
 def timecode(frames: int, fps: float) -> str:
+    from . import dropframe
+    if dropframe.active(fps):
+        return dropframe.text(frames, fps)
     rate = max(1, round(fps))
     s, f = divmod(max(0, int(frames)), rate)
     m, s = divmod(s, 60)

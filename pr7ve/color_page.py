@@ -2224,18 +2224,21 @@ class ColorPage(QWidget):
         self.win.status_left.setText("COLOR MATCH · CLICK THE MIDDLE OF THE CHART'S DARK SKIN PATCH (TOP LEFT)")
 
     neutral_picking = False  # Pick Neutral: the next click on the viewer is a colour that should be grey
+    neutral_wheel = "gamma"  # which wheel balances it (grade.neutral_wheel)
 
-    def start_neutral_pick(self):
-        """Resolve's neutral picker on Gamma: the next click on the viewer is something that should be grey; the
-        current node's gamma is balanced so it is (grade.neutral_gamma)."""
+    def start_neutral_pick(self, wheel: str = "gamma"):
+        """Resolve's neutral pickers: the next click on the viewer is something that should be grey; the current
+        node's Lift, Gamma or Gain is balanced so it is (grade.neutral_wheel)."""
         if self.current() is None:
             self.win._say("warning", "There's no clip under the playhead to balance.")
             return
         self.cancel_color_match()
         self.qual_keys["pick"].setChecked(False)
         self.neutral_picking = True
+        self.neutral_wheel = wheel
         self.win.viewer.picking = True
-        self.win.status_left.setText("PICK NEUTRAL · CLICK SOMETHING THAT SHOULD BE GREY")
+        where = {"lift": "A SHADOW", "gain": "A HIGHLIGHT"}.get(wheel, "SOMETHING")
+        self.win.status_left.setText(f"PICK NEUTRAL ({wheel.upper()}) · CLICK {where} THAT SHOULD BE GREY")
 
     def _neutral_click(self, fx: float, fy: float):
         self.neutral_picking = False
@@ -2249,7 +2252,7 @@ class ColorPage(QWidget):
         patch = rgb[max(0, y - 1):y + 2, max(0, x - 1):x + 2].reshape(-1, 3)     # a 3 x 3 average, as the qualifier
         index = self.node
         try:
-            change = grade.neutral_gamma(nodes.node_grade(clip, index), patch)
+            change = grade.neutral_wheel(nodes.node_grade(clip, index), patch, self.neutral_wheel)
         except ValueError as e:
             self.win._say("warning", str(e))
             return
