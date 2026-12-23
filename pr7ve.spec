@@ -45,7 +45,8 @@ a = Analysis(
     binaries=collect_dynamic_libs("ctranslate2"),                 # Whisper's engine (CUDA used when it's there)
     # QtNetwork's local socket brings the running PR7-VE to the front when it's started again; QtMultimedia plays
     # the viewer's sound.
-    hiddenimports=["PySide6.QtNetwork", "PySide6.QtMultimedia", "faster_whisper", "ctranslate2"],
+    # aaf2 (AAF import / export) is imported inside the functions that use it.
+    hiddenimports=["PySide6.QtNetwork", "PySide6.QtMultimedia", "faster_whisper", "ctranslate2", "aaf2"],
     excludes=["tkinter", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtQml", "PySide6.QtQuick",
               "PySide6.QtPdf", "PySide6.QtPdfWidgets", "PySide6.Qt3DCore", "PIL"],
 )

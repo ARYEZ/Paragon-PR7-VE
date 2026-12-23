@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.465.0
+
+**AAF timelines**, as in Resolve: File > Export Timeline and Import Timeline now read and write .aaf, the format Avid Media Composer and Pro Tools exchange edits in. Every video and audio track goes out with its cuts on the same frames, pointing at your files (linked media, nothing is copied), and dissolves go out as AAF dissolves. Importing an AAF builds a new timeline, as the other formats do. Titles, captions, compound clips and other things AAF can't hold are listed as left out. The files are written with pyaaf2, an open-source AAF library.
+
+## 0.464.0
+
+**360° Reframe** (Effects library): look around inside 360° footage from a 360 camera (the equirectangular kind, twice as wide as it is tall). Pan turns left and right, Tilt looks up and down, Roll tips the horizon, and Field of view sets how wide the view is, in degrees; the height follows your timeline's shape, so the picture isn't stretched in a vertical or square timeline. All four can be keyframed to move the view during a shot. It runs FFmpeg's v360 filter, so nothing is downloaded.
+
+## 0.463.0
+
+**Key Input** on COLOR nodes (right-click a node > KEY INPUT…), Resolve's key connection: a node can take an earlier node's window and qualifier as its own key, as it is or inverted (everything that key leaves out). It follows that node: move its window or change its qualifier and this node's correction moves too. Adding nodes before it keeps the link; deleting the source node leaves the key in place as the node's own. Choose "Its own key" to disconnect. An inverted key can't come from a node with both a window and a qualifier, since PR7-VE's mask can hold only one of those turned over.
+
+## 0.462.0
+
+**Meter Reference** (Playback menu, Fairlight's meter alignment): a pink mark at -12, -14, -18, -20 or -23 dBFS on every level meter (the AUDIO page's meters and mixer strips, and the EDIT page's meters), so you can set levels against your house reference at a glance. It only draws the mark; the sound is unchanged. Remembered.
+
+## 0.461.0
+
+**Zoom to Selection** (View menu, as in Fairlight): the chosen clips fill the timeline's width, with a little room either side. With no clip chosen it zooms to the In and Out marks instead. Zoom to Fit (Shift+Z) still shows the whole timeline.
+
 ## 0.460.0
 
 **Pre-roll and Post-roll** in Preferences (Ctrl+,), as Resolve's User > Editing settings: how many seconds Play Around Current Frame (/) and Play Around Clip / Selection start before and run after. 2 seconds each by default, up to 30.

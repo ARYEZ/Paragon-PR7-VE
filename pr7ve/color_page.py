@@ -2204,6 +2204,8 @@ class ColorPage(QWidget):
             self.add_node()
         elif what == "outside":
             self.add_outside(index)
+        elif what == "keyinput":
+            self.key_input(index)
         elif what == "parallel":
             self.add_parallel(index)
         elif what == "layer":
@@ -3409,6 +3411,28 @@ class ColorPage(QWidget):
         if " ".join(str(text).split()) == nodes.chain(clip)[index]["label"]:
             return False
         return bool(self._clip_edit(lambda c: nodes.set_label(c, index, text), "Node label"))
+
+    def key_input(self, index: int | None = None, answer=None) -> bool:
+        """Resolve's key connection: node `index` takes an earlier node's window and qualifier as its key (asked
+        for unless `answer` = (source, invert) | "off"); it follows that node's key from then on."""
+        clip = self.current()
+        index = self.node if index is None else index
+        if clip is None or not 0 < index < len(nodes.chain(clip)):
+            self.win._say("info", "Key Input needs a node after node 01.")
+            return False
+        if answer is None:
+            sources = nodes.key_sources(clip, index)
+            if not sources:
+                self.win._say("info", "No node before this one has a window or a qualifier to take a key from.")
+                return False
+            n = nodes.chain(clip)[index]
+            answer = self.win._ask("key_input", (index, sources, n.get("key_from"), n.get("key_invert", False)))
+            if answer is None:
+                return False
+        if answer == "off":
+            return bool(self._clip_edit(lambda c: nodes.set_key_input(c, index, None), "Key input off"))
+        source, invert = answer
+        return bool(self._clip_edit(lambda c: nodes.set_key_input(c, index, source, invert), "Key input"))
 
     def reset_node(self, index: int | None = None):
         """Resolve's Reset Selected Node Grade: the node shown in the node strip (or `index`, from the node's

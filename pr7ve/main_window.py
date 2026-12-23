@@ -37,6 +37,7 @@ from . import dustbuster
 from . import matchmove, recording, denoise, dirt, hum, optflow, panfollow, reframe, sizing, timelinecompare, tracker
 from . import archive, audioclass, blanking, bounce, colortrace, guides, offline, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip, wipes
 from .multicam_view import AngleGrid
+from . import audio_page
 from .audio_page import AudioPage
 from .color_page import HIGHLIGHT_MODES, RECENT_LUTS, REBUILD_MS, ColorPage
 from .deliver_page import DeliverPage, folder_dialog
@@ -249,6 +250,7 @@ class MainWindow(QMainWindow):
             self.render_cache = settings.get("render_cache", "none")
             if "rendercache_user" in self.acts:
                 self.acts["rendercache_user"].setChecked(True)
+        self.set_meter_reference(settings.get("meter_reference", "") or None, save=False)
         self._hw_news.connect(self._hw_found)
         self.set_hw_decode(settings.get("hw_decode", hwdecode.DEFAULT))    # tried on a thread: the window opens now
         if settings.get("play_res", "full") != "full":      # Timeline Proxy Resolution as it was left
@@ -341,6 +343,7 @@ class MainWindow(QMainWindow):
         for tl in self._timeline_views():                 # Fairlight's waveform zoom on every timeline
             tl.wave_zoomed.connect(self.step_wave_zoom)
         self.set_wave_zoom(settings.get_float("wave_zoom", 1.0), save=False)
+        audio_page.REFERENCE = None
         self.set_rectified(settings.get_bool("wave_rectified", False), save=False)
         hv.addWidget(self.cut_page)
         self.pages.addWidget(holder)
@@ -1196,6 +1199,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Zoom Out", lambda: self.tl.zoom(1 / 1.5), "Ctrl+-", "zoomout")
         self._act(m, "Zoom to Fit", self.tl.fit, "Shift+Z", "fit")
         self._act(m, "Detail Zoom", self.tl.detail_zoom, None, "detailzoom")
+        self._act(m, "Zoom to Selection", self.zoom_to_selection, None, "zoomselection")
         sizes = m.addMenu("Media Pool Thumbnail Size")      # Resolve's pool slider (Ctrl+wheel over the pool too)
         for size in POOL_SIZES:
             self._act(sizes, size.title(), lambda _=False, s=size: self.pool.set_thumb_size(s), None,
@@ -1261,6 +1265,13 @@ class MainWindow(QMainWindow):
                   "dimmonitor", True)
         self._act(m, "Mute Monitor", lambda: self.set_monitor(mute=self.acts["mutemonitor"].isChecked()), None,
                   "mutemonitor", True)
+        mr = m.addMenu("Meter Reference")            # Fairlight's meter alignment
+        group = QActionGroup(self)
+        for ref in audio_page.REFERENCES:
+            key = "meterref_none" if ref is None else f"meterref_{int(-ref)}"
+            act = self._act(mr, "None" if ref is None else f"{ref:.0f} dBFS",
+                            lambda checked=False, r=ref: self.set_meter_reference(r), None, key, True)
+            group.addAction(act)
         self._act(m, "Fast Review", self.fast_review, None, "fastreview")
         m.addSeparator()
         rm = m.addMenu("Timeline Proxy Resolution")   # Resolve's: the viewer's frames at a fraction of the project's
@@ -7867,6 +7878,24 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             tl.wave_zoom = zoom
             tl.update()
 
+    def set_meter_reference(self, db, save: bool = True):
+        """Fairlight's meter alignment: a pink mark at `db` dBFS (None = no mark) on every meter (AUDIO page,
+        strips, EDIT meters), so levels can be set against a house reference. Drawing only. Remembered."""
+        if db not in (None, ""):
+            db = min((r for r in audio_page.REFERENCES if r is not None), key=lambda r: abs(r - float(db)))
+        else:
+            db = None
+        audio_page.REFERENCE = db
+        if save:
+            settings.set("meter_reference", "" if db is None else db)
+        key = "meterref_none" if db is None else f"meterref_{int(-db)}"
+        if key in getattr(self, "acts", {}):
+            self.acts[key].setChecked(True)
+        self.audio.update()
+        for w in self.audio.findChildren(QWidget):
+            w.update()
+        self.edit_meters.update()
+
     def set_rectified(self, on: bool, save: bool = True):
         """Resolve's rectified waveforms: every timeline draws each peak up from the clip's foot over the whole
         height, instead of centred. Drawing only. Remembered."""
@@ -8607,6 +8636,26 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return self._say("info", "Mark an In and an Out first (I and O).")
         self.player.play_range(a, b)
 
+    def selection_span(self) -> tuple[int, int] | None:
+        """Frames first..last of the chosen clips on the timeline shown, else its In..Out marks, else None."""
+        tl = self.shown_tl()
+        p = self.project
+        chosen = [c for t in p.tracks for c in t.clips if c.id in tl.selected]
+        if chosen:
+            return min(c.start for c in chosen), max(c.end for c in chosen) - 1
+        marks = self.marks
+        if marks[0] is not None and marks[1] is not None and marks[1] >= marks[0]:
+            return marks[0], marks[1]
+        return None
+
+    def zoom_to_selection(self):
+        """Fairlight's Zoom to Selection: the chosen clips, else the In..Out range, fill the timeline's width."""
+        span = self.selection_span()
+        if span is None:
+            self._say("info", "Choose clips or mark In and Out to zoom to.")
+            return False
+        return self.shown_tl().zoom_to(*span)
+
     def play_around(self):
         """/ (Resolve's Play Around Current Frame): from PRE_ROLL seconds before the playhead to POST_ROLL after it,
         then back to where it was."""
@@ -9000,6 +9049,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             acts[t] = "toggle"
             acts[menu.addAction("RESET NODE GRADE")] = "reset"
             acts[menu.addAction("NODE LABEL…")] = "label"
+            k = menu.addAction("KEY INPUT…")
+            k.setEnabled(bool(clip is not None and payload))
+            acts[k] = "keyinput"
             menu.addSeparator()
             is_shared = bool(clip is not None and payload and payload < len(nodes.chain(clip))
                              and (clip.get("nodes") or [{}])[payload - 1].get("shared"))
@@ -9009,6 +9061,28 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             menu.addSeparator()
             acts[menu.addAction("DELETE NODE")] = "delete"
             return acts.get(menu.exec(QCursor.pos()))
+        if kind == "key_input":                      # (node index, possible sources, current source, inverted)
+            from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox
+            index, sources, now, inverted = payload
+            d = QDialog(self)
+            d.setWindowTitle(f"KEY INPUT · NODE {index + 1:02d}")
+            v = QVBoxLayout(d)
+            box = QComboBox()
+            box.addItem("Its own key", None)
+            for s in sources:
+                box.addItem(f"Node {s + 1:02d}'s key", s)
+            box.setCurrentIndex(max(0, box.findData(now)) if now is not None else 0)
+            inv = QCheckBox("Inverted (what that key leaves out)")
+            inv.setChecked(bool(inverted))
+            v.addWidget(box)
+            v.addWidget(inv)
+            bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            bb.accepted.connect(d.accept)
+            bb.rejected.connect(d.reject)
+            v.addWidget(bb)
+            if d.exec() != QDialog.DialogCode.Accepted:
+                return None
+            return "off" if box.currentData() is None else (box.currentData(), inv.isChecked())
         if kind == "key_menu":                       # (param, its ease, a global QPoint)
             from PySide6.QtWidgets import QMenu
             param, ease, where = payload
@@ -9226,16 +9300,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return d.values() if d.exec() else None
         if kind == "timeline_import":
             return QFileDialog.getOpenFileName(self, "Import timeline", settings.get("timeline_folder", folder),
-                                               "Timelines (*.edl *.fcpxml *.xml *.otio);;EDL (*.edl);;FCPXML (*.fcpxml);;"
-                                               "Final Cut Pro 7 XML (*.xml);;OpenTimelineIO (*.otio)")[0]
+                                               "Timelines (*.edl *.fcpxml *.xml *.otio *.aaf);;EDL (*.edl);;FCPXML (*.fcpxml);;"
+                                               "Final Cut Pro 7 XML (*.xml);;OpenTimelineIO (*.otio);;AAF (*.aaf)")[0]
         if kind == "timeline_export":
             start = str(Path(settings.get("timeline_folder", folder)) / (str(payload) + ".fcpxml"))
             path, chosen = QFileDialog.getSaveFileName(self, "Export timeline", start,
                                                        "FCPXML 1.9 (*.fcpxml);;EDL, CMX 3600 (*.edl);;"
-                                                       "Final Cut Pro 7 XML (*.xml);;OpenTimelineIO (*.otio)")
+                                                       "Final Cut Pro 7 XML (*.xml);;OpenTimelineIO (*.otio);;AAF (*.aaf)")
             if path and not interchange.kind_of(path):
                 c = chosen.lower()
-                path += ".edl" if "edl" in c else ".otio" if "otio" in c else ".xml" if "pro 7" in c else ".fcpxml"
+                path += ".edl" if "edl" in c else ".otio" if "otio" in c else ".aaf" if "aaf" in c else \
+                    ".xml" if "pro 7" in c else ".fcpxml"
             return path
         if kind == "still_export":
             got = QFileDialog.getSaveFileName(self, "Export Still", os.path.join(settings.get("still_folder", folder),

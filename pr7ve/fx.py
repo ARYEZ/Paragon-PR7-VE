@@ -175,6 +175,12 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                         "Straightens lines a lens bends: positive undoes a wide lens's barrel, negative a long "
                         "lens's pincushion (Edge distortion acts mostly near the corners)"),
     "mirror": ("Mirror", {"axis": ("Axis", 0.0, 1.0, 0.0, 1.0)}, "Flip left-right (axis 0) or upside down (1)"),
+    "reframe_360": ("360° Reframe", {"yaw": ("Pan", -180.0, 180.0, 0.0, 1.0),
+                                     "pitch": ("Tilt", -90.0, 90.0, 0.0, 1.0),
+                                     "roll": ("Roll", -180.0, 180.0, 0.0, 1.0),
+                                     "fov": ("Field of view", 20.0, 150.0, 90.0, 1.0)},
+                    "Looks around inside 360° (equirectangular) footage: Pan turns right, Tilt looks up, Field of "
+                    "view is the width seen, in degrees"),
     "invert": ("Invert", {}, "A negative"),
     "stabilize": ("Stabilizer", {"range": ("Search range", 4.0, 64.0, 16.0, 1.0)}, "Steadies shaky footage"),
     "chroma_key": ("Chroma Key", {"color": ("Key colour", 0, 0, "#00FF00", 0),
@@ -1130,7 +1136,8 @@ MATTE_REACH = 0.02          # Alpha Matte Shrink and Grow at +-100: the edge mov
 COLOR_STAB = "pr7ve.color_stab"   # build.py: lift_gamma_gain keyed per frame from colorstab.py's measurements
 DEFLICKER = "pr7ve.deflicker"   # build.py: brightness keyed per frame from deflicker.py's measurements
 MAGIC = "pr7ve.magic_mask"   # build.py: magicmask.py's mattes per frame through MLT's shape
-PALETTE = "pr7ve.color_palette"  # build.py: colorpalette.py's strips per frame laid on by MLT's watermark
+PALETTE = "pr7ve.color_palette"
+REFRAME = "pr7ve.reframe_360"      # build.py: FFmpeg's v360 with the field of view fitted to the frame's shape  # build.py: colorpalette.py's strips per frame laid on by MLT's watermark
 REMOVAL = "pr7ve.object_removal"  # build.py: objremove.py's clean plate laid over the box by MLT's watermark
 DAMAGE = "pr7ve.film_damage"  # build.py: scratches (white) and dust (black), each a mask pair with fx.damage_alpha
 DAMAGE_SIGMA = 3.0           # Softness 100: gblur's sigma at the project's size (x the engine's scale)
@@ -1318,6 +1325,17 @@ def prism_blur(e: dict, scale: float) -> list[tuple[str, dict]]:
 PRISM_SIGMA = 20.0
 LENS_K1 = 0.5            # Lens Correction at Distortion 100: FFmpeg lenscorrection's k1 = -0.5 (edges pushed out)
 LENS_K2 = 0.3            # and Edge distortion 100: k2 = -0.3
+
+
+def reframe_360(e: dict, aspect: float) -> list[tuple[str, dict]]:
+    """A flat view out of an equirectangular (360°) picture through FFmpeg's v360: Pan (yaw) right, Tilt (pitch) up,
+    Roll clockwise, Field of view across the width; the height's from the frame's shape (`aspect` = w / h)."""
+    h_fov = float(e["fov"])
+    v_fov = math.degrees(2 * math.atan(math.tan(math.radians(h_fov) / 2) / max(0.01, aspect)))
+    return [("avfilter.v360", {"av.input": "e", "av.output": "flat", "av.interp": "linear",
+                               "av.yaw": f"{float(e['yaw']):.3f}", "av.pitch": f"{float(e['pitch']):.3f}",
+                               "av.roll": f"{float(e['roll']):.3f}", "av.h_fov": f"{h_fov:.3f}",
+                               "av.v_fov": f"{v_fov:.3f}"})]
 
 
 def lens_correction(e: dict) -> list[tuple[str, dict]]:
@@ -1983,6 +2001,8 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(prism_blur(e, scale))
         elif k == "lens_correction":
             out.extend(lens_correction(e))
+        elif k == "reframe_360":
+            out.append((REFRAME, dict(e)))         # build.py: v360 for the frame's shape
         elif k == "mirror":
             out.append(("avfilter.vflip" if e["axis"] >= 0.5 else "avfilter.hflip", {}))
         elif k == "invert":

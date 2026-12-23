@@ -39,7 +39,7 @@ from .project import EditError, Media, Project, SUFFIX  # noqa: F401  (SUFFIX: t
 
 START_HOURS = 1                   # Resolve's timelines start at 01:00:00:00
 FILE_KINDS = ("file",)
-FORMATS = {".edl": "edl", ".fcpxml": "fcpxml", ".xml": "fcp7", ".otio": "otio"}   # .xml read as either XML
+FORMATS = {".edl": "edl", ".fcpxml": "fcpxml", ".xml": "fcp7", ".otio": "otio", ".aaf": "aaf"}   # .xml: either XML
 
 
 @dataclass
@@ -570,7 +570,10 @@ def parse_otio(text: str, fps: float, name: str = "Timeline") -> Parsed:
 def parse(path, fps: float) -> Parsed:
     kind = kind_of(path)
     if kind is None:
-        raise EditError("Import Timeline reads .edl, .fcpxml, .xml and .otio files.")
+        raise EditError("Import Timeline reads .edl, .fcpxml, .xml, .otio and .aaf files.")
+    if kind == "aaf":
+        from . import aafio
+        return aafio.parse_aaf(path, fps)
     raw = Path(path).read_bytes()
     for enc in ("utf-8-sig", "cp1252"):
         try:
@@ -589,7 +592,10 @@ def export(p: Project, path, name: str) -> list[str]:
     """Write the open timeline; returns what was left out."""
     kind = kind_of(path)
     if kind is None:
-        raise EditError("Export Timeline writes .edl, .fcpxml, .xml and .otio files.")
+        raise EditError("Export Timeline writes .edl, .fcpxml, .xml, .otio and .aaf files.")
+    if kind == "aaf":
+        from . import aafio
+        return aafio.export_aaf(p, path, name)
     write = {"edl": export_edl, "fcpxml": export_fcpxml, "fcp7": export_fcp7, "otio": export_otio}[kind]
     text, left = write(p, name)
     target = Path(path)

@@ -31,6 +31,8 @@ HOLD_S = 1.5                                # how long a meter's peak mark stays
 FALL_DB_S = 24.0                            # how fast a meter falls (dB a second)
 LINE_TOP, LINE_BOTTOM = 12.0, -48.0          # a clip's volume line: its lane from +12 dB to -48 dB
 TARGET_NAMES = {"YOUTUBE": "YouTube", "PODCAST": "Podcast"}
+REFERENCES = (None, -12.0, -14.0, -18.0, -20.0, -23.0)   # Fairlight's meter alignment: the reference mark (dBFS)
+REFERENCE = None                            # the one every meter shows (the window's set_meter_reference)
 
 
 def db_y(db: float, top: float, bottom: float) -> float:
@@ -84,6 +86,9 @@ def meter_bar(p: QPainter, r: QRectF, level_db: float, hold_db: float):
         g.setColorAt(1.0, QColor("#DE0639"))
         p.setBrush(g)
         p.drawRoundedRect(QRectF(r.left(), y, r.width(), r.bottom() - y), 1.5, 1.5)
+    if REFERENCE is not None:
+        ry = db_y(REFERENCE, r.top(), r.bottom())
+        p.fillRect(QRectF(r.left() - 1, ry - 0.5, r.width() + 2, 1), QColor(PINK))
     if hold_db > LO:
         hy = db_y(hold_db, r.top(), r.bottom())
         p.fillRect(QRectF(r.left(), hy - 1, r.width(), 2), QColor("#FFFFFF"))

@@ -679,7 +679,17 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         q.drawEllipse(QPointF(img.width() * 0.6, img.height() * 0.38), img.height() * 0.15, img.height() * 0.15)
         q.end()
     p.drawImage(r, img)
-    if kind == "lens_correction":                      # pearl lines bowed out by a barrel lens
+    if kind == "reframe_360":                          # a pearl globe's grid with the view's frame on it
+        p.setPen(QPen(QColor(246, 238, 234, 150), 1.2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        c, rad = r.center(), min(r.width(), r.height()) * 0.42
+        p.drawEllipse(c, rad, rad)
+        for k in (0.35, 0.7):
+            p.drawEllipse(c, rad * k, rad)
+            p.drawEllipse(c, rad, rad * k)
+        p.setPen(QPen(QColor("#FF7A1A"), 2))
+        p.drawRect(QRectF(c.x() - rad * 0.45, c.y() - rad * 0.3, rad * 0.9, rad * 0.6))
+    elif kind == "lens_correction":                    # pearl lines bowed out by a barrel lens
         p.setPen(QPen(QColor(246, 238, 234, 170), 1.5))
         p.setBrush(Qt.BrushStyle.NoBrush)
         bow = r.width() * 0.07

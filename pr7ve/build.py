@@ -936,6 +936,9 @@ class Timeline:
                 if service == fx.LENS:
                     out.extend(self.lens_filters(props))
                     continue
+                if service == fx.REFRAME:
+                    out.extend(eng.filter(s, **p) for s, p in fx.reframe_360(props, eng.width / eng.height))
+                    continue
                 if service == fx.APERTURE:
                     out.extend(eng.filter(s, **p) for s, p in fx.aperture(props, eng.height))
                     continue

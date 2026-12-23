@@ -280,7 +280,48 @@ def chain(clip) -> list[dict]:
                     "mixer": n.get("mixer") if n.get("mixer") in grade.MIXERS else ""})
         if out[-1]["outside"]:                       # Resolve's outside node: the node before's key, turned over
             out[-1]["window"], out[-1]["qualifier"] = outside_key(out[-2])
+        src = n.get("key_from")
+        if isinstance(src, int) and 0 <= src < len(out) - 1:     # Key Input: an earlier node's key is this one's
+            out[-1]["key_from"], out[-1]["key_invert"] = src, bool(n.get("key_invert"))
+            if out[-1]["key_invert"]:
+                out[-1]["window"], out[-1]["qualifier"] = outside_key(out[src])
+            else:
+                out[-1]["window"], out[-1]["qualifier"] = out[src]["window"], out[src].get("qualifier")
     return out
+
+
+def key_sources(clip, index: int) -> list[int]:
+    """The earlier nodes whose key node `index` can take (Key Input): those with a window or a qualifier."""
+    ch = chain(clip)
+    return [i for i in range(min(index, len(ch)))
+            if ch[i]["window"] is not None or ch[i].get("qualifier") is not None]
+
+
+def set_key_input(clip, index: int, source: int | None, invert: bool = False) -> dict:
+    """Resolve's key connection: node `index` grades through node `source`'s window and qualifier (inverted: what
+    that key leaves out) and follows changes to them; None disconnects it (its own key, if any, comes back).
+    EditError for node 01, a later or keyless source, an outside node, or an inverted key with both a window and a
+    qualifier (MLT's one mask can't hold "outside the window or outside the colour")."""
+    nodes = _extra(clip)
+    if index == 0:
+        raise EditError("Node 01 is the first node: there's no earlier key to take.")
+    if not 0 < index <= len(nodes):
+        raise EditError("There's no such node.")
+    n = nodes[index - 1]
+    if source is None:
+        n.pop("key_from", None)
+        n.pop("key_invert", None)
+        return {"nodes": nodes}
+    if n.get("outside"):
+        raise EditError("An outside node already takes the key of the node before it.")
+    if source not in key_sources(clip, index):
+        raise EditError(f"Node {int(source) + 1:02d} has no window or qualifier to take a key from.")
+    src = chain(clip)[source]
+    if invert and src["window"] is not None and src.get("qualifier") is not None:
+        raise EditError(f"Node {source + 1:02d} has a window and a qualifier: its key can be taken as it is, not "
+                        "inverted.")
+    n["key_from"], n["key_invert"] = int(source), bool(invert)
+    return {"nodes": nodes}
 
 
 def outside_key(source: dict) -> tuple[dict | None, dict | None]:
@@ -315,6 +356,7 @@ def add_outside(clip, index: int) -> tuple[dict, int]:
     n = new_node()
     n["outside"] = True
     nodes.insert(index, n)
+    _keys_moved(nodes, index + 1, 1)
     return {"nodes": nodes}, index + 1
 
 
@@ -380,6 +422,7 @@ def add_splitter(clip, index: int) -> tuple[dict, int]:
     blue = new_node()
     blue["parallel"] = True
     nodes.insert(at, blue)
+    _keys_moved(nodes, at + 1, 1)
     for i in (at - 1, at):
         nodes[i]["mixer"] = grade.SPLIT
     nodes[at - 1]["label"] = nodes[at - 1].get("label") or "G"
@@ -439,6 +482,7 @@ def add_parallel(clip, index: int) -> tuple[dict, int]:
     n = new_node()
     n["parallel"] = True
     nodes.insert(at, n)
+    _keys_moved(nodes, at + 1, 1)
     return {"nodes": nodes}, at + 1
 
 
@@ -528,12 +572,37 @@ def add_node(clip, after: int) -> tuple[dict, int]:
         raise EditError(f"A clip can have up to {MAX_NODES} nodes.")
     at = max(0, min(after, len(nodes)))
     nodes.insert(at, new_node())
+    _keys_moved(nodes, at + 1, 1)
     return {"nodes": nodes}, at + 1
+
+
+def _keys_moved(nodes: list, first: int, delta: int):
+    """Key Input sources at chain index `first` or later move by `delta` (a node was put in before them)."""
+    for n in nodes:
+        if isinstance(n.get("key_from"), int) and n["key_from"] >= first:
+            n["key_from"] += delta
+
+
+def _keys_kept(clip, nodes: list, gone: int):
+    """Before node `gone` is deleted: nodes taking its key keep that key as their own; later sources move down.
+    `nodes` is the extra list (entry j = chain index j + 1)."""
+    ch = chain(clip)
+    for j, n in enumerate(nodes):
+        src = n.get("key_from")
+        if not isinstance(src, int):
+            continue
+        if src == gone:
+            n["window"], n["qualifier"] = ch[j + 1]["window"], ch[j + 1].get("qualifier")
+            n.pop("key_from", None)
+            n.pop("key_invert", None)
+        elif src > gone:
+            n["key_from"] = src - 1
 
 
 def delete_node(clip, index: int) -> dict:
     """Deleting node 01 moves node 02 into its place (its grade and window become the clip's own)."""
     nodes = _extra(clip)
+    _keys_kept(clip, nodes, index)
     if index == 0:
         if not nodes:
             return {**dict(GRADE), "window": None, "qualifier": None}

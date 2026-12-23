@@ -588,6 +588,18 @@ class TimelineView(QWidget):
             self.first = 0
             self.update()
 
+    def zoom_to(self, first: int, last: int) -> bool:
+        """Zoom so frames first..last fill the width, with a little room either side (Zoom to Selection)."""
+        if last < first:
+            return False
+        span = last - first + 1
+        pad = max(2, span // 20)
+        self._before_detail = None
+        self.ppf = max(0.05, min(40.0, (self.width() - self.HEAD - 20) / (span + 2 * pad)))
+        self.first = max(0, first - pad)
+        self.update()
+        return True
+
     DETAIL_SECONDS = 2.0                     # Detail Zoom shows about this much either side of the playhead
 
     def detail_zoom(self):
