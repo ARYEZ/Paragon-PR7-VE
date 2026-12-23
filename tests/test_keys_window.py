@@ -162,7 +162,8 @@ def test_keyframes_lane(win, qapp):
     assert win.player.position == 40 and tl.key_sel == (win.red.id, "POSITION", 40)
     # the lane drawn: orange keys, the chosen one white
     img = tl.grab().toImage()
-    c = img.pixelColor(end.toPoint() + QPoint(3, 0))            # beside the playhead's line over it
+    # beside the playhead's line over it: the whitest of a few pixels (Windows' edges are softened differently)
+    c = max((img.pixelColor(end.toPoint() + QPoint(dx, 0)) for dx in range(2, 6)), key=lambda q: q.green() + q.blue())
     assert c.red() > 240 and c.green() > 220 and c.blue() > 220
     start = next(pt for pt, label, _ps, f in pts if label == "POSITION" and f == 0)
     c = img.pixelColor(start.toPoint())
@@ -225,12 +226,12 @@ def test_curve_editor_drags_a_key_up_and_down(win, qapp):
                      tl.key_toggle_rect(tl.clip_rect(i, red(win))).center().toPoint())
     pt = next(p for p, label, _ps, f in tl.key_points() if label == "OPACITY" and f == 30)
     depth = len(win.history.undo_stack)
-    QTest.mousePress(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pt.toPoint())
+    p0 = pt.toPoint()                    # every move from the pressed pixel (int() and toPoint() round apart)
+    QTest.mousePress(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, p0)
     for dy in (-3, -8, -20):                                            # up 20 px: +10
-        QTest.mouseMove(tl, QPoint(int(pt.x()) + 1, int(pt.y()) + dy))
+        QTest.mouseMove(tl, p0 + QPoint(1, dy))
     assert tl._drag["axis"] == "value" and tl._drag["value"] == 50.0
-    QTest.mouseRelease(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
-                       QPoint(int(pt.x()) + 1, int(pt.y()) - 20))
+    QTest.mouseRelease(tl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, p0 + QPoint(1, -20))
     assert keys.of(red(win), "opacity") == ((0, 100.0, "linear"), (30, 50.0, "linear"))   # the frame unchanged
     assert len(win.history.undo_stack) == depth + 1 and win.history.steps()[-1][0] == "Keyframe value"
     win.undo()

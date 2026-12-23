@@ -1,6 +1,7 @@
 """Resolve's Import Folders and Subfolders into Bins (0.339.0): every media file under a folder, each folder's files
 in a bin named after its path, natural order, hidden files and folders with no media left out, one Undo step. Real
 files in a temp folder, the real window."""
+import os
 import shutil
 
 import pytest
@@ -28,7 +29,7 @@ def shoot(tmp_path, media):
 def test_plan_names_each_folder_by_its_path(shoot):
     groups = folderimport.plan(str(shoot))
     assert [name for name, _ in groups] == ["Shoot", "Shoot / Day 2", "Shoot / Day 2 / Cam A"]
-    assert [p.rsplit("/", 1)[-1] for p in groups[0][1]] == ["Clip 2.mp4", "Clip 10.mp4"]
+    assert [os.path.basename(p) for p in groups[0][1]] == ["Clip 2.mp4", "Clip 10.mp4"]
     assert folderimport.count(groups) == 4
 
 
