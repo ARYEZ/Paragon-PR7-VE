@@ -9,9 +9,10 @@ from pr7ve.prefs_dialog import PreferencesDialog
 
 def test_changes_go_where_the_menus_send_them(win, tmp_path):
     now = win.preferences_now()
-    assert set(now) == {"hw_decode", "proxy_handling", "proxy_folder", "record_folder", "audio_scrub",
-                        "ripple_markers", "record_punch", "whisper_model"}
+    assert set(now) == {"hw_decode", "proxy_handling", "proxy_folder", "record_folder", "audio_scrub", "loop_jog",
+                        "ripple_markers", "record_punch", "whisper_model", "pre_roll", "post_roll"}
     want = {**now, "audio_scrub": not now["audio_scrub"], "ripple_markers": not now["ripple_markers"],
+            "loop_jog": not now["loop_jog"], "pre_roll": 0.5, "post_roll": 4.0,
             "record_punch": not now["record_punch"], "proxy_handling": "off", "proxy_folder": str(tmp_path / "px"),
             "record_folder": str(tmp_path / "rec"), "whisper_model": "tiny"}
     win.answers["preferences"] = lambda payload: want
@@ -19,6 +20,8 @@ def test_changes_go_where_the_menus_send_them(win, tmp_path):
     assert changed["proxy_handling"] == "off" and "hw_decode" not in changed
     assert win.player.scrub == want["audio_scrub"] and win.acts["scrub"].isChecked() == want["audio_scrub"]
     assert win.acts["ripplemarkers"].isChecked() == want["ripple_markers"]
+    assert win.roll("pre") == 0.5 and win.roll("post") == 4.0
+    assert win.player.loop_jog == want["loop_jog"] and win.acts["loopjog"].isChecked() == want["loop_jog"]
     assert win.acts["recordpunch"].isChecked() == want["record_punch"]
     assert win.proxy.mode == "off" and win.proxy_acts["off"].isChecked()
     assert settings.get("proxy_folder", "") == want["proxy_folder"]

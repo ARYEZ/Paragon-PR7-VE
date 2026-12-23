@@ -1072,6 +1072,15 @@ def vector_xy(rgb: np.ndarray) -> np.ndarray:
     return np.stack([(u * np.cos(a) - v * np.sin(a)) / full, (u * np.sin(a) + v * np.cos(a)) / full], axis=1)
 
 
+def skin_direction() -> tuple[float, float]:
+    """The vectorscope's skin tone line (the I axis of NTSC's YIQ, where skin of every complexion falls): the unit
+    direction of a colour with I > 0 and Q = 0 on the scope's disc."""
+    rgb = np.array([[[0.5 + 0.956 * 0.2, 0.5 - 0.272 * 0.2, 0.5 - 1.106 * 0.2]]])
+    x, y = vector_xy(rgb)[0]
+    n = float(np.hypot(x, y))
+    return float(x / n), float(y / n)
+
+
 # CIE 1931 xy scope (Resolve's CIE Chromaticity): Rec. 709 primaries in XYZ, the triangles drawn on it, D65
 XYZ_709 = np.array([[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750],
                     [0.0193339, 0.1191920, 0.9503041]])

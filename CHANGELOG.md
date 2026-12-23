@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.460.0
+
+**Pre-roll and Post-roll** in Preferences (Ctrl+,), as Resolve's User > Editing settings: how many seconds Play Around Current Frame (/) and Play Around Clip / Selection start before and run after. 2 seconds each by default, up to 30.
+
+## 0.459.0
+
+**Color Palette** (Effects, Resolve FX's): a strip of swatches showing the picture's main colours, dark to light, along the bottom, top, left or right edge. COLORS sets how many (2 to 8), SIZE how thick the strip is, and UPDATE how often it looks again (every so many frames; in between it holds, so it doesn't flicker). Handy for building a look or showing a client a scene's palette. The colours are found by grouping the frame's pixels, so the same frame always gives the same swatches.
+
+## 0.458.0
+
+**Rectified Waveforms** (View menu), as Resolve's timeline option: waveforms on every timeline are drawn up from the bottom of the clip over its whole height instead of centred, so quiet sound shows twice as tall and the start of each word is easy to spot. Drawing only; the setting is remembered and works together with Waveform Zoom.
+
+## 0.457.0
+
+**Loop Jog** (Timeline menu, also in Preferences), as in Resolve: with Audio Scrubbing on, stepping or clicking the playhead plays a short loop of the sound starting there (about a sixth of a second, four times over) instead of a single frame's click, so you can hear which word or beat you're on before cutting. Remembered.
+
+## 0.456.0
+
+**Waveform zoom**, as on Fairlight: Alt+Shift+mouse wheel over any timeline (or View > Waveform Zoom) draws the waveforms 2, 4, 8 or 16 times taller, so quiet dialogue, room tone and fades are easy to see and cut. Only the drawing changes, never the sound. Reset brings it back; the zoom is remembered.
+
+## 0.455.0
+
+**Two passes** on DELIVER (beside Restrict to), as Resolve's Multi-pass encode: for H.264 held to a bit rate, a first pass measures the whole picture and the second spends the bits where they're needed, so the file lands on the size you asked for and busy scenes look better. It takes about twice as long; the progress bar covers both passes. It always uses the software encoder. H.265 isn't offered: its encoder ignores the first pass here.
+
+## 0.454.0
+
+**Show Playhead Shadow** (View menu), as in Resolve: when you play the timeline, a faint dashed line stays where playback started, so you can see how far you've come and find the spot again. Remembered between sessions.
+
+## 0.453.0
+
+**Vectorscope options**, as in Resolve: right-click the vectorscope (COLOR page or the Scopes window) for **2X ZOOM**, which spreads faint colours twice as far from the middle so small casts are easier to see, and **SKIN TONE LINE**, a dashed line where skin of every complexion falls, to check faces against. Both are remembered.
+
+## 0.451.0
+
+**Lift and Extract with In and Out**, as in Resolve: with no clip chosen and the timeline's In and Out marked, Delete (Backspace) empties that stretch on every track that ripples and leaves a gap, and Ripple Delete (Delete) takes the time out so everything after it moves up, picture and sound together. The marks are cleared, and each is one Undo step. A chosen clip still comes first.
+
+## 0.450.0
+
+**Hold keyframes**, Resolve's static keys: right-click a keyframe and choose HOLD. The value stays where it is until the next keyframe, then jumps to it in one frame, for cuts in a move, blinking text or a sudden zoom. It works on every keyframed setting, including effects' settings; transitions and Dynamic Zoom keep their four eases.
+
+## 0.449.0
+
+**Fit Music to Length** (Timeline menu), like Resolve 20's Music Editor: choose a music clip and give the length you want (In to Out when both are set). PR7-VE finds the beats, takes out a stretch that starts on a beat and ends on one, and puts a short cross fade on the joint, so the music keeps its intro and its ending and the cut falls in time. The first and last tenth of the clip are never cut. It's one Undo step. Resolve uses a trained model for this; PR7-VE uses the same beat finding as Detect Beats, so it works best on music with a clear beat.
+
 ## 0.448.0
 
 **Video Clean Feed** (Workspace > Video Clean Feed), as in Resolve: show the timeline's picture full screen on a second display, such as a TV or client monitor, while you keep editing in the main window. The menu lists Off and each connected display with its size. Press Esc on that display, or choose Off, to close it. It isn't remembered, because the display may not be there next time.

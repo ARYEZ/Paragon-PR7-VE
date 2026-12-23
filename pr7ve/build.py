@@ -909,6 +909,11 @@ class Timeline:
                     if f is not None:
                         out.append(f)
                     continue
+                if service == fx.PALETTE:
+                    f = self.palette_filter(clip, props, head)
+                    if f is not None:
+                        out.append(f)
+                    continue
                 if service == fx.REMOVAL:
                     f = self.removal_filter(clip, props, head, length)
                     if f is not None:
@@ -1470,6 +1475,26 @@ class Timeline:
             self.problems.append(f"Magic Mask on {m.name} couldn't read the file: {err}")
             return None
         return self.engine.filter("shape", resource=path, **{k.split(".", 1)[1]: v for k, v in nodes.SHAPE.items()})
+
+    def palette_filter(self, clip, e: dict, head: int = 0):
+        """Color Palette (colorpalette.py): the clip's swatch strips as a picture sequence (file i = wrapper frame i)
+        laid over it by watermark. Files and subclips with a picture; a file that can't be read plays without it
+        and is a problem."""
+        from . import colorpalette, deflicker
+        m = self.project.media.get(clip.media)
+        if m is None or m.kind not in ("file", "subclip") or not m.video:
+            return None
+        stamp = self.path(clip.media, "video")
+        read = imgseq.open_path(m, self.engine.fps) if stamp == m.path else stamp
+        try:
+            res = colorpalette.frames(self.engine, read, deflicker.source_frames(clip), e, head,
+                                      transitions._cache_dir(), overlays.write_png, stamp)
+        except (OSError, ValueError) as err:
+            self.problems.append(f"Color Palette on {m.name} couldn't read the file: {err}")
+            return None
+        f = self.engine.filter("watermark", resource=res, transition="composite")
+        f["composite.distort"] = 1
+        return f
 
     def removal_filter(self, clip, e: dict, head: int = 0, length: int | None = None):
         """Object Removal (objremove.py): the clip's clean plate inside the box, laid on with watermark as the

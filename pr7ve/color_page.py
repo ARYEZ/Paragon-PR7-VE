@@ -20,7 +20,7 @@ import os
 import numpy as np
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialGradient
-from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout,
+from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout,
                                QWidget)
 
 from . import (albums, build, colormatch, gallery, grade, gradekeys, groups, lightbox, mlt, nodes, powergrades, remotegrade, settings, shared, splitscreen, theme,
@@ -570,7 +570,36 @@ class Scopes(QWidget):
         self.mode = "waveform"
         self.rgb: np.ndarray | None = None
         self._cache: QImage | None = None
+        self.vector_zoom = settings.get("vector_zoom", "1") == "2"     # Resolve's vectorscope 2x Zoom
+        self.skin_line = settings.get("vector_skin", "0") == "1"       # and Show Skin Tone Indicator
         self.setMinimumSize(260, 200)
+
+    def set_vector_zoom(self, on: bool):
+        self.vector_zoom = bool(on)
+        settings.set("vector_zoom", "2" if on else "1")
+        self._cache = None
+        self.update()
+
+    def set_skin_line(self, on: bool):
+        self.skin_line = bool(on)
+        settings.set("vector_skin", "1" if on else "0")
+        self.update()
+
+    def vector_menu(self):
+        """The vectorscope's right-click choices: [(label, checked, setter)]."""
+        return [("2X ZOOM", self.vector_zoom, self.set_vector_zoom),
+                ("SKIN TONE LINE", self.skin_line, self.set_skin_line)]
+
+    def contextMenuEvent(self, e):
+        if self.mode != "vector":
+            return
+        menu = QMenu(self)
+        for label, checked, setter in self.vector_menu():
+            a = menu.addAction(label)
+            a.setCheckable(True)
+            a.setChecked(checked)
+            a.triggered.connect(lambda on, f=setter: f(on))
+        menu.exec(e.globalPos())
 
     def set_mode(self, mode: str):
         self.mode = mode
@@ -634,7 +663,9 @@ class Scopes(QWidget):
             out[..., 3] = (level * 255).astype(np.uint8)
         else:
             size = min(w, h)
-            xy = grade.vector_xy(self.rgb) * 0.9                             # the rim 10 % past full red
+            xy = grade.vector_xy(self.rgb) * 0.9 * (2 if self.vector_zoom else 1)     # the rim 10 % past full red
+            if self.vector_zoom:                                             # zoomed: what falls outside is left out
+                xy = xy[np.hypot(xy[:, 0], xy[:, 1]) <= 1.0]
             px = ((xy[:, 0] + 1) / 2 * (size - 1)).astype(int).clip(0, size - 1) + (w - size) // 2
             py = ((1 - (xy[:, 1] + 1) / 2) * (size - 1)).astype(int).clip(0, size - 1) + (h - size) // 2
             counts = np.zeros((h, w), np.float32)
@@ -704,13 +735,23 @@ class Scopes(QWidget):
             p.drawEllipse(c, size / 2, size / 2)
             p.drawLine(QPointF(c.x() - size / 2, c.y()), QPointF(c.x() + size / 2, c.y()))
             p.drawLine(QPointF(c.x(), c.y() - size / 2), QPointF(c.x(), c.y() + size / 2))
+            zoom = 2 if self.vector_zoom else 1
             for name in grade.HUES:
                 hx, hy = grade.hue_point(name)
+                if zoom * 0.75 > 1.0:                                   # 2x: the 75 % targets are off the disc
+                    break
                 at = c + QPointF(hx * rad * 0.75, -hy * rad * 0.75)     # 75 % saturated targets
                 p.setPen(QPen(QColor(255, 255, 255, 90), 1))
                 p.drawRect(QRectF(at.x() - 5, at.y() - 5, 10, 10))
                 p.setPen(QColor("#8A8A92"))
                 p.drawText(QRectF(at.x() + 6, at.y() - 16, 28, 14), Qt.AlignmentFlag.AlignLeft, name)
+            if self.skin_line:
+                sx, sy = grade.skin_direction()
+                p.setPen(QPen(QColor(ORANGE), 1, Qt.PenStyle.DashLine))
+                p.drawLine(c, c + QPointF(sx * size / 2, -sy * size / 2))
+            if zoom == 2:
+                p.setPen(QColor("#8A8A92"))
+                p.drawText(QRectF(r.left() + 4, r.top() + 2, 40, 14), Qt.AlignmentFlag.AlignLeft, "2X")
         w, h = int(r.width()), int(r.height())
         if self._cache is None or self._cache.size() != QSize(w, h):
             self._cache = self._image(w, h)

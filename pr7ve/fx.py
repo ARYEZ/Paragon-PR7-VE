@@ -200,6 +200,12 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "invert": ("Invert", 0.0, 1.0, 0.0, 1.0)},
                    "Keeps the thing under the point (the patch of its colour joined to it), followed through the shot; "
                    "the rest is see-through (by colour, no trained model)"),
+    "color_palette": ("Color Palette", {"colors": ("Colors", 2.0, 8.0, 5.0, 1.0),
+                                        "position": ("Position", 0.0, 3.0, 0.0, 1.0),
+                                        "size": ("Size", 2.0, 30.0, 10.0, 1.0),
+                                        "every": ("Update", 1.0, 50.0, 12.0, 1.0)},
+                      "Shows the picture's main colours as a strip of swatches (Position: bottom, top, left, right; "
+                      "Update: every this many frames)"),
     "object_removal": ("Object Removal", {"x": ("Center X", -100.0, 100.0, 0.0, 1.0),
                                           "y": ("Center Y", -100.0, 100.0, 0.0, 1.0),
                                           "width": ("Width", 1.0, 400.0, 30.0, 1.0),
@@ -1124,6 +1130,7 @@ MATTE_REACH = 0.02          # Alpha Matte Shrink and Grow at +-100: the edge mov
 COLOR_STAB = "pr7ve.color_stab"   # build.py: lift_gamma_gain keyed per frame from colorstab.py's measurements
 DEFLICKER = "pr7ve.deflicker"   # build.py: brightness keyed per frame from deflicker.py's measurements
 MAGIC = "pr7ve.magic_mask"   # build.py: magicmask.py's mattes per frame through MLT's shape
+PALETTE = "pr7ve.color_palette"  # build.py: colorpalette.py's strips per frame laid on by MLT's watermark
 REMOVAL = "pr7ve.object_removal"  # build.py: objremove.py's clean plate laid over the box by MLT's watermark
 DAMAGE = "pr7ve.film_damage"  # build.py: scratches (white) and dust (black), each a mask pair with fx.damage_alpha
 DAMAGE_SIGMA = 3.0           # Softness 100: gblur's sigma at the project's size (x the engine's scale)
@@ -1917,6 +1924,8 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.append((REMOVAL, dict(e)))
         elif k == "magic_mask":
             out.append((MAGIC, dict(e)))
+        elif k == "color_palette":
+            out.append((PALETTE, dict(e)))
         elif k == "film_damage":
             if e["softness"] > 0:
                 out.append(("avfilter.gblur", {"av.sigma": f"{e['softness'] / 100 * DAMAGE_SIGMA * scale:g}",

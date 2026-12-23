@@ -4,7 +4,7 @@ EDITING (Ripple Timeline Markers, Record Punch-In), TRANSCRIPTION (the speech mo
 `MainWindow.preferences_now()`; the window applies the changed ones through the setters its menus use."""
 from __future__ import annotations
 
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout,
                                QLabel, QLineEdit, QPushButton, QVBoxLayout)
 
 from . import hwdecode, proxies, transcribe
@@ -73,12 +73,26 @@ class PreferencesDialog(QDialog):
         self.scrub = QCheckBox("Audio scrubbing")
         self.scrub.setChecked(now["audio_scrub"])
         field("", self.scrub)
+        self.loop_jog = QCheckBox("Loop jog (a short loop while scrubbing)")
+        self.loop_jog.setChecked(now.get("loop_jog", False))
+        field("", self.loop_jog)
         self.ripple = QCheckBox("Ripple timeline markers")
         self.ripple.setChecked(now["ripple_markers"])
         field("", self.ripple)
         self.punch = QCheckBox("Record between In and Out (punch-in)")
         self.punch.setChecked(now["record_punch"])
         field("", self.punch)
+        self.rolls = {}
+        for which, label in (("pre_roll", "PRE-ROLL"), ("post_roll", "POST-ROLL")):
+            box = QDoubleSpinBox()
+            box.setRange(0.0, 30.0)
+            box.setSingleStep(0.5)
+            box.setDecimals(1)
+            box.setSuffix(" s")
+            box.setValue(float(now.get(which, 2.0)))
+            box.setToolTip("Play Around Current Frame and Play Around Clip start this long before and run this long after")
+            self.rolls[which] = box
+            field(label, box)
         section("TRANSCRIPTION")
         self.model = combo({k: f"{n} · {size}" for k, (n, size) in transcribe.MODELS.items()}, now["whisper_model"])
         field("SPEECH MODEL", self.model)
@@ -95,5 +109,7 @@ class PreferencesDialog(QDialog):
     def values(self) -> dict:
         return {"hw_decode": self.hw.currentData(), "proxy_handling": self.proxy_mode.currentData(),
                 "proxy_folder": self.proxy_folder.text().strip(), "record_folder": self.record_folder.text().strip(),
-                "audio_scrub": self.scrub.isChecked(), "ripple_markers": self.ripple.isChecked(),
-                "record_punch": self.punch.isChecked(), "whisper_model": self.model.currentData()}
+                "audio_scrub": self.scrub.isChecked(), "loop_jog": self.loop_jog.isChecked(),
+                "ripple_markers": self.ripple.isChecked(),
+                "record_punch": self.punch.isChecked(), "whisper_model": self.model.currentData(),
+                **{k: box.value() for k, box in self.rolls.items()}}

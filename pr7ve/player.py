@@ -61,6 +61,7 @@ class Player(QObject):
         self.back_to = None                  # Play Around: the playhead goes back here when it ends
         self.probe = None                    # probe(producer) -> meters, run in the player's thread
         self.scrub = False                   # Audio Scrubbing (Shift+S): a seek also plays that frame's sound
+        self.loop_jog = False                # Resolve's Loop Jog: the scrub plays a short loop round the frame
         self._calls: list = []
         self._calls_lock = threading.Lock()
         self._thread: threading.Thread | None = None
@@ -128,11 +129,38 @@ class Player(QObject):
             pic, snd = self.producer.frame(self.position, *self.size, sound=False)
         self.shown.emit(to_image(pic), self.position)
         pcm = snd.s16 if snd else b""
+        if pcm and self.loop_jog:
+            pcm = self._jog_loop(pcm)
         if pcm:
             if self.sink is not None:
                 self.out = self.sink.start()                     # the next seek's stop() cuts it short, as Resolve's
                 self.out.write(pcm)
             self.scrubbed.emit(pcm)
+
+    LOOP_FRAMES = 4                          # Loop Jog: this many frames of sound from the playhead ...
+    LOOP_REPEATS = 4                         # ... played this many times over
+    LOOP_FADE = 64                           # samples faded in and out at each turn, so the loop doesn't click
+
+    def _jog_loop(self, first: bytes) -> bytes:
+        """Resolve's Loop Jog: the sound of LOOP_FRAMES frames from the playhead (fewer at the end), each turn faded
+        in and out over LOOP_FADE samples, LOOP_REPEATS times."""
+        import numpy as np
+        parts = [first]
+        for f in range(self.position + 1, min(self.length, self.position + self.LOOP_FRAMES)):
+            try:
+                _pic, snd = self.producer.frame(f, 16, 16, frequency=RATE, channels=CHANNELS)
+            except OSError:
+                break
+            if not snd or not snd.s16:
+                break
+            parts.append(snd.s16)
+        a = np.frombuffer(b"".join(parts), np.int16).reshape(-1, CHANNELS).astype(np.float32)
+        n = min(self.LOOP_FADE, len(a) // 2)
+        if n:
+            ramp = np.linspace(0.0, 1.0, n, dtype=np.float32)[:, None]
+            a[:n] *= ramp
+            a[-n:] *= ramp[::-1]
+        return np.tile(a.astype(np.int16), (self.LOOP_REPEATS, 1)).tobytes()
 
     def call(self, fn):
         """Run fn() on the timeline from the thread allowed to use it."""

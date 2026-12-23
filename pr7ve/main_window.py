@@ -220,6 +220,7 @@ class MainWindow(QMainWindow):
         self.set_timeline_view()                        # Timeline View Options as they were left
         self._apply_boring()                            # the Boring Detector as it was left
         self.set_audio_scrub(settings.get_bool("audio_scrub", True))
+        self.set_loop_jog(settings.get_bool("loop_jog", False))
         self.set_scroll_mode(settings.get("timeline_scroll", "page") or "page")    # on unless turned off, as in Resolve
         if settings.get_bool("stacked_timelines", False):  # Stacked Timelines was left on
             self.set_stacked(True)
@@ -337,6 +338,10 @@ class MainWindow(QMainWindow):
         hv = QVBoxLayout(holder)
         hv.setContentsMargins(10, 10, 10, 8)
         self.cut_page = CutPage(self)                      # Resolve's Cut page (index 4 in the stack)
+        for tl in self._timeline_views():                 # Fairlight's waveform zoom on every timeline
+            tl.wave_zoomed.connect(self.step_wave_zoom)
+        self.set_wave_zoom(settings.get_float("wave_zoom", 1.0), save=False)
+        self.set_rectified(settings.get_bool("wave_rectified", False), save=False)
         hv.addWidget(self.cut_page)
         self.pages.addWidget(holder)
         self.viewer_head.insertWidget(self.viewer_head.count() - 1, self.color.split_key)
@@ -1046,6 +1051,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Snapping", lambda: self.set_snapping(self.acts["snap"].isChecked()), "N", "snap", True)
         self._act(m, "Audio Scrubbing", lambda: self.set_audio_scrub(self.acts["scrub"].isChecked()), "Shift+S",
                   "scrub", True)
+        self._act(m, "Loop Jog", lambda: self.set_loop_jog(self.acts["loopjog"].isChecked()), None, "loopjog", True)
         self._act(m, "Linked Selection", lambda: self.set_linked(self.acts["link"].isChecked()), "Ctrl+Shift+L",
                   "link", True)
         self._act(m, "Position Lock", lambda: self.set_position_lock(self.acts["poslock"].isChecked()), None,
@@ -1059,6 +1065,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Auto Align Clips (Based on Waveform)", self.auto_align, None, "autoalign")
         self._act(m, "Remove Silence…", self.remove_silence, None, "removesilence")
         self._act(m, "Detect Beats", self.detect_beats, None, "detectbeats")      # Resolve 19's beat markers
+        self._act(m, "Fit Music to Length…", self.fit_music, None, "fitmusic")      # Resolve 20's Music Editor
         self._act(m, "Smart Reframe", self.smart_reframe, None, "smartreframe")      # Resolve's, onto Position
         self._act(m, "Match Move", self.match_move, None, "matchmove")     # Fusion's Tracker, onto Position
         self._act(m, "Track Shape Mask", self.track_mask, None, "trackmask")
@@ -1479,6 +1486,17 @@ class MainWindow(QMainWindow):
         self._act(m, "Audio Meters", lambda: self.set_edit_meters(self.acts["editmeters"].isChecked()), None,
                   "editmeters", True)
         self.acts["editmeters"].setChecked(self.edit_meters.isVisibleTo(self))
+        self.playhead_shadow = settings.get("playhead_shadow", "0") == "1"
+        self._act(m, "Show Playhead Shadow", lambda: self.set_playhead_shadow(self.acts["playheadshadow"].isChecked()),
+                  None, "playheadshadow", True)
+        self.acts["playheadshadow"].setChecked(self.playhead_shadow)
+        wm = m.addMenu("Waveform Zoom")
+        self._act(wm, "Zoom In", lambda: self.step_wave_zoom(1), None, "wavezoomin")
+        self._act(wm, "Zoom Out", lambda: self.step_wave_zoom(-1), None, "wavezoomout")
+        self._act(wm, "Reset", lambda: self.set_wave_zoom(1.0), None, "wavezoomreset")
+        self._act(m, "Rectified Waveforms", lambda: self.set_rectified(self.acts["rectified"].isChecked()), None,
+                  "rectified", True)
+        self.acts["rectified"].setChecked(settings.get_bool("wave_rectified", False))
         fm = m.addMenu("Finish")
         group = QActionGroup(self)
         self.finish_acts = {}
@@ -2047,8 +2065,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         return {"hw_decode": self.hw_mode if self.hw_mode in hwdecode.MODES else hwdecode.DEFAULT,
                 "proxy_handling": self.proxy.mode, "proxy_folder": settings.get("proxy_folder", "") or "",
                 "record_folder": settings.get("record_folder", "") or "",
-                "audio_scrub": bool(self.player.scrub), "ripple_markers": bool(self.ripple_markers),
+                "audio_scrub": bool(self.player.scrub), "loop_jog": bool(self.player.loop_jog),
+                "ripple_markers": bool(self.ripple_markers),
                 "record_punch": bool(self.record_punch),
+                "pre_roll": self.roll("pre"), "post_roll": self.roll("post"),
                 "whisper_model": settings.get("whisper_model", transcribe.DEFAULT_MODEL)}
 
     def preferences(self):
@@ -2063,10 +2083,15 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             settings.set("proxy_folder", changed["proxy_folder"])
         if "record_folder" in changed:
             settings.set("record_folder", changed["record_folder"])
+        for which in ("pre", "post"):
+            if f"{which}_roll" in changed:
+                settings.set(f"{which}_roll", max(0.0, min(self.ROLL_LONGEST, float(changed[f"{which}_roll"]))))
         if "whisper_model" in changed and changed["whisper_model"] in transcribe.MODELS:
             settings.set("whisper_model", changed["whisper_model"])
         if "audio_scrub" in changed:
             self.set_audio_scrub(changed["audio_scrub"])
+        if "loop_jog" in changed:
+            self.set_loop_jog(changed["loop_jog"])
         if "ripple_markers" in changed:
             self.set_ripple_markers(changed["ripple_markers"])
         if "record_punch" in changed:
@@ -2758,6 +2783,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.player.scrub = bool(on)
         self.acts["scrub"].setChecked(self.player.scrub)
         settings.set("audio_scrub", "1" if on else "0")
+
+    def set_loop_jog(self, on: bool):
+        """Resolve's Loop Jog: with Audio Scrubbing on, a seek plays a short loop of the sound from the frame it lands
+        on (Player.LOOP_FRAMES frames, LOOP_REPEATS times), so a word under the playhead can be heard. Remembered."""
+        self.player.loop_jog = bool(on)
+        self.acts["loopjog"].setChecked(self.player.loop_jog)
+        settings.set("loop_jog", "1" if on else "0")
 
     def set_guides(self, shown, save: bool = True):
         """View > Safe Area (Resolve's): action / title safe boxes, a centre cross and a thirds grid over the viewer
@@ -4469,6 +4501,60 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not self.run_job("DETECTING BEATS", work, done):
             self._say("info", "Another job is still running.")
 
+    def fit_music(self, seconds: float | None = None):
+        """Resolve 20's Music Editor: the chosen music clip made `seconds` long (asked; In to Out when both are set)
+        by taking out a stretch between beats (musicedit.best_cut), the joint cross-faded. One Undo step."""
+        from . import beats, musicedit
+        p = self.project
+        try:
+            c = beats.music_clip(p, self._chosen_clips())
+        except EditError as e:
+            return self._say("info", str(e))
+        rate = p.rate
+        if seconds is None:
+            a, b = self.marks
+            now = (b - a + 1) / rate if a is not None and b is not None and b > a else c.frames / rate * 0.75
+            seconds = self._ask("music_length", (round(min(now, c.frames / rate), 2), c.frames / rate))
+            if not seconds:
+                return
+        target = int(round(float(seconds) * rate))
+        path, first, last = beats.file_range(p, c)
+        clip_id, length = c.id, c.frames
+
+        def work(eng, progress, stop):
+            prod = eng.media(path)
+            prod["video_index"] = -1
+            try:
+                samples = transcribe.read_sound(prod, first, last, progress, stop)
+            finally:
+                prod.close()
+            if samples is None:
+                return None
+            try:
+                return beats.detect(samples, beats.RATE)
+            except EditError as e:
+                return {"error": str(e)}
+
+        def done(result):
+            if result is None:
+                return
+            if isinstance(result, dict):
+                return self._say("warning", result["error"])
+            _bpm, times = result
+            found = beats.frames(times, rate, 0, length)
+            try:
+                cut, remove = musicedit.best_cut(found, length, target)
+            except EditError as e:
+                return self._say("info", str(e))
+            fade = int(round(musicedit.FADE_SECONDS * rate))
+            if self.edit(lambda q: musicedit.apply(q, clip_id, cut, remove, fade), "Fit music"):
+                self.music_cut = (cut, remove)
+                self._say("info", f"The music now runs {timecode(target, rate)}: "
+                                  f"{timecode(remove, rate)} taken out on the beat.")
+        self.player.stop()
+        if not self.run_job("FITTING THE MUSIC", work, done):
+            self._say("info", "Another job is still running.")
+
     def clip_color(self, color):
         ids = self._chosen_clips()
         if not ids:
@@ -4752,6 +4838,19 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if ids:
             self.tl.selected.clear()
             self.edit(lambda p: p.delete(ids, ripple), "Ripple delete" if ripple else "Delete")
+            return
+        a, b = self.marks
+        if a is not None and b is not None and b >= a and self.viewing == "timeline":
+            # Resolve: nothing chosen, the timeline's In and Out set: Delete (Backspace) leaves a gap (Lift), Ripple
+            # Delete (Delete) takes the time out (Extract), on the tracks that ripple
+            tracks = self.project.ripple_ids()
+            self.marks = [None, None]
+            if ripple:
+                self.edit(lambda p: p.delete_range(a, b + 1, tracks), "Extract")
+                self._timeline_seek(a)
+            else:
+                self.edit(lambda p: p.lift_range(a, b + 1, tracks), "Lift")
+            self._sync()
 
     # ================================================================ the clipboard and the edit keys (edits.py)
     def find_in_pool(self):
@@ -6811,7 +6910,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         choice = self._ask("key_menu", (params[0], ease, where))
         if choice == "delete":
             self.edit(lambda p: [p.remove_key(clip_id, x, rel) for x in params], "Delete keyframe")
-        elif choice in keyframes.EASES and choice != ease:
+        elif choice in keyframes.KEY_EASES and choice != ease:
             self.edit(lambda p: [p.set_key_ease(clip_id, x, rel, choice) for x in params],
                       keyframes.EASE_NAMES[choice])
 
@@ -7738,8 +7837,58 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             out["loudness"] = audio.read_loudness(self.loudness_meter)
         return out
 
+    playhead_shadow = False     # View > Show Playhead Shadow; read from the setting when the menus are made
+
+    def _timeline_views(self):
+        return (self.tl, self.audio.tl) + (self.cut_page.timelines() if hasattr(self, "cut_page") else ())
+
+    def set_playhead_shadow(self, on: bool):
+        """View > Show Playhead Shadow (Resolve's): a faint line where timeline playback last started (remembered)."""
+        self.playhead_shadow = bool(on)
+        settings.set("playhead_shadow", "1" if on else "0")
+        if self.acts["playheadshadow"].isChecked() != self.playhead_shadow:
+            self.acts["playheadshadow"].setChecked(self.playhead_shadow)
+        for tl in self._timeline_views():
+            if not on:
+                tl.shadow = None
+            tl.update()
+
+    WAVE_ZOOMS = (1.0, 2.0, 4.0, 8.0, 16.0)       # Fairlight's waveform zoom steps (Alt+Shift+wheel, View menu)
+    wave_zoom = 1.0
+
+    def set_wave_zoom(self, zoom: float, save: bool = True):
+        """Draw every timeline's waveforms `zoom` times taller (clipped at the lane), so quiet sound can be seen.
+        Only the drawing: the sound is unchanged. Remembered."""
+        zoom = min(self.WAVE_ZOOMS, key=lambda z: abs(z - float(zoom)))
+        self.wave_zoom = zoom
+        if save:
+            settings.set("wave_zoom", zoom)
+        for tl in self._timeline_views():
+            tl.wave_zoom = zoom
+            tl.update()
+
+    def set_rectified(self, on: bool, save: bool = True):
+        """Resolve's rectified waveforms: every timeline draws each peak up from the clip's foot over the whole
+        height, instead of centred. Drawing only. Remembered."""
+        on = bool(on)
+        if save:
+            settings.set("wave_rectified", "1" if on else "0")
+        if "rectified" in getattr(self, "acts", {}):
+            self.acts["rectified"].setChecked(on)
+        for tl in self._timeline_views():
+            tl.rectified = on
+            tl.update()
+
+    def step_wave_zoom(self, direction: int):
+        i = self.WAVE_ZOOMS.index(self.wave_zoom) if self.wave_zoom in self.WAVE_ZOOMS else 0
+        self.set_wave_zoom(self.WAVE_ZOOMS[max(0, min(len(self.WAVE_ZOOMS) - 1, i + direction))])
+
     def _play_state(self, speed):
         self.transport["play"].setChecked(speed > 0)
+        if speed and self.playhead_shadow and self.viewing == "timeline" and getattr(self.player, "started", None):
+            for tl in self._timeline_views():
+                tl.shadow = int(self.player.started[0])
+                tl.update()
         self._sync()
 
     def seek(self, frame: int):
@@ -8373,6 +8522,14 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.seek(frame)
 
     PRE_ROLL = POST_ROLL = 2.0          # seconds: Resolve's default pre- and post-roll for Play Around
+    ROLL_LONGEST = 30.0                 # the most either can be set to (Preferences)
+
+    def roll(self, which: str) -> float:
+        """Pre-roll ("pre") or post-roll ("post") in seconds: the pre_roll / post_roll setting (Preferences), else
+        Resolve's 2 s."""
+        default = self.PRE_ROLL if which == "pre" else self.POST_ROLL
+        v = settings.get_float(f"{which}_roll", default)
+        return max(0.0, min(self.ROLL_LONGEST, v))
 
     def _tc_press(self, e):
         if e.button() == Qt.MouseButton.RightButton:
@@ -8458,7 +8615,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         last = self._side_length() - 1
         if last < 0:
             return
-        self.player.play_range(max(0, here - round(self.PRE_ROLL * rate)), min(last, here + round(self.POST_ROLL * rate)),
+        self.player.play_range(max(0, here - round(self.roll("pre") * rate)), min(last, here + round(self.roll("post") * rate)),
                                back_to=here)
 
     def fast_review(self):
@@ -8490,8 +8647,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         end = self._side_length() - 1
         if end < 0:
             return
-        self.player.play_range(max(0, first - round(self.PRE_ROLL * rate)),
-                               min(end, last + round(self.POST_ROLL * rate)), back_to=here)
+        self.player.play_range(max(0, first - round(self.roll("pre") * rate)),
+                               min(end, last + round(self.roll("post") * rate)), back_to=here)
 
     def play_around_clip(self):
         """Resolve's Play Around Current Clip: the clip under the playhead (a chosen one first, else the topmost
@@ -8857,7 +9014,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             param, ease, where = payload
             menu = QMenu(self)
             acts = {}
-            for e in keyframes.EASES:
+            for e in keyframes.KEY_EASES:
                 a = menu.addAction(keyframes.EASE_NAMES[e].upper())
                 a.setCheckable(True)
                 a.setChecked(e == ease)
@@ -9417,6 +9574,22 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             box.setRange(0.0, 100.0)
             box.setValue(payload)
             form.addRow("STRENGTH", box)
+            keys_ = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            keys_.accepted.connect(dlg.accept)
+            keys_.rejected.connect(dlg.reject)
+            form.addRow(keys_)
+            return box.value() if dlg.exec() else None
+        if kind == "music_length":                  # (seconds now, longest) -> the new length in seconds, or None
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
+            dlg = QDialog(self)
+            dlg.setWindowTitle("Fit Music to Length")
+            form = QFormLayout(dlg)
+            box = QDoubleSpinBox()
+            box.setDecimals(2)
+            box.setRange(0.5, max(0.5, payload[1]))
+            box.setSuffix(" s")
+            box.setValue(payload[0])
+            form.addRow("NEW LENGTH", box)
             keys_ = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
             keys_.accepted.connect(dlg.accept)
             keys_.rejected.connect(dlg.reject)

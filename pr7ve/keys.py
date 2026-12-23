@@ -15,9 +15,10 @@ import re
 PARAMS = {"video": ("zoom", "x", "y", "rotation", "opacity"), "audio": ("volume", "pan")}
 NAMES = {"zoom": "Zoom", "x": "Position X", "y": "Position Y", "rotation": "Rotation", "opacity": "Opacity",
          "volume": "Volume", "pan": "Pan"}
-EASES = ("linear", "in", "out", "inout")
-EASE_NAMES = {"linear": "Linear", "in": "Ease in", "out": "Ease out", "inout": "Ease in and out"}
-MLT_OP = {"linear": "", "in": "a", "out": "b", "inout": "c"}       # MLT 7's sinusoidal in / out / in-out
+EASES = ("linear", "in", "out", "inout")                            # transitions and Dynamic Zoom offer these
+KEY_EASES = EASES + ("hold",)                                     # a keyframe can also hold (Resolve's static key)
+EASE_NAMES = {"linear": "Linear", "in": "Ease in", "out": "Ease out", "inout": "Ease in and out", "hold": "Hold"}
+MLT_OP = {"linear": "", "in": "a", "out": "b", "inout": "c", "hold": "|"}   # MLT 7's sinusoids; | = discrete
 
 
 def eased(t: float, ease: str) -> float:
@@ -29,6 +30,8 @@ def eased(t: float, ease: str) -> float:
         return math.sin(t * math.pi / 2)
     if ease == "inout":
         return -(math.cos(math.pi * t) - 1) / 2
+    if ease == "hold":                         # the key's value until the next key, then a jump
+        return 0.0 if t < 1 else 1.0
     return t
 
 
@@ -178,7 +181,7 @@ def remove(clip, param: str, frame: int) -> None:
 
 
 def set_ease(clip, param: str, frame: int, ease: str) -> None:
-    if ease not in EASES:
+    if ease not in KEY_EASES:
         raise ValueError(ease)
     _store(clip, param, [(f, v, ease if f == frame else e) for f, v, e in of(clip, param)])
 

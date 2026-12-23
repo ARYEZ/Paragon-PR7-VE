@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLab
 
 from . import audio, automation, gangs, phase, spectrum, theme
 from .project import MAIN, MIX, EditError
-from .timeline_view import ORANGE, PEACH, PINK, RULER, TimelineView, font, timecode
+from .timeline_view import ORANGE, PEACH, PINK, RULER, TimelineView, font, timecode, wave_foot, wave_top
 
 LO, HI = -60.0, 10.0                       # the fader and meter scale (dB)
 DB_MARKS = (10, 6, 0, -6, -12, -18, -24, -36, -48)
@@ -1050,11 +1050,10 @@ class AudioTimeline(TimelineView):
             rel = c.frames * k / n
             f = c.src_in + int(rel)
             v = peaks[min(len(peaks) - 1, f)] if f < len(peaks) else 0.0
-            v *= min(2.0, audio.lin(audio.level_at(c, min(rel, c.frames - 1))))
+            v *= min(2.0, audio.lin(audio.level_at(c, min(rel, c.frames - 1)))) * self.wave_zoom
             x = r.left() + r.width() * k / n
-            h = max(0.5, min(half, half * v))
-            top.append(QPointF(x, mid - h))
-            bottom.append(QPointF(x, mid + h))
+            top.append(QPointF(x, wave_top(mid, half, v, self.rectified)))
+            bottom.append(QPointF(x, wave_foot(mid, half, v, self.rectified)))
         wave = QPainterPath(top[0])
         for pt in top[1:]:
             wave.lineTo(pt)

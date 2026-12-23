@@ -97,6 +97,18 @@ def timecode(frames: int, fps: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d}:{f:02d}"
 
 
+def wave_top(mid: float, half: float, v: float, rectified: bool) -> float:
+    """The waveform's upper edge for a peak v (0..1, clipped at the lane): centred, or rectified (Resolve's choice:
+    the whole height drawn up from the foot, so quiet sound shows twice as tall)."""
+    if rectified:
+        return mid + half - max(1.0, min(2 * half, 2 * half * v))
+    return mid - max(0.5, min(half, half * v))
+
+
+def wave_foot(mid: float, half: float, v: float, rectified: bool) -> float:
+    return mid + half if rectified else mid + max(0.5, min(half, half * v))
+
+
 class TimelineView(QWidget):
     selection_changed = Signal()
     seek = Signal(int)
@@ -152,6 +164,9 @@ class TimelineView(QWidget):
         self.offline: set = set()                # media whose file is missing: "MEDIA OFFLINE" on their clips
         self.selected: set[str] = set()
         self.playhead = 0
+        self.wave_zoom = 1.0                     # Fairlight's waveform zoom: quiet sound drawn taller (WAVE_ZOOMS)
+        self.rectified = False                   # Resolve's rectified waveform: drawn up from the clip's foot
+        self.shadow: int | None = None           # Resolve's playhead shadow: where playback last started
         self.tool = "select"                 # select | range | blade | glue (keys 1 to 4, as PR7-S; A and B) | trim (T)
         self.trim_sel: dict | None = None    # Trim Edit mode's chosen edit (trims.apply's form)
         self.range: tuple[int, int, frozenset] | None = None    # RANGE: (first frame, frame after, track ids)
@@ -1074,8 +1089,16 @@ class TimelineView(QWidget):
         elif c is not None and part == "body":
             self.seek.emit(c.start)
 
+    wave_zoomed = Signal(int)                   # Alt+Shift+wheel: a step up (+1) or down (-1) of the waveform zoom
+
     def wheelEvent(self, e):
         steps = e.angleDelta().y() / 120
+        mods = e.modifiers()
+        if mods & Qt.KeyboardModifier.AltModifier and mods & Qt.KeyboardModifier.ShiftModifier:
+            d = e.angleDelta().y() or e.angleDelta().x()          # Qt turns Alt+wheel sideways on some systems
+            if d:
+                self.wave_zoomed.emit(1 if d > 0 else -1)
+            return
         if e.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier):
             self.zoom(1.25 ** steps, self.frame_at(e.position().x()))
         else:
@@ -1852,11 +1875,10 @@ class TimelineView(QWidget):
             f = c.src_in + int(c.frames * k / n)
             if speed.retimed(c):                          # the sound the retimed frame plays
                 f = int(round(speed.source_at(c, f)))
-            v = peaks[min(len(peaks) - 1, f)] if f < len(peaks) else 0.0
+            v = (peaks[min(len(peaks) - 1, f)] if f < len(peaks) else 0.0) * self.wave_zoom
             x = r.left() + r.width() * k / n
-            h = max(0.5, half * v)
-            top.append(QPointF(x, mid - h))
-            bottom.append(QPointF(x, mid + h))
+            top.append(QPointF(x, wave_top(mid, half, v, self.rectified)))
+            bottom.append(QPointF(x, wave_foot(mid, half, v, self.rectified)))
         wave = QPainterPath(top[0])
         for pt in top[1:]:
             wave.lineTo(pt)
@@ -2004,6 +2026,13 @@ class TimelineView(QWidget):
         for f, rect, text in self._marker_names():       # its name, up to the next flag
             p.setPen(QColor(markers.COLORS[markers.normal(self.project.markers[f])["color"]]))
             p.drawText(rect.adjusted(0, 0, 2, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+        if self.shadow is not None and self.shadow != self.playhead:
+            sx = self.x_of(self.shadow)
+            if sx >= self.HEAD:
+                shade = QColor(ORANGE)
+                shade.setAlpha(90)
+                p.setPen(QPen(shade, 1.2, Qt.PenStyle.DashLine))
+                p.drawLine(QPointF(sx, RULER - 2), QPointF(sx, self.height()))
         x = self.x_of(self.playhead)
         if x < self.HEAD:
             return

@@ -249,6 +249,11 @@ class DeliverPage(QWidget):
         self.bitrate.valueChanged.connect(lambda n: self.restrict.isChecked() and self._set(bitrate=n))
         br.addWidget(self.restrict)
         br.addWidget(self.bitrate)
+        self.two_pass = QCheckBox("Two passes")
+        self.two_pass.setToolTip("Resolve's Multi-pass encode (H.264 with Restrict to): the first pass measures the "
+                                 "picture, the second spends the bits where they're needed. Takes about twice as long.")
+        self.two_pass.toggled.connect(lambda on: self._set(two_pass=on))
+        br.addWidget(self.two_pass)
         br.addStretch(1)
         v.addLayout(br)
         kr = QHBoxLayout()                            # Resolve's Key Frames (Automatic / Every N) and Frame reordering
@@ -474,6 +479,10 @@ class DeliverPage(QWidget):
         self.restrict.setEnabled(rate_ok)
         self.bitrate.setEnabled(rate_ok and bool(s.bitrate))
         self.quality.setEnabled(rate_ok and not s.bitrate)       # one or the other, as in Resolve
+        self.two_pass.blockSignals(True)
+        self.two_pass.setChecked(s.two_pass)
+        self.two_pass.blockSignals(False)
+        self.two_pass.setEnabled(deliver.can_two_pass(s))
         gop_ok = not audio_only and s.video in ("h264", "h265") and not s.sequence
         for w, value in ((self.key_every, bool(s.keyframes)), (self.reorder, s.reorder)):
             w.blockSignals(True)

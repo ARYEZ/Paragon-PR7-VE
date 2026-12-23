@@ -137,6 +137,7 @@ class Settings:
     flat_pass: bool = False           # Resolve's Enable Flat Pass: the render without any colour grade (clips, groups,
                                       # the timeline grade), e.g. for a colourist's turnover
     hdr: str = ""                     # hdr.MODES: HDR10 (PQ) / HLG, Rec.2020; needs 10-bit H.265 / AV1 / VP9
+    two_pass: bool = False            # Resolve's Multi-pass encode (H.264 with Restrict to): `can_two_pass`
     ten_bit: bool = False             # Resolve's Main10 (H.265) / 10-bit AV1 and VP9: TEN_BIT
     alpha: bool = False               # Resolve's Export Alpha: a see-through background (ALPHA_VIDEO / ALPHA_SEQUENCES only)
     loudness: str = ""                # Resolve's Normalize Audio: a LOUDNESS key (the render's own range measured
@@ -232,7 +233,7 @@ PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "qua
                  "subtitles", "individual", "handles", "loudness", "stems", "levels",
                  "bitrate", "keyframes", "reorder", "profile", "sample_rate", "bit_depth", "audio_kbps",
                  "audio_channels", "network", "alpha", "clip_naming", "flat_pass", "no_sizing", "gamma_tag",
-                 "ten_bit", "hdr", "source_size")
+                 "ten_bit", "hdr", "source_size", "two_pass")
 # Resolve's "Filename uses" for individual clips: the custom name with the clip's name, the source's name alone, or
 # the custom name numbered in timeline order
 CLIP_NAMING = {"custom": "Custom name + clip name", "source": "Source name", "number": "Custom name + number"}
@@ -269,6 +270,13 @@ def restricted(s: "Settings") -> int:
     if s.video is None or s.video in INTERMEDIATE or s.sequence:
         return 0
     return max(0, int(s.bitrate or 0))
+
+
+def can_two_pass(s: "Settings") -> bool:
+    """Resolve's Multi-pass encode: H.264 held to a bit rate. The first pass only measures the picture (x264's stats
+    file), the second spends the bits where they're needed. x265 through MLT ignores the pass (measured), so H.265
+    isn't offered."""
+    return s.video == "h264" and restricted(s) > 0
 
 
 def full_range(s: Settings) -> bool:
@@ -964,6 +972,10 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
                 encoder = hard
             else:
                 job.note = "Software encoder: this PC has no NVENC."
+    two_pass = s.two_pass and can_two_pass(s)
+    if two_pass and encoder != VIDEO[s.video][1]:     # NVENC has no stats file to share: the software encoder
+        encoder = VIDEO[s.video][1]
+        job.note = "Two passes: the software encoder."
     job.encoder = encoder or "audio"
     if s.sequence:
         job.encoder = SEQUENCES[s.format]
@@ -1006,14 +1018,37 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
 
         tl = built()
 
+        passes = {"first": 0}                         # frames counted before this pass (the bar runs once over both)
+
         def step(done, total):
-            job.done = done
+            job.done = (passes["first"] + done) // (2 if two_pass else 1)
             if progress:
                 progress(job)
 
         target = part / f"{s.name}_%0{DIGITS}d{FORMATS[s.format][1]}" if s.sequence else part
         props = dict(consumer_props(s, encoder, h), **timecode_props(s, project, job.first))
-        finished = tl.producer.render(str(target), progress=step, stop=stop, **props)
+        stats = None
+        if two_pass:                                  # pass 1: picture only, into a throwaway file
+            stats = Path(tempfile.mkdtemp(prefix="pr7ve-pass-"))
+            first = dict(props, an=1, acodec=None, **{"pass": 1, "passlogfile": str(stats / "x264")})
+            measured = tl.producer.render(str(stats / ("pass1" + final.suffix)), progress=step, stop=stop, **first)
+            if not measured or not (stats / "x264").exists():
+                shutil.rmtree(stats, ignore_errors=True)
+                if not measured:
+                    job.state = "stopped"
+                    return
+                raise OSError("The first pass wrote no statistics.")
+            passes["first"] = job.frames
+            tl.close()
+            for src in tl.sources.values():
+                src.close()
+            tl = built()
+            props = dict(props, **{"pass": 2, "passlogfile": str(stats / "x264")})
+        try:
+            finished = tl.producer.render(str(target), progress=step, stop=stop, **props)
+        finally:
+            if stats is not None:
+                shutil.rmtree(stats, ignore_errors=True)
         def nothing_written():
             if s.sequence:
                 return not any(part.iterdir())

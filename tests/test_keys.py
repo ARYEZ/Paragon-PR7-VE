@@ -40,7 +40,7 @@ def test_eases_are_mlts(eng):
     lib.mlt_properties_set.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]
     lib.mlt_properties_anim_get_double.restype = ctypes.c_double
     lib.mlt_properties_anim_get_double.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
-    for ease in keys.EASES:
+    for ease in keys.KEY_EASES:
         p = lib.mlt_properties_new()
         lib.mlt_properties_set(p, b"v", keys.mlt([(0, 0.0, ease), (100, 1.0, "linear")]).encode())
         for t in (10, 25, 50, 75, 90):

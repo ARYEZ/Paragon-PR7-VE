@@ -952,6 +952,16 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         w = r.width() / len(bands)
         for i, c in enumerate(bands):
             p.fillRect(QRectF(r.left() + i * w, r.top(), w + 1, r.height()), QColor(*c))
+    elif kind == "color_palette":                     # a dusk picture with its swatches along the foot
+        g = QLinearGradient(r.topLeft(), r.bottomLeft())
+        g.setColorAt(0, QColor("#3A0F24"))
+        g.setColorAt(1, QColor("#F09A4A"))
+        p.fillRect(r, g)
+        sw = ("#1E1418", "#6B1430", "#DE0639", "#F09A4A", "#F6EEEA")
+        w = r.width() / len(sw)
+        for i, c in enumerate(sw):
+            p.fillRect(QRectF(r.left() + i * w + 2, r.bottom() - r.height() * 0.24, w - 4, r.height() * 0.2),
+                       QColor(c))
     elif kind == "magic_mask":                        # a figure kept in colour, the rest chequered (see-through)
         for i in range(8):
             for j in range(5):
