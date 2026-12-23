@@ -235,6 +235,13 @@ def audio_picture(p: QPainter, r: QRectF, kind: str):
     elif kind == "compressor":
         wave(lambda u: 0.95 if 0.15 <= u < 0.45 else 0.35 if u >= 0.45 else 0.0, "#F5A07A")
         wave(lambda u: 0.55 if 0.15 <= u < 0.45 else 0.35 if u >= 0.45 else 0.0, "#FF7A1A")
+    elif kind == "graphic_eq":                      # ten sliders, a smile curve
+        p.setPen(Qt.PenStyle.NoPen)
+        for i in range(10):
+            x = r.left() + r.width() * (i + 0.5) / 10
+            v = ((i - 4.5) / 4.5) ** 2 * 0.7 + 0.15
+            p.setBrush(QColor("#F5A07A") if i in (0, 9) else QColor("#FF7A1A"))
+            p.drawRoundedRect(QRectF(x - w * 0.025, mid - h * 0.4 * v, w * 0.05, h * 0.8 * v), 2, 2)
     elif kind == "vocal":                           # rumble gone, the voice lifted and evened
         wave(lambda u: 0.3 + 0.6 * abs(math.sin(u * math.pi * 5)), "#F5A07A", width=0.7)
         wave(lambda u: 0.55 + 0.2 * abs(math.sin(u * math.pi * 5)), "#FF7A1A")

@@ -20,6 +20,18 @@ from .project import TITLE_MEDIA, EditError, Project
 SUBTITLE_MEDIA = "subtitle"          # subtitles.SUBTITLE_MEDIA (not imported: subtitles imports project)
 
 # Resolve's timeline resolutions (the common ones), name -> (width, height)
+# Image Scaling > Resize Filter -> MLT's scaler name. Pictures are scaled by each track's `affine` transition, which
+# knows only nearest / bilinear / bicubic (anything else falls back to bilinear), so Resolve's Smoother and its
+# Lanczos-like Sharper can't be had: Sharper is bicubic here. Bilinear is MLT's own default and what every earlier
+# project used, so it stays the default (Resolve's is Sharper).
+RESIZE_FILTERS = {"sharper": ("Sharper (bicubic)", "bicubic"), "bilinear": ("Bilinear", "bilinear")}
+DEFAULT_RESIZE = "bilinear"
+
+
+def resize_mlt(p) -> str:
+    """The MLT scaler name for the project's resize filter."""
+    return RESIZE_FILTERS.get(getattr(p, "resize_filter", DEFAULT_RESIZE), RESIZE_FILTERS[DEFAULT_RESIZE])[1]
+
 RESOLUTIONS = [
     ("1920 × 1080 HD", (1920, 1080)),
     ("3840 × 2160 Ultra HD", (3840, 2160)),

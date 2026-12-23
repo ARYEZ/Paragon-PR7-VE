@@ -189,6 +189,7 @@ class Sound:
 class Engine:
     """One project's frame size and rate (an MLT profile) and the things made with it."""
 
+    rescale = None      # the scaler's filter (resize.py: MLT's swscale names; None = MLT's own default)
     hwaccel = None      # hardware decoding for build.py's video producers (hwdecode.py: "cuda" | "d3d11va" | None)
 
     def __init__(self, width=1920, height=1080, fps=(25, 1), aspect=(16, 9)):
@@ -344,6 +345,8 @@ class Producer(Service):
         # asked for progressive, as a render's consumer asks: a file marked interlaced (Clip Attributes' Enable
         # Deinterlacing) is then deinterlaced by MLT in the viewer and stills too; progressive files are untouched
         _lib.mlt_properties_set(_lib.mlt_frame_properties(frame), b"consumer.progressive", b"1")
+        if self.engine.rescale:            # Image Scaling's resize filter, as a render's consumer asks
+            _lib.mlt_properties_set(_lib.mlt_frame_properties(frame), b"consumer.rescale", _b(self.engine.rescale))
         return frame
 
     def picture(self, position: int, width=None, height=None) -> Picture:
@@ -400,7 +403,8 @@ class Producer(Service):
             raise EngineMissing("no avformat consumer")
         cp = _lib.mlt_consumer_properties(c)
         settings = {"real_time": -1, "terminate_on_pause": 1, "vcodec": "libx264", "acodec": "aac",
-                    "preset": "veryfast", "crf": 20, "frequency": 48000, "channels": 2}
+                    "preset": "veryfast", "crf": 20, "frequency": 48000, "channels": 2,
+                    "rescale": self.engine.rescale}
         settings.update(props)
         for k, v in settings.items():
             if v is not None:                      # None: leave that setting out

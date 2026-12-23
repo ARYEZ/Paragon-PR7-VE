@@ -237,6 +237,8 @@ class Media:
     #                                note, color, frames}], copied onto clips edited in from it
     seq: dict = field(default_factory=dict)      # an image sequence (imgseq.py): {pattern, start, count, digits};
     #                                `path` is its first file
+    dust: list = field(default_factory=list)     # Dust Buster repairs (dustbuster.py): [{frame (of the file), box
+    #                                [x, y, w, h] frame shares, from -1 | 1, file (the patch PNG)}]
 
 
 @dataclass
@@ -321,6 +323,7 @@ class Project:
         self.burnin: dict = {}                     # burnin.py: Data Burn-In (project-wide)
         self.start_tc: int = 0                      # the open timeline's Starting Timecode, in frames (Resolve's)
         self.blanking: float | None = None         # blanking.py: the open timeline's Output Blanking (None = off)
+        self.resize_filter = "bilinear"           # project_settings.RESIZE_FILTERS (Image Scaling)
         self.output_sizing: dict = {}              # sizing.py: the open timeline's Output Sizing (non-defaults)
         # Resolve's colour groups (groups.py): id -> {"name", "pre": props, "post": props}; a clip's props["group"]
         # names its group. Pre-Clip runs before the clip's own grade, Post-Clip after it.
@@ -852,6 +855,10 @@ class Project:
             if props.get("nodes"):                   # a shared node changed here: the other clips follow
                 from . import shared
                 shared.propagate(self, c.props["nodes"])
+            if c.props.get("remote_grade"):
+                from . import remotegrade                # a remote grade changed: the file's other remote clips follow
+                if any(k in props for k in remotegrade.GRADE_KEYS):
+                    remotegrade.follow(self, c)
 
     # ------------------------------------------------------------------ keyframes (keys.py)
     def _key_clip(self, clip_id: str):
@@ -1007,7 +1014,7 @@ class Project:
                 "adr": copy.deepcopy(self.adr), "vcas": dict(self.vcas),
                 "stills": copy.deepcopy(self.stills), "albums": copy.deepcopy(self.albums), "memories": copy.deepcopy(self.memories),
                 "transcripts": copy.deepcopy(self.transcripts),
-                "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "output_sizing": dict(self.output_sizing), "start_tc": self.start_tc, "burnin": copy.deepcopy(self.burnin),
+                "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "output_sizing": dict(self.output_sizing), "resize_filter": self.resize_filter, "start_tc": self.start_tc, "burnin": copy.deepcopy(self.burnin),
                 "groups": copy.deepcopy(self.groups), "busses": copy.deepcopy(self.busses),
                 "markers": {str(k): v for k, v in self.markers.items()},
                 "main": dict(self.main),
@@ -1035,6 +1042,8 @@ class Project:
         p.blanking = blanking.normal(d.get("blanking"))
         from . import sizing
         p.output_sizing = sizing.normal(d.get("output_sizing"))
+        from .project_settings import RESIZE_FILTERS, DEFAULT_RESIZE
+        p.resize_filter = d.get("resize_filter") if d.get("resize_filter") in RESIZE_FILTERS else DEFAULT_RESIZE
         p.start_tc = max(0, int(d.get("start_tc", 0) or 0))
         p.burnin = dict(d.get("burnin") or {})
         p.groups = copy.deepcopy(d.get("groups", {}))

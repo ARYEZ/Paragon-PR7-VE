@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.382.0
+
+- **Dust Buster**, as in Resolve's Revival tools: Timeline > Dust Buster asks you to drag round a speck in the viewer. The speck is covered with the same patch from the frame before or after, whichever matches the picture round it better, on that one frame only. Dust Buster (Auto) finds one-frame specks on the frame by itself. Clear Dust Buster on This Frame removes the repairs. The repair belongs to the file, so every clip that shows that frame is fixed, and the original file is never changed. It isn't available on clips with their own speed or turned clips.
+
+## 0.381.0
+
+- **Detail Zoom**, View > Detail Zoom, as in Resolve: zooms the timeline in so about two seconds either side of the playhead fill it, with the playhead in the middle. Choosing it again goes back to the zoom you had before.
+
+## 0.380.0
+
+- **Graphic EQ**, Fairlight's ten-band equaliser, among the audio effects: ten octave-wide bands from 31 Hz to 16 kHz, each turned up or down by up to 12 dB. It works on clips and on tracks. Measured on what really plays, a band set to +9 dB lifts a tone in its octave by 9 dB, and a tone three octaves away doesn't change.
+
+## 0.379.0
+
+- **Remote grades**, as in Resolve: Color > Use Remote Grade sets the current clip, or every chosen clip, to share one grade with every other remote clip of the same file. That works across all the project's timelines, including stored ones and compound clip insides. A clip switched to remote takes the grade the file's remote clips already have. Color > Use Local Grade gives a clip back its own grade, keeping what it shows. Clips left local, as all clips have been until now, are unaffected. Each switch is one Undo step.
+
+## 0.378.0
+
+- **Resize Filter** in Project Settings, Resolve's Image Scaling setting: choose how pictures are scaled to the timeline's size, in the viewer and in renders. The choices are **Sharper**, which keeps edges crisper, and **Bilinear**, the default, which leaves earlier projects exactly as they were. Resolve's Smoother isn't offered: MLT's scaler only knows bilinear and bicubic, so Sharper is bicubic here rather than Resolve's own. It's saved with the project and is one Undo step.
+
+## 0.377.0
+
+- **CIE scope**, Resolve's CIE Chromaticity: a fifth scope (CIE key on the COLOR page and in Workspace > Video Scopes) plots every pixel's colour on the CIE 1931 xy chart, with the Rec. 709 and Rec. 2020 triangles and the D65 white point drawn in. Colours outside the 709 triangle can't be shown on a normal screen. Unlike Resolve, the curved outline of all visible colours isn't drawn.
+
 ## 0.376.0
 
 - **Audio channels** in Clip Attributes, Resolve's channel mapping: choose how a file's two sound channels reach the timeline. The options are as recorded, the left channel on both sides, the right on both, both mixed to mono, or left and right swapped. This is useful for a camera that put its lapel mic on one channel only. Clip Attributes now opens for sound-only files too. Subclips follow their file, and it's one Undo step.

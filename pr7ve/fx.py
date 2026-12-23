@@ -329,6 +329,19 @@ ORDER = list(EFFECTS)
 # AUDIO page's EQ engine), the gate FFmpeg's agate (as the page's compressor is acompressor: SoX's compand changes
 # nothing in MLT). SoX's `pitch` changes the length and plays silence in MLT, and MLT's rubberband filter isn't in
 # every engine, so there's no pitch effect.
+# Fairlight's Graphic EQ: ten octave bands, each a SoX equalizer one octave wide
+GEQ_BANDS = (31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
+GEQ_RANGE = 12.0
+
+
+def geq_key(hz: int) -> str:
+    return f"b{hz}" if hz < 1000 else f"b{hz // 1000}k"
+
+
+def geq_label(hz: int) -> str:
+    return (f"{hz} Hz" if hz < 1000 else f"{hz // 1000} kHz") + " dB"
+
+
 AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
     "echo": ("Echo", {"delay": ("Delay ms", 20.0, 1000.0, 250.0, 10.0),
                       "feedback": ("Decay", 0.0, 90.0, 40.0, 1.0),
@@ -350,6 +363,8 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "release": ("Release ms", 10.0, 1000.0, 250.0, 10.0),
                                   "makeup": ("Make-up dB", 0.0, 24.0, 0.0, 0.5)},
                    "Evens out loud and quiet parts"),
+    "graphic_eq": ("Graphic EQ", {geq_key(f): (geq_label(f), -GEQ_RANGE, GEQ_RANGE, 0.0, 0.5) for f in GEQ_BANDS},
+                   "Ten octave bands, 31 Hz to 16 kHz, each turned up or down"),
     "vocal": ("Vocal Channel", {"low_cut": ("Low cut Hz", 20.0, 300.0, 80.0, 5.0),
                                 "warmth": ("Warmth dB", -12.0, 12.0, 0.0, 0.5),
                                 "presence": ("Presence dB", -12.0, 12.0, 3.0, 0.5),
@@ -675,6 +690,10 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
                     "av.threshold": f"{10 ** (e['threshold'] / 20):.6g}", "av.ratio": f"{e['ratio']:g}",
                     "av.attack": f"{e['attack']:g}", "av.release": f"{e['release']:g}",
                     "av.makeup": f"{10 ** (e['makeup'] / 20):.6g}"}))
+        elif k == "graphic_eq":                       # one SoX equalizer an octave wide per band that isn't flat
+            for f in GEQ_BANDS:
+                if e[geq_key(f)]:
+                    out.append(("sox", f"equalizer {f} 1o {e[geq_key(f)]:g}", {}))
         elif k == "vocal":                            # Fairlight's Vocal Channel as SoX filters + acompressor
             if e["low_cut"] > 20:
                 out.append(("sox", f"highpass {e['low_cut']:g}", {}))

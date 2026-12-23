@@ -75,6 +75,14 @@ class ProjectSettingsDialog(QDialog):
             note.setWordWrap(True)
             note.setMinimumHeight(note.fontMetrics().lineSpacing() * 2 + 4)   # a wrapped label's height isn't
             grid.addWidget(note, 4, 0, 1, 2)                                   # always asked for in a grid
+        lab("RESIZE FILTER", 10)
+        self.resize = QComboBox()
+        for key, (name, _m) in ps.RESIZE_FILTERS.items():
+            self.resize.addItem(name.upper(), key)
+        self.resize.setCurrentIndex(max(0, self.resize.findData(getattr(p, "resize_filter", ps.DEFAULT_RESIZE))))
+        self.resize.setToolTip("How pictures are scaled to the timeline's size: Sharper keeps fine detail, "
+                               "Smoother softens it")
+        grid.addWidget(self.resize, 10, 1)
         sec2 = QLabel("SAVE")
         sec2.setProperty("role", "dim")
         grid.addWidget(sec2, 5, 0, 1, 2)
@@ -125,7 +133,7 @@ class ProjectSettingsDialog(QDialog):
         num, den = (int(x) for x in self.rate.currentData().split("/"))
         return {"width": self.w.value(), "height": self.h.value(), "fps": (num, den),
                 "live_save": self.live.isChecked(), "backups": self.backups.isChecked(),
-                "minutes": self.minutes.value(), "keep": self.keep.value()}
+                "minutes": self.minutes.value(), "keep": self.keep.value(), "resize": self.resize.currentData()}
 
     def _ok(self):
         v = self.values()

@@ -557,14 +557,35 @@ class TimelineView(QWidget):
         x = self.x_of(around)
         self.ppf = max(0.05, min(40.0, self.ppf * factor))
         self.first = max(0, int(round(around - (x - self.HEAD) / self.ppf)))
+        self._before_detail = None
         self.update()
 
     def fit(self):
         """Zoom so the whole timeline shows (Shift+Z)."""
+        self._before_detail = None
         if self.project:
             self.ppf = max(0.05, min(40.0, (self.width() - self.HEAD - 20) / max(25, self.project.length)))
             self.first = 0
             self.update()
+
+    DETAIL_SECONDS = 2.0                     # Detail Zoom shows about this much either side of the playhead
+
+    def detail_zoom(self):
+        """Resolve's Detail Zoom: a close look round the playhead (about DETAIL_SECONDS either side, playhead in the
+        middle); pressed again it goes back to the zoom it came from."""
+        back = getattr(self, "_before_detail", None)
+        if back is not None:
+            self.ppf, self.first = back
+            self._before_detail = None
+            self.update()
+            return False
+        fps = self.project.rate if self.project else 25.0
+        span = max(10.0, 2 * self.DETAIL_SECONDS * fps)
+        self._before_detail = (self.ppf, self.first)
+        self.ppf = max(0.05, min(40.0, (self.width() - self.HEAD - 10) / span))
+        self.first = max(0, int(round(self.playhead - span / 2)))
+        self.update()
+        return True
 
     def follow(self, frame: int):
         """Keep the playhead in view while playing (page by page, as Resolve)."""

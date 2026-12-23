@@ -33,6 +33,7 @@ from . import metacsv
 from . import boring
 from . import imgseq
 from . import fastreview
+from . import dustbuster
 from . import matchmove, recording, denoise, dirt, hum, optflow, panfollow, reframe, sizing, timelinecompare, tracker
 from . import archive, blanking, bounce, guides, onscreen, clipattrs, clipmarkers, deliver, splitscreen, flags, groups, metadata, shortcuts, multicam, poolclean, render_place, retime, scenecuts, lutexport, clonetool, audiosync, markeredl, nodes, rendercache, powergrades, storage, subclips, starttc, tcentry, sourcetape, replaceclip, wipes
 from .multicam_view import AngleGrid
@@ -1090,6 +1091,9 @@ class MainWindow(QMainWindow):
         self._act(m, "Restore Original Retime", self.restore_retime, None, "restoreretime")
         self._act(m, "Automatic Dirt Removal…", self.remove_dirt, None, "dirtremoval")       # Resolve FX Revival
         self._act(m, "Restore Original Footage", self.restore_footage, None, "restorefootage")
+        self._act(m, "Dust Buster", lambda: self.dust_buster(), None, "dustbuster")
+        self._act(m, "Dust Buster (Auto)", lambda: self.dust_buster(auto=True), None, "dustauto")
+        self._act(m, "Clear Dust Buster on This Frame", self.clear_dust, None, "dustclear")
         self._act(m, "Back to Parent Timeline", lambda: self.close_compound(1), None, "closecompound")
         self._act(m, "Flatten Multicam Clip", self.flatten_multicam, None, "flattenmulticam")
         sw = m.addMenu("Switch Multicam Clip Angle")
@@ -1125,6 +1129,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Zoom In", lambda: self.tl.zoom(1.5), ["Ctrl+=", "Ctrl++"], "zoomin")
         self._act(m, "Zoom Out", lambda: self.tl.zoom(1 / 1.5), "Ctrl+-", "zoomout")
         self._act(m, "Zoom to Fit", self.tl.fit, "Shift+Z", "fit")
+        self._act(m, "Detail Zoom", self.tl.detail_zoom, None, "detailzoom")
         sizes = m.addMenu("Media Pool Thumbnail Size")      # Resolve's pool slider (Ctrl+wheel over the pool too)
         for size in POOL_SIZES:
             self._act(sizes, size.title(), lambda _=False, s=size: self.pool.set_thumb_size(s), None,
@@ -1228,6 +1233,10 @@ class MainWindow(QMainWindow):
                   "resetnode")
         self._act(m, "Ripple Node Changes to Selected Clips", lambda: self.page == "COLOR" and self.color.ripple_node(),
                   None, "ripplenode")
+        self._act(m, "Use Remote Grade", lambda: self.page == "COLOR" and self.color.use_remote_grade(True), None,
+                  "remotegrade")
+        self._act(m, "Use Local Grade", lambda: self.page == "COLOR" and self.color.use_remote_grade(False), None,
+                  "localgrade")
         self._act(m, "Auto Color", lambda: self.page == "COLOR" and self.color.auto_color(), "Alt+Shift+C",
                   "autocolor")
         mem = m.addMenu("Memories")                   # Resolve's Memories: the keys are Ctrl / Alt + 1..8 (number_key)
@@ -1923,6 +1932,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         settings.set("backups", bool(a["backups"]))
         settings.set("backup_minutes", int(a["minutes"]))
         settings.set("backup_keep", int(a["keep"]))
+        resize = a.get("resize") or p.resize_filter
+        if resize != p.resize_filter and resize in project_settings.RESIZE_FILTERS:
+            self.edit(lambda q: setattr(q, "resize_filter", resize), "Resize filter")
+            p = self.project
         if (int(a["width"]), int(a["height"]), tuple(a["fps"])) == (p.width, p.height, tuple(p.fps)):
             return
         try:
@@ -2594,6 +2607,13 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.show_viewer("timeline")
 
     def add_annotation(self, pts: list):
+        if self._dust_drawing:                     # Dust Buster's box: the drag's bounds
+            self._dust_drawing = False
+            self.viewer.annotating = self.annotating
+            xs, ys = [float(q[0]) for q in pts], [float(q[1]) for q in pts]
+            if xs:
+                self.dust_buster(box=(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)))
+            return
         if self.viewing == "source":
             self._say("warning", "Annotations go on the timeline's markers: switch the viewer to the timeline (Q).")
             return
@@ -3405,6 +3425,94 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                     self._say("warning", str(e))
         if not self.run_job("Optical flow", work, done):
             self._say("info", "Another job is still running.")
+
+    _dust_drawing = False
+
+    def _dust_target(self):
+        """(clip, file media, source frame) for Dust Buster at the timeline's playhead, else says why: None."""
+        p, frame = self.project, self._tl_frame()
+        c = edits.clip_under(p, frame, self.tl.selected)
+        if c is None or p.find(c.id)[0].kind != "video":
+            self._say("info", "Put the playhead on a video clip first.")
+            return None
+        m = p.media.get(c.media)
+        root = p.media.get(m.parent, m) if m is not None and m.kind == "subclip" else m
+        if c.props.get("retime"):
+            self._say("warning", "Dust Buster can't repair a clip with its own speed.")
+            return None
+        try:
+            dustbuster.check(p, root.id if root else "")
+        except EditError as e:
+            self._say("warning", str(e))
+            return None
+        src = c.src_in + (frame - c.start) + (m.sub_in if m.kind == "subclip" else 0)
+        return c, root, src
+
+    def dust_buster(self, box=None, auto: bool = False):
+        """Resolve's Dust Buster: the speck in a box drawn on the viewer (asked for with a drag when no box is given)
+        is covered with the same patch of the frame before or after, whichever fits better; Auto finds the one-frame
+        specks itself (Automatic Dirt Removal's rule, on this frame only). One Undo step; Clear Dust Buster undoes a
+        frame's repairs."""
+        target = self._dust_target()
+        if target is None:
+            return False
+        _c, m, src = target
+        if box is None and not auto:
+            if self.viewing == "source":
+                self.show_viewer("timeline")
+            self._dust_drawing = True
+            self.viewer.annotating = True
+            self._say("info", "Drag round the speck in the viewer.")
+            return None
+        import numpy as np
+        w, h = max(2, (m.width or self.project.width) // 2 * 2), max(2, (m.height or self.project.height) // 2 * 2)
+        eng = mlt.Engine(w, h, self.project.fps)
+        try:
+            prod = eng.media(m.path)
+
+            def read(k):
+                if not 0 <= k < m.frames:
+                    return None
+                pic = prod.picture(k, w, h)
+                return np.frombuffer(pic.rgba, np.uint8).reshape(pic.height, pic.width, 4).copy()
+            prev, cur, nxt = read(src - 1), read(src), read(src + 1)
+        finally:
+            eng.close()
+        if auto:
+            if prev is None or nxt is None:
+                return self._say("info", "Auto needs a frame on each side of this one.")
+            out, _n = dirt.clean(prev, cur, nxt, float(settings.get("dirt_strength", 50)))
+            mask = (out[..., :3] != cur[..., :3]).any(axis=2)
+            if not mask.any():
+                return self._say("info", "No dust found on this frame.")
+            ys, xs = np.nonzero(mask)
+            box = (xs.min() / w, ys.min() / h, (xs.max() + 1 - xs.min()) / w, (ys.max() + 1 - ys.min()) / h)
+            rgba = out.copy()
+            rgba[..., 3] = np.where(mask, 255, 0).astype(np.uint8)
+            way = 0
+        else:
+            try:
+                way = dustbuster.best_source(prev, cur, nxt, box)
+            except EditError as e:
+                return self._say("warning", str(e))
+            rgba = dustbuster.patch(prev if way < 0 else nxt, box)
+        path = dustbuster.write(rgba)
+        if self.edit(lambda p: dustbuster.add(p, m.id, src, box, way, path), "Dust Buster"):
+            self.player.show_current()
+            return True
+        return False
+
+    def clear_dust(self):
+        target = self._dust_target()
+        if target is None:
+            return False
+        _c, m, src = target
+        if not dustbuster.at(m, src):
+            return self._say("info", "This frame has no Dust Buster repairs.")
+        if self.edit(lambda p: dustbuster.clear(p, m.id, src), "Clear Dust Buster"):
+            self.player.show_current()
+            return True
+        return False
 
     def remove_dirt(self):
         """Resolve's Automatic Dirt Removal: each chosen video clip's one-frame specks replaced from the frames either

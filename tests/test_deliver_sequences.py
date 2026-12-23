@@ -103,6 +103,8 @@ def test_a_stalled_render_is_an_error_not_a_wait(monkeypatch, tmp_path):
         prod = eng.colour("#FF0000", 2000)
         monkeypatch.setattr(mlt.Producer, "STALL_S", 0.3)
         monkeypatch.setattr(mlt._lib, "mlt_producer_position", lambda handle: 0)
+        # never "finished" either: a fast machine (Windows CI, 0.362.0) wrote all 2000 frames inside STALL_S
+        monkeypatch.setattr(mlt._lib, "mlt_consumer_is_stopped", lambda handle: 0)
         with pytest.raises(OSError, match="stopped moving"):
             prod.render(str(tmp_path / "out.mp4"))
     finally:

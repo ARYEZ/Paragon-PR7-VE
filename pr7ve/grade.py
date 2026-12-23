@@ -995,6 +995,26 @@ def vector_xy(rgb: np.ndarray) -> np.ndarray:
     return np.stack([(u * np.cos(a) - v * np.sin(a)) / full, (u * np.sin(a) + v * np.cos(a)) / full], axis=1)
 
 
+# CIE 1931 xy scope (Resolve's CIE Chromaticity): Rec. 709 primaries in XYZ, the triangles drawn on it, D65
+XYZ_709 = np.array([[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750],
+                    [0.0193339, 0.1191920, 0.9503041]])
+CIE_709 = ((0.640, 0.330), (0.300, 0.600), (0.150, 0.060))
+CIE_2020 = ((0.708, 0.292), (0.170, 0.797), (0.131, 0.046))
+CIE_D65 = (0.3127, 0.3290)
+CIE_RANGE = (0.8, 0.9)                 # the plot's x and y reach (the spectral locus fits inside)
+CIE_DARK = 0.002                       # pixels with less light (Y) than this have no meaningful colour: left out
+
+
+def cie_xy(rgb: np.ndarray) -> np.ndarray:
+    """Each pixel's CIE 1931 (x, y), reading the picture as Rec. 709 (BT.1886's 2.4 gamma undone); near-black pixels
+    left out."""
+    c = np.clip(rgb.reshape(-1, 3).astype(np.float64), 0, 1) ** 2.4
+    xyz = c @ XYZ_709.T
+    total = xyz.sum(axis=1)
+    keep = xyz[:, 1] > CIE_DARK
+    return np.stack([xyz[keep, 0] / total[keep], xyz[keep, 1] / total[keep]], axis=1)
+
+
 def neutral_gamma(g: dict, rgb) -> dict:
     """Resolve's neutral picker on Gamma: the colour clicked (`rgb`, a few pixels of what the node gets, 0..1 floats
     or bytes) should be grey, so each channel's gamma is set to bring it to the same level, the mid-tones' colour cast

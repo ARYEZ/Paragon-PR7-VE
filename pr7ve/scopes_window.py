@@ -11,7 +11,8 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLa
 from . import settings
 from .color_page import Scopes
 
-MODES = (("waveform", "WAVEFORM"), ("parade", "PARADE"), ("histogram", "HISTOGRAM"), ("vector", "VECTOR"))
+MODES = (("waveform", "WAVEFORM"), ("parade", "PARADE"), ("histogram", "HISTOGRAM"), ("vector", "VECTOR"),
+         ("cie", "CIE"))
 PLAYING_GAP = 0.1          # while playing, the scope redraws at most this often (seconds): the numpy maths is per frame
 
 

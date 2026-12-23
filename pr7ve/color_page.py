@@ -23,7 +23,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialG
 from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from . import (albums, build, colormatch, gallery, grade, gradekeys, groups, lightbox, mlt, nodes, powergrades, settings, shared, splitscreen, theme,
+from . import (albums, build, colormatch, gallery, grade, gradekeys, groups, lightbox, mlt, nodes, powergrades, remotegrade, settings, shared, splitscreen, theme,
                tracker, versions, widgets, wipes)
 from .player import to_image
 from .project import GRADE, EditError, Project
@@ -622,6 +622,14 @@ class Scopes(QWidget):
                     if heights[x]:
                         out[top - heights[x]:top, x, :3] = fill[ch]
                         out[top - heights[x]:top, x, 3] = 220
+        elif self.mode == "cie":
+            xy = grade.cie_xy(self.rgb)
+            px, py = self.cie_px(xy[:, 0], xy[:, 1], w, h)
+            counts = np.zeros((h, w), np.float32)
+            np.add.at(counts, (py, px), 1)
+            level = np.clip(np.log1p(counts) / math.log1p(max(1.0, counts.max())), 0, 1)
+            out[..., :3] = tint
+            out[..., 3] = (level * 255).astype(np.uint8)
         else:
             size = min(w, h)
             xy = grade.vector_xy(self.rgb) * 0.9                             # the rim 10 % past full red
@@ -633,6 +641,13 @@ class Scopes(QWidget):
             out[..., :3] = tint
             out[..., 3] = (level * 255).astype(np.uint8)
         return as_image(out)
+
+    @staticmethod
+    def cie_px(x, y, w: int, h: int):
+        """CIE x / y -> pixel columns / rows in a w x h plot (x 0..CIE_RANGE[0] across, y 0..CIE_RANGE[1] up)."""
+        px = (np.asarray(x) / grade.CIE_RANGE[0] * (w - 1)).astype(int).clip(0, w - 1)
+        py = ((1 - np.asarray(y) / grade.CIE_RANGE[1]) * (h - 1)).astype(int).clip(0, h - 1)
+        return px, py
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -652,6 +667,28 @@ class Scopes(QWidget):
                 for k in (1, 2):
                     x = r.left() + int(r.width()) // 3 * k
                     p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
+        elif self.mode == "cie":
+            def at(x, y):
+                return QPointF(r.left() + x / grade.CIE_RANGE[0] * r.width(),
+                               r.bottom() - y / grade.CIE_RANGE[1] * r.height())
+            p.setPen(QColor("#8A8A92"))
+            for v in (0.2, 0.4, 0.6):
+                q = at(v, 0)
+                p.drawText(QRectF(q.x() - 15, r.bottom() - 14, 30, 14), Qt.AlignmentFlag.AlignCenter, f"{v:.1f}")
+                q = at(0, v)
+                p.drawText(QRectF(0, q.y() - 8, 30, 16), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                           f"{v:.1f}")
+            for tri, colour, name in ((grade.CIE_2020, QColor(255, 255, 255, 50), "2020"),
+                                      (grade.CIE_709, QColor(255, 255, 255, 110), "709")):
+                p.setPen(QPen(colour, 1))
+                pts = [at(*xy) for xy in tri]
+                for i in range(3):
+                    p.drawLine(pts[i], pts[(i + 1) % 3])
+                p.drawText(QRectF(pts[1].x() + 4, pts[1].y() - 2, 40, 14), Qt.AlignmentFlag.AlignLeft, name)
+            p.setPen(QPen(QColor(255, 255, 255, 140), 1))
+            w65 = at(*grade.CIE_D65)
+            p.drawLine(w65 + QPointF(-4, 0), w65 + QPointF(4, 0))
+            p.drawLine(w65 + QPointF(0, -4), w65 + QPointF(0, 4))
         elif self.mode == "histogram":
             p.setPen(QColor("#8A8A92"))
             for i, c in enumerate("RGB"):
@@ -1042,7 +1079,7 @@ class ColorPage(QWidget):
         row.addStretch(1)
         self.scope_keys = {}
         for mode, text in (("waveform", "WAVEFORM"), ("parade", "PARADE"), ("histogram", "HISTOGRAM"),
-                           ("vector", "VECTOR")):
+                           ("vector", "VECTOR"), ("cie", "CIE")):
             b = QPushButton(text)
             b.setObjectName("tab")
             b.setCheckable(True)
@@ -3089,6 +3126,24 @@ class ColorPage(QWidget):
                 for cid in ids:
                     p.set_props([cid], **nodes.reset_keep_nodes(p.find(cid)[1]))
             self.win.edit(reset, "Reset grades, keep nodes")
+
+    def use_remote_grade(self, on: bool | None = None):
+        """Resolve's Use Remote Grades / Use Local Grades for the current clip (or every chosen video clip): None
+        switches (remote unless all already are). One Undo step; the status line says what happened."""
+        ids = self._reset_targets() if self.level == "clip" else []
+        if not ids:
+            self.win._say("info", "Choose a clip on the COLOR page's clip level first.")
+            return False
+        if on is None:
+            on = not all(remotegrade.is_remote(self.win.project.find(i)[1]) for i in ids)
+        try:
+            remotegrade.set_remote(Project.from_dict(self.win.project.to_dict()), ids, on)
+        except EditError as e:
+            self.win._say("info", str(e))
+            return False
+        self.win.edit(lambda p: remotegrade.set_remote(p, ids, on), "Use remote grade" if on else "Use local grade")
+        self.fill()
+        return True
 
     def ripple_node(self):
         """Resolve's Ripple Node Changes to Selected Clips: the current node of the clip under the playhead copied

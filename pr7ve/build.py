@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 
 from . import imgseq
-from . import audio, automation, clipattrs, dynzoom, fx, grade, gradekeys, hwdecode, keys, mlt, nodes, overlays, retime, scaling, smoothcut, speed, transitions, vca
+from . import audio, automation, clipattrs, dustbuster, dynzoom, fx, grade, gradekeys, hwdecode, keys, mlt, nodes, overlays, project_settings, retime, scaling, smoothcut, speed, transitions, vca
 from .project import COMPOSITE_MODES, GROUP_GRADE, MATTE_MODES, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
 PAN_END = 10 ** 7
@@ -166,6 +166,7 @@ class Timeline:
                  length: int = 0, burnin: bool = False, peaks=None, output_gain: float = 0.0, alpha: bool = False,
                  outputs: bool = True):
         self.engine, self.project = engine, project
+        engine.rescale = project_settings.resize_mlt(project)     # Image Scaling's resize filter (viewer and renders)
         self.outputs = outputs            # Output Sizing and Output Blanking (DELIVER's Disable sizing and blanking: off)
         self.alpha = alpha                # Export Alpha: a see-through base instead of black (nested builds too)
         self.output_gain = output_gain    # dB after MAIN's fader, before its limiter: DELIVER's Normalize Audio
@@ -225,6 +226,9 @@ class Timeline:
         hw = self.hw_for(m, kind)
         if hw:
             key += ("hw", hw)
+        dust = self.dust_for(m, kind, path)
+        if dust:
+            key += ("dust",) + dustbuster.key(dust)
         if path != m.path:
             self.proxy_keys.add(key)
         if key not in self.sources:
@@ -254,8 +258,24 @@ class Timeline:
                 if lut:                                                # Input Color Space: log -> Rec.709
                     p.attach(self.engine.filter("avfilter.lut3d", **{"av.file": lut, "av.interp": "tetrahedral"}))
                 self._channels(p, m, kind)
+                for d in dustbuster.entries(dust) if dust else ():   # Dust Buster: a patch on its one frame
+                    if not os.path.exists(d["file"]):
+                        self.problems.append(f"A Dust Buster repair of {m.name} is missing: frame {d['frame']} plays "
+                                             "as shot")
+                        continue
+                    f = self.engine.filter("watermark", resource=overlays.sequence(d["file"], 1),
+                                           transition="composite")
+                    f["composite.distort"] = 1
+                    f["in"], f["out"] = int(d["frame"]), int(d["frame"])
+                    p.attach(f)
             self.sources[key] = p
         return self.sources[key]
+
+    def dust_for(self, m, kind: str, path: str):
+        """The file media whose Dust Buster repairs this producer carries (a subclip reads its file's), else None.
+        Not on a proxy: the patches are the original's pixels."""
+        root = self.project.media.get(m.parent, m) if m.kind == "subclip" else m
+        return root if kind == "video" and path == m.path and dustbuster.entries(root) else None
 
     def hw_for(self, m, kind: str) -> str | None:
         """The hardware decoder for this media's picture producer (hwdecode.py), or None: video files only."""
