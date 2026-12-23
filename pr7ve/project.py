@@ -307,6 +307,7 @@ class Project:
         self.media: dict[str, Media] = {}
         self.bins = ["MASTER"]
         self.smart_bins: list[dict] = []           # smartbins.py: [{"name", "match", "rules"}]
+        self.bin_colors: dict[str, str] = {}        # bins.py: bin name -> markers.COLORS name (Resolve's bin colour)
         self.adr: list[dict] = []                  # adr.py: Fairlight's ADR cue list
         self.vcas: dict = {}                       # vca.py: VCA master -> dB
         self.stills: list[dict] = []               # gallery.py: the COLOR page's stills
@@ -1002,6 +1003,7 @@ class Project:
     def to_dict(self) -> dict:
         return {"pr7ve": VERSION, "name": self.name, "width": self.width, "height": self.height,
                 "fps": list(self.fps), "bins": list(self.bins), "smart_bins": copy.deepcopy(self.smart_bins),
+                "bin_colors": dict(self.bin_colors),
                 "adr": copy.deepcopy(self.adr), "vcas": dict(self.vcas),
                 "stills": copy.deepcopy(self.stills), "albums": copy.deepcopy(self.albums), "memories": copy.deepcopy(self.memories),
                 "transcripts": copy.deepcopy(self.transcripts),
@@ -1021,6 +1023,7 @@ class Project:
         p = cls(d["width"], d["height"], tuple(d["fps"]), d.get("name", "Untitled"))
         p.bins = list(d.get("bins", ["MASTER"]))
         p.smart_bins = copy.deepcopy(d.get("smart_bins", []))
+        p.bin_colors = {k: v for k, v in dict(d.get("bin_colors", {})).items() if k in p.bins}
         p.adr = copy.deepcopy(d.get("adr", []))
         p.vcas = dict(d.get("vcas", {}))
         p.stills = copy.deepcopy(d.get("stills", []))

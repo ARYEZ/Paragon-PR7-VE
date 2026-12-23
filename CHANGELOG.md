@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.376.0
+
+- **Audio channels** in Clip Attributes, Resolve's channel mapping: choose how a file's two sound channels reach the timeline. The options are as recorded, the left channel on both sides, the right on both, both mixed to mono, or left and right swapped. This is useful for a camera that put its lapel mic on one channel only. Clip Attributes now opens for sound-only files too. Subclips follow their file, and it's one Undo step.
+
+## 0.375.0
+
+- **Bin Color**, as in Resolve: right-click a bin in the media pool and choose one of the family's eight colours (or none) under BIN COLOR. The bin's button gets a coloured bar. The colour stays through a rename, goes with the bin, is saved with the project and is one Undo step.
+
+## 0.374.0
+
+- **FAVORITES** in the Effects library, as in Resolve: right-click any tile (a transition, title, generator, effect or audio effect) and choose Add to Favorites. It shows an orange dot and joins the new FAVORITES tab, in the order you add them, where it drags and double-clicks as it does in its own tab. Right-click again to remove it. Favorites are kept for the next time PR7-VE starts.
+
+## 0.373.0
+
+- **Oscillator…** (Timeline menu), Fairlight's test-signal generator: a 1 kHz line-up tone at -18 dBFS (both changeable), white or pink noise at the same level, or a beep once a second. It goes on the armed audio track, else the first unlocked one, from In to Out when both are set, otherwise 10 seconds from the playhead. The signal is written as a WAV and joins the media pool. One Undo step.
+
+## 0.372.0
+
+- **Timecode** in Clip Attributes, as in Resolve: type a file's source start timecode (HH:MM:SS:FF), or leave it empty for none. It's for footage whose camera wrote the wrong one or none at all. The media pool's start and end timecode columns, timecode syncing and the Match Frame's timecode edits all use it, and it's one Undo step.
+
+## 0.371.0
+
+- **Dialogue Matcher** (Timeline menu), as in Fairlight: choose a clip that sounds right and use **Dialogue Matcher: Learn Reference**, then choose the lines that should sound like it (another day, another mic, another room) and use **Match to Reference**. Their tone (the average spectrum, matched band by band within 12 dB) and their speaking level follow the reference. Only the parts where someone speaks are measured, so pauses and room noise don't pull the match. As with Noise Reduction, the matched sound is written as a WAV beside the media, Undo goes back, and Restore Original Sound returns the recording. The learned reference lasts until PR7-VE closes.
+
 ## 0.370.0
 
 - **Input Color Space** in Clip Attributes (Resolve Color Management's): mark footage as Sony S-Log3, Panasonic V-Log or ARRI LogC3 and it's turned into normal Rec.709 contrast and colour wherever it's used, on every timeline, before any grade. It uses the COLOR page's own Color Space Transform with simple tone mapping, so highlights roll off instead of clipping. Rec.709 Gamma 2.4 (the default) leaves the picture alone.

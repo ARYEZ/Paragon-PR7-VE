@@ -91,6 +91,8 @@ def rename(p: Project, old: str, new) -> str:
         raise EditError("the MASTER bin keeps its name")
     new = check_name(p, new, old)
     p.bins[p.bins.index(old)] = new
+    if old in p.bin_colors:
+        p.bin_colors[new] = p.bin_colors.pop(old)
     for m in p.media.values():
         if m.bin == old:
             m.bin = new
@@ -107,9 +109,30 @@ def remove(p: Project, name: str) -> int:
     if name == MASTER:
         raise EditError("the MASTER bin can't be deleted")
     p.bins.remove(name)
+    p.bin_colors.pop(name, None)
     n = 0
     for m in p.media.values():
         if m.bin == name:
             m.bin = MASTER
             n += 1
     return n
+
+
+def color_of(p: Project, name: str) -> str:
+    """The bin's colour name ('' = none)."""
+    return p.bin_colors.get(name, "")
+
+
+def set_color(p: Project, name: str, color: str | None) -> bool:
+    """Resolve's Set Bin Color: a markers.COLORS name, or None / '' for none; True when it changed."""
+    from .markers import COLORS
+    _real(p, name)
+    if color and color not in COLORS:
+        raise EditError(f"Unknown colour: {color}")
+    if (color or "") == color_of(p, name):
+        return False
+    if color:
+        p.bin_colors[name] = color
+    else:
+        p.bin_colors.pop(name, None)
+    return True

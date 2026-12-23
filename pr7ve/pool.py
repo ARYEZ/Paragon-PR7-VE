@@ -682,6 +682,11 @@ class MediaPool(QWidget):
             k.setChecked(self.power is None and b == self.bin)
             k.setCursor(Qt.CursorShape.PointingHandCursor)
             k.clicked.connect(lambda _=False, b=b: self.show_bin(b))
+            colour = self.project.bin_colors.get(b) if not sb else None
+            if colour:                                       # Resolve's bin colour: a bar under the name
+                from .markers import COLORS
+                k.setProperty("bin_color", colour)
+                k.setStyleSheet(f"QPushButton {{ border-bottom: 3px solid {COLORS[colour]}; }}")
             self.bins_row.addWidget(k)
             self.bin_keys.append(k)
         for b in self._power_names():               # Resolve lists power bins apart: these are in every project
@@ -710,7 +715,7 @@ class MediaPool(QWidget):
 
     def _keys_wanted(self) -> list:
         """What the bins row should hold: (kind, name, tooltip) per button."""
-        return ([("bin", b, "") for b in self.project.bins]
+        return ([("bin", b, self.project.bin_colors.get(b, "")) for b in self.project.bins]
                 + [("smart", s["name"], "SMART BIN · " + smartbins.describe(s)) for s in self.project.smart_bins]
                 + [("power", b, "") for b in self._power_names()])
 
@@ -722,7 +727,7 @@ class MediaPool(QWidget):
             elif k.objectName() == "smartbin":
                 out.append(("smart", k.property("bin_name"), k.toolTip()))
             else:
-                out.append(("bin", k.property("bin_name"), ""))
+                out.append(("bin", k.property("bin_name"), k.property("bin_color") or ""))
         return out
 
     def smart(self) -> dict | None:

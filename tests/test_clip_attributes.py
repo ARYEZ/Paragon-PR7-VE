@@ -205,3 +205,18 @@ def test_input_color_space_turns_log_into_rec709(eng, slog_grey):
     assert abs(frame(eng, p)[90, 160][1] - plain[1]) < 2
     with pytest.raises(EditError):
         clipattrs.set_attrs(p, [m.id], input_space="srgb-ish")
+
+
+def test_timecode_sets_the_files_start(eng, slog_grey):
+    """Clip Attributes > Timecode: the file's source start timecode, shown in the pool and used by timecode edits;
+    empty = none; a wrong one is refused; one Undo step in the window."""
+    p, m = project(eng, slog_grey)
+    assert clipattrs.common([m])["timecode"] == m.tc
+    assert clipattrs.set_attrs(p, [m.id], timecode="01:00:10:05") == 1
+    assert m.tc == (3600 + 10) * 25 + 5 and m.attrs == {}
+    assert clipattrs.set_attrs(p, [m.id], timecode="01:00:10:05") == 0          # unchanged
+    clipattrs.set_attrs(p, [m.id], timecode="")
+    assert m.tc == -1
+    with pytest.raises(EditError):
+        clipattrs.set_attrs(p, [m.id], timecode="ten past one")
+

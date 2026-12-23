@@ -253,6 +253,7 @@ class Timeline:
                 lut = clipattrs.input_lut(m) if kind == "video" else None
                 if lut:                                                # Input Color Space: log -> Rec.709
                     p.attach(self.engine.filter("avfilter.lut3d", **{"av.file": lut, "av.interp": "tetrahedral"}))
+                self._channels(p, m, kind)
             self.sources[key] = p
         return self.sources[key]
 
@@ -486,8 +487,15 @@ class Timeline:
                     if k == "force_aspect_ratio" and stretch:          # scaling's own aspect already holds it
                         continue
                     p[k] = v
+                self._channels(p, m, kind)
             self.sources[key] = p
         return self.sources[key]
+
+    def _channels(self, p, m, kind: str) -> None:
+        """Clip Attributes' channel mapping on a sound producer (aeval, as the Stereo Fixer)."""
+        exprs = clipattrs.channel_exprs(m) if kind == "audio" and m.audio else ""
+        if exprs:
+            p.attach(self.engine.filter("avfilter.aeval", **{"av.exprs": exprs, "av.channel_layout": "stereo"}))
 
     def retimed(self, wrap: mlt.Playlist, kind: str, clip, first: int, last: int) -> None:
         """A retimed clip's retimed frames first..last (speed.py) into `wrap`, a segment at a time. Never asks for a

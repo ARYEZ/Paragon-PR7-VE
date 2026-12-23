@@ -35,7 +35,27 @@ HINTS = {"TRANSITIONS": "DRAG ONTO A CUT · ★ = CTRL+T",
          "TITLES": "DRAG A TITLE ONTO THE TIMELINE",
          "GENERATORS": "DRAG A GENERATOR ONTO THE TIMELINE",
          "EFFECTS": "DRAG AN EFFECT ONTO A CLIP · DOUBLE-CLICK = THE CHOSEN CLIPS",
-         "AUDIO FX": "DRAG ONTO A SOUND CLIP · DOUBLE-CLICK = THE CHOSEN SOUND CLIPS"}
+         "AUDIO FX": "DRAG ONTO A SOUND CLIP · DOUBLE-CLICK = THE CHOSEN SOUND CLIPS",
+         "FAVORITES": "RIGHT-CLICK A TILE IN ANY TAB · ADD TO FAVORITES"}
+FAVORITES = "FAVORITES"            # Resolve's Favorites: tiles from every tab, in the order they were added
+
+
+def favorites() -> list[str]:
+    """The favourite tiles (setting effect_favorites), kinds that no longer exist left out."""
+    from . import settings
+    known = {k for ks in TABS.values() for k in ks}
+    return [k for k in settings.get_list("effect_favorites") if k in known]
+
+
+def set_favorite(kind: str, on: bool) -> list[str]:
+    from . import settings
+    now = favorites()
+    if on and kind not in now:
+        now.append(kind)
+    elif not on and kind in now:
+        now.remove(kind)
+    settings.set("effect_favorites", now)
+    return now
 TILE = (120, 68)
 
 
@@ -1108,6 +1128,7 @@ class EffectsModel(QAbstractListModel):
         self.kinds: list[str] = []
         self.pictures: dict[str, QImage] = {}
         self.standard = {"dissolve", transitions.AUDIO_DEFAULT}    # ★: what Ctrl+T puts on
+        self.favorites = set(favorites())                         # a dot in the tile's corner
 
     def set_kinds(self, kinds):
         self.beginResetModel()
@@ -1175,6 +1196,10 @@ class TileDelegate(QStyledItemDelegate):
         p.setClipPath(path)
         p.drawImage(r, self.model.picture(kind))
         p.setClipping(False)
+        if kind in self.model.favorites:
+            p.setPen(QPen(QColor(theme.ON_DARK), 1.2))
+            p.setBrush(QColor("#FF7A1A"))
+            p.drawEllipse(QPointF(r.right() - 9, r.top() + 9), 4.5, 4.5)
         if option.state & QStyle.StateFlag.State_Selected:
             p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2.5))
             p.setBrush(Qt.BrushStyle.NoBrush)
@@ -1212,13 +1237,14 @@ class EffectsLibrary(QWidget):
         row = QGridLayout()                   # two rows of two: four names don't fit across the panel
         row.setSpacing(6)
         self.tab_keys = {}
-        for n, name in enumerate(TABS):
+        names = list(TABS) + [FAVORITES]
+        for n, name in enumerate(names):
             k = QPushButton(name)
             k.setObjectName("bin")
             k.setCheckable(True)
             k.setCursor(Qt.CursorShape.PointingHandCursor)
             k.clicked.connect(lambda _=False, n=name: self.show_tab(n))
-            last_alone = n == len(TABS) - 1 and n % 2 == 0
+            last_alone = n == len(names) - 1 and n % 2 == 0
             row.addWidget(k, n // 2, n % 2, 1, 2 if last_alone else 1)
             self.tab_keys[name] = k
         v.addLayout(row)
@@ -1233,6 +1259,8 @@ class EffectsLibrary(QWidget):
         self.view.setModel(self.model)
         self.view.setItemDelegate(TileDelegate(self.model))
         self.view.doubleClicked.connect(lambda i: self.activate(i.data(Qt.ItemDataRole.UserRole)))
+        self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.view.customContextMenuRequested.connect(self._tile_menu)
         v.addWidget(self.view, 1)
         self.hint = QLabel("")
         self.hint.setProperty("role", "dim")
@@ -1251,9 +1279,25 @@ class EffectsLibrary(QWidget):
         if words:        # a search looks through every tab (Resolve's)
             kinds = [k for ks in TABS.values() for k in ks if all(w in NAMES[k].casefold() for w in words)]
         else:
-            kinds = TABS[self.tab]
+            kinds = favorites() if self.tab == FAVORITES else TABS[self.tab]
         self.model.set_kinds(kinds)
         self.hint.setText(HINTS[self.tab] if not words else f"{len(kinds)} FOUND")
+
+    def toggle_favorite(self, kind: str):
+        set_favorite(kind, kind not in favorites())
+        self.model.favorites = set(favorites())
+        self.refresh()
+
+    def _tile_menu(self, pos):
+        i = self.view.indexAt(pos)
+        if not i.isValid():
+            return
+        from PySide6.QtWidgets import QMenu
+        kind = i.data(Qt.ItemDataRole.UserRole)
+        menu = QMenu(self)
+        a = menu.addAction("Remove from Favorites" if kind in favorites() else "Add to Favorites")
+        if menu.exec(self.view.viewport().mapToGlobal(pos)) is a:
+            self.toggle_favorite(kind)
 
     def shown(self) -> list[str]:
         return list(self.model.kinds)

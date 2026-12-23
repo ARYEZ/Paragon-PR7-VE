@@ -24,7 +24,12 @@ PARS = {"square": ("Square", 1.0), "sd43": ("4:3 Standard Definition", 10 / 11),
         "sd169": ("16:9 Standard Definition", 40 / 33), "ana133": ("Anamorphic 1.33x", 4 / 3),
         "ana15": ("Anamorphic 1.5x", 1.5), "ana18": ("Anamorphic 1.8x", 1.8), "scope": ("Cinemascope 2x", 2.0)}
 DEFAULT = {"levels": "auto", "rotate": 0, "deinterlace": False, "par": "square", "superscale": "off",
-           "sharpness": "medium", "input_space": "rec709"}
+           "sharpness": "medium", "input_space": "rec709", "channels": "stereo"}
+# Clip Attributes > Audio (Resolve's channel mapping): how a file's two channels reach the timeline, as FFmpeg aeval's
+# "left|right" expressions; "" = as recorded
+CHANNELS = {"stereo": ("Stereo (as recorded)", ""), "left": ("Left on both", "val(0)|val(0)"),
+            "right": ("Right on both", "val(1)|val(1)"), "mono": ("Mono (both mixed)", "(val(0)+val(1))/2|(val(0)+val(1))/2"),
+            "swap": ("Swap left and right", "val(1)|val(0)")}
 # Resolve Color Management's Input Color Space (Clip Attributes): log footage turned into Rec.709 / Gamma 2.4 wherever
 # it's used, by the COLOR page's own Color Space Transform (grade.color_space, simple tone mapping)
 INPUT_SPACES = {"rec709": "Rec.709 Gamma 2.4", "slog3": "Sony S-Log3 / S-Gamut3.Cine",
@@ -57,7 +62,38 @@ def of(m) -> dict:
         a["sharpness"] = "medium"
     if a["input_space"] not in INPUT_SPACES:
         a["input_space"] = "rec709"
+    if a["channels"] not in CHANNELS:
+        a["channels"] = "stereo"
     return a
+
+
+def channel_exprs(m) -> str:
+    """aeval's exprs for the file's channel mapping ("" = none needed, also for a mono file)."""
+    return CHANNELS[of(m)["channels"]][1]
+
+
+def set_channels(p, ids, mapping: str) -> int:
+    """Clip Attributes' audio channel mapping for the chosen files with sound (subclips follow their file)."""
+    if mapping not in CHANNELS:
+        raise EditError(f"Unknown channel mapping: {mapping}")
+    targets = {}
+    for i in ids:
+        m = p.media.get(i)
+        if m is None or m.kind not in KINDS or not m.audio:
+            continue
+        for x in _family(p, m):
+            targets[x.id] = x
+    if not targets:
+        raise EditError("Channel mapping applies to sound files in the media pool.")
+    n = 0
+    for m in targets.values():
+        a = of(m)
+        a["channels"] = mapping
+        new = {k: v for k, v in a.items() if v != DEFAULT[k]}
+        if new != (m.attrs or {}):
+            m.attrs = new
+            n += 1
+    return n
 
 
 def input_lut(m) -> str | None:
@@ -106,6 +142,8 @@ def key(m) -> tuple:
     extra = (("superscale", a["superscale"], a["sharpness"]),) if a["superscale"] != "off" else ()
     if a["input_space"] != "rec709":
         extra += (("input_space", a["input_space"]),)
+    if a["channels"] != "stereo":
+        extra += (("channels", a["channels"]),)
     return tuple(sorted(producer_props(m).items())) + extra
 
 
@@ -121,7 +159,16 @@ def common(ms) -> dict:
     for k in DEFAULT:
         values = {of(m)[k] for m in ms}
         out[k] = values.pop() if len(values) == 1 else None
+    tcs = {getattr(m, "tc", -1) for m in ms}
+    out["timecode"] = (tcs.pop() if len(tcs) == 1 else None)       # source start frame, -1 = none
     return out
+
+
+def parse_timecode(text: str, rate: float) -> int:
+    """The Timecode field: "HH:MM:SS:FF" -> frames at the project's rate; empty = no timecode (-1)."""
+    from .interchange import frames_of
+    text = (text or "").strip()
+    return -1 if not text else frames_of(text, rate)
 
 
 def _family(p, m) -> list:
@@ -132,7 +179,7 @@ def _family(p, m) -> list:
 
 def set_attrs(p, ids, levels: str | None = None, rotate: int | None = None, deinterlace: bool | None = None,
               par: str | None = None, superscale: str | None = None, sharpness: str | None = None,
-              input_space: str | None = None) -> int:
+              input_space: str | None = None, timecode: str | None = None) -> int:
     """Change the chosen media's attributes (None = leave alone); returns how many media changed."""
     if levels is not None and levels not in LEVELS:
         raise EditError(f"Unknown data levels: {levels}")
@@ -159,7 +206,13 @@ def set_attrs(p, ids, levels: str | None = None, rotate: int | None = None, dein
             targets[x.id] = x
     if not targets:
         raise EditError("Clip attributes apply to video files in the media pool.")
+    tc = parse_timecode(timecode, p.rate) if timecode is not None else None
     changed = 0
+    if tc is not None:            # Resolve's Clip Attributes > Timecode: the file's (and its subclips') start timecode
+        for m in targets.values():
+            if getattr(m, "tc", -1) != tc:
+                m.tc = tc
+                changed += 1
     for m in targets.values():
         a = of(m)
         if levels is not None:

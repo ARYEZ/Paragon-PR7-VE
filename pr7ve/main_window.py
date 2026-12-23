@@ -1079,6 +1079,9 @@ class MainWindow(QMainWindow):
         self._act(m, "Elastic Wave (In to Playhead)", self.elastic_wave, None, "elasticwave")
         self._act(m, "VCA Masters…", self.vca_masters, None, "vcamasters")
         self._act(m, "Detect Transients", self.detect_transients, None, "transients")
+        self._act(m, "Oscillator…", self.oscillator, None, "oscillator")
+        self._act(m, "Dialogue Matcher: Learn Reference", self.learn_dialogue, None, "dialoguelearn")
+        self._act(m, "Dialogue Matcher: Match to Reference", self.match_dialogue, None, "dialoguematch")
         self._act(m, "Reset Elastic Wave", self.reset_elastic_wave, None, "resetelastic")
         self._act(m, "Render Cache Clip Output", self.toggle_cache_output, None, "cacheclip")
         self._act(m, "Delete Empty Tracks", self.delete_empty_tracks, None, "deleteemptytracks")
@@ -5133,23 +5136,34 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         Deinterlacing, i.e. how the file's picture is read (clipattrs.py). One Undo step; every clip of those files follows."""
         ids = media_ids or [m.id for m in self.pool.selected()]
         ms = [self.project.media[i] for i in ids if i in self.project.media
-              and self.project.media[i].kind in clipattrs.KINDS and self.project.media[i].video
-              and not self.project.media[i].still]
+              and self.project.media[i].kind in clipattrs.KINDS and not self.project.media[i].still
+              and (self.project.media[i].video or self.project.media[i].audio)]
         if not ms:
-            self._say("info", "Choose video files in the media pool first.")
+            self._say("info", "Choose video or sound files in the media pool first.")
             return
-        values = self._ask("clip_attributes", ([m.name for m in ms], clipattrs.common(ms)))
+        shared = clipattrs.common(ms)
+        shared["has_video"] = any(m.video for m in ms)
+        shared["has_audio"] = any(m.audio for m in ms)
+        values = self._ask("clip_attributes", ([m.name for m in ms], shared))
         if not values:
             return
-        ids = [m.id for m in ms]
-        test = Project.from_dict(self.project.to_dict())
+        values = dict(values)
+        channels = values.pop("channels", None)
+        vids = [m.id for m in ms if m.video]
+        sids = [m.id for m in ms if m.audio]
+
+        def apply(p):
+            n = clipattrs.set_attrs(p, vids, **values) if vids else 0
+            if channels is not None and sids:
+                n += clipattrs.set_channels(p, sids, channels)
+            return n
         try:
-            if not clipattrs.set_attrs(test, ids, **values):
+            if not apply(Project.from_dict(self.project.to_dict())):
                 return
         except EditError as e:
             self._say("info", str(e))
             return
-        self.edit(lambda p: clipattrs.set_attrs(p, ids, **values), "Clip attributes")
+        self.edit(apply, "Clip attributes")
 
     # ------------------------------------------------------------------ Keyboard Customization
     def custom_keys(self) -> dict:
@@ -5272,7 +5286,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.pool.show_bin(bins.MASTER)
 
     def bin_menu(self, name: str, where):
-        choice = self._ask("bin_menu", {"name": name, "where": where, "master": name == bins.MASTER})
+        choice = self._ask("bin_menu", {"name": name, "where": where, "master": name == bins.MASTER,
+                                        "color": bins.color_of(self.project, name)})
+        if isinstance(choice, tuple) and choice[0] == "color":
+            try:
+                test = Project.from_dict(self.project.to_dict())
+                if not bins.set_color(test, name, choice[1]):
+                    return
+            except EditError as e:
+                return self._say("info", str(e))
+            self.edit(lambda p: bins.set_color(p, name, choice[1]), "Bin color")
+            return
         if choice == "new":
             self.new_bin()
         elif choice == "rename":
@@ -6685,6 +6709,117 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                                 "Detect Transients"):
                 self.status_left.setText(f"{sum(n)} TRANSIENT{'S' if sum(n) != 1 else ''} MARKED")
         if not self.run_job("Detect Transients", work, done):
+            self._say("info", "Another job is still running.")
+
+    def oscillator(self):
+        """Fairlight's Oscillator: a tone, noise or beep (oscillator.py) written as a WAV in the data folder and edited
+        onto the armed audio track (else the first unlocked one) from the playhead, In to Out when both are set, else
+        10 s. One Undo step; the file joins the media pool."""
+        from . import oscillator
+        p = self.project
+        tracks = [t for t in p.tracks if t.kind == "audio" and not t.locked]
+        track = next((t for t in tracks if t.id == self.armed), tracks[0] if tracks else None)
+        if track is None:
+            return self._say("info", "Add an unlocked audio track for the oscillator.")
+        a, b = self.marks
+        start, frames = (a, b - a + 1) if a is not None and b is not None and b >= a else \
+            (self._tl_frame(), int(round(10 * p.rate)))
+        got = self._ask("oscillator", {"kind": "tone", "freq": 1000.0, "level": -18.0})
+        if not got:
+            return
+        try:
+            x = oscillator.signal(got["kind"], frames / p.rate, float(got["freq"]), float(got["level"]))
+        except ValueError as e:
+            return self._say("info", str(e))
+        folder = proxies.fallback_dir().parent / "Oscillator"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / oscillator.name(got["kind"], float(got["freq"]), float(got["level"]))
+        k = 2
+        while path.exists():
+            path = path.with_name(f"{path.stem.rsplit(' (', 1)[0]} ({k}).wav")
+            k += 1
+        denoise.write_wav(path, x)
+        info = build.probe(self.engine, str(path))
+
+        def apply(q):
+            m = q.add_media(str(path), info)
+            q.place(m.id, None, track.id, start, 0, min(m.frames, frames) - 1)
+        if self.edit(apply, "Oscillator"):
+            self.status_left.setText(f"{oscillator.KINDS[got['kind']].upper()} ON {track.name.upper()}")
+
+    dialogue_ref = None      # Dialogue Matcher's learned reference: {"name", "profile"} (matcher.profile), this session
+
+    def _one_sound_clip(self):
+        ids = [i for i in self._sound_clips() if self.project.find(i)[0].kind == "audio"]
+        return ids[0] if ids else None
+
+    def learn_dialogue(self):
+        """Fairlight's Dialogue Matcher, step one: learn the chosen audio clip's tone and level (matcher.profile)."""
+        from . import matcher
+        cid = self._one_sound_clip()
+        if cid is None:
+            return self._say("info", "Choose the audio clip whose sound the others should match.")
+        c = self.project.find(cid)[1]
+        m = self.project.media[c.media]
+        path, a, b, name = m.path, c.src_in, c.src_out, m.name
+
+        def work(eng, progress, stop):
+            x = denoise.read(eng, path, a, b, progress, stop)
+            return None if x is None else {"profile": matcher.profile(x)}
+
+        def done(got):
+            if got is None or "error" in got:
+                return self._say("warning", "The reference couldn't be read: " + got["error"]) if got else None
+            self.dialogue_ref = {"name": name, "profile": got["profile"]}
+            self.status_left.setText(f"DIALOGUE REFERENCE LEARNED FROM {name.upper()}")
+        if not self.run_job("Dialogue Matcher", work, done):
+            self._say("info", "Another job is still running.")
+
+    def match_dialogue(self):
+        """Step two: the chosen audio clips take the reference's tone and level (matcher.match), written beside the
+        media and swapped in as one Undo step; Restore Original Sound goes back."""
+        from . import matcher
+        if self.dialogue_ref is None:
+            return self._say("info", "Learn a reference first: choose a clip, then Dialogue Matcher: Learn Reference.")
+        p = self.project
+        ids = [i for i in self._sound_clips() if p.find(i)[0].kind == "audio"]
+        if not ids:
+            return self._say("info", "Choose the audio clips to match.")
+        ref = self.dialogue_ref["profile"]
+        folder = self._render_folder(ids)
+        jobs = []
+        for i in ids:
+            c = p.find(i)[1]
+            m = p.media[c.media]
+            out = denoise.out_path(folder, m.name or "Sound", False)
+            out = out.with_name(out.name.replace("(noise reduced)", "(matched)"))
+            while any(str(out) == str(j[4]) for j in jobs):
+                out = out.with_name(out.stem + " b" + out.suffix)
+            jobs.append((i, m.path, c.src_in, c.src_out, out, self._clip_state(i)))
+
+        def work(eng, progress, stop):
+            got = {}
+            for i, path, a, b, out, _s in jobs:
+                x = denoise.read(eng, path, a, b, None, stop)
+                if x is None:
+                    return None
+                denoise.write_wav(out, matcher.match(x, ref))
+                got[i] = (str(out), build.probe(eng, str(out)))
+            return got
+
+        def done(got):
+            if got is None or "error" in got:
+                return self._say("warning", "The dialogue couldn't be matched: " + got["error"]) if got else None
+            states = {j[0]: j[5] for j in jobs}
+            got = {i: v for i, v in got.items() if self._clip_state(i) == states[i]}
+
+            def apply(q):
+                for i, (path, info) in got.items():
+                    denoise.swap(q, i, q.add_media(path, info).id, info["frames"])
+            if got and self.edit(apply, "Dialogue Matcher"):
+                self.status_left.setText(f"{len(got)} CLIP{'S' if len(got) != 1 else ''} MATCHED TO "
+                                         f"{self.dialogue_ref['name'].upper()}")
+        if not self.run_job("Dialogue Matcher", work, done):
             self._say("info", "Another job is still running.")
 
     def vca_masters(self, show: bool = True):
@@ -8145,6 +8280,14 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 a = menu.addAction(label)
                 a.setEnabled(not payload["master"])
                 acts[a] = key
+            from .markers import COLORS
+            colours = menu.addMenu("BIN COLOR")
+            current = payload.get("color", "")
+            for name in [""] + list(COLORS):
+                a = colours.addAction(name.upper() if name else "NONE")
+                a.setCheckable(True)
+                a.setChecked(name == current)
+                acts[a] = ("color", name or None)
             return acts.get(menu.exec(payload["where"]))
         if kind == "bin_name":
             from PySide6.QtWidgets import QInputDialog
@@ -8206,6 +8349,35 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return QMessageBox.question(self, "Keyboard Customization",
                                         f"{key} is used by “{other}”. Use it for this command instead?") \
                 == QMessageBox.StandardButton.Yes
+        if kind == "oscillator":                    # {kind, freq, level} -> the same, or None
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
+            from . import oscillator
+            d = QDialog(self)
+            d.setWindowTitle("Oscillator")
+            form = QFormLayout(d)
+            kinds = QComboBox()
+            for k, v in oscillator.KINDS.items():
+                kinds.addItem(v.upper(), k)
+            freq = QDoubleSpinBox()
+            freq.setRange(20, 20000)
+            freq.setDecimals(0)
+            freq.setSuffix(" HZ")
+            freq.setValue(payload["freq"])
+            level = QDoubleSpinBox()
+            level.setRange(-60, 0)
+            level.setDecimals(1)
+            level.setSuffix(" DBFS")
+            level.setValue(payload["level"])
+            form.addRow("SIGNAL", kinds)
+            form.addRow("FREQUENCY", freq)
+            form.addRow("LEVEL", level)
+            keys = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            keys.accepted.connect(d.accept)
+            keys.rejected.connect(d.reject)
+            form.addRow(keys)
+            if d.exec() != QDialog.DialogCode.Accepted:
+                return None
+            return {"kind": kinds.currentData(), "freq": freq.value(), "level": level.value()}
         if kind == "clip_attributes":
             from .clipattrs_dialog import ClipAttributesDialog
             from PySide6.QtWidgets import QDialog

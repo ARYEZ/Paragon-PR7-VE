@@ -56,6 +56,20 @@ class ClipAttributesDialog(QDialog):
         self.input_space = self._combo(shared.get("input_space"), {k: (v, None) for k, v in clipattrs.INPUT_SPACES.items()})
         self.input_space.setToolTip("Log footage: PR7-VE turns it into normal Rec.709 contrast and colour wherever it's used")
         form.addRow("INPUT COLOR SPACE", self.input_space)
+        from PySide6.QtWidgets import QLineEdit
+        from .interchange import tc as _tc
+        rate = getattr(parent, "project", None).rate if getattr(parent, "project", None) else 25
+        self.timecode = QLineEdit()
+        t = shared.get("timecode")
+        self.timecode.setText("" if t is None or t < 0 else _tc(t, rate))
+        self.timecode.setPlaceholderText(MIXED if t is None else "NONE")
+        self._timecode0 = self.timecode.text()
+        self.timecode.setToolTip("The file's source start timecode, HH:MM:SS:FF (empty = none)")
+        form.addRow("TIMECODE", self.timecode)
+        self.channels = self._combo(shared.get("channels"), clipattrs.CHANNELS)
+        self.channels.setToolTip("How the file's two sound channels reach the timeline")
+        self.channels.setEnabled(shared.get("has_audio", True))
+        form.addRow("AUDIO CHANNELS", self.channels)
         self.deinterlace = QCheckBox("ENABLE DEINTERLACING")
         mixed = shared.get("deinterlace") is None
         self.deinterlace.setTristate(mixed)
@@ -85,4 +99,6 @@ class ClipAttributesDialog(QDialog):
         return {"levels": self.levels.currentData(), "rotate": self.rotate.currentData(), "par": self.par.currentData(),
                 "superscale": self.superscale.currentData(), "sharpness": self.sharpness.currentData(),
                 "input_space": self.input_space.currentData(),
+                "timecode": self.timecode.text() if self.timecode.text() != self._timecode0 else None,
+                "channels": self.channels.currentData() if self.channels.isEnabled() else None,
                 "deinterlace": None if state == Qt.CheckState.PartiallyChecked else state == Qt.CheckState.Checked}
