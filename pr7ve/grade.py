@@ -993,3 +993,27 @@ def vector_xy(rgb: np.ndarray) -> np.ndarray:
     full = float(np.array([2.0, -1.0, -1.0]) / 3 @ _E_R)        # pure red's distance
     a = np.radians(RED_ANGLE)
     return np.stack([(u * np.cos(a) - v * np.sin(a)) / full, (u * np.sin(a) + v * np.cos(a)) / full], axis=1)
+
+
+def neutral_gamma(g: dict, rgb) -> dict:
+    """Resolve's neutral picker on Gamma: the colour clicked (`rgb`, a few pixels of what the node gets, 0..1 floats
+    or bytes) should be grey, so each channel's gamma is set to bring it to the same level, the mid-tones' colour cast
+    going with it. Gamma leaves 0 and 1 where they are, so blacks and whites keep their colour. The level kept is the
+    picked colour's Rec. 709 luma after the node's current wheels. Returns {"gamma": (r, g, b)}; ValueError when the
+    colour is too dark or too bright to balance, or needs more than the Gamma wheel can give."""
+    g = normal(g)
+    v = rgb_mixer(g, before_wheels(g, _floats(rgb))).mean(axis=0)
+    lift, gain = np.array(g["lift"], np.float64), np.array(g["gain"], np.float64)
+    u = lift + v * (gain - lift)                       # after lift / gain, before gamma
+    if (u <= NEUTRAL_EDGE).any() or (u >= 1 - NEUTRAL_EDGE).any():
+        raise ValueError("Pick something between black and white: there's no mid-tone there to balance.")
+    now = u ** (1 / np.maximum(np.array(g["gamma"], np.float64), 0.05))
+    target = float((now * LUMA).sum())
+    gamma = np.log(u) / np.log(target)                 # u ** (1 / gamma) = target
+    lo, hi = WHEELS["gamma"][2]
+    if (gamma < lo).any() or (gamma > hi).any():
+        raise ValueError("That colour is too far from grey for the Gamma wheel to balance.")
+    return {"gamma": tuple(round(float(x), 4) for x in gamma)}
+
+
+NEUTRAL_EDGE = 0.02          # the neutral picker refuses colours this close to black or white

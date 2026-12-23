@@ -1949,11 +1949,6 @@ class ColorPage(QWidget):
         index = self.node if index is None else index
         self._clip_edit(lambda c: nodes.toggle_node(c, index), "Enable / disable node")
 
-    def reset_node(self, index: int | None = None):
-        index = self.node if index is None else index
-        self._clip_edit(lambda c: {**nodes.node_props(c, index, **dict(GRADE)), **nodes.set_window(c, index, None)},
-                        "Reset node")
-
     def node_menu(self, index: int):
         what = self.win._ask("node_menu", index)
         if what == "delete":
@@ -2191,6 +2186,39 @@ class ColorPage(QWidget):
         self.win.viewer.picking = True
         self.win.status_left.setText("COLOR MATCH · CLICK THE MIDDLE OF THE CHART'S DARK SKIN PATCH (TOP LEFT)")
 
+    neutral_picking = False  # Pick Neutral: the next click on the viewer is a colour that should be grey
+
+    def start_neutral_pick(self):
+        """Resolve's neutral picker on Gamma: the next click on the viewer is something that should be grey; the
+        current node's gamma is balanced so it is (grade.neutral_gamma)."""
+        if self.current() is None:
+            self.win._say("warning", "There's no clip under the playhead to balance.")
+            return
+        self.cancel_color_match()
+        self.qual_keys["pick"].setChecked(False)
+        self.neutral_picking = True
+        self.win.viewer.picking = True
+        self.win.status_left.setText("PICK NEUTRAL · CLICK SOMETHING THAT SHOULD BE GREY")
+
+    def _neutral_click(self, fx: float, fy: float):
+        self.neutral_picking = False
+        self.win.viewer.picking = False
+        clip, rgb = self.current(), self.node_input()
+        if clip is None or rgb is None:
+            self.win._say("warning", "Stop playback to pick a neutral.")
+            return
+        h, w = rgb.shape[:2]
+        x, y = min(w - 1, max(0, int(fx * w))), min(h - 1, max(0, int(fy * h)))
+        patch = rgb[max(0, y - 1):y + 2, max(0, x - 1):x + 2].reshape(-1, 3)     # a 3 x 3 average, as the qualifier
+        index = self.node
+        try:
+            change = grade.neutral_gamma(nodes.node_grade(clip, index), patch)
+        except ValueError as e:
+            self.win._say("warning", str(e))
+            return
+        self._clip_edit(lambda c: nodes.node_props(c, index, **change), "Pick neutral")
+        self.win.status_left.setText("PICK NEUTRAL · DONE")
+
     def cancel_color_match(self):
         if self.matching is not None:
             self.matching = None
@@ -2221,6 +2249,9 @@ class ColorPage(QWidget):
         Color Match, a patch middle)."""
         if self.matching is not None:
             self._color_match_click(fx, fy)
+            return
+        if self.neutral_picking:
+            self._neutral_click(fx, fy)
             return
         self.qual_keys["pick"].setChecked(False)
         rgb = self.node_input()
@@ -3080,11 +3111,12 @@ class ColorPage(QWidget):
             note += f" {skipped} clip{'s' if skipped != 1 else ''} had fewer nodes and kept {'their' if skipped != 1 else 'its'} grade."
         self.win._say("info", note)
 
-    def reset_node(self):
-        """Resolve's Reset Selected Node Grade: the node shown in the node strip."""
+    def reset_node(self, index: int | None = None):
+        """Resolve's Reset Selected Node Grade: the node shown in the node strip (or `index`, from the node's
+        right-click menu); its colour goes back to neutral, its window and qualifier stay."""
         clip = self.current()
         if clip is not None:
-            index = self.node
+            index = self.node if index is None else index
             self.win.edit(lambda p: p.set_props([clip.id], **nodes.reset_node(p.find(clip.id)[1], index)),
                           "Reset node grade")
 

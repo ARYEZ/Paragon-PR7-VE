@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.362.0
+
+- **Project Manager** (File > Project Manager…, Shift+1), as in Resolve: every project in the Project Manager's folder (Documents\PR7-VE Projects at first; FOLDER… changes it), newest first, with the recent projects kept elsewhere after them. Choosing one shows its timelines, clips, length and when it last changed. NEW PROJECT asks for a name, makes the project there with the current project's resolution and frame rate, and opens it. OPEN (or double-click), RENAME, DUPLICATE ("<name> Copy") and DELETE work on the chosen project. Delete moves the file to the Recycle Bin and never touches its media; the open project can't be deleted. Names Windows would refuse are caught before anything changes. Renaming the open project keeps working on it under the new name.
+
+## 0.361.0
+
+- **Stylize** (Effects), Resolve FX Stylize: a cartoon look. Colours are flattened into a few bands (Colour bands, 2 to 12), Smoothing first evens out the detail inside shapes while keeping their edges, and Outlines draws dark lines along the edges. Outlines at 0 gives flat colour alone. Each setting can be keyframed like other effects where the filter allows it.
+
+## 0.360.0
+
+- **Record Countdown** (Playback > Record Countdown: Off, 3, 5 or 10 seconds), Fairlight's count-in before a take. With it on, Record counts down in the status line (RECORDING IN 3, 2, 1) and then starts the take as usual, so you have time to get to the microphone. Press Record again during the count to cancel it; nothing is recorded. If no track is armed, it says so straight away instead of after the count. Your choice is remembered.
+
+## 0.359.0
+
+- **Pick Neutral (Gamma)** (Color menu), Resolve's neutral picker: click something in the viewer that should be grey, and the current node's Gamma is balanced so it is. The mid-tones lose their colour cast while blacks and whites stay exactly where they were, and the picked colour keeps its brightness. It works on what that node receives, after the node's own Offset, Temperature, Contrast, Lift and Gain. It says why when the colour is too close to black or white, or too far from grey for the Gamma wheel.
+- **Fix: Reset Node Grade from a node's right-click menu works again.** Since 0.143.0 it raised an error instead of resetting: a newer command with the same name, which takes no node, had replaced the one the menu called. Now one command does both: from the menu it resets the node you right-clicked, from Color > Reset Selected Node Grade the node shown. Its colour goes back to neutral; its window and qualifier stay. A new test fails if any name is ever defined twice in one place, so this can't come back unnoticed.
+
 ## 0.358.0
 
 - **Enable Deinterlacing** (media pool > Clip Attributes), as in Resolve: for interlaced footage that shows combs on anything that moves, because every other line was recorded a moment later. Ticked, the two halves are put back together, in the viewer, in exported frames and in renders. Files without it are read exactly as before.

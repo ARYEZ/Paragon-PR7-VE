@@ -864,6 +864,15 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(246, 238, 234, 150))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
+    elif kind == "stylize":                           # flat colour bands with dark outlines
+        for i, c in enumerate(("#DE0639", "#E5532A", "#F09A4A")):
+            p.fillRect(QRectF(r.left() + r.width() * i / 3, r.top(), r.width() / 3 + 1, r.height()), QColor(c))
+        p.setPen(QPen(QColor("#0B0809"), 2.4))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(QPointF(r.center().x(), r.center().y()), r.height() * 0.28, r.height() * 0.28)
+        for i in (1, 2):
+            x = r.left() + r.width() * i / 3
+            p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
     elif kind == "edge_detect":                       # the stand-in shots' outlines, light on black
         p.fillRect(r, QColor("#0B0809"))
         p.setBrush(Qt.BrushStyle.NoBrush)

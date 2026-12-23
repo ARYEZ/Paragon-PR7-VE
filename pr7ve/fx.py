@@ -120,6 +120,10 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
     "dehaze": ("Dehaze", {"strength": ("Strength", 0.0, 100.0, 60.0, 1.0),
                            "haze": ("Haze level", 50.0, 100.0, 92.0, 1.0)},
                "Haze, fog and smog lifted: contrast and colour come back to distant parts of the shot"),
+    "stylize": ("Stylize", {"levels": ("Colour bands", 2.0, 12.0, 5.0, 1.0),
+                            "smooth": ("Smoothing", 0.0, 10.0, 3.0, 1.0),
+                            "outline": ("Outlines", 0.0, 100.0, 60.0, 1.0)},
+                "A cartoon look: colours flattened into a few bands, dark lines along the edges"),
     "edge_detect": ("Edge Detect", {"strength": ("Strength", 0.0, 100.0, 50.0, 1.0),
                                     "threshold": ("Threshold", 0.0, 100.0, 15.0, 1.0),
                                     "blend": ("Blend", 0.0, 100.0, 0.0, 1.0)},
@@ -1882,6 +1886,8 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(glitch(e))
         elif k == "dehaze":
             out.extend(dehaze(e))
+        elif k == "stylize":
+            out.extend(stylize(e, scale))
         elif k == "false_color":
             out.extend(false_color(e))
         elif k == "edge_detect":
@@ -2582,4 +2588,44 @@ def lofi_filters(e) -> list:
     if bits < 16:
         q = 2 ** (bits - 1)
         out.append(("avfilter.aeval", None, {"av.exprs": f"round(val(ch)*{q})/{q}", "av.channel_layout": "same"}))
+    return out
+
+
+STYLE_LINE = 0.35         # Stylize: a Sobel step of this share of full scale (on 0..1 luma) draws a full line
+STYLE_SOFT = 0.08         # edges weaker than this share draw nothing (texture and noise stay clean)
+
+
+def stylize_band(v: float, levels: int) -> float:
+    """Stylize's colour bands on one channel (0..255): the band's middle, the end bands pinned to 0 and 255."""
+    n = max(2, int(levels))
+    return min(255.0, max(0.0, round(min(n - 1, int(v / 256 * n)) * 255 / (n - 1))))
+
+
+def stylize_line(sobel: float, outline: float) -> float:
+    """How much of a pixel goes black, from the luma's Sobel size (3 x 3 / 4, 0..1 per full step) and Outlines %."""
+    k = outline / 100
+    return max(0.0, min(1.0, (sobel - STYLE_SOFT) / (STYLE_LINE - STYLE_SOFT))) * k
+
+
+def stylize(e: dict, scale: float) -> list:
+    """Resolve FX Stylize: median smoothing (shapes keep their edges while the detail inside them goes), then one geq
+    in RGB mode: each channel cut into Colour bands (`stylize_band`) and darkened along edges by `stylize_line` on the
+    smoothed picture's Rec. 709 luma (3 x 3 Sobel). Alpha kept."""
+    out = []
+    radius = int(round(e["smooth"] * scale))
+    if radius >= 1:
+        out.append(("avfilter.median", {"av.radius": min(radius, MEDIAN_MAX)}))
+    n = max(2, int(round(e["levels"])))
+    def lum(x, y):
+        return f"(0.2126*r(X+{x},Y+{y})+0.7152*g(X+{x},Y+{y})+0.0722*b(X+{x},Y+{y}))"
+    gx = f"({lum(1, -1)}+2*{lum(1, 0)}+{lum(1, 1)}-{lum(-1, -1)}-2*{lum(-1, 0)}-{lum(-1, 1)})"
+    gy = f"({lum(-1, 1)}+2*{lum(0, 1)}+{lum(1, 1)}-{lum(-1, -1)}-2*{lum(0, -1)}-{lum(1, -1)})"
+    k = e["outline"] / 100
+    keep = "1" if k <= 0 else (f"(1-{k:.4f}*clip((hypot({gx},{gy})/1020-{STYLE_SOFT})/{STYLE_LINE - STYLE_SOFT:.4f}"
+                               f",0,1))")
+    def channel(c):
+        band = f"round(min({n - 1},floor({c}(X,Y)*{n}/256))*{255 / (n - 1):.6f})"
+        return f"clip({band}*{keep},0,255)"
+    out.append(("avfilter.geq", {"av.r": channel("r"), "av.g": channel("g"), "av.b": channel("b"),
+                                 "av.a": "alpha(X,Y)"}))
     return out

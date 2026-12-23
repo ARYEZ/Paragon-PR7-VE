@@ -54,3 +54,40 @@ def test_reset_keep_nodes_and_reset_node(win):
     assert nodes.node_grade(c, 1).get("saturation", 1.0) == 1.0
     win.undo()
     assert nodes.node_grade(clips(win)[0], 1).get("saturation") == 1.5
+
+
+def test_node_menu_reset_touches_that_node(win):
+    """The node's right-click Reset Node Grade (broken from 0.143.0 to 0.358.0: a newer method with the same name
+    took no node and the menu's call raised)."""
+    win.seek(30)
+    win.acts["page_color"].trigger()
+    win.color.add_node()
+    win.color.set_value("saturation", 1.5)                 # node 02
+    win.color.choose_node(0)
+    win.color.set_value("gain", (1.2, 1.0, 0.9))           # node 01
+    settle(win)
+    win.answers["node_menu"] = "reset"
+    win.color.node_menu(1)                                 # node 02's menu while node 01 is shown
+    c = clips(win)[0]
+    assert nodes.node_grade(c, 1).get("saturation", 1.0) == 1.0 and tuple(c.get("gain")) == (1.2, 1.0, 0.9)
+
+
+def test_no_name_is_defined_twice():
+    """A second def with the same name silently replaces the first (how the bug above happened)."""
+    import ast
+    import pathlib
+    found = []
+    for f in sorted((pathlib.Path(__file__).parent.parent / "pr7ve").glob("*.py")):
+        def scan(body, where):
+            seen = set()
+            for n in body:
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    plain = not any(isinstance(d, ast.Attribute) or (isinstance(d, ast.Name) and d.id == "overload")
+                                    for d in n.decorator_list)
+                    if n.name in seen and plain:
+                        found.append(f"{f.name}: {where}.{n.name} line {n.lineno}")
+                    seen.add(n.name)
+                    if isinstance(n, ast.ClassDef):
+                        scan(n.body, n.name)
+        scan(ast.parse(f.read_text(encoding="utf-8")).body, "")
+    assert not found

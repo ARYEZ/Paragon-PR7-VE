@@ -163,6 +163,9 @@ class MainWindow(QMainWindow):
     recording_input = None   # tests: a stand-in for mic.MicInput (rate, channels, start(on_data), stop())
     _rec = None              # the take being recorded: {writer, input, track, frame, out (punch-in's Out | None)}
     record_punch = True      # Playback > Record Between In and Out (Fairlight's punch-in; setting record_punch)
+    record_countdown = 0     # Playback > Record Countdown: seconds counted before a take (setting record_countdown)
+    COUNTDOWNS = (0, 3, 5, 10)
+    _counting = None         # the seconds left while a countdown runs, else None
     follow_playhead = False  # Timeline > Selection Follows Playhead (Resolve's): see `_follow_selection`
     play_res = "full"        # Playback > Timeline Proxy Resolution (Resolve's): see `_frame_size`
     hw_mode = "auto"         # Playback > Hardware Decoding (hwdecode.MODES; setting `hw_decode`)
@@ -224,6 +227,14 @@ class MainWindow(QMainWindow):
             self.set_dual_viewer(True)
         if not settings.get_bool("record_punch", True):    # recording between In and Out was switched off
             self.set_record_punch(False)
+        try:
+            wanted = int(settings.get("record_countdown", "0") or 0)
+        except (TypeError, ValueError):
+            wanted = 0
+        self.set_record_countdown(wanted if wanted in self.COUNTDOWNS else 0)
+        self._count_timer = QTimer(self)
+        self._count_timer.setInterval(1000)
+        self._count_timer.timeout.connect(self._countdown_tick)
         if settings.get_bool("follow_playhead", False):    # Selection Follows Playhead was left on
             self.set_follow_playhead(True)
         if settings.get("render_cache", "none") == "user":    # Render Cache as it was left
@@ -834,6 +845,7 @@ class MainWindow(QMainWindow):
         mb = self.menuBar()
         m = mb.addMenu("&File")
         self._act(m, "New Project", self.new_project, None, "new")
+        self._act(m, "Project Manager…", self.project_manager, "Shift+1", "projectmanager")
         self._act(m, "New Timeline…", self.new_timeline, "Ctrl+N", "newtimeline")
         self._act(m, "Project Settings…", self.project_settings, "Shift+9", "projectsettings")
         self._act(m, "Project Backups…", self.project_backups, None, "projectbackups")
@@ -1115,6 +1127,10 @@ class MainWindow(QMainWindow):
         self._act(m, "Record", self.toggle_record, "Alt+Shift+R", "record", True)   # Fairlight's record
         self._act(m, "Record Between In and Out", self.set_record_punch, None, "recordpunch", True)
         self.acts["recordpunch"].setChecked(self.record_punch)
+        cd = m.addMenu("Record Countdown")
+        for secs in self.COUNTDOWNS:
+            self._act(cd, "Off" if not secs else f"{secs} Seconds",
+                      lambda _=False, s=secs: self.set_record_countdown(s), None, f"countdown{secs}", True)
         self._act(m, "Play Reverse", lambda: self.jkl(-1), "J", "j")
         self._act(m, "Stop", lambda: self.jkl(0), "K", "k")
         self._act(m, "Play Forward", lambda: self.jkl(1), "L", "l")
@@ -1224,6 +1240,8 @@ class MainWindow(QMainWindow):
                   "shotmatch")
         self._act(m, "Color Match (ColorChecker)…", lambda: self.page == "COLOR" and self.color.start_color_match(),
                   None, "colormatch")
+        self._act(m, "Pick Neutral (Gamma)", lambda: self.page == "COLOR" and self.color.start_neutral_pick(), None,
+                  "pickneutral")
         gen = m.addMenu("Generate LUT")
         for size in lutexport.SIZES:
             self._act(gen, f"{size} Point Cube", lambda _=False, s=size: self.generate_lut(s), None, f"genlut{size}")
@@ -1812,6 +1830,15 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._sync()
         if missing:
             self._say("warning", "These files aren't where the project expects them:\n" + "\n".join(missing))
+
+    def project_manager(self, show: bool = True):
+        """Resolve's Project Manager (Shift+1): the projects in the Project Manager's folder (project_manager.py).
+        Returns the window (tests drive it without showing it)."""
+        from .project_manager import ProjectManager
+        pm = ProjectManager(self)
+        if show:
+            pm.exec()
+        return pm
 
     def _remember_project(self, path):
         settings.set("recent_projects", recent.add(settings.get_list("recent_projects"), path))
@@ -6439,11 +6466,55 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self.acts["recordpunch"].setChecked(self.record_punch)
         settings.set("record_punch", "1" if on else "0")
 
+    def set_record_countdown(self, seconds: int):
+        """Playback > Record Countdown: Record waits this many seconds, counting down in the status line (remembered;
+        0 = off)."""
+        self.record_countdown = int(seconds)
+        for secs in self.COUNTDOWNS:
+            if f"countdown{secs}" in self.acts:
+                self.acts[f"countdown{secs}"].setChecked(secs == self.record_countdown)
+        settings.set("record_countdown", str(self.record_countdown))
+
     def toggle_record(self):
-        if self._rec is None:
-            self.start_recording()
+        if self._counting is not None:                 # Record again during the countdown: cancelled
+            self.cancel_countdown()
+        elif self._rec is None:
+            if self.record_countdown:
+                self.start_countdown()
+            else:
+                self.start_recording()
         else:
             self.stop_recording()
+        self.acts["record"].setChecked(self._rec is not None or self._counting is not None)
+
+    def start_countdown(self) -> bool:
+        try:
+            recording.check(self.project, self.armed)   # say what's missing now, not after the count
+        except EditError as e:
+            self._say("warning", str(e))
+            return False
+        self._counting = self.record_countdown
+        self.status_left.setText(f"RECORDING IN {self._counting}")
+        self._count_timer.start()
+        return True
+
+    def cancel_countdown(self):
+        self._count_timer.stop()
+        self._counting = None
+        self.status_left.setText("RECORDING CANCELLED")
+        self.acts["record"].setChecked(self._rec is not None)
+
+    def _countdown_tick(self):
+        if self._counting is None:
+            self._count_timer.stop()
+            return
+        self._counting -= 1
+        if self._counting > 0:
+            self.status_left.setText(f"RECORDING IN {self._counting}")
+            return
+        self._count_timer.stop()
+        self._counting = None
+        self.start_recording()
         self.acts["record"].setChecked(self._rec is not None)
 
     def start_recording(self) -> bool:
@@ -7507,6 +7578,17 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             menu.addSeparator()
             acts[menu.addAction("DELETE STILL")] = "delete"
             return acts.get(menu.exec(QCursor.pos()))
+        if kind == "project_name":                   # payload: the name to start from
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getText(self, "Project", "PROJECT NAME", text=payload)
+            return value if ok else None
+        if kind == "delete_project":                 # payload: the project's name -> bool
+            box = QMessageBox(QMessageBox.Icon.Warning, "Delete Project",
+                              f"Move the project {payload} to the Recycle Bin? Its media files aren't touched.",
+                              QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, self)
+            return box.exec() == QMessageBox.StandardButton.Yes
+        if kind == "projects_folder":
+            return QFileDialog.getExistingDirectory(self, "Project Manager folder", payload)
         if kind == "album_name":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Album", "ALBUM NAME", text=payload)
