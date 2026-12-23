@@ -226,7 +226,7 @@ def test_dragging_the_volume_line_sets_the_clips_level(win):
     before = level(win)
     tl, r = win.audio.tl, clip_rect(win)
     a = QPointF(r.left() + r.width() * 0.5, tl.line_y(r, 0.0))
-    drag(tl, a, a + QPointF(0, 30))
+    drag(tl, a, a + QPointF(0, 40))                       # about -5 dB: clear of the -4 dB this checks
     v = float(clip(win).get("volume"))
     assert v < -4
     assert win.audio.clip_info.text().endswith(f"{v:.1f} dB")

@@ -12,7 +12,7 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QRadioButton, QVBoxLayout)
 
-from . import metadata, powerbins, proxies, settings, transcripts
+from . import edits, metadata, powerbins, proxies, settings, transcripts
 
 
 def options() -> dict:
@@ -223,6 +223,7 @@ class ProxyManager(QObject):
                 "newtimeline": any(m.kind != "timeline" for m in ms),
                 "bins": [b for b in p.bins if any(m.bin != b for m in ms)],
                 "multicam": sum(1 for m in ms if m.kind == "file" and m.video) >= 2, "rename": len(ms) == 1,
+                "duplicate": any(m.kind in edits.DUPLICABLE for m in ms),
                 "replace": len(ms) == 1 and ms[0].kind == "file",
                 "findtimeline": any(c.media in set(ids) | {m.id for m in p.media.values() if m.parent in ids}
                                     for t in p.tracks for c in t.clips),
@@ -256,6 +257,8 @@ class ProxyManager(QObject):
             self.settings_dialog()
         elif a == "rename":
             self.win.rename_media(ids[0])
+        elif a == "duplicate":
+            self.win.duplicate_media(ids)
         elif a == "replace":
             self.win.replace_clip(ids[0])
         elif a == "reveal":

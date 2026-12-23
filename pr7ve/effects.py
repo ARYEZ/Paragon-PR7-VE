@@ -952,6 +952,22 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         w = r.width() / len(bands)
         for i, c in enumerate(bands):
             p.fillRect(QRectF(r.left() + i * w, r.top(), w + 1, r.height()), QColor(*c))
+    elif kind == "magic_mask":                        # a figure kept in colour, the rest chequered (see-through)
+        for i in range(8):
+            for j in range(5):
+                p.fillRect(QRectF(r.left() + i * r.width() / 8, r.top() + j * r.height() / 5, r.width() / 8 + 1,
+                                  r.height() / 5 + 1), QColor(70, 60, 64) if (i + j) % 2 else QColor(46, 38, 42))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(222, 6, 57))
+        p.drawEllipse(QPointF(r.center().x(), r.top() + r.height() * 0.32), r.height() * 0.13, r.height() * 0.13)
+        p.drawRoundedRect(QRectF(r.center().x() - r.height() * 0.2, r.top() + r.height() * 0.5, r.height() * 0.4,
+                                 r.height() * 0.5), 6, 6)
+    elif kind == "relight":                           # a warm light glowing on a dark ground, up and to the left
+        p.fillRect(r, QColor(46, 34, 38))
+        g = QRadialGradient(QPointF(r.left() + r.width() * 0.32, r.top() + r.height() * 0.32), r.width() * 0.55)
+        g.setColorAt(0, QColor(255, 228, 204, 235))
+        g.setColorAt(1, QColor(255, 228, 204, 0))
+        p.fillRect(r, g)
     elif kind == "sky_replace":                       # a sunset gradient over the top, dark ground below
         g = QLinearGradient(r.topLeft(), QPointF(r.left(), r.top() + r.height() * 0.6))
         g.setColorAt(0, QColor("#3A0F24"))

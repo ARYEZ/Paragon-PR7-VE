@@ -790,6 +790,10 @@ LAYER_MODES = {"normal": "Normal", "add": "Add", "subtract": "Subtract", "multip
                "overlay": "Overlay", "lighten": "Lighten", "darken": "Darken", "difference": "Difference"}
 
 
+SPLIT = "split"        # Resolve's Splitter / Combiner: member n grades channel n (R, G, B) on its own
+MIXERS = {**LAYER_MODES, SPLIT: "Splitter / Combiner"}   # every group mixer but the Parallel Mixer ("")
+
+
 def layer_blend(a, b, mode: str):
     """`b` (the later member's result) laid over `a` by a Layer Mixer mode; 0..1 values."""
     if mode == "add":
@@ -816,6 +820,14 @@ def layer_blend(a, b, mode: str):
 def group_run(grades, rgb, layer: str = ""):
     """A parallel / layer group on `rgb` (every member gets the same input). Parallel (layer ""): the changes add up
     (in + sum(out_i - in)); a Layer Mixer: the members' results laid over each other in order by `layer`."""
+    if layer == SPLIT:                               # each member sees its channel as a grey picture
+        out = rgb.copy()
+        for c, g in enumerate(grades[:3]):
+            if g is None:
+                continue
+            mono = np.repeat(rgb[..., c:c + 1], 3, axis=-1)
+            out[..., c] = np.clip(run(colour_only(g), mono), 0.0, 1.0)[..., c]
+        return out
     outs = [np.clip(run(colour_only(g), rgb), 0.0, 1.0) for g in grades]
     if layer:
         out = outs[0]
@@ -838,7 +850,8 @@ def mix_table(grades, size: int = SIZE, layer: str = "") -> np.ndarray:
 
 def mix_lut_file(grades, layer: str = "") -> str:
     """The .cube for a parallel or layer group (kept by the members' keys and the mode)."""
-    k = hashlib.sha1(("|".join(key(g) for g in grades) + "|layer:" + layer).encode()).hexdigest()[:20]
+    k = hashlib.sha1(("|".join(key(g) if g is not None else "-" for g in grades) + "|layer:" + layer).encode()
+                     ).hexdigest()[:20]
     folder = lut_folder()
     path = os.path.join(folder, f"mix-{k}.cube")
     if not os.path.exists(path):

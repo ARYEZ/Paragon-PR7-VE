@@ -83,7 +83,12 @@ SHAPE = {"filter.use_luminance": 1, "filter.use_mix": 1, "filter.mix": HI * 100,
 _T = np.linspace(0.0, 1.0, 4097)
 _S3 = _T * _T * (3 - 2 * _T)
 QUALIFIER = {"key": (200, 40, 40), "hue": 0.06, "sat": 0.2, "lum": 0.35, "soft": 0.15, "invert": False,
-             "clean_black": 0.0, "clean_white": 0.0, "blur": 0.0, "key_gain": 1.0, "key_offset": 0.0}
+             "clean_black": 0.0, "clean_white": 0.0, "blur": 0.0, "key_gain": 1.0, "key_offset": 0.0,
+             "mode": "hsl", "red": 0.15, "green": 0.15, "blue": 0.15}
+# Resolve's qualifier modes: HSL (select0r's HCI space), RGB (its RGB box: each channel within its range of the key),
+# LUM (HCI with hue and chroma wide open: brightness alone)
+QUALIFIER_MODES = {"hsl": "HSL", "rgb": "RGB", "lum": "LUM"}
+RGB_RANGES = ("red", "green", "blue")
 KEY_OUT = {"key_gain": (0.0, 2.0), "key_offset": (-1.0, 1.0)}   # Resolve's Key palette, Key Output
 FINESSE = ("clean_black", "clean_white", "blur")     # Resolve's Matte Finesse, 0..1 each
 FINESSE_REACH = 0.03            # Blur Radius 1 = the matte averaged over a disc this many frame heights wide
@@ -183,8 +188,11 @@ def qualifier_of(value) -> dict | None:
     q = dict(QUALIFIER)
     q.update({k: v for k, v in dict(value).items() if k in QUALIFIER})
     q["key"] = tuple(max(0, min(255, int(round(float(c))))) for c in tuple(q["key"])[:3])
-    for k in ("hue", "sat", "lum", "soft"):
+    for k in ("hue", "sat", "lum", "soft") + RGB_RANGES:
         q[k] = max(0.0, float(q[k]))
+    for k in RGB_RANGES:
+        q[k] = min(q[k], 1.0)
+    q["mode"] = q["mode"] if q["mode"] in QUALIFIER_MODES else "hsl"
     q["hue"] = min(q["hue"], 0.5)
     q["invert"] = bool(q["invert"])
     for k in FINESSE:
@@ -261,14 +269,15 @@ def new_node(label: str = "") -> dict:
 
 def chain(clip) -> list[dict]:
     """Every node of a clip, node 01 first: {"grade" (normalised), "window", "on", "label"}."""
-    out = [{"grade": grade.of(clip), "window": window_of(clip.get("window")), "on": True, "label": "",
+    out = [{"grade": grade.of(clip), "window": window_of(clip.get("window")), "on": True,
+            "label": str(clip.get("node_label") or ""),
             "qualifier": qualifier_of(clip.get("qualifier"))}]
     for n in clip.get("nodes") or ():
         out.append({"grade": grade.normal(n.get("grade") or {}), "window": window_of(n.get("window")),
                     "on": bool(n.get("on", True)), "label": str(n.get("label") or ""),
                     "parallel": bool(n.get("parallel")), "shared": str(n.get("shared") or ""),
                     "qualifier": qualifier_of(n.get("qualifier")), "outside": bool(n.get("outside")),
-                    "mixer": n.get("mixer") if n.get("mixer") in grade.LAYER_MODES else ""})
+                    "mixer": n.get("mixer") if n.get("mixer") in grade.MIXERS else ""})
         if out[-1]["outside"]:                       # Resolve's outside node: the node before's key, turned over
             out[-1]["window"], out[-1]["qualifier"] = outside_key(out[-2])
     return out
@@ -339,11 +348,13 @@ def mixer(clip, index: int) -> str:
 
 def set_mixer(clip, index: int, mode: str) -> dict:
     """The group holding node `index` becomes a Layer Mixer with `mode`, or ("") a Parallel Mixer again."""
-    if mode and mode not in grade.LAYER_MODES:
+    if mode and mode not in grade.MIXERS:
         raise EditError("There's no such layer mode.")
     grp = next((g for g in groups(clip) if index in g), None)
     if grp is None or len(grp) < 2:
         raise EditError(f"Node {index + 1:02d} isn't in a parallel or layer group.")
+    if mode == grade.SPLIT and len(grp) != 3:
+        raise EditError("A Splitter / Combiner takes three nodes: red, green and blue.")
     nodes = _extra(clip)
     for i in grp[1:]:
         if mode:
@@ -351,6 +362,29 @@ def set_mixer(clip, index: int, mode: str) -> dict:
         else:
             nodes[i - 1].pop("mixer", None)
     return {"nodes": nodes}
+
+
+def add_splitter(clip, index: int) -> tuple[dict, int]:
+    """Resolve's Add Splitter / Combiner Nodes: node `index` (on its own, no window or qualifier) grades the red
+    channel and two new nodes beside it the green and the blue, each seeing its channel as a grey picture; the
+    combiner takes each one's own channel back. Returns (props, the green node's index)."""
+    grp = next((g for g in groups(clip) if index in g), None)
+    if grp is None:
+        raise EditError("There's no such node.")
+    if len(grp) > 1:
+        raise EditError(f"Node {index + 1:02d} is already in a parallel or layer group.")
+    props, at = add_parallel(clip, index)
+    nodes = props["nodes"]
+    if len(nodes) + 1 >= MAX_NODES:
+        raise EditError(f"A clip can have up to {MAX_NODES} nodes.")
+    blue = new_node()
+    blue["parallel"] = True
+    nodes.insert(at, blue)
+    for i in (at - 1, at):
+        nodes[i]["mixer"] = grade.SPLIT
+    nodes[at - 1]["label"] = nodes[at - 1].get("label") or "G"
+    nodes[at]["label"] = "B"
+    return {"nodes": nodes}, at
 
 
 def add_layer(clip, index: int) -> tuple[dict, int]:
@@ -373,6 +407,12 @@ def stages(clip) -> list[dict]:
     out = []
     for g in groups(clip):
         layer = next((ch[i]["mixer"] for i in g[1:] if ch[i].get("mixer")), "")
+        if layer == grade.SPLIT:                     # channel n = member n: off / neutral members keep their slot
+            slots = [ch[i]["grade"] if ch[i]["on"] and not grade.neutral(ch[i]["grade"]) else None for i in g]
+            if any(s is not None for s in slots):
+                out.append({"mix": slots, "grade": None, "window": None, "qualifier": None, "on": True,
+                            "layer": layer})
+            continue
         live = [ch[i] for i in g if ch[i]["on"] and (layer or not grade.neutral(ch[i]["grade"]))]
         if len(g) == 1 or len(live) <= 1:            # a neutral layer member passes its input: nothing to play
             out.extend(n for n in live if not grade.neutral(n["grade"]))
@@ -428,6 +468,24 @@ def neutral(clip) -> bool:
 
 def _extra(clip) -> list[dict]:
     return [copy.deepcopy(dict(n)) for n in (clip.get("nodes") or ())]
+
+
+LABEL_LONGEST = 24                     # a node label's letters (Resolve's labels are short words: SKIN, SKY, LOOK)
+
+
+def set_label(clip, index: int, text: str) -> dict:
+    """Resolve's Node Label: the props that name node `index` (node 01's name is the clip's `node_label`); '' clears.
+    EditError for a node that isn't there or a name too long."""
+    text = " ".join(str(text or "").split())
+    if len(text) > LABEL_LONGEST:
+        raise EditError(f"A node label can be at most {LABEL_LONGEST} letters long.")
+    if index == 0:
+        return {"node_label": text}
+    nodes = _extra(clip)
+    if not 0 < index <= len(nodes):
+        raise EditError("There's no such node.")
+    nodes[index - 1]["label"] = text
+    return {"nodes": nodes}
 
 
 def node_props(clip, index: int, **values) -> dict:
@@ -508,6 +566,7 @@ def grade_props(clip) -> dict:
     out["window"] = window_of(clip.get("window"))
     out["qualifier"] = qualifier_of(clip.get("qualifier"))
     out["nodes"] = _extra(clip)
+    out["node_label"] = str(clip.get("node_label") or "")
     return out
 
 
@@ -576,21 +635,37 @@ def _hci(r, g, b):
 def select0r_params(q) -> dict:
     """The qualifier as select0r's parameters (by index: names differ between frei0r versions' spellings)."""
     q = qualifier_of(q)
-    return {"0": "#%02x%02x%02x" % q["key"], "1": 1.0 if q["invert"] else 0.0, "2": q["hue"], "3": q["sat"],
-            "4": q["lum"], "5": q["soft"], "6": 1.0, "7": 0.0, "8": 1.0, "9": 0.0}
+    ranges, space = _ranges(q)
+    return {"0": "#%02x%02x%02x" % q["key"], "1": 1.0 if q["invert"] else 0.0, "2": ranges[0], "3": ranges[1],
+            "4": ranges[2], "5": q["soft"], "6": space, "7": 0.0, "8": 1.0, "9": 0.0}
+
+
+def _ranges(q) -> tuple[tuple[float, float, float], float]:
+    """The three half-ranges select0r gets and its colour space ("6": 0 = RGB, 1 = HCI) for the qualifier's mode."""
+    if q["mode"] == "rgb":
+        return (q["red"], q["green"], q["blue"]), 0.0
+    if q["mode"] == "lum":
+        return (0.5, 1.0, q["lum"]), 1.0          # every hue, every chroma (HCI's chroma is at most 1)
+    return (q["hue"], q["sat"], q["lum"]), 1.0
 
 
 def qualifier_matte(rgb8: np.ndarray, q) -> np.ndarray:
     """What select0r writes as alpha, 0..255 (uint8), for a picture (h, w, 3 uint8): HCI space, box shape, slope."""
     q = qualifier_of(q)
     px = rgb8.astype(np.float32) * np.float32(1 / 256)          # select0r reads bytes / 256
-    h, c, i = _hci(px[..., 0], px[..., 1], px[..., 2])
     kr, kg, kb = (np.float32(v / 255) for v in q["key"])       # MLT hands frei0r the colour as bytes / 255
-    kh, kc, ki = _hci(np.array(kr), np.array(kg), np.array(kb))
     inv = (lambda d: np.float32(1.0 / d) if d != 0 else np.float32(1e6))
-    ax = (np.float32(0.5) - np.abs(np.abs(h - kh) - np.float32(0.5))) * inv(np.float32(q["hue"]))
-    ay = np.abs(c - kc) * inv(np.float32(q["sat"]))
-    az = np.abs(i - ki) * inv(np.float32(q["lum"]))
+    (d0, d1, d2), space = _ranges(q)
+    if space == 0.0:                                            # RGB: a box round the key
+        ax = np.abs(px[..., 0] - kr) * inv(np.float32(d0))
+        ay = np.abs(px[..., 1] - kg) * inv(np.float32(d1))
+        az = np.abs(px[..., 2] - kb) * inv(np.float32(d2))
+    else:
+        h, c, i = _hci(px[..., 0], px[..., 1], px[..., 2])
+        kh, kc, ki = _hci(np.array(kr), np.array(kg), np.array(kb))
+        ax = (np.float32(0.5) - np.abs(np.abs(h - kh) - np.float32(0.5))) * inv(np.float32(d0))
+        ay = np.abs(c - kc) * inv(np.float32(d1))
+        az = np.abs(i - ki) * inv(np.float32(d2))
     dd = np.maximum(np.maximum(ax, ay), az) ** 2
     islp = np.float32(0.2 / q["soft"]) if q["soft"] > 0.000001 else np.float32(200000.0)
     a = np.where(dd < 1, np.float32(1.0), np.maximum(np.float32(0), np.float32(1) - islp * (dd - 1)))
@@ -681,7 +756,13 @@ def map_file(window, width: int, height: int, long: int = MAP_LONG) -> str:
 
 
 def _write_map(path: str, w: dict, mw: int, mh: int):
-    t = np.interp(1.0 - mask(w, mw, mh), _S3, _T)           # the inverse of the filter's smoothstep
+    write_matte(path, mask(w, mw, mh))
+
+
+def write_matte(path: str, m: np.ndarray):
+    """A 0..1 matte (h, w) as the 16-bit PGM MLT's `shape` reads (calibrated as the windows' maps)."""
+    mh, mw = m.shape
+    t = np.interp(1.0 - np.clip(m, 0.0, 1.0), _S3, _T)      # the inverse of the filter's smoothstep
     v = np.clip((LO + t * (HI - LO)) / A_PER_V, 0.0, 1.0)
     data = np.round(v * 65535).astype(">u2")
     tmp = path + f".{os.getpid()}.part"
@@ -750,6 +831,18 @@ def preview(rgb8: np.ndarray, clip, tables: dict | None = None, upto: int | None
         if upto is not None and upto <= grp[-1]:     # a parallel member's input is its group's input
             break
         layer = next((chain_[i]["mixer"] for i in grp[1:] if chain_[i].get("mixer")), "")
+        if layer == grade.SPLIT:
+            slots = [chain_[i]["grade"] if chain_[i]["on"] and not grade.neutral(chain_[i]["grade"]) else None
+                     for i in grp]
+            if any(s is not None for s in slots):
+                k = "split:" + "|".join(grade.key(s) if s is not None else "-" for s in slots)
+                tbl = tables.get(k) if tables is not None else None
+                if tbl is None:
+                    tbl = grade.mix_table(slots, layer=layer)
+                    if tables is not None:
+                        tables[k] = tbl
+                out = grade.apply(out, tbl)
+            continue
         live = [chain_[i] for i in grp if chain_[i]["on"] and (layer or not grade.neutral(chain_[i]["grade"]))]
         if len(live) > 1:                             # the Parallel / Layer Mixer: one table for the group
             k = f"mix:{layer}:" + "|".join(grade.key(n["grade"]) for n in live)

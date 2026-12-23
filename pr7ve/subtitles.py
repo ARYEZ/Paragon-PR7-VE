@@ -95,6 +95,107 @@ def to_vtt(cues: list[tuple[float, float, str]]) -> str:
     return "WEBVTT\n\n" + "".join(f"{vtt_time(a)} --> {vtt_time(b)}\n{t}\n\n" for a, b, t in cues)
 
 
+# ---------------------------------------------------------------------- TTML (W3C Timed Text; DFXP is its old name)
+TTML_NS = "http://www.w3.org/ns/ttml"
+TTML_EXTS = (".ttml", ".dfxp", ".xml")
+
+
+def is_ttml(text: str, path=None) -> bool:
+    if path is not None and str(path).lower().endswith((".ttml", ".dfxp")):
+        return True
+    head = text.lstrip("\ufeff").lstrip()[:400]
+    return head.startswith("<") and "<tt" in head
+
+
+def ttml_time(seconds: float) -> str:
+    return vtt_time(seconds)                         # clock time HH:MM:SS.mmm
+
+
+def _ttml_seconds(value: str, fps: float, tick_rate: float) -> float:
+    """A TTML time expression: clock time (HH:MM:SS(.fraction) or HH:MM:SS:FF) or an offset (12.5s, 400ms, 3m, 1h,
+    250f, 10000t)."""
+    v = (value or "").strip()
+    m = re.fullmatch(r"(\d+):(\d\d):(\d\d)(?:(\.\d+)|:(\d+)(?:\.\d+)?)?", v)
+    if m:
+        h, mi, s, frac, frames = m.groups()
+        out = int(h) * 3600 + int(mi) * 60 + int(s)
+        if frac:
+            out += float(frac)
+        elif frames:
+            out += int(frames) / fps
+        return out
+    m = re.fullmatch(r"([\d.]+)(h|ms|m|s|f|t)", v)
+    if not m:
+        raise ValueError(f"a time PR7-VE can't read: {v!r}")
+    n, unit = float(m.group(1)), m.group(2)
+    return {"h": n * 3600, "m": n * 60, "s": n, "ms": n / 1000, "f": n / fps, "t": n / tick_rate}[unit]
+
+
+def _ttml_text(el) -> str:
+    """A <p>'s words: spans flattened, <br/> as a new line, runs of white space as one space (TTML's default)."""
+    return "\n".join(" ".join(line.split()) for line in _ttml_runs(el).split(BREAK)).strip()
+
+
+BREAK = "\x00"                                       # a <br/> while the text is gathered (white space is collapsed)
+
+
+def _ttml_runs(el) -> str:
+    parts = [el.text or ""]
+    for child in el:
+        parts.append(BREAK if child.tag.rsplit("}", 1)[-1] == "br" else _ttml_runs(child))
+        parts.append(child.tail or "")
+    return "".join(parts)
+
+
+def parse_ttml(text: str) -> list[tuple[float, float, str]]:
+    """(start, end, text) per <p>, in time order: begin / end (or dur) on the <p> or inherited from its <div> /
+    <body> (offsets added, as TTML's timing says); frame and tick times use the file's ttp:frameRate / tickRate."""
+    import xml.etree.ElementTree as ET
+    try:
+        root = ET.fromstring(text.lstrip("\ufeff").encode("utf-8"))
+    except ET.ParseError as e:
+        raise EditError(f"that isn't a TTML file PR7-VE can read ({e})") from None
+    params = "{http://www.w3.org/ns/ttml#parameter}"
+    fps = float(root.get(params + "frameRate") or 30)
+    mult = (root.get(params + "frameRateMultiplier") or "").split()
+    if len(mult) == 2 and float(mult[1]):
+        fps = fps * float(mult[0]) / float(mult[1])
+    tick_rate = float(root.get(params + "tickRate") or 1)
+    out = []
+
+    def walk(el, base):
+        tag = el.tag.rsplit("}", 1)[-1]
+        begin = base + (_ttml_seconds(el.get("begin"), fps, tick_rate) if el.get("begin") else 0.0)
+        if tag == "p":
+            if el.get("end"):
+                end = base + _ttml_seconds(el.get("end"), fps, tick_rate)
+            elif el.get("dur"):
+                end = begin + _ttml_seconds(el.get("dur"), fps, tick_rate)
+            else:
+                return
+            words = _ttml_text(el)
+            if words and end > begin:
+                out.append((begin, end, words))
+            return
+        for child in el:
+            walk(child, begin)
+    walk(root, 0.0)
+    return sorted(out, key=lambda c: c[0])
+
+
+def to_ttml(cues: list[tuple[float, float, str]], lang: str = "") -> str:
+    """TTML 1 (the common ground of IMSC, Netflix and YouTube's readers): one <p> per caption, lines split by <br/>."""
+    from xml.sax.saxutils import escape
+    lang = lang or "en"
+    rows = []
+    for a, b, words in cues:
+        body = "<br/>".join(escape(line) for line in words.split("\n"))
+        rows.append(f'      <p begin="{ttml_time(a)}" end="{ttml_time(b)}">{body}</p>')
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<tt xmlns="{TTML_NS}" xml:lang="{escape(lang)}">\n  <body>\n    <div>\n'
+            + "".join(r + "\n" for r in rows) + "    </div>\n  </body>\n</tt>\n")
+
+
 def read_srt(path) -> str:
     data = open(path, "rb").read()
     try:
@@ -264,11 +365,18 @@ def export_vtt(p, track_id: str, first: int = 0, end: int | None = None) -> str:
     return to_vtt(cues(p, track_id, first, end))
 
 
+def export_ttml(p, track_id: str, first: int = 0, end: int | None = None) -> str:
+    return to_ttml(cues(p, track_id, first, end), language(p.track(track_id)))
+
+
 def write_file(p, track_id: str, path, first: int = 0, end: int | None = None) -> None:
-    """One track's captions to `path`: WebVTT for .vtt (LF, as the format's own examples), else SubRip (CRLF)."""
+    """One track's captions to `path`: WebVTT for .vtt (LF, as the format's own examples), TTML for .ttml / .dfxp /
+    .xml, else SubRip (CRLF)."""
     from pathlib import Path
     path = Path(path)
-    if path.suffix.lower() == ".vtt":
+    if path.suffix.lower() in TTML_EXTS:
+        path.write_text(export_ttml(p, track_id, first, end), encoding="utf-8", newline="\n")
+    elif path.suffix.lower() == ".vtt":
         path.write_text(export_vtt(p, track_id, first, end), encoding="utf-8", newline="\n")
     else:
         path.write_text(export_srt(p, track_id, first, end), encoding="utf-8", newline="\r\n")

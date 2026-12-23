@@ -1,5 +1,70 @@
 # Changelog
 
+## 0.448.0
+
+**Video Clean Feed** (Workspace > Video Clean Feed), as in Resolve: show the timeline's picture full screen on a second display, such as a TV or client monitor, while you keep editing in the main window. The menu lists Off and each connected display with its size. Press Esc on that display, or choose Off, to close it. It isn't remembered, because the display may not be there next time.
+
+## 0.447.0
+
+**Mismatched resolution files** in Project Settings, as in Resolve: choose what a clip of another shape or size does when its Scaling is set to Project Settings, which is every clip unless you changed it. The choices are Scale entire image to fit (black bars, the default and what PR7-VE did before), Scale full frame with crop (the frame covered, the overflow cut off), Center crop with no resizing, and Stretch frame to all corners. A clip's own Scaling choice in the Inspector still wins. It's saved with the project, older projects keep Fit, and changing it is one Undo step.
+
+## 0.446.0
+
+**Audio meters on the EDIT page** (View > Audio Meters), as in Resolve: a pair of bars for each audio track you can hear and for MAIN, beside the timeline, so you can watch levels while editing without going to the AUDIO page. They show the same levels, peak holds and scale as the AUDIO page's meters. A muted track drops out of them. They start hidden, and PR7-VE remembers whether you turned them on.
+
+## 0.445.0
+
+**Mini Timeline** on the COLOR page (Color > Mini Timeline), as in Resolve: a thin timeline above the clip thumbnails with every visible video track's clips drawn to scale, the top track first. Graded clips show orange, the clip you're grading is outlined, and the playhead is a red line. Click or drag on it to move the playhead, which takes you straight to another part of a long timeline. It starts hidden, and PR7-VE remembers whether you turned it on. Also fixed: since 0.441.0 the COLOR page failed to fill in when no clip sat under the playhead, because the stand-in node it shows then had no label.
+
+## 0.444.0
+
+**Magic Mask** (Effects), Resolve's tracking matte. Put the point on the thing you want (Center X / Y) and PR7-VE keeps the patch of its colour that's joined to the point; everything else becomes see-through, so the tracks below show round it, or the other way round with Invert. With Track on, the point follows the thing through the shot, so the matte moves with it. Tolerance sets how far the colour may wander, and Softness feathers the edge. Resolve recognises people and objects with a trained model; PR7-VE finds the thing by its colour instead, so it works for something that stands out from what's round it, such as a red coat against a grey wall, and not for a face against a wall of the same tone. Image sequences work too.
+
+## 0.443.0
+
+**Relight** (Effects), Resolve 19's virtual light. Place a light on the picture with Light X / Y, set its Spread, Intensity and colour, and whatever is near it gets brighter, falling off with distance. Blacks stay black, as real surfaces do. Surface makes edges that face the light catch a little more of it. Resolve works out the shape of things with a trained depth model; PR7-VE uses the picture's own brightness slopes instead, so it reads edges, not true depth.
+
+## 0.442.0
+
+**Copy Timecode / Paste Timecode**, as in Resolve. Right-click the timecode above the viewer to put it on the clipboard, for example to paste into notes or an email. PASTE TIMECODE moves the playhead to a timecode on the clipboard, such as one a colleague sent you. It's greyed out when the clipboard holds no timecode. Left-click still lets you type a timecode.
+
+## 0.441.0
+
+**Node Label**, as in Resolve. Right-click a node on the COLOR page and choose NODE LABEL… to give it a short name, such as SKIN, SKY or LOOK. The name shows under the node, so a graph with many nodes is easy to read. Labels are copied with the grade (Copy / Paste Grade, stills, memories), each change is one Undo step, and an empty name clears it.
+
+## 0.440.0
+
+**Duplicate Clip** in the media pool's right-click menu, as in Resolve. It makes a second pool item for the same file or subclip, named "<name> Copy", in the same bin. The copy keeps the original's metadata, colour, markers, clip attributes, proxy link and transcript. You can then give the two items different settings, such as clip attributes or a different name, without touching the file. Nothing on the timeline changes, the copies are chosen in the pool afterwards, and it's one Undo step.
+
+## 0.439.0
+
+**View > Guides**, as in Resolve, show how the picture will look cut to another shape. Choose 4:3, 1.66:1, 1.85:1, 2.35:1, 2.39:1, 1:1, 4:5 or 9:16. The viewer outlines that frame in the middle of the picture and dims the rest, so you can keep the action inside it, for example for a vertical social video cut from a widescreen timeline. Only one shape shows at a time, and it can be shown together with the safe areas. The choice is remembered, and it's never rendered.
+
+## 0.438.0
+
+**Shift+Left and Shift+Right** move the playhead a second back or forward, as in Resolve. They work in the timeline and the source viewer and stop at the start and the end. They're in the Playback menu as Previous Second and Next Second.
+
+## 0.437.0
+
+**Qualifier modes: HSL, RGB and LUM**, as on Resolve's COLOR page. A node's qualifier now has three keys under its heading:
+- **HSL** works as before: it chooses by hue, saturation and brightness.
+- **RGB** chooses colours whose red, green and blue are each within their own range of the picked colour. It's useful when a colour sits close to others in hue.
+- **LUM** chooses by brightness alone, whatever the colour, for example to change only the highlights or shadows.
+
+The scrubs change with the mode: RED, GREEN and BLUE for RGB, LUM alone for LUM. Changing the mode is one Undo step. The COLOR page's preview and HIGHLIGHT show the same choice as the render.
+
+## 0.436.0
+
+**TTML subtitles**, beside SubRip and WebVTT, as in Resolve. File > Export Subtitle can save a subtitle track as TTML (.ttml), the XML caption format that streaming services ask for. It includes the track's language. DELIVER's subtitle choice adds **Export as a separate file (.ttml)**. File > Import Subtitle also reads TTML and DFXP files from other programs. It understands clock and frame times, offsets, durations, times inherited from a section, styled words, and line breaks.
+
+## 0.435.0
+
+**Track Type: Mono or Stereo** for audio tracks, as in Fairlight. Right-click a track's name and choose Track Type. A Mono track plays the left and right channels summed into one voice, the same in both speakers, and its pan then places that voice left or right. Stereo, the default, plays the file as recorded. This helps with a microphone recorded on only one side of a stereo file. The AUDIO page's track heads show MONO or STEREO. Changing it is one Undo step.
+
+## 0.434.0
+
+**Splitter / Combiner nodes** on the COLOR page, as in Resolve: **Add Splitter / Combiner Nodes** (Color menu, or right-click a node) makes the current node grade the red channel and adds two nodes beside it for green and blue. Each node sees its channel as a grey picture, and the combiner puts each one's own channel back together. That lets you fix one channel, for example a weak blue, without touching the others. The node graph labels the new nodes G and B and marks them SPLIT. Layer Mixer Mode… can also turn any three parallel nodes into a Splitter / Combiner.
+
 ## 0.433.0
 
 **Layer Mixer** on the COLOR page, as in Resolve. **Add Layer Node** (Color menu, or right-click a node) puts a node beside the current one, and both are fed the same picture, like parallel nodes. Instead of adding their changes up, the later node is laid over the earlier one. With the Normal mode, the later node simply wins. **Layer Mixer Mode…** picks how the layers combine: Add, Subtract, Multiply, Screen, Overlay, Lighten, Darken or Difference. Choosing Parallel Mixer turns the group back into parallel nodes. The node graph labels these nodes LAYER, and exported LUTs include the mix. Like parallel nodes, layer nodes mix colour only: windows and qualifiers aren't used inside the group.

@@ -47,7 +47,7 @@ GROUPS = {
     "composite": ("Composite mode", "video", ("composite",), ()),
     "scaling": ("Scaling", "video", ("scaling",), ()),
     "flip": ("Flip", "video", ("flip_h", "flip_v"), ()),
-    "grade": ("Color grade", "video", (*GRADE, "window", "qualifier", "nodes"), ()),
+    "grade": ("Color grade", "video", (*GRADE, "window", "qualifier", "nodes", "node_label"), ()),
     "dynzoom": ("Dynamic zoom", "video", ("dynamic_zoom",), ()),
     "retime_process": ("Retime process", "video", ("retime_process",), ()),
     "fx": ("Effects", "video", ("fx",), ()),
@@ -638,6 +638,34 @@ def set_media_color(p: Project, media_ids, color: str | None) -> int:
             m.color = new
             n += 1
     return n
+
+
+DUPLICABLE = ("file", "subclip")                    # pool items Duplicate Clip copies (others own an inside by id)
+
+
+def duplicate_media(p: Project, media_ids) -> list[str]:
+    """Resolve's media pool Duplicate Clip: a second pool item for the same file (or subclip), named "<name> Copy",
+    in the same bin, with the original's metadata, colour, markers, attributes, proxy link and transcript; nothing on
+    the timeline changes. Returns the new ids. EditError when none of them can be copied."""
+    made = []
+    for mid in media_ids:
+        m = p.media.get(mid)
+        if m is None or m.kind not in DUPLICABLE:
+            continue
+        twin = copy.deepcopy(m)
+        twin.id = p.new_id("m")
+        taken = {x.name for x in p.media.values()}
+        name, n = f"{m.name} Copy", 2
+        while name in taken:
+            name, n = f"{m.name} Copy {n}", n + 1
+        twin.name = name
+        p.media[twin.id] = twin
+        if mid in p.transcripts:
+            p.transcripts[twin.id] = copy.deepcopy(p.transcripts[mid])
+        made.append(twin.id)
+    if not made:
+        raise EditError("Only clips of files and subclips can be duplicated.")
+    return made
 
 
 def media_color(p: Project, clip) -> str:

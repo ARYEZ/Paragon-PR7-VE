@@ -842,6 +842,9 @@ class Viewer(QWidget):
             pen.setCosmetic(True)
             p.setPen(pen)
             aspect = r.width() / max(r.height(), 1)
+            for l, t, rr, b in guides.mattes(self.guides, aspect):
+                p.fillRect(QRectF(r.left() + l * r.width(), r.top() + t * r.height(), (rr - l) * r.width(),
+                                  (b - t) * r.height()), QColor(0, 0, 0, int(255 * guides.DIM)))
             for x1, y1, x2, y2 in guides.lines(self.guides, aspect):
                 p.drawLine(QPointF(r.left() + x1 * r.width(), r.top() + y1 * r.height()),
                            QPointF(r.left() + x2 * r.width(), r.top() + y2 * r.height()))

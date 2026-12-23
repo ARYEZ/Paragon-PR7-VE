@@ -117,6 +117,14 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                    "Puts red and blue back on green where a lens drew them larger or smaller"),
     "false_color": ("False Color", {"mix": ("Mix", 0.0, 100.0, 100.0, 1.0)},
                     "The picture's brightness in bands: crushed blacks, middle grey, a stop over, highlights, clipping"),
+    "relight": ("Relight", {"x": ("Light X", -60.0, 60.0, -20.0, 1.0),
+                            "y": ("Light Y", -60.0, 60.0, 20.0, 1.0),
+                            "radius": ("Spread", 5.0, 150.0, 60.0, 1.0),
+                            "intensity": ("Intensity", 0.0, 200.0, 80.0, 1.0),
+                            "surface": ("Surface", 0.0, 100.0, 50.0, 1.0),
+                            "color": ("Light colour", 0, 0, "#FFE4CC", 0)},
+                "A light on the picture: what's near it brighter, edges facing it a little more (from the picture's "
+                "own brightness, no depth model)"),
     "sky_replace": ("Sky Replacement", {"threshold": ("Sky brightness", 0.0, 100.0, 70.0, 1.0),
                                         "softness": ("Softness", 0.0, 50.0, 10.0, 1.0),
                                         "horizon": ("Horizon", 5.0, 100.0, 55.0, 1.0),
@@ -184,6 +192,14 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                   "softness": ("Softness", 0.0, 100.0, 5.0, 1.0),
                                   "invert": ("Invert", 0.0, 1.0, 0.0, 1.0)},
                    "Keeps the picture inside an ellipse or rectangle (Invert: outside it); the rest is see-through"),
+    "magic_mask": ("Magic Mask", {"x": ("Center X", -100.0, 100.0, 0.0, 1.0),
+                                  "y": ("Center Y", -100.0, 100.0, 0.0, 1.0),
+                                  "tolerance": ("Tolerance", 1.0, 100.0, 25.0, 1.0),
+                                  "softness": ("Softness", 0.0, 100.0, 20.0, 1.0),
+                                  "track": ("Track", 0.0, 1.0, 1.0, 1.0),
+                                  "invert": ("Invert", 0.0, 1.0, 0.0, 1.0)},
+                   "Keeps the thing under the point (the patch of its colour joined to it), followed through the shot; "
+                   "the rest is see-through (by colour, no trained model)"),
     "object_removal": ("Object Removal", {"x": ("Center X", -100.0, 100.0, 0.0, 1.0),
                                           "y": ("Center Y", -100.0, 100.0, 0.0, 1.0),
                                           "width": ("Width", 1.0, 400.0, 30.0, 1.0),
@@ -1107,6 +1123,7 @@ def pin_window(e: dict) -> dict:
 MATTE_REACH = 0.02          # Alpha Matte Shrink and Grow at +-100: the edge moves this share of the frame height
 COLOR_STAB = "pr7ve.color_stab"   # build.py: lift_gamma_gain keyed per frame from colorstab.py's measurements
 DEFLICKER = "pr7ve.deflicker"   # build.py: brightness keyed per frame from deflicker.py's measurements
+MAGIC = "pr7ve.magic_mask"   # build.py: magicmask.py's mattes per frame through MLT's shape
 REMOVAL = "pr7ve.object_removal"  # build.py: objremove.py's clean plate laid over the box by MLT's watermark
 DAMAGE = "pr7ve.film_damage"  # build.py: scratches (white) and dust (black), each a mask pair with fx.damage_alpha
 DAMAGE_SIGMA = 3.0           # Softness 100: gblur's sigma at the project's size (x the engine's scale)
@@ -1898,6 +1915,8 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 out.append((DEFLICKER, dict(e)))
         elif k == "object_removal":
             out.append((REMOVAL, dict(e)))
+        elif k == "magic_mask":
+            out.append((MAGIC, dict(e)))
         elif k == "film_damage":
             if e["softness"] > 0:
                 out.append(("avfilter.gblur", {"av.sigma": f"{e['softness'] / 100 * DAMAGE_SIGMA * scale:g}",
@@ -2028,6 +2047,8 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(dehaze(e))
         elif k == "sky_replace":
             out.extend(sky_replace(e))
+        elif k == "relight":
+            out.extend(relight(e))
         elif k == "stylize":
             out.extend(stylize(e, scale))
         elif k == "false_color":
@@ -3020,6 +3041,54 @@ def sky_replace(e: dict) -> list:
     def channel(c, i):
         sky = f"({a[i]}+({b[i] - a[i]})*{k})"
         return f"{c}(X,Y)+({sky}-{c}(X,Y))*{w}"
+    return [("avfilter.geq", {"av.r": channel("r", 0), "av.g": channel("g", 1), "av.b": channel("b", 2),
+                              "av.a": "alpha(X,Y)"})]
+
+
+RELIGHT_STEP = 0.01      # the surface's slope is read this share of the frame height either side
+RELIGHT_GAIN = 4.0       # how much a slope facing the light (per unit of full scale) adds at Surface 100
+RELIGHT_LUMA = "(0.2126*r({x},{y})+0.7152*g({x},{y})+0.0722*b({x},{y}))"
+
+
+def relight_light(e: dict, w: int, h: int) -> tuple[float, float]:
+    """The light's place in pixels: Light X / Y are % of the width / height from the middle, Y up."""
+    return w * (0.5 + e["x"] / 100), h * (0.5 - e["y"] / 100)
+
+
+def relight_gain(e: dict, x: float, y: float, w: int, h: int, gx: float = 0.0, gy: float = 0.0) -> float:
+    """How much brighter a pixel gets (0 = unchanged; the colour multiplies by 1 + gain x the light's colour / 255),
+    the rule `relight` writes as a geq. Falls off as exp(-(d / Spread)^2) with d in frame heights; the surface term is
+    the brightness slope (gx, gy: the luma to the right minus the left, below minus above, over 2 RELIGHT_STEP x h, in
+    0..1 units) along the way to the light, x Surface."""
+    lx, ly = relight_light(e, w, h)
+    dx, dy = lx - x, ly - y
+    dist = (dx * dx + dy * dy) ** 0.5
+    fall = math.exp(-((dist / h) / (e["radius"] / 100)) ** 2)
+    facing = (gx * dx + gy * dy) / (dist + 1.0)
+    shade = min(2.0, max(0.0, 1.0 + e["surface"] / 100 * RELIGHT_GAIN * facing))
+    return e["intensity"] / 100 * fall * shade
+
+
+def relight(e: dict) -> list:
+    """Resolve 19's Relight without its depth / normal model: a coloured light that multiplies the picture by
+    1 + `relight_gain` x colour (blacks stay black, as surfaces do), one geq in RGB mode; alpha kept. [] at Intensity 0."""
+    if e["intensity"] <= 0:
+        return []
+    lx = f"(W*{0.5 + e['x'] / 100:.5f})"
+    ly = f"(H*{0.5 - e['y'] / 100:.5f})"
+    k = f"(H*{RELIGHT_STEP})"
+    lum = RELIGHT_LUMA.format
+    gx = f"(({lum(x=f'X+{k}', y='Y')}-{lum(x=f'X-{k}', y='Y')})/255)"
+    gy = f"(({lum(x='X', y=f'Y+{k}')}-{lum(x='X', y=f'Y-{k}')})/255)"
+    dx, dy = f"({lx}-X)", f"({ly}-Y)"
+    dist = f"hypot({dx},{dy})"
+    fall = f"exp(-pow({dist}/H/{e['radius'] / 100:.5f},2))"
+    shade = f"clip(1+{e['surface'] / 100 * RELIGHT_GAIN:.5f}*({gx}*{dx}+{gy}*{dy})/({dist}+1),0,2)"
+    gain = f"({e['intensity'] / 100:.5f}*{fall}*{shade})"
+    col = _hex_rgb(e["color"])
+
+    def channel(c, i):
+        return f"{c}(X,Y)*(1+{gain}*{col[i] / 255:.5f})"
     return [("avfilter.geq", {"av.r": channel("r", 0), "av.g": channel("g", 1), "av.b": channel("b", 2),
                               "av.a": "alpha(X,Y)"})]
 

@@ -82,6 +82,8 @@ MIX = {"fader": 0.0, "pan": 0.0, "solo": False, "solo_safe": False,
        "auto_fader": (),
        "auto_pan": (),
        "invert": False,
+       # Fairlight's track type: "stereo" (as recorded) or "mono" (left and right summed, then panned as one voice)
+       "format": "stereo",
        "gang": ""}                # Fairlight's Ø (0.264.0): the track's polarity turned over                 # pan automation (0.260.0): [[timeline frame, pan -1..1], ...]
 # the MAIN bus: fader dB, the limiter (its ceiling in dBFS) and the loudness target (LUFS) NORMALIZE aims for
 MAIN = {"fader": 0.0, "limiter": False, "ceiling": -1.0, "target": -14.0}
@@ -332,6 +334,7 @@ class Project:
         self.notes: str = ""                        # File > Project Notes (Resolve's): free text kept with the project
         self.blanking: float | None = None         # blanking.py: the open timeline's Output Blanking (None = off)
         self.resize_filter = "bilinear"           # project_settings.RESIZE_FILTERS (Image Scaling)
+        self.mismatch = "fit"                     # scaling.MISMATCH: Mismatched resolution files
         self.output_space = "rec709"              # outspace.SPACES (Color Management's output color space)
         self.offline_refs: dict = {}              # {timeline id: {media, offset}}: offline reference clips (offline.py)
         self.output_sizing: dict = {}              # sizing.py: the open timeline's Output Sizing (non-defaults)
@@ -1026,7 +1029,7 @@ class Project:
                 "adr": copy.deepcopy(self.adr), "vcas": dict(self.vcas),
                 "stills": copy.deepcopy(self.stills), "albums": copy.deepcopy(self.albums), "memories": copy.deepcopy(self.memories),
                 "transcripts": copy.deepcopy(self.transcripts),
-                "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "output_sizing": dict(self.output_sizing), "resize_filter": self.resize_filter, "output_space": self.output_space, "offline_refs": copy.deepcopy(self.offline_refs), "start_tc": self.start_tc, "drop_frame": self.drop_frame, "notes": self.notes, "burnin": copy.deepcopy(self.burnin),
+                "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "output_sizing": dict(self.output_sizing), "resize_filter": self.resize_filter, "mismatch": self.mismatch, "output_space": self.output_space, "offline_refs": copy.deepcopy(self.offline_refs), "start_tc": self.start_tc, "drop_frame": self.drop_frame, "notes": self.notes, "burnin": copy.deepcopy(self.burnin),
                 "groups": copy.deepcopy(self.groups), "busses": copy.deepcopy(self.busses),
                 "auxes": copy.deepcopy(self.auxes),
                 "markers": {str(k): v for k, v in self.markers.items()},
@@ -1057,6 +1060,8 @@ class Project:
         p.output_sizing = sizing.normal(d.get("output_sizing"))
         from .project_settings import RESIZE_FILTERS, DEFAULT_RESIZE
         p.resize_filter = d.get("resize_filter") if d.get("resize_filter") in RESIZE_FILTERS else DEFAULT_RESIZE
+        from .scaling import MISMATCH
+        p.mismatch = d.get("mismatch") if d.get("mismatch") in MISMATCH else "fit"
         from .outspace import normal as _space
         p.output_space = _space(d.get("output_space"))
         p.offline_refs = dict(d.get("offline_refs") or {})

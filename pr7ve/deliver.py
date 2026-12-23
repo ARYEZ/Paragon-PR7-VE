@@ -856,7 +856,9 @@ def timeline_jobs(project: Project, s: Settings, timeline_ids) -> tuple[list[Job
 
 
 SUBTITLE_MODES = {"off": "Off", "file": "Export as a separate file (.srt)", "vtt": "Export as a separate file (.vtt)",
+                  "ttml": "Export as a separate file (.ttml)",
                   "embed": "Embed as captions", "burn": "Burn into video"}
+SUBTITLE_EXTS = {"file": ".srt", "vtt": ".vtt", "ttml": ".ttml"}     # the modes that write a file beside the video
 EMBED_CODECS = {"mp4": "mov_text", "mov": "mov_text", "mkv": "srt", "webm": "webvtt"}   # Resolve's embedded captions
 
 
@@ -1046,9 +1048,9 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
                 job.note = (job.note + " " if job.note else "") + " ".join(problems)
         if s.subtitles == "embed" and not s.sequence:
             embed_captions(project, final, s.format, job.first, job.last + 1)
-        if s.subtitles in ("file", "vtt") and not s.sequence:
+        if s.subtitles in SUBTITLE_EXTS and not s.sequence:
             from . import subtitles
-            for tid, path in subtitle_files(project, final, ".vtt" if s.subtitles == "vtt" else ".srt"):
+            for tid, path in subtitle_files(project, final, SUBTITLE_EXTS[s.subtitles]):
                 subtitles.write_file(project, tid, path, job.first, job.last + 1)
         job.done, job.state = job.frames, "done"
     except (OSError, mlt.EngineMissing) as e:

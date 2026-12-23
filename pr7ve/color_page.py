@@ -85,6 +85,8 @@ def clip_grade(clip) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------------------ wheel
+MIXER_LABELS = {"": "PARALLEL", "split": "SPLIT"}    # the node strip's word under a group member (else LAYER)
+
 class Wheel(QWidget):
     """One of the four wheels: the name, the grey disc with the hue letters and the orange dot (drag it; double-click
     the disc to centre it), the values, and the master slider under it (drag; double-click resets)."""
@@ -802,6 +804,13 @@ class NodeStrip(QWidget):
                 p.setFont(font(9, True))
                 p.drawText(r.adjusted(0, 0, 0, -2), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom,
                            "OUTSIDE")
+            if len(rest) > 3 and rest[3]:          # its label (Resolve's Node Label) under the box
+                p.setPen(QColor(theme.TEXT_DIM))
+                p.setFont(font(8.5, True))
+                under = QRectF(r.left() - self.GAP / 2 + 1, r.bottom() + 1, r.width() + self.GAP - 2, 12)
+                p.drawText(under, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
+                           p.fontMetrics().elidedText(rest[3].upper(), Qt.TextElideMode.ElideRight,
+                                                      int(under.width())))
             if windowed:
                 p.setPen(QPen(QColor(PEACH), 1.4))
                 p.setBrush(Qt.BrushStyle.NoBrush)
@@ -811,6 +820,67 @@ class NodeStrip(QWidget):
                 p.setPen(QPen(theme.family_gradient(r.left(), 0, r.right(), 0), 2.5))
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawRoundedRect(r.adjusted(-1.5, -1.5, 1.5, 1.5), 6, 6)
+
+
+class MiniTimeline(QWidget):
+    """Resolve's COLOR mini timeline: every visible video track's clips drawn to scale (top track first), graded clips
+    orange, the clip under the playhead outlined, the playhead a red line. A click or drag moves the playhead."""
+
+    seek = Signal(int)
+    ROW_H, GAP, MAX_ROWS = 7, 2, 6
+
+    def __init__(self):
+        super().__init__()
+        self.lanes: list[list[tuple]] = []   # per track, top first: (start, end, graded, clip id)
+        self.length = 1
+        self.position = 0
+        self.current: str | None = None
+        self._fit()
+
+    def _fit(self):
+        rows = max(1, min(self.MAX_ROWS, len(self.lanes)))
+        self.setFixedHeight(8 + rows * (self.ROW_H + self.GAP))
+
+    def set_data(self, lanes, length: int, position: int, current):
+        self.lanes, self.length, self.position, self.current = lanes, max(1, length), position, current
+        self._fit()
+        self.update()
+
+    def set_position(self, position: int):
+        if position != self.position:
+            self.position = position
+            self.update()
+
+    def x_of(self, frame: float) -> float:
+        return 4 + (self.width() - 8) * frame / self.length
+
+    def frame_at(self, x: float) -> int:
+        w = max(1, self.width() - 8)
+        return int(max(0, min(self.length - 1, round((x - 4) / w * self.length))))
+
+    def mousePressEvent(self, e):
+        self.seek.emit(self.frame_at(e.position().x()))
+
+    def mouseMoveEvent(self, e):
+        if e.buttons() & Qt.MouseButton.LeftButton:
+            self.seek.emit(self.frame_at(e.position().x()))
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor("#141216"))
+        for row, lane in enumerate(self.lanes[:self.MAX_ROWS]):
+            y = 4 + row * (self.ROW_H + self.GAP)
+            for start, end, graded, cid in lane:
+                r = QRectF(self.x_of(start), y, max(1.0, self.x_of(end) - self.x_of(start) - 1), self.ROW_H)
+                p.fillRect(r, QColor(theme.LED_ORANGE) if graded else QColor("#4A454E"))
+                if cid == self.current:
+                    p.setPen(QPen(QColor(theme.TEXT), 1.5))
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.drawRect(r.adjusted(-1, -1, 1, 1))
+        x = self.x_of(self.position)
+        p.setPen(QPen(QColor(theme.ACCENT), 2))
+        p.drawLine(QPointF(x, 0), QPointF(x, self.height()))
+        p.end()
 
 
 class ClipStrip(QWidget):
@@ -1042,6 +1112,10 @@ class ColorPage(QWidget):
         self.strips.addWidget(self.strip)
         self.strips.addWidget(self.gallery)
         self.strips.setFixedHeight(THUMB_H + 46)
+        self.mini = MiniTimeline()
+        self.mini.seek.connect(self.mini_seek)
+        self.mini.setVisible(settings.get("color_mini_timeline", "0") == "1")
+        sv.addWidget(self.mini)
         sv.addWidget(self.strips)
         self.still: str | None = None           # the chosen still (the wipe's reference)
         self.wipe_style = wipes.normal(settings.get("wipe_style", "horizontal"))   # Resolve's wipe styles (wipes.py)
@@ -1221,12 +1295,30 @@ class ColorPage(QWidget):
         self.qual_keys["highlight"].toggled.connect(lambda _on: self.refresh_view())
         self.qual_keys["off"].clicked.connect(self.remove_qualifier)
         v.addLayout(row)
+        modes = QHBoxLayout()                      # Resolve's qualifier modes
+        self.mode_keys = {}
+        for mode, text in nodes.QUALIFIER_MODES.items():
+            b = QPushButton(text)
+            b.setObjectName("tab")
+            b.setCheckable(True)
+            b.setToolTip({"hsl": "Choose by hue, saturation and brightness",
+                          "rgb": "Choose by red, green and blue, each within its range",
+                          "lum": "Choose by brightness alone"}[mode])
+            b.clicked.connect(lambda _on, m=mode: self.set_qualifier_value("mode", m))
+            self.mode_keys[mode] = b
+            modes.addWidget(b)
+        modes.addStretch(1)
+        v.addLayout(modes)
         Q = nodes.QUALIFIER
         self.qual_scrubs = {
             "hue": Scrub("hue", "HUE", 0, 0.5, 0.0005, lambda x: f"{x * 360:.0f}°", default=Q["hue"]),
             "sat": Scrub("sat", "SAT", 0, 1, 0.001, lambda x: f"{x * 100:.1f}", default=Q["sat"]),
             "lum": Scrub("lum", "LUM", 0, 1, 0.001, lambda x: f"{x * 100:.1f}", default=Q["lum"]),
             "soft": Scrub("soft", "SOFT", 0, 1, 0.001, lambda x: f"{x * 100:.1f}", default=Q["soft"]),
+            # RGB mode's ranges
+            "red": Scrub("red", "RED", 0, 1, 0.001, lambda x: f"{x * 100:.1f}", default=Q["red"]),
+            "green": Scrub("green", "GREEN", 0, 1, 0.001, lambda x: f"{x * 100:.1f}", default=Q["green"]),
+            "blue": Scrub("blue", "BLUE", 0, 1, 0.001, lambda x: f"{x * 100:.1f}", default=Q["blue"]),
             # Matte Finesse
             "clean_black": Scrub("clean_black", "CLEAN BLACK", 0, 0.9, 0.001, lambda x: f"{x * 100:.1f}",
                                  default=Q["clean_black"]),
@@ -1734,14 +1826,40 @@ class ColorPage(QWidget):
                   self.cst_combo, self.tone_combo, self.reset_key, *self.mix_keys.values(), self.warper,
                   self.warper_reset,
                   self.add_node_key, self.node_strip, self.invert_key, *self.shape_keys.values(),
-                  *self.window_scrubs.values(), *self.qual_keys.values(), *self.qual_scrubs.values()):
+                  *self.window_scrubs.values(), *self.qual_keys.values(), *self.qual_scrubs.values(),
+                  *self.mode_keys.values()):
             w.setEnabled(on)
+
+    def mini_lanes(self) -> list[list[tuple]]:
+        """The mini timeline's rows: visible video tracks, top track first, each clip (start, end, graded, id)."""
+        p = self.win.project
+        out = []
+        for t in reversed(p.video_tracks()):
+            if t.hidden:
+                continue
+            out.append([(c.start, c.end, not nodes.neutral(c), c.id) for c in t.clips if not p.is_adjustment(c)])
+        return out
+
+    def set_mini_timeline(self, on: bool):
+        """Color > Mini Timeline: shows or hides it (remembered)."""
+        settings.set("color_mini_timeline", "1" if on else "0")
+        self.mini.setVisible(on)
+        act = self.win.acts.get("minitimeline")
+        if act is not None and act.isChecked() != on:
+            act.setChecked(on)
+        if on:
+            self.fill()
+
+    def mini_seek(self, frame: int):
+        self.win._timeline_seek(frame)
 
     def fill(self):
         """The strip, the controls and the LUT list from the project and the current clip."""
         clip = self.current()
         here = self.clip_here()
         p = self.win.project
+        if self.mini.isVisibleTo(self):
+            self.mini.set_data(self.mini_lanes(), p.length, self.win._tl_frame(), here.id if here else None)
         items = []
         for c in self.filtered_clips(here):
             gid = groups.of(p, c)
@@ -1754,7 +1872,7 @@ class ColorPage(QWidget):
         for lv in ("pre", "post"):
             self.level_keys[lv].setEnabled(grouped or self.level == lv)
         self.controls_enabled(clip is not None)
-        chain = nodes.chain(clip) if clip else [{"grade": grade.normal({}), "window": None, "on": True}]
+        chain = nodes.chain(clip) if clip else [{"grade": grade.normal({}), "window": None, "on": True, "label": ""}]
         if (clip.id if clip else None) != getattr(self, "_node_for", None):
             self.node, self._node_for = 0, clip.id if clip else None
         self.node = max(0, min(self.node, len(chain) - 1))
@@ -1768,8 +1886,8 @@ class ColorPage(QWidget):
         self.key_label.setText(text)
         self.key_label.setVisible(bool(text))
         self.node_strip.set_items([(n["on"], not grade.neutral(n["grade"]), n["window"] is not None,
-                                    (("LAYER" if nodes.mixer(clip, i) else "PARALLEL") if n.get("parallel")
-                                     else False), bool(n.get("shared")), bool(n.get("outside")))
+                                    (MIXER_LABELS.get(nodes.mixer(clip, i), "LAYER") if n.get("parallel")
+                                     else False), bool(n.get("shared")), bool(n.get("outside")), n["label"])
                                    for i, n in enumerate(chain)],
                                   self.node)
         g = chain[self.node]["grade"]
@@ -1970,6 +2088,19 @@ class ColorPage(QWidget):
             self.fill()
             self.win._sync()
 
+    def add_splitter(self, index: int | None = None):
+        """Resolve's Add Splitter / Combiner Nodes: this node grades red, two new ones green and blue."""
+        made = {}
+        at = self.node if index is None else index
+
+        def fn(clip):
+            props, made["index"] = nodes.add_splitter(clip, at)
+            return props
+        if self._clip_edit(fn, "Add splitter / combiner"):
+            self.node = made["index"]
+            self.fill()
+            self.win._sync()
+
     def set_mixer(self, mode: str | None = None, index: int | None = None) -> bool:
         """The current node's group as a Layer Mixer with `mode` ("" = a Parallel Mixer again); None asks."""
         index = self.node if index is None else index
@@ -2026,6 +2157,8 @@ class ColorPage(QWidget):
             self.toggle_node(index)
         elif what == "reset":
             self.reset_node(index)
+        elif what == "label":
+            self.label_node(index)
         elif what == "add":
             self.add_node()
         elif what == "outside":
@@ -2034,6 +2167,8 @@ class ColorPage(QWidget):
             self.add_parallel(index)
         elif what == "layer":
             self.add_layer(index)
+        elif what == "splitter":
+            self.add_splitter(index)
         elif what == "layermode":
             self.set_mixer(None, index)
         elif what == "serial":
@@ -2224,9 +2359,16 @@ class ColorPage(QWidget):
         for k in ("invert", "off"):
             self.qual_keys[k].setEnabled(on and q is not None)
         shown = q or nodes.QUALIFIER
+        mode = shown.get("mode", "hsl")
+        hidden = {"hsl": set(nodes.RGB_RANGES), "rgb": {"hue", "sat", "lum"},
+                  "lum": {"hue", "sat"} | set(nodes.RGB_RANGES)}[mode]
         for k, s in self.qual_scrubs.items():
             s.set_value(shown[k])
             s.setEnabled(on and q is not None)
+            s.setVisible(k not in hidden)
+        for m, b in self.mode_keys.items():
+            b.setChecked(m == mode)
+            b.setEnabled(on and q is not None)
         if q is None:
             self.swatch.setStyleSheet(f"border: 1px dashed {theme.TEXT_DIM}; border-radius: 3px;")
         else:
@@ -2349,6 +2491,13 @@ class ColorPage(QWidget):
         if key == "invert":
             index = self.node
             self._clip_edit(lambda c: nodes.set_qualifier(c, index, {**q, "invert": value}), "Invert qualifier")
+            return
+        if key == "mode":
+            index = self.node
+            if value != q["mode"]:
+                self._clip_edit(lambda c: nodes.set_qualifier(c, index, {**q, "mode": value}), "Qualifier mode")
+            else:
+                self._fill_qualifier(q, True)        # a click on the mode it's in: the key stays lit
             return
         try:
             self.win.project.set_props([clip.id], **nodes.set_qualifier(clip, self.node, {**q, key: value}))
@@ -2646,6 +2795,7 @@ class ColorPage(QWidget):
                 self.fill()
                 self.win._sync()                      # the status line names the clip
             return img
+        self.mini.set_position(position)
         before_id = self.strip.current
         self.preview = None
         here = self.clip_here()
@@ -3204,6 +3354,20 @@ class ColorPage(QWidget):
         if skipped:
             note += f" {skipped} clip{'s' if skipped != 1 else ''} had fewer nodes and kept {'their' if skipped != 1 else 'its'} grade."
         self.win._say("info", note)
+
+    def label_node(self, index: int | None = None, text: str | None = None) -> bool:
+        """Resolve's Node Label: a name shown under the node (asked for unless given); empty clears it."""
+        clip = self.current()
+        index = self.node if index is None else index
+        if clip is None or not 0 <= index < len(nodes.chain(clip)):
+            return False
+        if text is None:
+            text = self.win._ask("node_label", nodes.chain(clip)[index]["label"])
+            if text is None:
+                return False
+        if " ".join(str(text).split()) == nodes.chain(clip)[index]["label"]:
+            return False
+        return bool(self._clip_edit(lambda c: nodes.set_label(c, index, text), "Node label"))
 
     def reset_node(self, index: int | None = None):
         """Resolve's Reset Selected Node Grade: the node shown in the node strip (or `index`, from the node's

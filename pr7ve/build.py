@@ -26,6 +26,7 @@ from . import audio, automation, auxsends, clipattrs, dustbuster, dynzoom, fx, g
 from .project import COMPOSITE_MODES, GROUP_GRADE, MATTE_MODES, MAIN, MIX, SOUND, TIMELINE_GRADE, TRANSFORM, Project
 
 PAN_END = 10 ** 7
+MONO_SUM = "(val(0)+val(1))/2|(val(0)+val(1))/2"   # a mono track's sum (half each: no louder when both match)
 INVERT = "vol -1"                                  # SoX: a gain of -1 turns the wave over                  # pan automation's last panner runs to here (any timeline is shorter)
 
 STILL_SERVICES = {"qimage", "pixbuf"}
@@ -903,6 +904,11 @@ class Timeline:
                     if f is not None:
                         out.append(f)
                     continue
+                if service == fx.MAGIC:
+                    f = self.magic_filter(clip, props, head)
+                    if f is not None:
+                        out.append(f)
+                    continue
                 if service == fx.REMOVAL:
                     f = self.removal_filter(clip, props, head, length)
                     if f is not None:
@@ -1447,6 +1453,24 @@ class Timeline:
         keys = deflicker.level(deflicker.gains(deflicker.clip_means(clip, means), e), head)
         return None if keys is None else self.engine.filter("brightness", level=keys)
 
+    def magic_filter(self, clip, e: dict, head: int = 0):
+        """Magic Mask (magicmask.py): the clip's per-frame mattes as a map sequence for MLT's `shape` (as a tracked
+        Shape Mask), read from the wrapper's first frame. Files and subclips with a picture; a file that can't be read
+        plays unmasked and is a problem."""
+        from . import deflicker, magicmask
+        m = self.project.media.get(clip.media)
+        if m is None or m.kind not in ("file", "subclip") or not m.video:
+            return None
+        stamp = self.path(clip.media, "video")
+        read = imgseq.open_path(m, self.engine.fps) if stamp == m.path else stamp
+        try:
+            path = magicmask.maps(self.engine, read, deflicker.source_frames(clip), e, head, TRACK_TAIL,
+                                  nodes._cache_dir(), nodes.write_matte, stamp)
+        except (OSError, ValueError) as err:
+            self.problems.append(f"Magic Mask on {m.name} couldn't read the file: {err}")
+            return None
+        return self.engine.filter("shape", resource=path, **{k.split(".", 1)[1]: v for k, v in nodes.SHAPE.items()})
+
     def removal_filter(self, clip, e: dict, head: int = 0, length: int | None = None):
         """Object Removal (objremove.py): the clip's clean plate inside the box, laid on with watermark as the
         overlays are (a picture sequence: MLT 7.42 reads a lone picture as white past frame 0). Files and subclips
@@ -1738,6 +1762,8 @@ class Timeline:
         eng, out = self.engine, []
         if track.get("invert"):                         # Fairlight's input Ø: polarity first, before everything
             out.append(eng.filter("sox", INVERT))
+        if track.get("format") == "mono":               # a mono track: one voice, the same in both channels
+            out.append(eng.filter("avfilter.aeval", **{"av.exprs": MONO_SUM, "av.channel_layout": "stereo"}))
         for effect in audio.eq_effects(track):
             out.append(eng.filter("sox", effect))
         comp = audio.compressor(track)

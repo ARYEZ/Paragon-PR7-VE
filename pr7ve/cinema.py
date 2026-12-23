@@ -46,3 +46,18 @@ class CinemaViewer(QWidget):
     def closeEvent(self, e):
         super().closeEvent(e)
         self.closed.emit()
+
+
+class CleanFeed(CinemaViewer):
+    """Resolve's Workspace > Video Clean Feed: the viewer's picture alone, full screen on another display, with no
+    keys of its own (the main window keeps working beside it). Esc there, or choosing Off, closes it."""
+
+    def __init__(self, aspect: float, screen):
+        super().__init__([], aspect)
+        self.setWindowTitle("PR7-VE · CLEAN FEED")
+        self.target = screen
+
+    def open(self):
+        self.setScreen(self.target)
+        self.setGeometry(self.target.geometry())
+        self.showFullScreen()

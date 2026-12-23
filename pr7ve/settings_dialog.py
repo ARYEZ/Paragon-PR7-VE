@@ -97,6 +97,15 @@ class ProjectSettingsDialog(QDialog):
         self.drop.setToolTip("At 29.97 and 59.94 fps: skip timecode labels so the timecode keeps up with the clock "
                              "(no frames are dropped)")
         grid.addWidget(self.drop, 12, 0, 1, 2)
+        from . import scaling
+        lab("MISMATCHED RESOLUTION", 13)
+        self.mismatch = QComboBox()
+        for key, name in scaling.MISMATCH.items():
+            self.mismatch.addItem(name.upper(), key)
+        self.mismatch.setCurrentIndex(max(0, self.mismatch.findData(scaling.project_mode(p))))
+        self.mismatch.setToolTip("How a clip of another shape or size fills the frame when its Scaling is "
+                                 "Project Settings (as Resolve's Mismatched resolution files)")
+        grid.addWidget(self.mismatch, 13, 1)
         self.rate.currentIndexChanged.connect(self._drop_allowed)
         self._drop_allowed()
         sec2 = QLabel("SAVE")
@@ -150,7 +159,8 @@ class ProjectSettingsDialog(QDialog):
         return {"width": self.w.value(), "height": self.h.value(), "fps": (num, den),
                 "live_save": self.live.isChecked(), "backups": self.backups.isChecked(),
                 "minutes": self.minutes.value(), "keep": self.keep.value(), "resize": self.resize.currentData(),
-                "space": self.space.currentData(), "drop": self.drop.isChecked()}
+                "space": self.space.currentData(), "drop": self.drop.isChecked(),
+                "mismatch": self.mismatch.currentData()}
 
     def _drop_allowed(self):
         from . import dropframe

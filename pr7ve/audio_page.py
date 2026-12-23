@@ -1014,7 +1014,7 @@ class AudioTimeline(TimelineView):
         p.drawText(QRectF(head.left() + 10, head.top() + 8, 60, 18), Qt.AlignmentFlag.AlignLeft, t.name)
         p.setPen(QColor(theme.TEXT_DIM))
         p.setFont(font(9))
-        bits = ["STEREO", db_text(float(self.page.get(t.id, "fader"))) + " dB"]
+        bits = [(t.get("format") or "stereo").upper(), db_text(float(self.page.get(t.id, "fader"))) + " dB"]
         if automation.active(t):
             bits.append("AUTO")
         if gangs.of(t):

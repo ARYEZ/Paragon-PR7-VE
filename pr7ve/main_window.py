@@ -332,6 +332,7 @@ class MainWindow(QMainWindow):
         hv.addWidget(self.audio)
         self.pages.addWidget(holder)
         self.player.metered.connect(self.audio.metered)
+        self.player.metered.connect(self._edit_metered)
         holder = QWidget()
         hv = QVBoxLayout(holder)
         hv.setContentsMargins(10, 10, 10, 8)
@@ -482,6 +483,7 @@ class MainWindow(QMainWindow):
         row.addWidget(self.zoom_combo)
         v.addLayout(row)
         self.cinema = None                            # the Cinema Viewer window while it's open
+        self.clean_feed = None                        # the Video Clean Feed window while it's open
         self.viewer = Viewer()
         self.viewer.drag_data = lambda part: None if self.dual_viewer else self.source_mime(part)
         self.viewer.resized.connect(self._viewer_resized)
@@ -556,7 +558,7 @@ class MainWindow(QMainWindow):
         self.tc_entry.editingFinished.connect(self._end_tc_entry)
         self.tc_entry.cancelled.connect(self._end_tc_entry)
         row.addWidget(self.tc_entry)
-        self.tc.mousePressEvent = lambda _e: self.start_tc_entry("")
+        self.tc.mousePressEvent = self._tc_press      # left: type a timecode; right: Copy / Paste Timecode
         v.addLayout(row)
         self.player.shown.connect(self._shown)
         self.player.state.connect(self._play_state)
@@ -698,7 +700,14 @@ class MainWindow(QMainWindow):
         self.tl.trim_changed.connect(self._sync)
         self.tl.transition_dropped.connect(self.drop_transition)
         self.tl.fx_dropped.connect(lambda cid, kind: self.add_effect(kind, cid))
-        v.addWidget(self.tl, 1)
+        from .edit_meters import EditMeters
+        self.edit_meters = EditMeters(lambda: self.audio.meters, lambda: self.project)
+        self.edit_meters.setVisible(settings.get("edit_meters", "0") == "1")
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        row.addWidget(self.tl, 1)
+        row.addWidget(self.edit_meters)
+        v.addLayout(row, 1)
         self.hbar = QScrollBar(Qt.Orientation.Horizontal)
         self.hbar.valueChanged.connect(self._scrolled)
         v.addWidget(self.hbar)
@@ -1203,6 +1212,8 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         self._act(m, "Previous Frame", lambda: self.step(-1), "Left", "prev")
         self._act(m, "Next Frame", lambda: self.step(1), "Right", "next")
+        self._act(m, "Previous Second", lambda: self.step_second(-1), "Shift+Left", "prevsecond")
+        self._act(m, "Next Second", lambda: self.step_second(1), "Shift+Right", "nextsecond")
         self._act(m, "Previous Edit", lambda: self.jump_edit(-1), "Up", "prevedit")
         self._act(m, "Next Edit", lambda: self.jump_edit(1), "Down", "nextedit")
         self._act(m, "Previous Keyframe", lambda: self.jump_key(-1), "[", "prevkey")
@@ -1329,6 +1340,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Add Parallel Node", lambda: self.page == "COLOR" and self.color.add_parallel(), "Alt+P",
                   "addparallel")
         self._act(m, "Add Layer Node", lambda: self.page == "COLOR" and self.color.add_layer(), None, "addlayer")
+        self._act(m, "Add Splitter / Combiner Nodes", lambda: self.page == "COLOR" and self.color.add_splitter(), None,
+                  "addsplitter")
         self._act(m, "Layer Mixer Mode…", lambda: self.page == "COLOR" and self.color.set_mixer(), None, "layermode")
         self._act(m, "Add Outside Node\tAlt+O", lambda: self.page == "COLOR" and self.color.add_outside(), None,
                   "addoutside")
@@ -1386,6 +1399,9 @@ class MainWindow(QMainWindow):
                       "splitmode_" + mode, True)
         self._act(m, "Lightbox", self.toggle_lightbox, None, "lightbox",
                   checkable=True)
+        self._act(m, "Mini Timeline", lambda: self.color.set_mini_timeline(self.acts["minitimeline"].isChecked()), None,
+                  "minitimeline", True)
+        self.acts["minitimeline"].setChecked(self.color.mini.isVisibleTo(self.color))
         from . import clipfilter
         cf = m.addMenu("Clip Filter")                  # Resolve's thumbnail timeline filter
         for key, label in clipfilter.FILTERS.items():
@@ -1438,6 +1454,8 @@ class MainWindow(QMainWindow):
             a.setEnabled(built)
         vm = m.addMenu("Viewer Mode")                 # Resolve's Workspace > Viewer Mode
         self._act(vm, "Cinema Viewer", self.toggle_cinema, ["P", "Ctrl+F"], "cinema")
+        self.clean_feed_menu = m.addMenu("Video Clean Feed")
+        self.clean_feed_menu.aboutToShow.connect(self._fill_clean_feed)
         a = self._act(vm, "Enhanced Viewer", lambda: self.toggle_viewer_mode("enhanced"), None, "enhancedviewer")
         a.setCheckable(True)
         a = self._act(vm, "Full Screen Viewer", lambda: self.toggle_viewer_mode("full"), "Shift+F", "fullviewer")
@@ -1458,6 +1476,9 @@ class MainWindow(QMainWindow):
         self.layout_menu.aboutToShow.connect(self._fill_layouts)
         self._act(m, "Keyboard Customization…", self.keyboard_customization, "Ctrl+Alt+K", "keyboard")
         m = mb.addMenu("&View")
+        self._act(m, "Audio Meters", lambda: self.set_edit_meters(self.acts["editmeters"].isChecked()), None,
+                  "editmeters", True)
+        self.acts["editmeters"].setChecked(self.edit_meters.isVisibleTo(self))
         fm = m.addMenu("Finish")
         group = QActionGroup(self)
         self.finish_acts = {}
@@ -1480,6 +1501,9 @@ class MainWindow(QMainWindow):
         self._act(m, "Clear Annotations", self.clear_annotations, None, "clearannotations")
         sm = m.addMenu("Safe Area")                  # Resolve's View > Safe Area / Grid: guides over the viewer
         for kind, title in guides.KINDS.items():
+            self._act(sm, title, lambda k=kind: self.toggle_guide(k), None, "guide_" + kind, True)
+        sm = m.addMenu("Guides")                     # Resolve's View > Guides: another frame shape over the picture
+        for kind, (title, _a) in guides.ASPECTS.items():
             self._act(sm, title, lambda k=kind: self.toggle_guide(k), None, "guide_" + kind, True)
         m = mb.addMenu("&Help")
         self._act(m, "Check for Updates…", self.check_updates)
@@ -2070,6 +2094,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         settings.set("backups", bool(a["backups"]))
         settings.set("backup_minutes", int(a["minutes"]))
         settings.set("backup_keep", int(a["keep"]))
+        from . import scaling
+        mismatch = a.get("mismatch") or p.mismatch
+        if mismatch != p.mismatch and mismatch in scaling.MISMATCH:
+            self.edit(lambda q: setattr(q, "mismatch", mismatch), "Mismatched resolution")
+            p = self.project
         resize = a.get("resize") or p.resize_filter
         if resize != p.resize_filter and resize in project_settings.RESIZE_FILTERS:
             self.edit(lambda q: setattr(q, "resize_filter", resize), "Resize filter")
@@ -2739,7 +2768,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if self.cinema is not None:
             self.cinema.viewer.guides = set(shown)
             self.cinema.viewer.update()
-        for kind in guides.KINDS:
+        for kind in (*guides.KINDS, *guides.ASPECTS):
             self.acts["guide_" + kind].setChecked(kind in shown)
         if save:
             settings.set("viewer_guides", guides.text(shown))
@@ -5634,6 +5663,15 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.edit(lambda p: edits.set_media_color(p, ids, color), "Clip Color")
         self.pool.view.viewport().update()
 
+    def duplicate_media(self, media_ids) -> list[str]:
+        """The pool's Duplicate Clip (Resolve's): a copy of each chosen file / subclip item, chosen afterwards."""
+        made = []
+        if not self.edit(lambda p: made.extend(edits.duplicate_media(p, media_ids)), "Duplicate clip"):
+            return []
+        self.pool.reveal(made)
+        self._sync()
+        return made
+
     def rename_media(self, media_id: str):
         """The pool's Rename Clip: the name shown in the pool and on the timeline (the file isn't renamed)."""
         m = self.project.media[media_id]
@@ -6391,6 +6429,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return None
         if subtitles.is_vtt(text, path):                 # WebVTT: its cues, as SubRip for the importer
             text = subtitles.to_srt(subtitles.parse_vtt(text))
+        elif subtitles.is_ttml(text, path):              # TTML / DFXP likewise
+            try:
+                text = subtitles.to_srt(subtitles.parse_ttml(text))
+            except (EditError, ValueError) as e:
+                self._say("error", f"PR7-VE couldn't read {Path(path).name}: {e}")
+                return None
         got = []
         if not self.edit(lambda p: got.append(subtitles.import_srt(p, text)), "Import subtitle"):
             return None
@@ -7090,6 +7134,45 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if not self.player.playing and self.timeline is not None:
             self.player.show_current()
 
+    def screens(self):
+        """The displays a clean feed can go to (tests may replace this)."""
+        from PySide6.QtGui import QGuiApplication
+        return list(QGuiApplication.screens())
+
+    def set_clean_feed(self, index: int):
+        """Workspace > Video Clean Feed: the timeline's picture full screen on display `index` (-1 = Off), as
+        Resolve sends it to a second monitor; editing goes on in the main window. Never remembered: a display may be
+        gone next time."""
+        if self.clean_feed is not None:
+            feed, self.clean_feed = self.clean_feed, None
+            feed.close()
+        screens = self.screens()
+        if 0 <= index < len(screens):
+            from .cinema import CleanFeed
+            self.clean_feed = CleanFeed(self.viewer.aspect, screens[index])
+            self.clean_feed.closed.connect(self._clean_feed_closed)
+            self.clean_feed.set_image(self.viewer.image)
+            self.clean_feed.open()
+            self.activateWindow()
+
+    def _clean_feed_closed(self):
+        self.clean_feed = None
+
+    def _fill_clean_feed(self):
+        m = self.clean_feed_menu
+        m.clear()
+        shown = self.clean_feed.target if self.clean_feed is not None else None
+        a = m.addAction("Off", lambda: self.set_clean_feed(-1))
+        a.setCheckable(True)
+        a.setChecked(shown is None)
+        for i, sc in enumerate(self.screens()):
+            g = sc.geometry()
+            a = m.addAction(f"{sc.name() or 'Display'} {i + 1} ({g.width()} × {g.height()})",
+                            lambda i=i: self.set_clean_feed(i))
+            a.setCheckable(True)
+            a.setChecked(sc is shown)
+        return m.actions()
+
     def _cinema_closed(self):
         self.cinema = None
         self.viewer._emit_size()                      # frames at the viewer's own size again
@@ -7551,6 +7634,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             self._source_wave(position)
             if self.cinema is not None:
                 self.cinema.set_image(img)
+            if self.clean_feed is not None:
+                self.clean_feed.set_image(img)
             self.tc.setText(timecode(position, self.project.rate))
             self._tc_follow()
             self.scrubber.set(position, self.source["length"], tuple(self.source["marks"]))
@@ -7581,6 +7666,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         self.viewer.set_image(img)
         if self.cinema is not None:
             self.cinema.set_image(img)
+        if self.clean_feed is not None:
+            self.clean_feed.set_image(img)
         self.tc.setText(starttc.at(self.project, position))
         self._tc_follow()
         self.audio.shown(position)
@@ -7629,6 +7716,20 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         m = self.project.media.get(mid) or (self._source_media(mid) if hasattr(self, "_source_media") else None)
         return m if m is not None and getattr(m, "audio", False) and not getattr(m, "video", True) else None
 
+    def _edit_metered(self, _meters):
+        """The EDIT page's meters follow each played frame (the AUDIO page's `Meters` has the levels already)."""
+        if self.edit_meters.isVisibleTo(self) and self.page in ("EDIT", "CUT"):
+            self.edit_meters.refresh()
+
+    def set_edit_meters(self, on: bool):
+        """View > Audio Meters: the meters beside the EDIT timeline (remembered)."""
+        settings.set("edit_meters", "1" if on else "0")
+        self.edit_meters.setVisible(on)
+        if self.acts["editmeters"].isChecked() != on:
+            self.acts["editmeters"].setChecked(on)
+        if on:
+            self.edit_meters.refresh()
+
     def _probe(self, producer):
         """The player's thread, after each frame played with sound: the meters (the timeline is the player's then)."""
         tl = self.timeline
@@ -7650,6 +7751,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
 
     def step(self, n: int):
         self.seek(self.player.position + n)
+
+    def step_second(self, direction: int):
+        """Shift+Left / Shift+Right (Resolve's): the playhead a second back / on, in whichever viewer shows."""
+        self.step(direction * max(1, int(round(self.project.rate))))
 
     def go_start(self):
         self.seek(0)
@@ -7796,6 +7901,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         elif what == "invert":
             self.edit(lambda p: p.set_track_props(track_id, invert=not p.track(track_id).get("invert")),
                       "Invert Polarity")
+        elif what.startswith("format_"):
+            kind = what[7:]
+            if kind in ("mono", "stereo") and (t.get("format") or "stereo") != kind:
+                self.edit(lambda p: p.set_track_props(track_id, format=kind), "Track type")
         elif what.startswith("vca_"):
             from . import vca
             g = what[4:].replace("none", "")
@@ -8265,6 +8374,41 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
 
     PRE_ROLL = POST_ROLL = 2.0          # seconds: Resolve's default pre- and post-roll for Play Around
 
+    def _tc_press(self, e):
+        if e.button() == Qt.MouseButton.RightButton:
+            what = self._ask("tc_menu", bool(self._clipboard_timecode()))
+            if what == "copy":
+                self.copy_timecode()
+            elif what == "paste":
+                self.paste_timecode()
+            return
+        self.start_tc_entry("")
+
+    def copy_timecode(self) -> str:
+        """Resolve's Copy Timecode (the viewer's timecode, right-click): the playhead's timecode as shown, on the
+        clipboard as text."""
+        from PySide6.QtWidgets import QApplication
+        text = self.tc.text()
+        QApplication.clipboard().setText(text)
+        return text
+
+    def _clipboard_timecode(self) -> str:
+        from PySide6.QtWidgets import QApplication
+        text = (QApplication.clipboard().text() or "").strip()
+        st = self.project.start_tc if self.viewing == "timeline" else 0
+        if not text or len(text) > 32 or tcentry.parse(text, self.project.rate, self.player.position + st) is None:
+            return ""
+        return text
+
+    def paste_timecode(self) -> bool:
+        """Resolve's Paste Timecode: the playhead goes to the timecode on the clipboard (as typed into the readout)."""
+        text = self._clipboard_timecode()
+        if not text:
+            self._say("info", "The clipboard doesn't hold a timecode.")
+            return False
+        self.goto_timecode(text)
+        return True
+
     def start_tc_entry(self, first: str = ""):
         """The number pad's digits, + / - (or a click on the timecode): type a timecode, Enter goes there."""
         if self.page not in ("EDIT", "COLOR", "AUDIO"):
@@ -8650,6 +8794,19 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                               f"Delete the album {name} and its {n} still{'s' if n != 1 else ''}?",
                               QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, self)
             return box.exec() == QMessageBox.StandardButton.Yes
+        if kind == "tc_menu":                        # the timecode's right-click (payload: a timecode to paste)
+            from PySide6.QtGui import QCursor
+            from PySide6.QtWidgets import QMenu
+            menu = QMenu(self)
+            acts = {menu.addAction("COPY TIMECODE"): "copy"}
+            pa = menu.addAction("PASTE TIMECODE")
+            pa.setEnabled(bool(payload))
+            acts[pa] = "paste"
+            return acts.get(menu.exec(QCursor.pos()))
+        if kind == "node_label":
+            from PySide6.QtWidgets import QInputDialog
+            value, ok = QInputDialog.getText(self, "Node", "NODE LABEL", text=payload)
+            return value if ok else None
         if kind == "still_label":
             from PySide6.QtWidgets import QInputDialog
             value, ok = QInputDialog.getText(self, "Still", "STILL LABEL", text=payload)
@@ -8661,8 +8818,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return payload[names.index(value)][0] if ok and value in names else None
         if kind == "layer_mode":                     # the group's mixer: "" parallel, else a Layer Mixer mode
             from PySide6.QtWidgets import QInputDialog
-            keys = [""] + list(grade.LAYER_MODES)
-            names = ["Parallel Mixer (changes added up)"] + [f"Layer Mixer: {v}" for v in grade.LAYER_MODES.values()]
+            keys = [""] + list(grade.LAYER_MODES) + [grade.SPLIT]
+            names = (["Parallel Mixer (changes added up)"] + [f"Layer Mixer: {v}" for v in grade.LAYER_MODES.values()]
+                     + ["Splitter / Combiner (red, green, blue: three nodes)"])
             at = keys.index(payload) if payload in keys else 0
             value, ok = QInputDialog.getItem(self, "Mixer", "MIXER", names, at, False)
             return keys[names.index(value)] if ok and value in names else None
@@ -8671,7 +8829,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             from PySide6.QtWidgets import QMenu
             menu = QMenu(self)
             acts = {menu.addAction("ADD SERIAL NODE"): "add", menu.addAction("ADD PARALLEL NODE"): "parallel",
-                    menu.addAction("ADD LAYER NODE"): "layer", menu.addAction("ADD OUTSIDE NODE"): "outside"}
+                    menu.addAction("ADD LAYER NODE"): "layer", menu.addAction("ADD OUTSIDE NODE"): "outside",
+                    menu.addAction("ADD SPLITTER / COMBINER"): "splitter"}
             clip = self.color.current()
             lm = menu.addAction("LAYER MIXER MODE…")
             lm.setEnabled(bool(clip is not None and nodes.in_parallel(clip, payload)))
@@ -8683,6 +8842,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             t.setEnabled(payload != 0)
             acts[t] = "toggle"
             acts[menu.addAction("RESET NODE GRADE")] = "reset"
+            acts[menu.addAction("NODE LABEL…")] = "label"
             menu.addSeparator()
             is_shared = bool(clip is not None and payload and payload < len(nodes.chain(clip))
                              and (clip.get("nodes") or [{}])[payload - 1].get("shared"))
@@ -8792,6 +8952,9 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             rn = menu.addAction("RENAME CLIP…")
             rn.setEnabled(payload.get("rename", False))
             acts[rn] = "rename"
+            du = menu.addAction("DUPLICATE CLIP")
+            du.setEnabled(payload.get("duplicate", False))
+            acts[du] = "duplicate"
             rp = menu.addAction("REPLACE SELECTED CLIP…")
             rp.setEnabled(payload.get("replace", False))
             acts[rp] = "replace"
@@ -9019,13 +9182,16 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 QMessageBox.StandardButton.Yes
         if kind == "subtitle_open_path":
             return QFileDialog.getOpenFileName(self, "Import subtitle", folder,
-                                               "Subtitles (*.srt *.vtt);;SubRip (*.srt);;WebVTT (*.vtt)")[0]
+                                               "Subtitles (*.srt *.vtt *.ttml *.dfxp *.xml);;SubRip (*.srt);;"
+                                               "WebVTT (*.vtt);;TTML (*.ttml *.dfxp *.xml)")[0]
         if kind == "subtitle_save_path":
             name = self.project.name + (".srt" if payload == "ST1" else f" - {payload}.srt")
             path, kind_chosen = QFileDialog.getSaveFileName(self, "Export subtitle", os.path.join(folder, name),
-                                                            "SubRip (*.srt);;WebVTT (*.vtt)")
+                                                            "SubRip (*.srt);;WebVTT (*.vtt);;TTML (*.ttml)")
             if path and kind_chosen.startswith("WebVTT") and not path.lower().endswith(".vtt"):
                 path = os.path.splitext(path)[0] + ".vtt"
+            if path and kind_chosen.startswith("TTML") and not path.lower().endswith(subtitles.TTML_EXTS):
+                path = os.path.splitext(path)[0] + ".ttml"
             return path
         if kind == "smart_bin":                      # payload: (the smart bin or None for a new one)
             from .smartbin_dialog import SmartBinDialog
@@ -9440,6 +9606,12 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
                 arm.setCheckable(True)
                 arm.setChecked(self.armed == t.id)
                 choices[arm] = "arm"
+                tt = menu.addMenu("Track Type")              # Fairlight's: Mono / Stereo
+                for key, label in (("mono", "Mono"), ("stereo", "Stereo")):
+                    a = tt.addAction(label)
+                    a.setCheckable(True)
+                    a.setChecked((t.get("format") or "stereo") == key)
+                    choices[a] = "format_" + key
                 inv = menu.addAction("Invert Polarity (Ø)")
                 inv.setCheckable(True)
                 inv.setChecked(bool(t.get("invert")))
@@ -9913,6 +10085,8 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return
         if self.cinema is not None:
             self.cinema.close()
+        if self.clean_feed is not None:
+            self.clean_feed.close()
         self.deliver.queue.stop()
         self.proxy.queue.stop()                       # a half-made proxy's part file goes
         self.player.stop()
