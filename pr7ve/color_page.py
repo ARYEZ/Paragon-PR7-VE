@@ -2421,7 +2421,7 @@ class ColorPage(QWidget):
         self.lut_combo.addItem("No LUT", "")
         for path in recent:
             self.lut_combo.addItem(os.path.basename(path), path)
-        self.lut_combo.addItem("Choose a .cube file…", "?")
+        self.lut_combo.addItem("Choose a .cube or .dctl file…", "?")
         self.lut_combo.setCurrentIndex(max(0, self.lut_combo.findData(current)))
         self.lut_combo.blockSignals(False)
 
@@ -2433,7 +2433,7 @@ class ColorPage(QWidget):
                 self.fill()
                 return
             try:
-                grade.read_cube(path)
+                grade.check_lut(path)
             except grade.CubeError as e:
                 self.win._say("warning", f"That LUT can't be used: {e}")
                 self.fill()

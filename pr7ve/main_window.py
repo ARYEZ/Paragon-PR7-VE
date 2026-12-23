@@ -744,6 +744,38 @@ class MainWindow(QMainWindow):
                 return
         self.edit(lambda p: sizing.change(p, **values), "Output sizing")
 
+    def _input_targets(self) -> list[str]:
+        """Input Sizing's clips: the COLOR page's (every chosen video clip, else the current one), else the chosen
+        video clips on the timeline, else the one under the playhead."""
+        if self.page == "COLOR":
+            return self.color._reset_targets()
+        chosen = [cid for cid in self._chosen_clips() if self.project.find(cid)[0].kind == "video"]
+        if chosen:
+            return chosen
+        clip = edits.clip_under(self.project, self._tl_frame(), [])
+        return [clip.id] if clip is not None and self.project.find(clip.id)[0].kind == "video" else []
+
+    def input_sizing(self, values: dict | None = None):
+        """Color > Input Sizing: zoom / position / rotation / flips of each chosen clip's own picture, before its
+        effects and transform (one Undo step)."""
+        ids = self._input_targets()
+        if not ids:
+            self._say("info", "Choose a video clip for Input Sizing.")
+            return
+        if values is None:
+            values = self._ask("input_sizing", sizing.input_values(self.project.find(ids[0])[1]))
+            if not values:
+                return
+        try:
+            self.edit(lambda p: sizing.set_input(p, ids, **values), "Input sizing")
+        except EditError as e:
+            self._say("warning", str(e))
+
+    def reset_input_sizing(self):
+        ids = self._input_targets()
+        if any(sizing.input_active(self.project.find(i)[1]) for i in ids):
+            self.edit(lambda p: sizing.reset_input(p, ids), "Reset input sizing")
+
     def reset_output_sizing(self):
         if sizing.active(self.project):
             self.edit(sizing.reset, "Reset output sizing")
@@ -1336,6 +1368,8 @@ class MainWindow(QMainWindow):
         self._act(m, "Timeline Grade", self.toggle_timeline_grade, None, "timelinegrade", checkable=True)
         self._act(m, "Output Sizing…", self.output_sizing, None, "outputsizing")
         self._act(m, "Reset Output Sizing", self.reset_output_sizing, None, "resetoutputsizing")
+        self._act(m, "Input Sizing…", self.input_sizing, None, "inputsizing")
+        self._act(m, "Reset Input Sizing", self.reset_input_sizing, None, "resetinputsizing")
         gm = m.addMenu("Groups")                       # Resolve's colour groups (Pre-Clip / Post-Clip grades)
         self._act(gm, "Add into a New Group…", lambda: self.group_action("new"), None, "groupnew")
         self._act(gm, "Add into a Group…", lambda: self.group_action("add"), None, "groupadd")
@@ -1989,6 +2023,11 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         resize = a.get("resize") or p.resize_filter
         if resize != p.resize_filter and resize in project_settings.RESIZE_FILTERS:
             self.edit(lambda q: setattr(q, "resize_filter", resize), "Resize filter")
+            p = self.project
+        from . import outspace
+        space = outspace.normal(a.get("space") or p.output_space)
+        if space != p.output_space:
+            self.edit(lambda q: setattr(q, "output_space", space), "Output color space")
             p = self.project
         if (int(a["width"]), int(a["height"]), tuple(a["fps"])) == (p.width, p.height, tuple(p.fps)):
             return
@@ -8700,10 +8739,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             if not dlg.exec():
                 return None
             return {**payload, "reduction": red.value(), "amount": amt.value()}
-        if kind == "output_sizing":                 # the current values -> the new ones (None = cancelled)
+        if kind in ("output_sizing", "input_sizing"):    # the current values -> the new ones (None = cancelled)
             from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
             dlg = QDialog(self)
-            dlg.setWindowTitle("Output sizing")
+            dlg.setWindowTitle("Output sizing" if kind == "output_sizing" else "Input sizing")
             form = QFormLayout(dlg)
             boxes = {}
             for key, label, step, decimals in (("zoom", "ZOOM", 0.05, 2), ("x", "POSITION X", 1, 1),
@@ -9180,7 +9219,7 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
             return c.name() if c.isValid() else None
         if kind == "lut_file":
             return QFileDialog.getOpenFileName(self, "Choose a LUT", settings.get("lut_folder", folder),
-                                               "LUTs (*.cube);;All files (*)")[0]
+                                               "LUTs and DCTLs (*.cube *.dctl);;All files (*)")[0]
         if kind == "render_folder":
             return folder_dialog(self, payload)
         if kind == "group_name":                     # Color > Groups: a name (payload = the suggestion)

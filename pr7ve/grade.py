@@ -287,7 +287,32 @@ def sample3d(table: np.ndarray, rgb: np.ndarray) -> np.ndarray:
     return out
 
 
+def check_lut(path) -> None:
+    """A user's LUT file can be used: a .cube that reads, or a colour-only DCTL (dctl.py). CubeError says why not."""
+    from . import dctl
+    if dctl.is_dctl(path):
+        try:
+            dctl.load(path)
+        except dctl.DctlError as e:
+            raise CubeError(str(e)) from None
+        return
+    read_cube(path)
+
+
 def _user_lut(path):
+    from . import dctl
+    if dctl.is_dctl(path):
+        try:
+            prog = dctl.load(path)
+        except dctl.DctlError as e:
+            raise CubeError(f"{os.path.basename(str(path))}: {e}") from None
+
+        def run_dctl(rgb):
+            try:
+                return prog.run(rgb)
+            except dctl.DctlError as e:
+                raise CubeError(f"{os.path.basename(str(path))}: {e}") from None
+        return run_dctl
     kind, table, (lo, hi) = read_cube(path)
 
     def run(rgb):

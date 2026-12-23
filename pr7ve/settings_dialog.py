@@ -83,6 +83,15 @@ class ProjectSettingsDialog(QDialog):
         self.resize.setToolTip("How pictures are scaled to the timeline's size: Sharper keeps fine detail, "
                                "Smoother softens it")
         grid.addWidget(self.resize, 10, 1)
+        from . import outspace
+        lab("OUTPUT COLOR SPACE", 11)
+        self.space = QComboBox()
+        for key, name in outspace.SPACES.items():
+            self.space.addItem(name.upper(), key)
+        self.space.setCurrentIndex(max(0, self.space.findData(outspace.normal(getattr(p, "output_space", None)))))
+        self.space.setToolTip("What the viewer shows and DELIVER writes: the timeline works in Rec.709 Gamma 2.4 "
+                              "and is turned into this space at the end (Resolve's Color Management)")
+        grid.addWidget(self.space, 11, 1)
         sec2 = QLabel("SAVE")
         sec2.setProperty("role", "dim")
         grid.addWidget(sec2, 5, 0, 1, 2)
@@ -133,7 +142,8 @@ class ProjectSettingsDialog(QDialog):
         num, den = (int(x) for x in self.rate.currentData().split("/"))
         return {"width": self.w.value(), "height": self.h.value(), "fps": (num, den),
                 "live_save": self.live.isChecked(), "backups": self.backups.isChecked(),
-                "minutes": self.minutes.value(), "keep": self.keep.value(), "resize": self.resize.currentData()}
+                "minutes": self.minutes.value(), "keep": self.keep.value(), "resize": self.resize.currentData(),
+                "space": self.space.currentData()}
 
     def _ok(self):
         v = self.values()

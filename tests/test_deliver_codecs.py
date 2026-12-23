@@ -27,7 +27,8 @@ def test_every_intermediate_has_its_profile():
     for key in INTERMEDIATE:
         p = deliver.consumer_props(settings("/tmp", format="mov", video=key, audio="pcm"),
                                    deliver.VIDEO[key][1], 1080)
-        assert p["profile"] == INTERMEDIATE[key][0] and p["pix_fmt"] == INTERMEDIATE[key][1], key
+        own = "quality" if key in deliver.CINEFORM else "profile"          # CineForm's level is its quality
+        assert p[own] == INTERMEDIATE[key][0] and p["pix_fmt"] == INTERMEDIATE[key][1], key
     assert TAKES["mxf"][0] == deliver.DNXHR and "aac" not in TAKES["mxf"][1]
 
 

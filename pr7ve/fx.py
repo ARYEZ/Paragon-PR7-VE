@@ -195,6 +195,33 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                                    "edges": ("Edges", 0.0, 3.0, 0.0, 1.0)},
                      "A second zoom, pan, tilt and turn among the effects; Edges: 0 see-through, 1 stretch the edge, "
                      "2 repeat, 3 mirror"),
+    "halftone": ("Halftone", {"size": ("Dot size % of height", 0.5, 10.0, 2.0, 0.1),
+                              "angle": ("Angle", -90.0, 90.0, 45.0, 1.0),
+                              "color": ("Color (0 black ink, 1 per channel)", 0.0, 1.0, 0.0, 1.0),
+                              "mix": ("Mix", 0.0, 100.0, 100.0, 1.0)},
+                 "Printed dots on paper: darker places get bigger dots on a turned grid"),
+    "warper": ("Warper", {
+                         "x1": ("Pin 1 X", -50.0, 50.0, -25.0, 0.5),
+                         "y1": ("Pin 1 Y", -50.0, 50.0, 0.0, 0.5),
+                         "dx1": ("Pin 1 move X", -50.0, 50.0, 0.0, 0.5),
+                         "dy1": ("Pin 1 move Y", -50.0, 50.0, 0.0, 0.5),
+                         "x2": ("Pin 2 X", -50.0, 50.0, 0.0, 0.5),
+                         "y2": ("Pin 2 Y", -50.0, 50.0, 0.0, 0.5),
+                         "dx2": ("Pin 2 move X", -50.0, 50.0, 0.0, 0.5),
+                         "dy2": ("Pin 2 move Y", -50.0, 50.0, 0.0, 0.5),
+                         "x3": ("Pin 3 X", -50.0, 50.0, 25.0, 0.5),
+                         "y3": ("Pin 3 Y", -50.0, 50.0, 0.0, 0.5),
+                         "dx3": ("Pin 3 move X", -50.0, 50.0, 0.0, 0.5),
+                         "dy3": ("Pin 3 move Y", -50.0, 50.0, 0.0, 0.5),
+                         "reach": ("Reach % of height", 2.0, 100.0, 25.0, 0.5)},
+               "Pins that pull the picture: each pin's point moves by its move, the picture round it following "
+               "within Reach (positions in % of the frame from the middle, Y up)"),
+    "despill": ("Despill", {"screen": ("Screen (0 green, 1 blue)", 0.0, 1.0, 0.0, 1.0),
+                            "method": ("Limit (0 average, 1 double, 2 the larger)", 0.0, 2.0, 0.0, 1.0),
+                            "amount": ("Amount", 0.0, 100.0, 100.0, 1.0),
+                            "keep": ("Keep brightness", 0.0, 1.0, 1.0, 1.0)},
+                "Takes the screen's colour cast off what's left after a key: the screen's channel is held down to "
+                "a limit made from the other two"),
     "mirrors": ("Mirrors", {"angle": ("Angle", -180.0, 180.0, 0.0, 1.0),
                             "x": ("Position X", -50.0, 50.0, 0.0, 0.5),
                             "y": ("Position Y", -50.0, 50.0, 0.0, 0.5)},
@@ -395,6 +422,13 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
                                            "low_cross": ("Low / Mid Hz", 40.0, 1000.0, 200.0, 10.0),
                                            "high_cross": ("Mid / High Hz", 1000.0, 12000.0, 3000.0, 50.0)},
                   "Three compressors, one per band (low, mid, high), so a boomy low end comes down without the voice"),
+    "dialogue": ("Dialogue Processor", {"rumble": ("De-rumble Hz", 20.0, 200.0, 80.0, 5.0),
+                                        "deess": ("De-ess", 0.0, 100.0, 40.0, 1.0),
+                                        "expand": ("Expand", 0.0, 100.0, 30.0, 1.0),
+                                        "compress": ("Compress", 0.0, 100.0, 40.0, 1.0),
+                                        "makeup": ("Make-up dB", 0.0, 12.0, 3.0, 0.5)},
+                 "Fairlight's dialogue strip in one: rumble cut, harsh s sounds down, room noise softened between "
+                 "words, the voice evened and lifted"),
     "deesser": ("De-Esser", {"frequency": ("Frequency Hz", 3000.0, 12000.0, 6000.0, 50.0),
                              "threshold": ("Threshold dB", -60.0, 0.0, -30.0, 0.5),
                              "ratio": ("Ratio", 1.0, 20.0, 6.0, 0.1)},
@@ -637,6 +671,32 @@ def deesser_args(e: dict) -> str:
     return f"{low} | {high}"
 
 
+DIALOGUE_DEESS = (-20.0, -45.0)          # De-ess 0 -> 100 %: the de-esser's threshold from here to there
+DIALOGUE_DEESS_RATIO = 6.0
+DIALOGUE_DEESS_HZ = 5500.0
+DIALOGUE_EXPAND = (-50.0, 12.0)          # Expand: threshold, the most Range (dB) at 100 %
+DIALOGUE_COMPRESS = (-24.0, 6.0)         # Compress: threshold, the highest ratio at 100 %
+
+
+def dialogue_parts(e: dict) -> list[dict]:
+    """The Dialogue Processor as the effects it's made of, in Fairlight's order (each left out at 0)."""
+    parts = []
+    if e["rumble"] > 20:
+        parts.append({**new("filter"), "low_cut": e["rumble"], "high_cut": 20000.0})
+    if e["deess"] > 0:
+        a = e["deess"] / 100
+        parts.append({**new("deesser"), "frequency": DIALOGUE_DEESS_HZ, "ratio": DIALOGUE_DEESS_RATIO,
+                      "threshold": DIALOGUE_DEESS[0] + a * (DIALOGUE_DEESS[1] - DIALOGUE_DEESS[0])})
+    if e["expand"] > 0:
+        parts.append({**new("expander"), "threshold": DIALOGUE_EXPAND[0], "ratio": 2.0,
+                      "range": e["expand"] / 100 * DIALOGUE_EXPAND[1]})
+    if e["compress"] > 0 or e["makeup"] > 0:
+        parts.append({**new("compressor"), "threshold": DIALOGUE_COMPRESS[0],
+                      "ratio": 1 + e["compress"] / 100 * (DIALOGUE_COMPRESS[1] - 1), "attack": 1.0,
+                      "release": 150.0, "makeup": e["makeup"]})
+    return parts
+
+
 def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
     """The sound clip's audio effects that are on, in order, as (MLT service, resource, properties): a SoX effect line
     is the `sox` filter's resource."""
@@ -660,6 +720,9 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
         elif k == "multiband":
             if e["ratio"] > 1 and min(e["low_threshold"], e["mid_threshold"], e["high_threshold"]) < 0:
                 out.append(("avfilter.mcompand", None, {"av.args": multiband_args(e)}))
+        elif k == "dialogue":                         # its parts, each built as the effect it is
+            for part in dialogue_parts(e):
+                out.extend(audio_filters(_One(clip, part)))
         elif k == "deesser":
             if e["ratio"] > 1 and e["threshold"] < 0:
                 out.append(("avfilter.mcompand", None, {"av.args": deesser_args(e)}))
@@ -1916,6 +1979,12 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
                 out.append((COLLAGE, e))
         elif k == "mirrors":
             out.extend(mirrors(e))
+        elif k == "halftone":
+            out.extend(halftone(e))
+        elif k == "despill":
+            out.extend(despill(e))
+        elif k == "warper":
+            out.extend(warper(e))
         elif k == "transform_fx":
             out.extend(transform_fx(e))
         elif k == "hsl_key":
@@ -2517,6 +2586,138 @@ def mirrors(e: dict) -> list:
     d = f"min(0,(X-{cx})*{nx:.6f}+(Y-{cy})*{ny:.6f})"
     sx, sy = f"X-2*{d}*{nx:.6f}", f"Y-2*{d}*{ny:.6f}"
     return [("avfilter.geq", {f"av.{c}": f"{c}({sx},{sy})" for c in "rgb"} | {"av.a": f"alpha({sx},{sy})"})]
+
+
+WARP_PINS = (1, 2, 3)
+
+
+def warper_pins(e: dict) -> list:
+    """The pins that move: [(to_x, to_y, dx, dy)] in frame shares from the top left (y down)."""
+    out = []
+    for i in WARP_PINS:
+        dx, dy = e[f"dx{i}"] / 100, -e[f"dy{i}"] / 100
+        if dx or dy:
+            x, y = 0.5 + e[f"x{i}"] / 100, 0.5 - e[f"y{i}"] / 100
+            out.append((x + dx, y + dy, dx, dy))
+    return out
+
+
+def warper_point(e: dict, w: int, h: int, x: float, y: float) -> tuple[float, float]:
+    """Where the picture at pixel (x, y) is read from: each pin pulls its moved point back by its move, by a
+    Gaussian weight of the distance (frame heights) to it over Reach."""
+    reach = e["reach"] / 100
+    sx, sy = x, y
+    for tx, ty, dx, dy in warper_pins(e):
+        d2 = ((x / w - tx) * w / h) ** 2 + (y / h - ty) ** 2
+        k = math.exp(-d2 / (reach * reach))
+        sx -= k * dx * w
+        sy -= k * dy * h
+    return sx, sy
+
+
+def warper(e: dict) -> list:
+    """Resolve FX Warper as one geq in RGB mode sampling at `warper_point`; [] when no pin moves."""
+    pins = warper_pins(e)
+    if not pins:
+        return []
+    r2 = (e["reach"] / 100) ** 2
+    sx, sy = "X", "Y"
+    for tx, ty, dx, dy in pins:
+        k = f"exp(-(pow((X/W-{tx:.5f})*W/H,2)+pow(Y/H-{ty:.5f},2))/{r2:.6f})"
+        sx += f"-{k}*{dx:.5f}*W"
+        sy += f"-{k}*{dy:.5f}*H"
+    return [("avfilter.geq", {f"av.{c}": f"{c}({sx},{sy})" for c in "rgb"} | {"av.a": f"alpha({sx},{sy})"})]
+
+
+DESPILL_LIMITS = ("({a}+{b})/2", "({a}+{b})", "max({a},{b})")   # average / double average / the larger
+
+
+def despill_rgb(rgb, e: dict):
+    """The rule in Python (floats 0..255, shape (..., 3)): the screen's channel s is held to at most `limit` of the
+    other two; Amount of the way; Keep brightness adds the luma taken back evenly to all three."""
+    import numpy as np
+    rgb = np.asarray(rgb, float)
+    si = 1 if int(round(e["screen"])) == 0 else 2
+    a, b = [rgb[..., i] for i in (0, 1, 2) if i != si]
+    m = int(round(e["method"]))
+    limit = (a + b) / 2 if m == 0 else np.minimum(a + b, 255) if m == 1 else np.maximum(a, b)
+    spill = np.maximum(rgb[..., si] - limit, 0) * e["amount"] / 100
+    out = rgb.copy()
+    out[..., si] -= spill
+    if e["keep"] >= 0.5:
+        luma = (0.2126, 0.7152, 0.0722)[si] * spill
+        out += luma[..., None]
+    return np.clip(out, 0, 255)
+
+
+def despill(e: dict) -> list:
+    """Resolve's Despill as one geq in RGB mode (see `despill_rgb`); [] at Amount 0."""
+    if e["amount"] <= 0:
+        return []
+    si = 1 if int(round(e["screen"])) == 0 else 2
+    ch = "rgb"
+    s = f"{ch[si]}(X,Y)"
+    a, b = [f"{c}(X,Y)" for i, c in enumerate(ch) if i != si]
+    m = int(round(e["method"]))
+    limit = f"min({a}+{b},255)" if m == 1 else DESPILL_LIMITS[m].format(a=a, b=b)
+    spill = f"max({s}-{limit},0)*{e['amount'] / 100:.4f}"
+    back = f"+{(0.2126, 0.7152, 0.0722)[si]:.4f}*{spill}" if e["keep"] >= 0.5 else ""
+    exprs = {}
+    for i, c in enumerate(ch):
+        own = f"{c}(X,Y)" + (f"-{spill}" if i == si else "")
+        exprs[f"av.{c}"] = f"clip({own}{back},0,255)"
+    return [("avfilter.geq", exprs | {"av.a": "alpha(X,Y)"})]
+
+
+HALF_REACH = math.sqrt(0.5)   # a dot at full ink just covers its cell (its radius = half the cell's diagonal)
+
+
+def halftone_cell(e: dict, w: float, h: float, px: float, py: float) -> tuple[float, float, float]:
+    """(the middle of the grid cell holding the pixel (px, py), x then y, and the pixel's distance from it, in cell
+    sizes): the grid is turned by Angle (anticlockwise) about the frame's top-left, cells Dot size % of the height."""
+    s = h * e["size"] / 100
+    a = math.radians(e["angle"])
+    u = (px * math.cos(a) - py * math.sin(a)) / s
+    v = (px * math.sin(a) + py * math.cos(a)) / s
+    cu, cv = math.floor(u) + 0.5, math.floor(v) + 0.5
+    x = (cu * math.cos(a) + cv * math.sin(a)) * s
+    y = (-cu * math.sin(a) + cv * math.cos(a)) * s
+    return x, y, math.hypot(u - cu, v - cv)
+
+
+def halftone_ink(value: float, distance: float) -> bool:
+    """Whether a pixel `distance` cell sizes from its dot's middle is inked when the dot's place has `value` (0 dark ..
+    1 light): the dot's area follows the darkness, so its radius is HALF_REACH x sqrt(1 - value)."""
+    return distance < HALF_REACH * math.sqrt(max(0.0, 1 - value))
+
+
+def halftone(e: dict) -> list:
+    """Resolve FX Halftone: one geq in RGB mode. Each pixel finds its cell on the turned grid (`halftone_cell`), reads
+    the picture at the cell's middle and is ink (0) inside that value's dot (`halftone_ink`), paper (255) outside;
+    Color 0 uses the luma for all three channels (black ink), 1 each channel's own value (coloured dots); Mix lays the
+    result over the picture."""
+    m = e["mix"] / 100
+    if m <= 0:
+        return []
+    a = math.radians(e["angle"])
+    c, s = f"{math.cos(a):.6f}", f"{math.sin(a):.6f}"
+    size = f"(H*{e['size'] / 100:g})"
+    cell = (f"st(1,(X*{c}-Y*{s})/{size});st(2,(X*{s}+Y*{c})/{size});"
+            f"st(3,floor(ld(1))+0.5);st(4,floor(ld(2))+0.5);"
+            f"st(5,(ld(3)*{c}+ld(4)*{s})*{size});st(6,(-ld(3)*{s}+ld(4)*{c})*{size});"
+            f"st(7,hypot(ld(1)-ld(3),ld(2)-ld(4)));")
+
+    def at(ch):
+        return f"{ch}(clip(ld(5),0,W-1),clip(ld(6),0,H-1))"
+
+    luma = f"(0.2126*{at('r')}+0.7152*{at('g')}+0.0722*{at('b')})"
+
+    def channel(ch):
+        value = luma if e["color"] < 0.5 else at(ch)
+        dot = f"255*gte(ld(7),{HALF_REACH:.6f}*sqrt(max(0,1-{value}/255)))"
+        return f"{cell}{ch}(X,Y)*{1 - m:.4f}+{dot}*{m:.4f}"
+    return [("avfilter.geq", {"av.r": channel("r"), "av.g": channel("g"), "av.b": channel("b"),
+                              "av.a": "alpha(X,Y)"})]
 
 
 GLITCH_MAX = 0.2        # Digital Glitch: Strength 100 tears a band up to this share of the width either way

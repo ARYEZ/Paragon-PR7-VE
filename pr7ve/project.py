@@ -327,6 +327,7 @@ class Project:
         self.start_tc: int = 0                      # the open timeline's Starting Timecode, in frames (Resolve's)
         self.blanking: float | None = None         # blanking.py: the open timeline's Output Blanking (None = off)
         self.resize_filter = "bilinear"           # project_settings.RESIZE_FILTERS (Image Scaling)
+        self.output_space = "rec709"              # outspace.SPACES (Color Management's output color space)
         self.output_sizing: dict = {}              # sizing.py: the open timeline's Output Sizing (non-defaults)
         # Resolve's colour groups (groups.py): id -> {"name", "pre": props, "post": props}; a clip's props["group"]
         # names its group. Pre-Clip runs before the clip's own grade, Post-Clip after it.
@@ -1019,7 +1020,7 @@ class Project:
                 "adr": copy.deepcopy(self.adr), "vcas": dict(self.vcas),
                 "stills": copy.deepcopy(self.stills), "albums": copy.deepcopy(self.albums), "memories": copy.deepcopy(self.memories),
                 "transcripts": copy.deepcopy(self.transcripts),
-                "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "output_sizing": dict(self.output_sizing), "resize_filter": self.resize_filter, "start_tc": self.start_tc, "burnin": copy.deepcopy(self.burnin),
+                "timeline_grade": copy.deepcopy(self.timeline_grade), "blanking": self.blanking, "output_sizing": dict(self.output_sizing), "resize_filter": self.resize_filter, "output_space": self.output_space, "start_tc": self.start_tc, "burnin": copy.deepcopy(self.burnin),
                 "groups": copy.deepcopy(self.groups), "busses": copy.deepcopy(self.busses),
                 "auxes": copy.deepcopy(self.auxes),
                 "markers": {str(k): v for k, v in self.markers.items()},
@@ -1050,6 +1051,8 @@ class Project:
         p.output_sizing = sizing.normal(d.get("output_sizing"))
         from .project_settings import RESIZE_FILTERS, DEFAULT_RESIZE
         p.resize_filter = d.get("resize_filter") if d.get("resize_filter") in RESIZE_FILTERS else DEFAULT_RESIZE
+        from .outspace import normal as _space
+        p.output_space = _space(d.get("output_space"))
         p.start_tc = max(0, int(d.get("start_tc", 0) or 0))
         p.burnin = dict(d.get("burnin") or {})
         p.groups = copy.deepcopy(d.get("groups", {}))

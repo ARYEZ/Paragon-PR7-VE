@@ -47,16 +47,21 @@ VIDEO = {"h264": ("H.264", "libx264", "h264_nvenc"), "h265": ("H.265 (HEVC)", "l
          "prores_4444": ("ProRes 4444", "prores_ks", None),
          "dnxhr_lb": ("DNxHR LB", "dnxhd", None), "dnxhr_sq": ("DNxHR SQ", "dnxhd", None),
          "dnxhr_hq": ("DNxHR HQ", "dnxhd", None), "dnxhr_hqx": ("DNxHR HQX", "dnxhd", None),
-         "dnxhr_444": ("DNxHR 444", "dnxhd", None)}
+         "dnxhr_444": ("DNxHR 444", "dnxhd", None),
+         "cineform": ("GoPro CineForm YUV 10-bit", "cfhd", None),
+         "cineform_rgb": ("GoPro CineForm RGB 12-bit", "cfhd", None)}
+CINEFORM_QUALITY = 3        # FFmpeg cfhd's quality "film2" (Resolve's Film Scan 2): 0 film3+ (best) .. 12 low
 # Resolve's intermediate codecs: (FFmpeg profile, pixel format). They have no quality setting (the profile is it).
 # "prores" keeps its old meaning (422 HQ) so saved settings and presets still open the same.
 INTERMEDIATE = {"prores_proxy": (0, "yuv422p10le"), "prores_lt": (1, "yuv422p10le"), "prores_422": (2, "yuv422p10le"),
                 "prores": (3, "yuv422p10le"), "prores_4444": (4, "yuv444p10le"),
                 "dnxhr_lb": ("dnxhr_lb", "yuv422p"), "dnxhr_sq": ("dnxhr_sq", "yuv422p"),
                 "dnxhr_hq": ("dnxhr_hq", "yuv422p"), "dnxhr_hqx": ("dnxhr_hqx", "yuv422p10le"),
-                "dnxhr_444": ("dnxhr_444", "yuv444p10le")}
+                "dnxhr_444": ("dnxhr_444", "yuv444p10le"),
+                "cineform": (CINEFORM_QUALITY, "yuv422p10le"), "cineform_rgb": (CINEFORM_QUALITY, "gbrp12le")}
 PRORES = {k for k in INTERMEDIATE if k.startswith("prores")}
 DNXHR = {k for k in INTERMEDIATE if k.startswith("dnxhr")}
+CINEFORM = {k for k in INTERMEDIATE if k.startswith("cineform")}
 AUDIO = {"aac": "AAC", "pcm": "PCM (uncompressed)", "opus": "Opus", "flac": "FLAC (lossless)", "mp3": "MP3",
          "none": "No audio"}
 # the formats that hold sound only, and the one codec each takes (DELIVER switches to it with the format)
@@ -78,8 +83,8 @@ OPUS_RATE = 48000                             # libopus takes 48 / 24 / 16 / 12 
 SIZES = [(0, 0), (3840, 2160), (2560, 1440), (1920, 1080), (1280, 720), (854, 480)]      # (0, 0) = the timeline's
 # which video / audio codecs each container takes (FFmpeg refuses the rest when it opens the file)
 TAKES = {"mp4": ({"h264", "h265", "av1"}, {"aac", "none"}),
-         "mov": ({"h264", "h265"} | PRORES | DNXHR, {"aac", "pcm", "none"}),
-         "mkv": ({"h264", "h265", "av1", "vp9"} | PRORES | DNXHR, {"aac", "pcm", "opus", "none"}),
+         "mov": ({"h264", "h265"} | PRORES | DNXHR | CINEFORM, {"aac", "pcm", "none"}),
+         "mkv": ({"h264", "h265", "av1", "vp9"} | PRORES | DNXHR | CINEFORM, {"aac", "pcm", "opus", "none"}),
          "webm": ({"vp9", "av1"}, {"opus", "none"}),
          "mxf": (set(DNXHR), {"pcm", "none"}), "wav": (set(), {"pcm"}),
          "aiff": (set(), {"pcm"}), "flac": (set(), {"flac"}), "mp3": (set(), {"mp3"}),
@@ -114,6 +119,7 @@ class Settings:
     individual: bool = False          # Resolve's "Individual clips": a file per clip (`clip_jobs`), else a single clip
     handles: int = 0                  # frames of source added before and after each individual clip
     clip_naming: str = "custom"       # individual clips' file names (CLIP_NAMING)
+    source_size: bool = False         # individual clips at their source's own frame size (Resolve's option)
     stems: bool = False               # Resolve's audio "Export each track": a WAV per audio track as well (`stem_jobs`)
     levels: str = "auto"              # Resolve's Data Levels: "auto" / "video" = limited (16-235), "full" = 0-255
     keyframes: int = 0                # Resolve's Key Frames: every N frames (0 = Automatic, the encoder's choice)
@@ -226,12 +232,12 @@ PRESET_FIELDS = ("format", "video", "width", "height", "hardware", "audio", "qua
                  "subtitles", "individual", "handles", "loudness", "stems", "levels",
                  "bitrate", "keyframes", "reorder", "profile", "sample_rate", "bit_depth", "audio_kbps",
                  "audio_channels", "network", "alpha", "clip_naming", "flat_pass", "no_sizing", "gamma_tag",
-                 "ten_bit", "hdr")
+                 "ten_bit", "hdr", "source_size")
 # Resolve's "Filename uses" for individual clips: the custom name with the clip's name, the source's name alone, or
 # the custom name numbered in timeline order
 CLIP_NAMING = {"custom": "Custom name + clip name", "source": "Source name", "number": "Custom name + number"}
 # Export Alpha: the codecs and picture files that carry a see-through background (FFmpeg's pixel format for each)
-ALPHA_VIDEO = {"prores_4444": "yuva444p10le"}
+ALPHA_VIDEO = {"prores_4444": "yuva444p10le", "cineform_rgb": "gbrap12le"}
 ALPHA_SEQUENCES = {"png": "rgba", "tiff": "rgba", "exr": "gbrapf32le"}
 
 
@@ -520,6 +526,11 @@ def consumer_props(s: Settings, encoder: str | None, height: int = 1080) -> dict
         elif encoder == "dnxhd":
             profile, pix = INTERMEDIATE.get(s.video, INTERMEDIATE["dnxhr_hq"])
             p.update(profile=profile, pix_fmt=pix)
+        elif encoder == "cfhd":
+            quality, pix = INTERMEDIATE.get(s.video, INTERMEDIATE["cineform"])
+            p.update(quality=quality, pix_fmt=pix)
+            if alpha_on(s):
+                p.update(pix_fmt=ALPHA_VIDEO[s.video], mlt_image_format="rgba")
     if s.audio == "none":
         p["an"] = 1
     elif s.audio == "aac":
@@ -729,6 +740,21 @@ def clip_name(s: Settings, label: str, number: int) -> str:
     return f"{s.name}_{label}"
 
 
+def source_size(project: Project, clip) -> tuple[int, int] | None:
+    """Resolve's "Render at source resolution": the clip's file's picture size (a subclip's file), rounded down to
+    even numbers (encoders need them), or None for clips with no picture size of their own (titles, generators,
+    compound clips, sound)."""
+    m = project.media.get(clip.media)
+    if m is not None and m.kind == "subclip":
+        m = project.media.get(m.parent)
+    if m is None or m.kind != "file":
+        return None
+    w, h = m.width or 0, m.height or 0
+    if w < 16 or h < 16:
+        return None
+    return w // 2 * 2, h // 2 * 2
+
+
 def clip_jobs(project: Project, s: Settings, marks=(None, None)) -> list[Job]:
     """Resolve's Individual clips: one job per clip of the timeline (picture clips with their linked sound, then sound
     clips with no picture; captions, adjustment clips and switched-off clips left out; with an In / out range only the
@@ -774,6 +800,9 @@ def clip_jobs(project: Project, s: Settings, marks=(None, None)) -> list[Job]:
             label = "".join("_" if ch in '<>:"/\\|?*' else ch for ch in label)
             one = replace(s, name=_unique(folder, clip_name(s, label, len(jobs) + 1), s.ext, taken), individual=False,
                           chapters=False, subtitles="burn" if s.subtitles == "burn" else "off")
+            size = source_size(project, c) if s.source_size and s.video is not None else None
+            if size is not None:
+                one = replace(one, width=size[0], height=size[1], source_size=False)
             jobs.append(Job(one, q.to_dict(), a, b, one.path.name, describe(one, project)))
     return jobs
 

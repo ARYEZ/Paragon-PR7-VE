@@ -255,6 +255,10 @@ def audio_picture(p: QPainter, r: QRectF, kind: str):
         p.setPen(QPen(QColor(255, 255, 255, 120), 1, Qt.PenStyle.DashLine))
         for u in (0.33, 0.66):
             p.drawLine(QPointF(r.left() + r.width() * u, r.top()), QPointF(r.left() + r.width() * u, r.bottom()))
+    elif kind == "dialogue":                          # noise between words and harsh peaks before, one even voice after
+        rough = lambda u: 0.15 if int(u * 6) % 2 else (0.95 if int(u * 24) % 4 == 1 else 0.55)  # noqa: E731
+        wave(rough, "#F5A07A", width=0.7)
+        wave(lambda u: 0.0 if int(u * 6) % 2 else 0.6, "#FF7A1A")
     elif kind == "deesser":                           # sharp peaks (the s sounds) held down, the rest untouched
         hiss = lambda u: 0.95 if int(u * 8) % 3 == 1 else 0.4  # noqa: E731
         wave(hiss, "#F5A07A")
@@ -808,6 +812,39 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         p.setPen(QPen(QColor("#F6EEEA"), 2))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRect(r.adjusted(r.width() * 0.12, r.height() * 0.15, -r.width() * 0.12, -r.height() * 0.15))
+    elif kind == "warper":                            # a grid pulled out of shape round one pin
+        p.setPen(QPen(QColor("#C9A89A"), 1.2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        mid = r.center()
+
+        def pulled(x, y):
+            k = math.exp(-((x - mid.x()) ** 2 + (y - mid.y()) ** 2) / (r.height() * 0.3) ** 2)
+            return QPointF(x + k * r.width() * 0.12, y - k * r.height() * 0.12)
+        for j in range(5):
+            y = r.top() + r.height() * (j + 0.5) / 5
+            p.drawPolyline([pulled(r.left() + r.width() * t / 16, y) for t in range(17)])
+        for i in range(9):
+            x = r.left() + r.width() * (i + 0.5) / 9
+            p.drawPolyline([pulled(x, r.top() + r.height() * t / 10) for t in range(11)])
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#E86A1E"))
+        p.drawEllipse(pulled(mid.x(), mid.y()), 3, 3)
+    elif kind == "despill":                           # a pearl figure whose fringe fades out
+        p.setPen(Qt.PenStyle.NoPen)
+        c = r.center()
+        for k, colour in ((0.34, "#8A6A5E"), (0.28, "#C9A89A"), (0.22, "#F6EEEA")):
+            p.setBrush(QColor(colour))
+            p.drawEllipse(QPointF(c.x(), c.y()), r.height() * k, r.height() * k)
+    elif kind == "halftone":                          # dots growing from light to dark on a turned grid
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#1A1214"))
+        cols, rows = 9, 5
+        for i in range(cols):
+            for j in range(rows):
+                x = r.left() + r.width() * (i + 0.5) / cols
+                y = r.top() + r.height() * (j + 0.5) / rows
+                rad = r.width() / cols * 0.5 * (0.15 + 0.85 * i / (cols - 1))
+                p.drawEllipse(QPointF(x, y), rad, rad)
     elif kind == "mirrors":                           # a disc reflected across a slanted line
         p.setPen(Qt.PenStyle.NoPen)
         rad = r.height() * 0.16

@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.405.0
+
+**Output color space** (Project Settings, Resolve's Color Management): the timeline keeps working in Rec.709 Gamma 2.4, and at the very end the picture is turned into Rec.709 Gamma 2.2, sRGB, P3-D65 (Gamma 2.6) or Rec.2020, in the viewer and in every render. It's saved with the project and is one Undo step. This is a display transform only: it doesn't tag the file's colour metadata.
+
+## 0.404.0
+
+**Warper** (Effects, Resolve FX Warp): three pins that pull the picture. Each pin has a place and a move, and the picture round it follows within Reach, fading off smoothly so the rest of the frame stays put. Good for nudging a jawline, a horizon or a logo into shape.
+
+## 0.403.0
+
+**GoPro CineForm** on DELIVER, as Resolve offers it: CineForm YUV 10-bit and CineForm RGB 12-bit in MOV and MKV, at the Film Scan 2 quality. The RGB one can carry a see-through background with Export Alpha. CineForm is a lossy wavelet codec, so a fully clear background can come back with an alpha of 1 or 2 out of 255 rather than exactly 0.
+
+## 0.402.0
+
+**Despill** (Effects): takes a green or blue screen's colour cast off what a key leaves, the way Resolve's despill does. The screen's channel is held down to a limit made from the other two (their average, double the average, or the larger), by an Amount, and Keep brightness adds back the light it takes away so faces don't darken.
+
+## 0.401.0
+
+**Input Sizing** (Color > Input Sizing…, as the COLOR page's Sizing palette in Resolve): zoom, position, rotation and flips for each chosen clip's own picture, applied before its effects and the EDIT page's transform. A flipped and zoomed clip can still be placed and scaled on the timeline as before, and wherever the picture leaves its frame the track below shows. Reset Input Sizing clears it; each change is one Undo step.
+
+## 0.400.0
+
+**Render at source resolution** on DELIVER (Resolve's option for Individual clips): each clip's file is written at its own file's frame size (rounded to even numbers, as encoders need), so a 4:3 clip in a 16:9 timeline comes out 4:3 with no bars. Titles, generators and compound clips keep the timeline's size. The box sits beside FILENAME, greyed for a single clip, and presets keep it.
+
+## 0.399.0
+
+**Halftone** in the EFFECTS tab (Resolve FX Stylize): the picture as printed dots on paper. Darker places get bigger dots on a grid turned by **Angle**, and **Dot size** sets the grid. **Color** 0 prints black ink; 1 prints each colour channel's own dots, so colours survive. **Mix** lays the result over the picture.
+
+## 0.398.0
+
+**Dialogue Processor** in the AUDIO FX tab, as in Fairlight: one effect for a voice that does what four would. **De-rumble** cuts the low hum and handling noise under the chosen frequency. **De-ess** turns down harsh s and sh sounds. **Expand** softens room noise between words, by up to 12 dB. **Compress** evens loud and soft lines, and **Make-up** lifts the result. Each part is built exactly like the effect of the same name (Filter, De-Esser, Expander, Compressor), so they sound the same, and each is left out at 0.
+
+## 0.397.0
+
+**DCTL files** (Resolve's DaVinci CTL colour transforms). A node's LUT list now also takes .dctl files: choose one with "Choose a .cube or .dctl file…" and it grades like a LUT. PR7-VE reads the program with its own reader (never running it as Python) and computes it on the grade's 33 x 33 x 33 grid. It understands sliders, check boxes and combo boxes (at their default values), #define and constant values, helper functions, if / else, ?:, float3 and the _powf family of maths functions. DCTLs that read the pixel's place or the frame size, use loops or textures, or call anything unknown are refused with the reason; a refused one in a project plays that node ungraded and says why.
+
 ## 0.396.0
 
 - **Countdown generator**, as Resolve's: Effects > GENERATORS > Countdown is a film leader that counts down the clip's own seconds (an 8-second clip shows 8, 7 ... 1). An orange sweep moves round from 12 o'clock every second, over two rings and cross lines. Trim the clip to change where it starts counting. It plays and renders like any generator: fades, opacity, transforms and blend modes all work.

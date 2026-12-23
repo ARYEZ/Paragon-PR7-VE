@@ -861,6 +861,9 @@ class Timeline:
             # the clip's effects (fx.py) first, on its own picture, so they move and scale with it
             scale = self.engine.width / (self.project.width or self.engine.width)
             shadows = []
+            from . import sizing                      # COLOR's Input Sizing: the clip's own picture, before its effects
+            for service, props in sizing.input_filters(clip, self.project.width, self.project.height):
+                out.append(eng.filter(service, **props))
             for service, props in fx.filters(clip, scale, head):
                 if service == fx.SHAKE:
                     out.append(self.shake_filter(clip, props, head))
@@ -1291,6 +1294,15 @@ class Timeline:
             f["transition.repeat_off"] = 1
             out.append(f)
         for f in out:
+            tractor.attach(f)
+            self.made.append(f)
+
+    def output_space(self, tractor) -> None:
+        """Project Settings' Output color space (outspace.py): one lut3d over the whole picture."""
+        from . import outspace
+        path = outspace.lut_file(getattr(self.project, "output_space", outspace.DEFAULT), grade.lut_folder())
+        if path:
+            f = self.engine.filter("avfilter.lut3d", **{"av.file": path, "av.interp": "tetrahedral"})
             tractor.attach(f)
             self.made.append(f)
 
@@ -1831,6 +1843,7 @@ class Timeline:
             if self.outputs:
                 self.output_sizing(tractor)
                 self.blanking(tractor)
+            self.output_space(tractor)
             if self.burnin:
                 self.burn_in(tractor)
             self.main(tractor)
