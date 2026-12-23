@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.388.0
+
+- **Title glow** (Inspector > TITLE > GLOW, Text+'s glow): a soft halo round the letters in its own colour, with Radius and Strength. The letters keep their own colour on top.
+
+## 0.387.0
+
+- **Preferences** (File > Preferences…, Ctrl+, as in Resolve): your own settings for every project in one window. Hardware Decoding, Proxy Handling, the proxy and recordings folders, Audio Scrubbing, Ripple Timeline Markers, Record Punch-In and the speech model for transcription. Each change takes effect the same way as its menu item.
+
+## 0.386.0
+
+- **Expander** (AUDIO FX, Fairlight's Dynamics): sound under the threshold is turned down further (Ratio), but never by more than Range, so room noise between words gets quieter without being cut off as a gate would. Release goes up to 20 ms: PR7-VE's audio engine restarts the effect at every frame, so a slower release would never settle.
+
+## 0.385.0
+
+- **Remote Versions**, as in Resolve: clips using the remote grade now share their grade versions too. A version made, renamed or chosen on one remote clip is the same on every remote clip of that file, in every timeline. Clips on a local grade keep their own versions.
+
+## 0.384.0
+
+- **Sky Replacement** (Effects, as Resolve FX): the bright sky above a horizon you set is replaced by a gradient sky, from a top colour to a horizon colour (a sunset in the family's colours by default; both can be changed). Sky Brightness, Softness and Mix set how much is taken. Resolve finds the sky with a trained model; PR7-VE goes by brightness and position, so a bright wall above the horizon is taken for sky too, and the ground and bright things below the horizon are left alone.
+
+## 0.383.0
+
+- **5.1 surround renders**: DELIVER's Channels list adds 5.1 (upmixed). The stereo mix is written as six channels: the fronts as mixed, a centre made from both sides at -3 dB, the rears the sides at -6 dB, and nothing on the LFE (subwoofer) channel. AAC, PCM (WAV / MOV / AIFF) and FLAC hold it; MP3 and Opus are refused with a reason. PR7-VE's mixer itself stays stereo, so this is an upmix, not a true surround mix.
+
 ## 0.382.0
 
 - **Dust Buster**, as in Resolve's Revival tools: Timeline > Dust Buster asks you to drag round a speck in the viewer. The speck is covered with the same patch from the frame before or after, whichever matches the picture round it better, on that one frame only. Dust Buster (Auto) finds one-frame specks on the frame by itself. Clear Dust Buster on This Frame removes the repairs. The repair belongs to the file, so every clip that shows that frame is fixed, and the original file is never changed. It isn't available on clips with their own speed or turned clips.

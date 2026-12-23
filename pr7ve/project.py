@@ -99,6 +99,7 @@ TITLE = {"kind": "text", "text": "Title", "font": "Inter", "style": "SemiBold", 
          # Resolve's Text drop shadow: its colour, direction (degrees anticlockwise from pointing right; -45 = down and
          # right, the old fixed place) and opacity (%; 66.7 = the old fixed alpha 170)
          "shadow_color": "#000000", "shadow_angle": -45.0, "shadow_opacity": 66.7,
+         "glow": 0.0, "glow_color": "#FF7A1A", "glow_strength": 100.0,   # Text+'s glow: radius (project px), 0 = off
          # Resolve's Text: Underline / Strikeout (the font's own lines, in the text colour, stroked and shadowed alike)
          "underline": False, "strikeout": False, "scroll": False, "title_in": 0, "title_out": 0,
          # GENERATORS' patterns (titles.render): "" | "grey_scale" | "steps" | "gradient" (card -> card_end at angle)
@@ -857,7 +858,7 @@ class Project:
                 shared.propagate(self, c.props["nodes"])
             if c.props.get("remote_grade"):
                 from . import remotegrade                # a remote grade changed: the file's other remote clips follow
-                if any(k in props for k in remotegrade.GRADE_KEYS):
+                if any(k in props for k in remotegrade.FOLLOW_KEYS):
                     remotegrade.follow(self, c)
 
     # ------------------------------------------------------------------ keyframes (keys.py)

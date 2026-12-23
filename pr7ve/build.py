@@ -164,8 +164,9 @@ class Timeline:
     def __init__(self, engine: mlt.Engine, project: Project, sources: dict | None = None, ungraded=(),
                  meter=False, proxies: dict | None = None, subtitles: bool = True, nested: tuple = (),
                  length: int = 0, burnin: bool = False, peaks=None, output_gain: float = 0.0, alpha: bool = False,
-                 outputs: bool = True):
+                 outputs: bool = True, surround: str = ""):
         self.engine, self.project = engine, project
+        self.surround = surround          # DELIVER's 5.1: aeval expressions making six channels from the mix, last
         engine.rescale = project_settings.resize_mlt(project)     # Image Scaling's resize filter (viewer and renders)
         self.outputs = outputs            # Output Sizing and Output Blanking (DELIVER's Disable sizing and blanking: off)
         self.alpha = alpha                # Export Alpha: a see-through base instead of black (nested builds too)
@@ -1750,6 +1751,10 @@ class Timeline:
         elif self.meter:                 # the window's own meter: it keeps measuring across rebuilds
             self.loudness = self.meter
             tractor.attach(self.loudness)
+        if self.surround:                # last: the render asks for six channels and these fill them
+            f = eng.filter("avfilter.aeval", **{"av.exprs": self.surround, "av.channel_layout": "5.1"})
+            tractor.attach(f)
+            self.made.append(f)
 
     def _build(self) -> mlt.Producer:
         eng, p = self.engine, self.project

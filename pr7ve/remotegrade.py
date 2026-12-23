@@ -14,6 +14,8 @@ from .project import EditError, GRADE
 
 KEY = "remote_grade"
 GRADE_KEYS = frozenset(GRADE) | {"window", "qualifier", "nodes"}
+VERSION_KEYS = ("versions", "version")     # Remote Versions: a remote clip's versions are its file's too
+FOLLOW_KEYS = GRADE_KEYS | set(VERSION_KEYS)
 
 
 class _Stored:
@@ -60,6 +62,14 @@ def _copy(src, dst) -> bool:
     changed = any(dst.props.get(k, GRADE.get(k)) != v for k, v in g.items())
     for k, v in g.items():
         dst.props[k] = copy.deepcopy(v)
+    for k in VERSION_KEYS:                    # the versions list and the one shown, as Resolve's Remote Versions
+        if k in src.props:
+            if dst.props.get(k) != src.props[k]:
+                changed = True
+            dst.props[k] = copy.deepcopy(src.props[k])
+        elif k in dst.props:
+            del dst.props[k]
+            changed = True
     return changed
 
 

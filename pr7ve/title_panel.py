@@ -306,6 +306,16 @@ class TitlePanel(QWidget):
         self.shadow_colour.more.connect(lambda: self.pick.emit("shadow_color"))
         v.addLayout(row("Color", self.shadow_colour))
 
+        self.glow_switch = Switch()                     # Text+'s glow (titles.glow_pass)
+        self.glow_switch.toggled.connect(lambda on: self._switch("glow", on, 12.0))
+        v.addLayout(section("Glow", self.glow_switch))
+        knob("glow", "Radius", 0.0, 80.0, lambda x: f"{x:.0f}")
+        knob("glow_strength", "Strength", 0.0, 100.0, lambda x: f"{x:.0f} %")
+        self.glow_colour = Swatches()
+        self.glow_colour.chosen.connect(lambda c: self._set("glow_color", c))
+        self.glow_colour.more.connect(lambda: self.pick.emit("glow_color"))
+        v.addLayout(row("Color", self.glow_colour))
+
         v.addLayout(section("Fades", None))
         knob("title_in", "Fade in", 0.0, 125.0, lambda x: f"{x:.0f} F")
         knob("title_out", "Fade out", 0.0, 125.0, lambda x: f"{x:.0f} F")
@@ -383,6 +393,8 @@ class TitlePanel(QWidget):
             self.gradient_switch.set_on(bool(values.get("fill_end")))
             self.fill_end.set_colour(str(values.get("fill_end") or GRADIENT_END))
             self.shadow_colour.set_colour(str(values.get("shadow_color") or TITLE["shadow_color"]))
+            self.glow_switch.set_on(float(values.get("glow") or 0) > 0)
+            self.glow_colour.set_colour(str(values.get("glow_color") or TITLE["glow_color"]))
             pattern = values.get("pattern") or ""
             self.card_row.setVisible(bool(values["card"]) and pattern in ("", "gradient", "radial", "four_color",
                                                                           "noise"))

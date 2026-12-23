@@ -852,6 +852,7 @@ class MainWindow(QMainWindow):
         self._act(m, "Project Manager…", self.project_manager, "Shift+1", "projectmanager")
         self._act(m, "New Timeline…", self.new_timeline, "Ctrl+N", "newtimeline")
         self._act(m, "Project Settings…", self.project_settings, "Shift+9", "projectsettings")
+        self._act(m, "Preferences…", self.preferences, "Ctrl+,", "preferences")
         self._act(m, "Project Backups…", self.project_backups, None, "projectbackups")
         self._act(m, "Import Timeline…", self.import_timeline, "Ctrl+Shift+I", "importtimeline")
         self._act(m, "Export Timeline…", self.export_timeline, "Ctrl+Shift+O", "exporttimeline")
@@ -1915,6 +1916,41 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         return self.save()
 
     # ================================================================ project settings, Live Save, backups
+    def preferences_now(self) -> dict:
+        """The settings the Preferences window shows, as they are now."""
+        return {"hw_decode": self.hw_mode if self.hw_mode in hwdecode.MODES else hwdecode.DEFAULT,
+                "proxy_handling": self.proxy.mode, "proxy_folder": settings.get("proxy_folder", "") or "",
+                "record_folder": settings.get("record_folder", "") or "",
+                "audio_scrub": bool(self.player.scrub), "ripple_markers": bool(self.ripple_markers),
+                "record_punch": bool(self.record_punch),
+                "whisper_model": settings.get("whisper_model", transcribe.DEFAULT_MODEL)}
+
+    def preferences(self):
+        """Resolve's Preferences (Ctrl+,): the user's settings for every project in one window. Each changed one goes
+        through the setter its menu item uses, so the ticks, the rebuilt timeline and the saved setting agree."""
+        now = self.preferences_now()
+        a = self._ask("preferences", now)
+        if not a:
+            return
+        changed = {k: v for k, v in a.items() if k in now and v != now[k]}
+        if "proxy_folder" in changed:
+            settings.set("proxy_folder", changed["proxy_folder"])
+        if "record_folder" in changed:
+            settings.set("record_folder", changed["record_folder"])
+        if "whisper_model" in changed and changed["whisper_model"] in transcribe.MODELS:
+            settings.set("whisper_model", changed["whisper_model"])
+        if "audio_scrub" in changed:
+            self.set_audio_scrub(changed["audio_scrub"])
+        if "ripple_markers" in changed:
+            self.set_ripple_markers(changed["ripple_markers"])
+        if "record_punch" in changed:
+            self.set_record_punch(changed["record_punch"])
+        if "proxy_handling" in changed and changed["proxy_handling"] in proxies.MODES:
+            self.proxy.set_mode(changed["proxy_handling"])
+        if "hw_decode" in changed and changed["hw_decode"] in hwdecode.MODES:
+            self.set_hw_decode(changed["hw_decode"])
+        return changed
+
     def save_options(self) -> dict:
         return {"live_save": settings.get_bool("live_save", False), "backups": settings.get_bool("backups", True),
                 "minutes": settings.get_int("backup_minutes", backups.DEFAULT_MINUTES),
@@ -8307,6 +8343,10 @@ QScrollArea#inspscroll, QScrollArea#inspscroll > QWidget > QWidget {{ background
         if kind == "media_management":
             from .media_dialog import MediaDialog
             d = MediaDialog(self, payload, folder)
+            return d.values() if d.exec() else None
+        if kind == "preferences":
+            from .prefs_dialog import PreferencesDialog
+            d = PreferencesDialog(self, payload)
             return d.values() if d.exec() else None
         if kind == "project_settings":
             from .settings_dialog import ProjectSettingsDialog

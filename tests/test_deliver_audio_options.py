@@ -75,7 +75,7 @@ def test_props_checks_presets_and_text(tmp_path):
     assert deliver.audio_text(s) == "AAC · 128 kb/s · mono · 44.1 kHz"
     assert deliver.audio_text(Settings(audio="pcm", bit_depth=32, sample_rate=96000)) == "PCM · 32-bit · stereo · 96 kHz"
     proj = Project(320, 180)
-    for kw, why in (({"sample_rate": 22050}, "sample rate"), ({"audio_channels": 6}, "stereo or mono"),
+    for kw, why in (({"sample_rate": 22050}, "sample rate"), ({"audio_channels": 4}, "stereo, mono or 5.1"),
                     ({"audio": "pcm", "format": "mov", "bit_depth": 8}, "bit depth"),
                     ({"audio": "pcm", "format": "mxf", "video": "dnxhr_hq", "bit_depth": 32}, "MXF holds"),
                     ({"audio_kbps": 100}, "data rate")):

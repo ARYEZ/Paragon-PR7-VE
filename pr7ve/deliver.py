@@ -69,7 +69,11 @@ BIT_DEPTHS = {16: "pcm_s16le", 24: "pcm_s24le", 32: "pcm_s32le"}
 BIG_ENDIAN_FORMATS = {"aiff"}
 AUDIO_KBPS = (0, 128, 192, 256, 320)          # 0 = Automatic: the codec's own default below
 DEFAULT_KBPS = {"aac": 320, "opus": 192, "mp3": 320}
-AUDIO_CHANNELS = {2: "Stereo", 1: "Mono"}
+AUDIO_CHANNELS = {2: "Stereo", 1: "Mono", 6: "5.1 (upmixed)"}
+# 5.1 from the stereo mix (FFmpeg's channel order FL FR FC LFE BL BR): the fronts as mixed, the centre the two
+# sides' sum at -3 dB each, no LFE (nothing is sent to the subwoofer), the rears the sides at -6 dB
+SURROUND_EXPRS = "val(0)|val(1)|0.7071*(val(0)+val(1))/2|0|0.5*val(0)|0.5*val(1)"
+SURROUND_AUDIO = {"aac", "pcm", "flac"}          # the codecs here that hold six channels
 OPUS_RATE = 48000                             # libopus takes 48 / 24 / 16 / 12 / 8 kHz only: Opus is always 48 kHz
 SIZES = [(0, 0), (3840, 2160), (2560, 1440), (1920, 1080), (1280, 720), (854, 480)]      # (0, 0) = the timeline's
 # which video / audio codecs each container takes (FFmpeg refuses the rest when it opens the file)
@@ -373,7 +377,9 @@ def problem(s: Settings, project: Project, marks=(None, None)) -> str | None:
         if s.sample_rate not in SAMPLE_RATES:
             return "Choose a sample rate of 44.1, 48 or 96 kHz."
         if s.audio_channels not in AUDIO_CHANNELS:
-            return "Choose stereo or mono sound."
+            return "Choose stereo, mono or 5.1 sound."
+        if s.audio_channels == 6 and s.audio not in SURROUND_AUDIO:
+            return f"{AUDIO[s.audio].split(' (')[0]} can't hold 5.1 here: choose AAC, PCM or FLAC."
         if s.audio in ("pcm", "flac") and s.bit_depth not in BIT_DEPTHS:
             return "Choose a bit depth of 16, 24 or 32 bits."
         if s.audio == "pcm" and s.format == "mxf" and s.bit_depth == 32:
@@ -881,7 +887,8 @@ def render(job: Job, stop: threading.Event | None = None, progress=None):
         def built():
             t = build.Timeline(eng, project, proxies=used, subtitles=s.subtitles == "burn", burnin=s.burnin,
                                output_gain=job.loudness_gain, alpha=alpha_on(s),
-                               ungraded=build.ALL if s.flat_pass else (), outputs=not s.no_sizing)
+                               ungraded=build.ALL if s.flat_pass else (), outputs=not s.no_sizing,
+                               surround=SURROUND_EXPRS if s.audio != "none" and s.audio_channels == 6 else "")
             t.producer.set_range(job.first, job.last)
             return t
 

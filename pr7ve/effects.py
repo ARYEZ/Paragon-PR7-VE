@@ -312,6 +312,11 @@ def audio_picture(p: QPainter, r: QRectF, kind: str):
     elif kind == "width":
         wave(lambda u: 0.45, "#F5A07A", width=0.7)
         wave(lambda u: 0.45 + 0.45 * u, "#FF7A1A")
+    elif kind == "expander":                          # loud middle kept, the quiet ends turned down (not cut)
+        wave(lambda u: 0.95 if 0.3 <= u < 0.7 else 0.12, "#FF7A1A")
+        p.setPen(QPen(QColor("#F5A07A"), 2, Qt.PenStyle.DashLine))
+        y = mid - h * 0.36 * 0.3
+        p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
     elif kind == "gate":
         wave(lambda u: 0.95 if 0.3 <= u < 0.7 else 0.0, "#FF7A1A")
         p.setPen(QPen(QColor("#F5A07A"), 2, Qt.PenStyle.DashLine))
@@ -887,6 +892,12 @@ def fx_picture(p: QPainter, r: QRectF, kind: str):
         w = r.width() / len(bands)
         for i, c in enumerate(bands):
             p.fillRect(QRectF(r.left() + i * w, r.top(), w + 1, r.height()), QColor(*c))
+    elif kind == "sky_replace":                       # a sunset gradient over the top, dark ground below
+        g = QLinearGradient(r.topLeft(), QPointF(r.left(), r.top() + r.height() * 0.6))
+        g.setColorAt(0, QColor("#3A0F24"))
+        g.setColorAt(1, QColor("#F09A4A"))
+        p.fillRect(QRectF(r.left(), r.top(), r.width(), r.height() * 0.6), g)
+        p.fillRect(QRectF(r.left(), r.top() + r.height() * 0.6, r.width(), r.height() * 0.4), QColor(40, 30, 35))
     elif kind == "dehaze":                            # a pale haze over the left half, clear on the right
         p.fillRect(QRectF(r.left(), r.top(), r.width() / 2, r.height()), QColor(246, 238, 234, 150))
         p.setPen(QPen(QColor(255, 255, 255, 160), 2, Qt.PenStyle.DashLine))

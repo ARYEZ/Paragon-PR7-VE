@@ -31,7 +31,7 @@ WEIGHTS = {"Light": QFont.Weight.Light, "Regular": QFont.Weight.Normal, "Medium"
            "SemiBold": QFont.Weight.DemiBold, "Bold": QFont.Weight.Bold, "Black": QFont.Weight.Black}
 STYLES = list(WEIGHTS) + [w + " Italic" for w in WEIGHTS]
 FAMILY_GRADIENT = ("#DE0639", "#CD6619")       # the family's accent (theme.family_gradient's stops)
-CACHE_VERSION = 8
+CACHE_VERSION = 9
 
 
 def _app():
@@ -496,9 +496,34 @@ def render(v: dict, width: int, height: int, project_w: int, project_h: int) -> 
         q.end()
         dx, dy = shadow_offset(v)
         p.drawImage(QPointF(dx * k, dy * k), _blurred(layer, float(v["softness"]) * k))
+    glow_pass(p, lay, v, w, h, k)
     _text(p, lay, v)
     p.end()
     return img
+
+
+GLOW_PASSES = 2          # the soft copy laid this many times at full strength: one pass alone reads as a faint haze
+
+
+def glow_pass(p: QPainter, lay: "Layout", v: dict, w: int, h: int, k: float):
+    """Text+'s glow: the letters in the glow colour, blurred by the radius (project px x k), laid under the text
+    GLOW_PASSES times x Strength (the halo shows round the letters; the letters drawn next cover its middle)."""
+    radius = float(v.get("glow") or 0.0)
+    strength = float(v.get("glow_strength", 100.0)) / 100
+    if radius <= 0 or strength <= 0:
+        return
+    layer = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+    layer.fill(Qt.GlobalColor.transparent)
+    q = QPainter(layer)
+    q.setRenderHint(QPainter.RenderHint.Antialiasing)
+    _text(q, lay, v, colour=QColor(str(v.get("glow_color") or TITLE["glow_color"])))
+    q.end()
+    soft = _blurred(layer, radius * k)
+    p.save()
+    for i in range(GLOW_PASSES):
+        p.setOpacity(min(1.0, max(0.0, strength * GLOW_PASSES - i)))
+        p.drawImage(0, 0, soft)
+    p.restore()
 
 
 SHAPES = ("rect", "ellipse")

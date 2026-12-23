@@ -73,3 +73,22 @@ def test_the_menu_and_a_rendered_frame(win):  # noqa: F811
     win.color.choose(copy_id)
     win.acts["localgrade"].trigger()
     assert not remotegrade.is_remote(win.project.find(copy_id)[1])
+
+
+def test_remote_versions_follow():
+    """Remote Versions (0.385.0): a version made or chosen on one remote clip is the file's other remote clips' too;
+    a local clip keeps its own."""
+    from pr7ve import versions
+    p, m, a, b = two_uses()
+    c = p.place(m.id, p.video_tracks()[0].id, None, 200)[0].id         # stays local
+    remotegrade.set_remote(p, [a, b], True)
+    p.set_props([a], saturation=0.5)
+    p.set_props([a], **versions.create(p.find(a)[1]))                  # Version 2, a copy, shown
+    p.set_props([a], saturation=0.2)
+    cb = p.find(b)[1]
+    assert [v["name"] for v in versions.listing(cb)] == ["Version 1", "Version 2"]
+    assert versions.current(cb) == 1 and cb.get("saturation") == 0.2
+    p.set_props([b], **versions.switch(cb, 0))                         # back to Version 1 on the other clip
+    ca = p.find(a)[1]
+    assert versions.current(ca) == 0 and ca.get("saturation") == 0.5
+    assert len(versions.listing(p.find(c)[1])) == 1 and p.find(c)[1].get("saturation") == 1.0

@@ -117,6 +117,13 @@ EFFECTS: dict[str, tuple[str, dict, str]] = {
                    "Puts red and blue back on green where a lens drew them larger or smaller"),
     "false_color": ("False Color", {"mix": ("Mix", 0.0, 100.0, 100.0, 1.0)},
                     "The picture's brightness in bands: crushed blacks, middle grey, a stop over, highlights, clipping"),
+    "sky_replace": ("Sky Replacement", {"threshold": ("Sky brightness", 0.0, 100.0, 70.0, 1.0),
+                                        "softness": ("Softness", 0.0, 50.0, 10.0, 1.0),
+                                        "horizon": ("Horizon", 5.0, 100.0, 55.0, 1.0),
+                                        "top": ("Sky top", 0, 0, "#3A0F24", 0),
+                                        "bottom": ("Sky horizon", 0, 0, "#F09A4A", 0),
+                                        "mix": ("Mix", 0.0, 100.0, 100.0, 1.0)},
+                    "The bright sky above the horizon replaced by a gradient sky (top to horizon colours)"),
     "dehaze": ("Dehaze", {"strength": ("Strength", 0.0, 100.0, 60.0, 1.0),
                            "haze": ("Haze level", 50.0, 100.0, 92.0, 1.0)},
                "Haze, fog and smog lifted: contrast and colour come back to distant parts of the shot"),
@@ -354,6 +361,11 @@ AUDIO_EFFECTS: dict[str, tuple[str, dict, str]] = {
     "gate": ("Noise Gate", {"threshold": ("Threshold dB", -80.0, -10.0, -45.0, 1.0),
                             "release": ("Release ms", 10.0, 1000.0, 150.0, 10.0)},
              "Silences what's quieter than the threshold (hiss between words)"),
+    "expander": ("Expander", {"threshold": ("Threshold dB", -80.0, 0.0, -40.0, 1.0),
+                                "ratio": ("Ratio", 1.0, 10.0, 2.0, 0.5),
+                                "range": ("Range dB", 0.0, 80.0, 20.0, 1.0),
+                                "release": ("Release ms", 1.0, 20.0, 10.0, 1.0)},
+                 "Quieter parts turned further down (Ratio), by no more than Range: room noise softened, not cut"),
     "filter": ("Filter", {"low_cut": ("Low cut Hz", 20.0, 2000.0, 80.0, 5.0),
                           "high_cut": ("High cut Hz", 1000.0, 20000.0, 20000.0, 100.0)},
                "Cuts rumble below and hiss above (20 Hz / 20 kHz = off)"),
@@ -679,6 +691,13 @@ def audio_filters(clip) -> list[tuple[str, str | None, dict]]:
             out.append(("avfilter.agate", None, {"av.threshold": f"{10 ** (e['threshold'] / 20):.6g}",
                                                  "av.range": "0.0001", "av.ratio": "9000", "av.attack": "1",
                                                  "av.release": f"{e['release']:g}"}))
+        elif k == "expander":
+            # compand's transfer curve drawn as a downward expander (agate through MLT took the whole Range at any
+            # ratio): `expander_points`; left out at ratio 1 or range 0
+            if e["ratio"] > 1 and e["range"] > 0:
+                out.append(("avfilter.compand", None, {"av.attacks": "0.001", "av.volume": "-90",
+                                                       "av.decays": f"{min(e['release'], EXP_RELEASE_MAX) / 1000:.4g}",
+                                                       "av.points": expander_points(e), "av.soft-knee": "0.01"}))
         elif k == "filter":                           # SoX's two-pole filters (FFmpeg's biquads do nothing in MLT)
             if e["low_cut"] > 20:
                 out.append(("sox", f"highpass {e['low_cut']:g}", {}))
@@ -1905,6 +1924,8 @@ def _static_filters(clip, scale: float = 1.0) -> list[tuple[str, dict]]:
             out.extend(glitch(e))
         elif k == "dehaze":
             out.extend(dehaze(e))
+        elif k == "sky_replace":
+            out.extend(sky_replace(e))
         elif k == "stylize":
             out.extend(stylize(e, scale))
         elif k == "false_color":
@@ -2584,6 +2605,77 @@ def dehaze(e: dict) -> list:
     def channel(c):
         return f"clip(({c}(X,Y)-{a:.2f}*(1-{t}))/{t},0,255)"
     return [("avfilter.geq", {"av.r": channel("r"), "av.g": channel("g"), "av.b": channel("b"),
+                              "av.a": "alpha(X,Y)"})]
+
+
+EXP_RELEASE_MAX = 20.0   # ms: MLT starts each frame's compand afresh, so a slower release never settles in time
+
+
+def expander_out(e: dict, level_db: float) -> float:
+    """The Expander's steady output level for a level in dB: over the threshold untouched; under it the distance
+    times Ratio, but never more than Range dB lower than it came in."""
+    t = e["threshold"]
+    if level_db >= t:
+        return level_db
+    return max(t + (level_db - t) * e["ratio"], level_db - e["range"])
+
+
+def expander_points(e: dict) -> str:
+    """`expander_out` as compand's points (in/out dB, "|" between): -90, where the Range floor starts, the threshold,
+    0."""
+    t, r = e["threshold"], e["range"]
+    knee = t - r / (e["ratio"] - 1)              # under this the drop is the whole Range
+    pts = [(-90.0, -90.0 - r)]
+    if knee > -90:
+        pts.append((knee, knee - r))
+    pts += [(t, t), (0.0, 0.0)]
+    return "|".join(f"{a:g}/{b:g}" for a, b in pts)
+
+
+SKY_LUMA = "(0.2126*r(X,Y)+0.7152*g(X,Y)+0.0722*b(X,Y))/255"     # Rec. 709 luma 0..1 in RGB mode
+
+
+def _hex_rgb(c: str) -> tuple[int, int, int]:
+    c = c.lstrip("#")[:6]
+    return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
+
+
+def sky_weight(e: dict, luma: float, y: float) -> float:
+    """How much of a pixel is sky (0..1), the rule `sky_replace` writes as a geq: bright enough (Sky brightness, faded
+    over Softness, both % of full scale) and above the horizon (Horizon % down the frame), faded over Softness % of the
+    height just above it. y = the row as a share of the height (0 = top)."""
+    soft = max(0.5, e["softness"]) / 100
+    t = e["threshold"] / 100
+    bright = min(1.0, max(0.0, (luma - (t - soft)) / soft))
+    h = e["horizon"] / 100
+    above = min(1.0, max(0.0, (h - y) / soft))
+    return bright * above * e["mix"] / 100
+
+
+def sky_colour(e: dict, y: float) -> tuple[float, float, float]:
+    """The new sky's colour at the row y (share of the height): Sky top at the top to Sky horizon at the horizon."""
+    k = min(1.0, max(0.0, y / max(0.05, e["horizon"] / 100)))
+    a, b = _hex_rgb(e["top"]), _hex_rgb(e["bottom"])
+    return tuple(a[i] + (b[i] - a[i]) * k for i in range(3))
+
+
+def sky_replace(e: dict) -> list:
+    """Resolve FX Sky Replacement without a trained model: one geq in RGB mode; each pixel's weight from `sky_weight`
+    (brightness and place, not what the thing is: a bright wall above the horizon is taken for sky too), mixed towards
+    the gradient of `sky_colour`; alpha kept."""
+    if e["mix"] <= 0:
+        return []
+    soft = max(0.5, e["softness"]) / 100
+    t, h = e["threshold"] / 100, e["horizon"] / 100
+    w = (f"clip(({SKY_LUMA}-{t - soft:.4f})/{soft:.4f},0,1)*clip(({h:.4f}-Y/H)/{soft:.4f},0,1)"
+         f"*{e['mix'] / 100:.4f}")
+    k = f"clip(Y/H/{max(0.05, h):.4f},0,1)"
+    a, b = _hex_rgb(e["top"]), _hex_rgb(e["bottom"])
+
+    def channel(c, i):
+        sky = f"({a[i]}+({b[i] - a[i]})*{k})"
+        return f"{c}(X,Y)+({sky}-{c}(X,Y))*{w}"
+    return [("avfilter.geq", {"av.r": channel("r", 0), "av.g": channel("g", 1), "av.b": channel("b", 2),
                               "av.a": "alpha(X,Y)"})]
 
 
